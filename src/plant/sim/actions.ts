@@ -74,6 +74,12 @@ const orderOf = (sim: Simulation, target: Target): WorkOrder | undefined =>
 
 const repairsAt = (sim: Simulation, station: string): WorkOrder[] => sim.workOrders.filter(order => order.station === station && order.state !== 'closed');
 
+/** The approval of a station's restart after its repairs is offered only when approve-restart would take it, so the
+ * crew is never sent to be refused: every lock off, the guard shut, every repair there tested (and signed off where
+ * the plant asks for it), and every work permit there closed. */
+const approvable = (sim: Simulation, run: StationRun, station: string): boolean =>
+  !run.locks.length && !run.guardOpen && !untestedRepair(sim, station) && !repairsAt(sim, station).some(order => openPermit(sim, order));
+
 /** A repair's steps as one sentence: each after the first starts in lower case after its semicolon, unless it starts
  * with an abbreviation such as PLC. */
 export const inOneSentence = (steps: readonly string[]): string =>
@@ -701,10 +707,10 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
           steps.push({ action: 'sign-off', target, roles: rolesFor('sign-off'), text: `Sign off ${station} after ${order.id}`, after: times.approve });
           break;
         }
-        if (!run.locks.length && !run.guardOpen && !untestedRepair(sim, order.station)) steps.push({ action: 'approve-restart', target, roles: rolesFor('approve-restart'), text: `Approve the restart of ${station}`, after: times.approve });
+        if (approvable(sim, run, order.station)) steps.push({ action: 'approve-restart', target, roles: rolesFor('approve-restart'), text: `Approve the restart of ${station}`, after: times.approve });
         break;
       case 'signed-off':
-        if (!run.locks.length && !run.guardOpen && !untestedRepair(sim, order.station)) steps.push({ action: 'approve-restart', target, roles: rolesFor('approve-restart'), text: `Approve the restart of ${station}`, after: times.approve });
+        if (approvable(sim, run, order.station)) steps.push({ action: 'approve-restart', target, roles: rolesFor('approve-restart'), text: `Approve the restart of ${station}`, after: times.approve });
         break;
       default:
         break;

@@ -2,7 +2,7 @@
  * which waiting steps are the person's own. Plain functions of the simulation, so anything that describes the plant can
  * use them, not only the screen. */
 import {
-  arrivalOf, DOWN, equipmentDef, inSentence, jobOf, measureUnits, modeDef, partMissing, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
+  arrivalOf, DOWN, equipmentDef, inSentence, jobOf, measureUnits, modeDef, openPermit, partMissing, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
   type BufferDef, type JamStage, type PendingStep, type PersonDef, type PlantDefinition, type RepairStage, type Simulation, type SpareDef, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
@@ -62,15 +62,20 @@ const otherLocks = (sim: Simulation, order: WorkOrder): string[] =>
   });
 
 /** What the restart approval of a tested work order still waits for, as pendingSteps offers it: every other repair at
- * the station tested, and the guard shut. A lock still on the station is always the lock of another repair there that
- * is not tested yet, since a technician locks out only for their own work order and the approval needs every lock off.
- * A closed work order keeps its technician, who may have locked out here again since, so it is left out. */
+ * the station tested, and signed off where the plant asks for it, every work permit there closed, and the guard shut. A
+ * lock still on the station is always the lock of another repair there that is not tested yet, since a technician locks
+ * out only for their own work order and the approval needs every lock off. A closed work order keeps its technician,
+ * who may have locked out here again since, so it is left out. */
 const approvalWaits = (sim: Simulation, order: WorkOrder): string[] => {
   const run = sim.stations[order.station];
-  const untested = sim.workOrders.filter(other => other !== order && other.station === order.station && other.kind !== 'jam'
-    && other.state !== 'closed' && (other.state === 'repaired' || run.locks.some(lock => lock.person === other.assignee)));
+  const open = sim.workOrders.filter(other => other.station === order.station && other.kind !== 'jam' && other.state !== 'closed');
+  const others = open.filter(other => other !== order);
+  const untested = others.filter(other => other.state === 'repaired' || run.locks.some(lock => lock.person === other.assignee));
+  const unsigned = sim.def.repairChecks?.signOff ? others.filter(other => other.state === 'verified') : [];
   return [
     ...untested.map(other => `${other.assignee ? personOf(sim, other.assignee).name : 'a technician'} to test ${other.id}`),
+    ...unsigned.map(other => `the operator to sign off ${other.id}`),
+    ...open.flatMap(other => openPermit(sim, other) ?? []).map(permit => `permit ${permit.id} to be closed`),
     ...(run.guardOpen ? ['the guard to be shut'] : []),
   ];
 };

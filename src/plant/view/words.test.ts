@@ -1,7 +1,9 @@
-/* The overview's sentence about the plant and a work order's sentence and steps, read from a car plant shift. */
+/* The overview's sentence about the plant and a work order's sentence and steps, read from a car plant shift and, for
+ * the checks a repair may ask for, a dish soap plant shift. */
 import { describe, expect, it } from 'vitest';
 import { upkeepShift } from '../../test/lemonadeUpkeep';
 import { carPlant } from '../plants/car';
+import { dishSoapPlant } from '../plants/dish-soap';
 import { advance, createSimulation, pendingSteps, perform, runUntil, type Simulation, type WorkOrder } from '../sim';
 import { orderProgress, situation, stagesOf, stepsFor } from './words';
 
@@ -338,5 +340,48 @@ describe('where a repair has got to', () => {
     expect(steps(sim, order)).toEqual({
       done: ['Reported', 'Technician sent', 'On site', 'Locked out', 'Repaired', 'Lock off', 'Tested', 'Restart approved'], underWay: [],
     });
+  });
+
+  // Intent: review finding on the restart approval's words: at a plant that asks for the operator's sign-off and for
+  // work permits, a signed-off work order names what its restart approval still waits for, as the approval checks it: a
+  // permit open at the station, then another repair there tested but not signed off; nobody is offered the approval
+  // until both are done. The reactor's valve is drilled to fail, and the operator calls maintenance to its agitator,
+  // whose repair inside the vessel needs a confined space permit.
+  it('says a signed-off work order waits for a permit still open and for the other repair\'s sign-off', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: [] });
+    advance(sim, 1000);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'reactor', equipment: 'wd-301', mode: 'control-valve-stiction' }).ok).toBe(true);
+    expect(perform(sim, 'ines', 'call-maintenance', {
+      station: 'reactor', equipment: 'a-311', mode: 'agitator-motor-overload', reason: 'The agitator motor runs hot and draws more current than it did.',
+    }).ok).toBe(true);
+    const [valve, agitator] = sim.workOrders.filter(order => order.station === 'reactor');
+    const at = (order: WorkOrder) => ({ station: 'reactor', workOrder: order.id });
+    const take = (person: string, order: WorkOrder, actions: readonly string[]) => {
+      for (const action of actions) {
+        expect(perform(sim, person, action as Parameters<typeof perform>[2], at(order)).ok).toBe(true);
+        if (action === 'repair') expect(runUntil(sim, current => current.stations.reactor.repair === null, sim.now + 3600)).toBe(true);
+      }
+    };
+    expect(perform(sim, 'owen', 'dispatch', { ...at(valve), technician: 'ravi' }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'dispatch', { ...at(agitator), technician: 'marta' }).ok).toBe(true);
+    advance(sim, sim.now + 1800);
+    for (const person of ['ravi', 'marta']) expect(perform(sim, person, 'wear-ppe', { station: 'reactor' }).ok).toBe(true);
+    take('marta', agitator, ['request-permit']);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    take('ravi', valve, ['lock', 'try-start', 'find-cause', 'repair', 'unlock', 'verify']);
+    take('ines', valve, ['sign-off']);
+
+    expect(orderProgress(sim, valve)).toBe('Signed off by the operator; waiting for permit P-001 to be closed before the restart is approved.');
+    expect(stepsAt(sim, [valve, agitator])).toEqual(['lock WO-0002 by marta']);
+
+    take('marta', agitator, ['lock', 'try-start', 'find-cause', 'repair']);
+    expect(perform(sim, 'marta', 'close-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    take('marta', agitator, ['unlock', 'verify']);
+    expect(orderProgress(sim, valve)).toBe('Signed off by the operator; waiting for the operator to sign off WO-0002 before the restart is approved.');
+    expect(stepsAt(sim, [valve, agitator])).toEqual(['sign-off WO-0002']);
+
+    take('ines', agitator, ['sign-off']);
+    expect(orderProgress(sim, valve)).toBe('Signed off by the operator; waiting for a team leader or supervisor to approve the restart.');
+    expect(stepsAt(sim, [valve, agitator])).toEqual(['approve-restart WO-0001', 'approve-restart WO-0002']);
   });
 });
