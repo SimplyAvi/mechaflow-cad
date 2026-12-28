@@ -31,10 +31,10 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // phone's window and 32 other window widths took 9.4 s, about 19 s: thirteen steps in about 105 s, 8.1 s a step,
   // rounded up.
   'car-lab': 8.5,
-  // Its four steps walk the parts list's two views, its search and the model: over ten laptop runs 17.3 s to 18.4 s, of
-  // which about 9 s for the last, which lays the list out in a phone's window and 26 other widths in both views. At the
-  // 1.98 ratio of run 52128248752, 18.4 s is 36.4 s, 9.1 s a step, rounded up.
-  'car-parts': 9.5,
+  // Its four steps walk the parts list's two views, its search and the model: over ten laptop runs 18.8 s to 20.1 s, of
+  // which about 10 s for the last, which lays the list out in a phone's window and 26 other widths in both views. At the
+  // 1.98 ratio of run 52128248752, 20.1 s is 39.8 s, 9.95 s a step, rounded up.
+  'car-parts': 10,
   // Its five steps drive the car on the simulation's clock, at up to 60 times real time, but the overheating from 105 °C
   // at 10 times and the misfire in real time until its light flashes, about six seconds: over ten laptop runs 50.6 s to
   // 56.4 s, most near 52.5 s, of which 10.4 s to 13.1 s for the first with the page load and the engine's simulation.
