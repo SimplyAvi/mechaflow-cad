@@ -59,18 +59,18 @@ export const roleNames: Readonly<Record<RoleId, string>> = {
 };
 
 export const roleDuties: Readonly<Record<RoleId, string>> = {
-  operator: 'Runs the stations: answers alarms, clears jams at the cell, resets and restarts after a guard opens.',
-  'team-leader': 'Leads a team on the line: answers alarms, sends a technician, and approves a restart after a repair.',
-  maintenance: 'Keeps machines running: takes work orders, locks a machine out, repairs it, tests it and takes their lock off.',
-  quality: 'Owns the checks: reads what inspections find and releases work held for a test.',
-  supervisor: 'Runs the shift: sees every figure, sends technicians, approves restarts and hands the shift over.',
+  operator: 'Runs the stations: answers and shelves alarms, clears jams, calls maintenance, holds work, and resets and restarts after a guard opens; where the plant asks, adjusts the process, signs a repaired machine back and cleans up a spill.',
+  'team-leader': 'Leads a team on the line: does what an operator does, sends a technician, and approves a restart after a repair.',
+  maintenance: 'Keeps machines running: takes work orders, locks a machine out, repairs it, tests it and takes their lock off; where the plant asks, proves it dead, finds the cause and asks for a permit.',
+  quality: 'Owns the checks: reads what inspections find, holds work and releases work held for a test; where the plant tests its batches, samples a batch, enters its results and reworks or rejects it.',
+  supervisor: 'Runs the shift: sees every figure, sends technicians, approves restarts and hands the shift over; where the plant has permits, issues them and signs a bypass.',
   engineer: 'Improves the plant: reads every signal and failure, and sets up drills that make a machine fail on purpose.',
   admin: 'Manages people and settings. Runs no machine, so a mistake in an account cannot start one.',
 };
 
 const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
   acknowledge: ['operator', 'team-leader', 'supervisor'],
-  // Shelving hides an alarm from the people who answer it, so only they may do it, and a supervisor may undo it.
+  // Shelving hides an alarm from the people who answer it, so only they may shelve it or bring it back.
   shelve: ['operator', 'team-leader', 'supervisor'],
   unshelve: ['operator', 'team-leader', 'supervisor'],
   'call-maintenance': ['operator', 'team-leader'],
