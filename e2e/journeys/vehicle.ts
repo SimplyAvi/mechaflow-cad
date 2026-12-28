@@ -1733,12 +1733,15 @@ const driveFaults: Step = {
     await litByPart(context, lab, 'Oil pressure switch');
 
     // A misfire on cylinder 3: the light flashes once the monitor has counted it, and holds once the fuel is cut.
+    // It flashes for 200 revolutions, five seconds at about 2,400 rpm in real time: at 10 times it is gone in half a
+    // second, which a poll reading the cluster a second apart can step over (CI run 52238046384).
     await lab.getByRole('button', { name: 'Stop and reset' }).click();
-    await clockButton(lab, '10×').click();
+    await clockButton(lab, 'Real time').click();
     await faultButton(lab, /^Misfire, cylinder 3 P0303$/).click();
     await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).toContain('Check engine, flashing');
     await expect(controllerLog(lab).filter({ hasText: 'Check engine light flashing, code P0303 stored' })).toContainText('cylinder 3 has not fired for 200 revolutions');
     await litByPart(context, lab, 'Crankshaft position sensor');
+    await clockButton(lab, '10×').click();
     await expect(controllerLog(lab).filter({ hasText: 'Fuel to cylinder 3 cut' })).toHaveCount(1, { timeout: DRIVE_WAIT_MS });
     await expect.poll(() => litLights(lab)).toContain('Check engine, on');
     expect(await codes()).toEqual(['P0303']);
