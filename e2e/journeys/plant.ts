@@ -29,6 +29,19 @@ export const headline = (page: Page): Locator => guidance(page).getByRole('headi
 const levels = (page: Page): Locator => page.getByRole('navigation', { name: 'Plant levels' });
 const purpose = (page: Page): Locator => guide(page).getByRole('region', { name: 'What this view is for' });
 
+/** What a pick list draws as its chosen item, whether any of it is cut off, and whether a press at the middle of what it
+ * draws lands on the list. */
+export const pickFace = (pick: Locator): Promise<{ text: string; cut: boolean; pressLandsOnList: boolean }> => pick.evaluate(select => {
+  const face = select.nextElementSibling as HTMLElement;
+  const words = face.firstElementChild as HTMLElement;
+  const box = face.getBoundingClientRect();
+  return {
+    text: words.textContent ?? '',
+    cut: words.scrollWidth > words.clientWidth + 1 || face.scrollHeight > face.clientHeight + 1,
+    pressLandsOnList: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === select,
+  };
+});
+
 export async function actAs(page: Page, person: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Acting as' }).selectOption({ label: person });
 }
@@ -356,7 +369,13 @@ export const plant: Journey = {
         await page.getByRole('button', { name: 'Simulated crew on' }).click();
         await actAs(page, 'Ken Ito, plant engineer');
         await page.getByRole('tab', { name: 'Drills' }).click();
-        await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: 'Closures cell: 4 roller hemming robots, hemming roller bearing seized' });
+        const hemming = 'Closures cell: 4 roller hemming robots, hemming roller bearing seized';
+        const failure = panel(page).getByRole('combobox', { name: 'Failure to drill' });
+        await failure.selectOption({ label: hemming });
+        await failure.scrollIntoViewIfNeeded();
+        // The engineer reads the failure they picked without opening the list: the face draws it whole, and a press on
+        // it reaches the list.
+        expect(await pickFace(failure)).toEqual({ text: hemming, cut: false, pressLandsOnList: true });
         await panel(page).getByRole('button', { name: 'Start the drill' }).click();
         await expect(station(page, 'Closures cell')).toHaveAccessibleName(/^Closures cell: stopped by a fault/);
 

@@ -8,6 +8,7 @@ import {
   type ActionId, type Alarm, type Simulation, type Target,
 } from '../sim';
 import { PRIORITY_LOOK } from './look';
+import { PickList } from './PickList';
 import { PriorityMark } from './PriorityMark';
 import { clockAt, inSentence, orderProgress, span, stagesOf } from './words';
 
@@ -211,12 +212,7 @@ export function Drills({ sim, onAct }: Omit<ActProps, 'person'>) {
   return <section className="plant-panel" aria-labelledby="plant-drills-title">
     <h2 id="plant-drills-title">Drills</h2>
     <p>A drill makes a machine fail on purpose, so the crew practises the repair. It is marked as a drill in the log.</p>
-    <label>Failure to drill
-      <select value={choice} onChange={event => setChoice(event.target.value)}>
-        <option value="">Choose</option>
-        {choices.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select>
-    </label>
+    <PickList caption="Failure to drill" value={choice} options={choices} onChange={setChoice} />
     <button type="button" disabled={!choice} onClick={() => {
       const [station, equipment, mode] = choice.split('|');
       onAct('inject-fault', { station, equipment, mode });
@@ -224,12 +220,7 @@ export function Drills({ sim, onAct }: Omit<ActProps, 'person'>) {
     {safetyDrills.length > 0 && <>
       <h3>Safety drills</h3>
       <p>A drill pushes a reading toward its trip limit or spills a tank into its bund, so the crew practises the response.</p>
-      <label>Safety drill
-        <select value={safety} onChange={event => setSafety(event.target.value)}>
-          <option value="">Choose</option>
-          {safetyDrills.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </select>
-      </label>
+      <PickList caption="Safety drill" value={safety} options={safetyDrills} onChange={setSafety} />
       <button type="button" disabled={!safety} onClick={() => {
         const [kind, station, id] = safety.split('|');
         onAct('inject-fault', kind === 'tank' ? { station, tank: id } : { station, reading: id });

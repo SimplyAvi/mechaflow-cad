@@ -12,18 +12,8 @@
 .plant-shelve { padding: 8px; background: #f6f8fa; border-radius: 6px; }
 .plant-ask form { padding: 8px 0; border-top: 1px solid var(--plant-line); }
 .plant-ask form > button { justify-self: start; }
-/* The list lies unseen over its face, so a press anywhere on the face opens it; the face draws the focus ring the
- * unseen list cannot. */
+/* A chosen failure often runs past half the form, so its list takes the whole row. */
 .plant-ask form > .plant-pick-field { grid-column: 1 / -1; }
-.plant-pick { position: relative; display: block; }
-.plant-pick > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.plant-pick-face {
-  display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--plant-line); border-radius: 5px;
-  background: white; color: var(--plant-ink); line-height: 1.35;
-}
-.plant-pick-face > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.plant-pick-face > svg { flex: none; color: var(--plant-muted); }
-.plant-pick:has(> select:focus-visible) > .plant-pick-face { outline: 2px solid var(--plant-blue); outline-offset: 2px; }
 .plant-flood { display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; border-radius: 6px; background: var(--plant-amber-dim); color: var(--plant-amber); font-weight: 600; }
 .plant-panel h3 { font-size: 13px; }
 

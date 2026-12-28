@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { workspacePath } from '../gate/environment';
 import type { Journey } from '../gate/types';
-import { actAs, alarms, headline, nextStep, panel, runUntilNeeded } from './plant';
+import { actAs, alarms, headline, nextStep, panel, pickFace, runUntilNeeded } from './plant';
 
 /*
  * Two journeys through the dish soap plant. `soap-plant`, at the end of this file, is the whole workflow walked once
@@ -88,19 +88,6 @@ async function restartFrom(page: Page, seed: string): Promise<void> {
 async function restartShift(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Restart the shift' }).click();
 }
-
-/** What a pick list draws as its chosen item, whether any of it is cut off, and whether a press at the middle of what it
- * draws lands on the list. */
-const pickFace = (pick: Locator): Promise<{ text: string; cut: boolean; pressLandsOnList: boolean }> => pick.evaluate(select => {
-  const face = select.nextElementSibling as HTMLElement;
-  const words = face.firstElementChild as HTMLElement;
-  const box = face.getBoundingClientRect();
-  return {
-    text: words.textContent ?? '',
-    cut: words.scrollWidth > words.clientWidth + 1 || face.scrollHeight > face.clientHeight + 1,
-    pressLandsOnList: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === select,
-  };
-});
 
 /** What each page reported as an error since its journey opened it. */
 const errors = new WeakMap<Page, string[]>();
@@ -655,7 +642,7 @@ export const soapPlantShift: Journey = {
     },
     {
       id: 'soap-plant.safety',
-      title: 'An operator presses the packaging line\'s emergency stop and the line stops; nobody starts it by itself, an administrator may not reset it, the operator resets and restarts it, and an operator may ask for an interlock bypass that only the supervisor signs',
+      title: 'An operator presses the packaging line\'s emergency stop and the line stops; nobody starts it by itself, an administrator may not reset it, the operator resets and restarts it, and an operator may ask for an interlock bypass that only the supervisor signs; the engineer starts a loss of cooling drill, read whole in its list',
       run: async ({ page, expect }) => {
         await restartShift(page);
         await actAs(page, 'Kofi Mensah, operator');
@@ -690,6 +677,18 @@ export const soapPlantShift: Journey = {
         await tab(page, 'Safety').click();
         await expect(panel(page).getByRole('button', { name: 'Ask for the bypass' })).toHaveCount(0);
         await expect(panel(page)).toContainText('Ask an operator, team leader or maintenance technician.');
+
+        await actAs(page, 'Lucía Ferrer, plant engineer');
+        await tab(page, 'Drills').click();
+        const cooling = 'R-311 premix reactor: loss of cooling while the acid is dosed, pushing R-311 temperature up';
+        const drill = panel(page).getByRole('combobox', { name: 'Safety drill' });
+        await drill.selectOption({ label: cooling });
+        await drill.scrollIntoViewIfNeeded();
+        // The engineer reads the drill they picked without opening the list: the face draws it whole, and a press on it
+        // reaches the list.
+        expect(await pickFace(drill)).toEqual({ text: cooling, cut: false, pressLandsOnList: true });
+        await panel(page).getByRole('button', { name: 'Start the safety drill' }).click();
+        await expect(said(page, 'Lucía Ferrer started a drill: loss of cooling while the acid is dosed at R-311 premix reactor.')).toBeVisible();
       },
     },
     {

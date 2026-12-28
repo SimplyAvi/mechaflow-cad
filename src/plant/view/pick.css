@@ -1,0 +1,11 @@
+/* PickList: the list lies unseen over its face, so a press anywhere on the face opens it; the face draws the focus ring
+ * the unseen list cannot. The colours are plant.css's. */
+.plant-pick { position: relative; display: block; }
+.plant-pick > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.plant-pick-face {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--plant-line); border-radius: 5px;
+  background: white; color: var(--plant-ink); line-height: 1.35;
+}
+.plant-pick-face > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.plant-pick-face > svg { flex: none; color: var(--plant-muted); }
+.plant-pick:has(> select:focus-visible) > .plant-pick-face { outline: 2px solid var(--plant-blue); outline-offset: 2px; }
