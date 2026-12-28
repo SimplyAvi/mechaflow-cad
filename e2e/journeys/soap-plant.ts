@@ -335,7 +335,7 @@ export const soapPlantShift: Journey = {
     },
     {
       id: 'soap-plant.warning',
-      title: 'As the operator, the feed pump\'s bearing vibration passes its warning level: a low alarm that names the reading and its levels and an amber light on a pump that still runs; the operator shelves the alarm with a reason for 60 minutes, and sees no maintenance, people or log tab',
+      title: 'As the operator, the feed pump\'s bearing vibration passes its warning level: a low alarm that names the reading and its levels and an amber light on a pump that still runs; the operator shelves the alarm with a reason for 60 minutes, its tag and message in view throughout, and sees no maintenance, people or log tab',
       run: async ({ page, expect }) => {
         await actAs(page, 'Inés Duarte, operator');
         await restartShift(page);
@@ -357,6 +357,11 @@ export const soapPlantShift: Journey = {
         const form = alarms(page).getByRole('form', { name: 'Shelve A-0001' });
         await form.getByLabel('Reason').fill('The bearing set is planned for the next gap');
         await form.getByLabel('Minutes, 120 at most').fill('60');
+        // The open form makes the alarm taller than the list, so moving to its button scrolls the list; the alarm's tag
+        // and message stay wholly in view, so the operator still sees which alarm they are shelving.
+        await form.getByRole('button', { name: 'Shelve A-0001' }).hover();
+        await expect(alarm.getByText('A-0001 · 06:19 · P-361 feed to the filler')).toBeInViewport({ ratio: 1 });
+        await expect(alarm.getByText(/^Maintenance due soon: P-361 filler feed pump/)).toBeInViewport({ ratio: 1 });
         await form.getByRole('button', { name: 'Shelve A-0001' }).click();
         await expect(said(page, 'Inés Duarte shelved A-0001 for 60 min: The bearing set is planned for the next gap')).toBeVisible();
         await expect(open(page, 'Low', 0)).toBeVisible();
