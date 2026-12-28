@@ -109,6 +109,8 @@ export interface StationRun {
   sinceRoutine: Record<string, number>;
   status: StationStatus;
   since: Seconds;
+  /** Every status the station has been in this shift and when it began, oldest first, for the shift's timeline. */
+  statuses: Array<{ status: StationStatus; at: Seconds }>;
   /** Seconds spent in each status. */
   time: Record<StationStatus, Seconds>;
   made: number;

@@ -195,7 +195,7 @@ function newStationRun(sim: Simulation, station: StationDef): StationRun {
     id: station.id, current: null, cycleEndsAt: null, frozenLeft: null, cycleToken: 0, out: [], held: false, fault: null,
     guardOpen: false, safetyLatched: false, needsRestart: false, locks: [], repair: null, awaitingApproval: false,
     paused: false, planned: false, routine: null, cycles: 0, runningSeconds: 0, workingSince: null, nextFailure: {},
-    signals: {}, warned: [], sinceRoutine: {}, status: 'starved', since: 0, time: emptyTime(), made: 0, madeBad: 0,
+    signals: {}, warned: [], sinceRoutine: {}, status: 'starved', since: 0, statuses: [{ status: 'starved', at: 0 }], time: emptyTime(), made: 0, madeBad: 0,
     rejected: 0, reworked: 0,
   };
   for (const equipment of station.equipment) {
@@ -306,6 +306,7 @@ export function refreshAll(sim: Simulation): void {
     }
     run.status = status;
     run.since = sim.now;
+    run.statuses.push({ status, at: sim.now });
   }
   // The line is down while some station is stopped and no station at the end of the line is working. Which stop holds
   // the end up is not traced, so a stop the buffers ride through still counts whenever the end of the line waits, even
