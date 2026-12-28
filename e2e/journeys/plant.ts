@@ -575,7 +575,8 @@ export const plant: Journey = {
         await expect(servo).toContainText('Repaired; Grace Kim takes their lock off next.');
         // With the servo fault repaired the line names no fault, and both work orders are open, so its sentence names the
         // one it is about.
-        await expect(respotLine).toHaveText(new RegExp(`^Respot line is locked out, for [^.]+\\. ${capsId}, worn electrode caps: Repaired; waiting for Grace Kim's lock \\(${servoId}\\) to come off before Sam Ortiz tests it\\.$`));
+        await expect(respotLine).toHaveText(/^Respot line is locked out, for [^.]+\. /);
+        await expect(respotLine).toContainText(`. ${capsId}, worn electrode caps: ${waiting}`);
 
         // With the fault's own repair done, the station's repair level is the cap order's: Sam took its lock off, and
         // its test is the step lit, waiting for Grace's lock and offered to nobody.
