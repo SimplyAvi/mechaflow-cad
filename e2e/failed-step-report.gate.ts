@@ -19,7 +19,7 @@ import { expect, test, type TestInfo } from '@playwright/test';
 const repoRoot = resolve(import.meta.dirname, '..');
 const playwright = createRequire(import.meta.url).resolve('@playwright/test/cli');
 
-interface GateRun {
+interface Run {
   exitCode: number | null;
   /** What the run printed. */
   log: string;
@@ -27,35 +27,33 @@ interface GateRun {
   summary: string;
 }
 
-async function gateRun(journey: string, testInfo: TestInfo): Promise<GateRun> {
+async function run(config: string, settings: NodeJS.ProcessEnv, testInfo: TestInfo): Promise<Run> {
   const summaryPath = testInfo.outputPath('job-summary.md');
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    GATE_JOURNEY: journey,
-    GATE_OUTPUT_DIR: testInfo.outputPath('gate-run'),
-    GITHUB_STEP_SUMMARY: summaryPath,
-    FORCE_COLOR: '0',
-  };
+  const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_STEP_SUMMARY: summaryPath, FORCE_COLOR: '0' };
   // In CI this test's own run has a job: the run it starts must neither raise that job's warnings nor take its limit.
   for (const name of ['GITHUB_ACTIONS', 'GATE_GLOBAL_TIMEOUT_MS', 'GATE_DEBUG']) delete env[name];
-  const run = spawn(
+  const child = spawn(
     process.execPath,
-    [playwright, 'test', '-c', resolve(import.meta.dirname, 'failed-step-report/gate.config.ts')],
+    [playwright, 'test', '-c', resolve(import.meta.dirname, 'failed-step-report', config)],
     // Stopped a minute before this test's own time limit, so a run that never ends is ended and its log still read.
-    { cwd: repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 },
+    { cwd: repoRoot, env: { ...env, ...settings }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 },
   );
   let log = '';
-  for (const stream of [run.stdout, run.stderr]) stream.on('data', (chunk: Buffer) => { log += chunk.toString(); });
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => { log += chunk.toString(); });
   const exitCode = await new Promise<number | null>((done, failed) => {
-    run.once('error', failed);
-    run.once('close', done);
+    child.once('error', failed);
+    child.once('close', done);
   });
-  const logPath = testInfo.outputPath('gate-run.log');
+  const logName = config.replace('.config.ts', '-run.log');
+  const logPath = testInfo.outputPath(logName);
   await writeFile(logPath, log);
-  await testInfo.attach('gate-run.log', { path: logPath, contentType: 'text/plain' });
+  await testInfo.attach(logName, { path: logPath, contentType: 'text/plain' });
   // The reporter writes no summary for a run in which no journey reported its steps.
   return { exitCode, log, summary: existsSync(summaryPath) ? await readFile(summaryPath, 'utf8') : '' };
 }
+
+const gateRun = (journey: string, testInfo: TestInfo): Promise<Run> =>
+  run('gate.config.ts', { GATE_JOURNEY: journey, GATE_OUTPUT_DIR: testInfo.outputPath('gate-run') }, testInfo);
 
 /** The step lines of the run's log, each without its time: the result, the step's id and what the gate says of it. */
 const stepLines = (log: string): string[] => log.split('\n')
