@@ -10,9 +10,9 @@ import type { Journey, StepContext } from '../gate/types';
  * welding robot's wear warning, read which parts a station makes and fits and which robots it has, then play every
  * role in a repair of their own, take another from its repair level step by step, look back over the shift on its
  * timeline, open a robot cell's guard, read the quality checks and figures, repair one station as two technicians in
- * turn and read whose lock each work order waits for, in the list of work orders and on the repair level, see what an
- * administrator may not do, and come to the screen as a technician just before the crew sends one, keeping the job
- * until they hand back.
+ * turn and read whose repair, lock or test each work order waits for, in the list of work orders and on the repair
+ * level, see what an administrator may not do, and come to the screen as a technician just before the crew sends one,
+ * keeping the job until they hand back.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -506,7 +506,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.two-repairs',
-      title: 'With the crew off, two technicians repair one station in turn: once the first has taken their own lock off, its work order waits for the other technician\'s lock, not for its own technician, in the list of work orders and on the repair level, and one approval restarts the station after both tests',
+      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, and one approval restarts the station after both tests',
       run: async (context) => {
         const { page, expect } = context;
         await page.getByRole('button', { name: 'Simulated crew on' }).click();
@@ -533,9 +533,21 @@ export const plant: Journey = {
         await takeAs(context, /^Lock out Respot line: a job for Sam Ortiz/, 'Sam Ortiz', 'Lock out Respot line');
         await takeAs(context, /^Lock out Respot line: a job for Grace Kim/, 'Grace Kim', 'Lock out Respot line');
 
-        // Only one repairs at a time. With the caps changed and both locks on, the cap order waits for its own technician.
+        // Only one repairs at a time. While Sam changes the caps, the servo order waits for Sam's repair, in the list of
+        // work orders and on the repair level of the fault that stopped the station, and Grace is offered no step.
         await actAs(page, 'Sam Ortiz, maintenance technician');
         await nextStep(page).getByRole('button', { name: /^Repair 16 spot welding robots/ }).click();
+        await page.getByRole('tab', { name: 'Work orders' }).click();
+        const repairWait = new RegExp(`Locked out; waiting for Sam Ortiz's repair \\(${capsId}\\), done at \\d{2}:\\d{2}, before Grace Kim starts the repair\\.`);
+        await expect(servo).toContainText(repairWait);
+        await expect(others(page).getByRole('listitem').filter({ hasText: /a job for Grace Kim/ })).toHaveCount(0);
+        await station(page, 'Respot line').click();
+        await levels(page).getByRole('button', { name: `Repair ${servoId}` }).click();
+        await expect(page.getByRole('region', { name: `Repair ${servoId} at Respot line` }).getByRole('paragraph').first()).toHaveText(repairWait);
+        await levels(page).getByRole('button', { name: 'Plant' }).click();
+        await page.getByRole('tab', { name: 'Work orders' }).click();
+
+        // With the caps changed and both locks on, the cap order waits for its own technician.
         const unlock = nextStep(page).getByRole('button', { name: 'Take the lock off Respot line' });
         await runUntilShown(page, unlock);
         await page.getByRole('tab', { name: 'Work orders' }).click();
@@ -577,9 +589,16 @@ export const plant: Journey = {
         await expect(caps).toContainText('Repaired and unlocked; Sam Ortiz tests it next.');
         await expect(stage(caps, 'Tested')).toHaveAttribute('aria-current', 'step');
 
-        // Each tests their own repair, and one approval restarts the station and closes both work orders.
-        await nextStep(page).getByRole('button', { name: 'Test Respot line after the repair' }).click();
+        // Each tests their own repair. Sam tests first, and the cap order then waits for Grace's test: nobody is offered
+        // the approval until both are tested, and one approval restarts the station and closes both work orders.
         await takeAs(context, /^Test Respot line after the repair: a job for Sam Ortiz/, 'Sam Ortiz', 'Test Respot line after the repair');
+        const testWait = `Tested; waiting for Grace Kim to test ${servoId} before a team leader or supervisor approves the restart.`;
+        await expect(caps).toContainText(testWait);
+        await expect(stage(caps, 'Restart approved')).toHaveAttribute('aria-current', 'step');
+        await expect(guidance(page)).toContainText(testWait);
+        await expect(others(page).getByRole('listitem').filter({ hasText: /^Approve the restart of Respot line/ })).toHaveCount(0);
+        await takeAs(context, /^Test Respot line after the repair: a job for Grace Kim/, 'Grace Kim', 'Test Respot line after the repair');
+        await expect(caps).toContainText('Tested; waiting for a team leader or supervisor to approve the restart.');
         await actAs(page, 'Priya Nair, team leader');
         await nextStep(page).getByRole('button', { name: 'Approve the restart of Respot line' }).first().click();
         await expect(page.getByRole('status').filter({ hasText: 'Priya Nair approved the restart of Respot line.' })).toBeVisible();
