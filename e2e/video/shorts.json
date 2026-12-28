@@ -1027,5 +1027,40 @@
         "expected": "Overheating set off and played at 60×: the log reads Fan on full, torque limited to 50 % at 112 °C with code P0217 stored, then Engine temperature light on at 120 °C; repaired, it reads Fault repaired; all three Try this items are ticked and Drive it reads done."
       }
     ]
+  },
+  "car-lab-service": {
+    "cover": { "step": "car-service-repair", "line": "A misfire's code read with its freeze frame, cleared too soon, cleared for good after the repair, and the next service visit." },
+    "steps": [
+      {
+        "id": "car-service-open",
+        "title": "A misfire to read",
+        "narration": "A new combustion car opens its lab again, for the last step, service, which reads what a drive stores. Its first item starts in Drive it, with a fault set off at ten times real time. Misfire, cylinder three, fails that cylinder's ignition coil, so it doesn't fire. After 200 revolutions without firing, the controller stores the code P zero three zero three, and flashes the check engine light. Another 200 later, it cuts that cylinder's fuel to spare the catalytic converter, and holds the light on.",
+        "expected": "In Drive it at 10×, Misfire, cylinder 3 is set off; P0303 Cylinder 3 misfire detected is stored and the log reads cylinder 3 has not fired for 200 revolutions, then Fuel to cylinder 3 cut, the check engine light stays on, and the light is on."
+      },
+      {
+        "id": "car-service-read",
+        "title": "Read in Service",
+        "narration": "In Service, the scan tool reads the code, cylinder three misfire detected, and the first item ticks. The freeze frame keeps the engine as it was when the code was stored, at about 100 kilometres an hour. The likely cause is the failed ignition coil, with a button to install a new one.",
+        "expected": "Service reads one code, P0303 Cylinder 3 misfire detected, its likely cause the ignition coil of cylinder 3, with its freeze frame at about 100 km/h; the first of four Try this items is ticked."
+      },
+      {
+        "id": "car-service-clear-early",
+        "title": "Cleared too soon",
+        "narration": "With the drive paused, the second item clears the code before the repair. The light goes off, but the scan tool warns the code will come back, as its fault's still there. Sure enough, with the drive running again, the misfire monitor stores it after another 200 revolutions.",
+        "expected": "With the clock paused, Clear codes reads P0303 will come back: its fault is still there for the monitor to find; at 10× P0303 is stored again and two Try this items are ticked."
+      },
+      {
+        "id": "car-service-repair",
+        "title": "Repaired, then cleared",
+        "narration": "The third item installs a new pencil ignition coil. Then Clear codes clears it again, and this time it stays cleared, as its fault's repaired. With a broken part replaced and its code cleared, step six is done.",
+        "expected": "Install a new pencil ignition coil, then Clear codes: no codes stored, the note reads Its fault is repaired, so it stays cleared, the check engine light is off, three Try this items are ticked and Service reads done."
+      },
+      {
+        "id": "car-service-odometer",
+        "title": "The next visit",
+        "narration": "The last item drags the odometer along the maintenance schedule to 40,000 kilometres. The next visit's at 45,000, and it replaces the engine oil and filter, and the air filter. That's the last of the lab's 25 Try this items, and every figure behind them came from a simulation.",
+        "expected": "The odometer reads 40,000 km and the next visit 45,000 km, in 5,000 km, replacing the engine oil and filter and the air filter; all four Try this items are ticked."
+      }
+    ]
   }
 }
