@@ -1,8 +1,9 @@
 import type { Maintenance, ServiceAction, ServiceItem, ServiceTask } from './design';
 
 /* When the maintenance schedule calls the car in, by the distance it has covered. Each task also falls due after its
- * months, whichever comes first; at the 15,000 km a year the schedule pairs with 12 months the two agree, so the
- * Service step draws it by distance and gives the months in words. */
+ * months, whichever comes first. At the 15,000 km a year the schedule pairs with 12 months the two agree for all but
+ * the coolant's first change, so the Service step draws the schedule by distance, gives the months in words and names
+ * where they come first. */
 
 /** The distances, in km, at which a task falls due, up to `untilKm`. */
 export function dueKm(task: ServiceTask, untilKm: number): number[] {

@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { saveFile } from '../print/saveFile';
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
-import { display, fixed, percent, rpmText, whole } from './charts';
+import { display, fixed, midSentence, percent, rpmText, whole } from './charts';
 import {
   byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, spoilerPitch, valveEvents,
   type CarDesign, type CarPart, type CarWarning, type EngineSpec,
@@ -13,20 +13,19 @@ import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from
 import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
 import { partsCsv, partsFileName, partsJson } from './partsFile';
-import { CyclesView, LATER_SHIFT_RPM, cyclesSummary } from './CycleViews';
-import { HOT_LIMIT_C, HOT_TORQUE_SHARE, RED_HOT_C } from './driveSim';
+import { CyclesView, LATER_SHIFT_RPM, cycleText, cyclesSummary } from './CycleViews';
+import { HOT_LIMIT_C, HOT_TORQUE_SHARE, MISFIRE_WINDOW_REVS, RED_HOT_C, fault } from './driveSim';
 import { DriveView, driveGoing, gearWord, type DriveSession } from './DriveViews';
+import { TRY_ODOMETER, ServiceView, andList, kmOf, serviceGoing } from './ServiceViews';
+import { visitsFrom } from './maintenance';
 import { DragView, SIXTH, dragCoefficientText, dragSummary, pitchText, topSpeedText } from './RoadViews';
 import { KMH, dragBuildUp, engineRpmAt, roadCar } from './roadSim';
 import './carLab.css';
 
 type StepId = 'car' | 'engine' | 'drag' | 'cycles' | 'drive' | 'service';
 
-/**
- * The car lab's six steps, in the order a newcomer takes them. `later` says what a later version adds, so nothing reads as
- * simulated that is not; a step without it is whole.
- */
-const steps: readonly { id: StepId; name: string; purpose: string; later?: string }[] = [
+/** The car lab's six steps, in the order a newcomer takes them. */
+const steps: readonly { id: StepId; name: string; purpose: string }[] = [
   { id: 'car', name: 'The car and its parts',
     purpose: 'Start here. See what the MF-1 is, why it is built the way it is, and what it is made of, system by system, before looking at how it performs.' },
   { id: 'engine', name: 'Engine',
@@ -38,8 +37,7 @@ const steps: readonly { id: StepId; name: string; purpose: string; later?: strin
   { id: 'drive', name: 'Drive it',
     purpose: 'Sit in the driver’s seat. Drive with the pedals and gear lever, let cruise control or an automatic run drive, take over, and inject faults to see the warnings.' },
   { id: 'service', name: 'Service',
-    purpose: 'Look after the car: where a technician fills it, checks it and connects a scan tool.',
-    later: 'Trouble codes, live data and maintenance intervals come in a later version. For now this step lists the service points.' },
+    purpose: 'Look after the car. Read the trouble codes a drive stored and the engine controller’s live data, replace the broken part and clear its code, and see when each part is due for service.' },
 ];
 
 /** The Engine step's views, in the order Next takes them. */
@@ -52,8 +50,6 @@ const liters = (units: Units, value: number): string => units.text('volume', val
 // A drag area under a square meter would otherwise drop to mm², a unit no one reads a car's frontal area in.
 const squareMeters = (units: Units, value: number): string => units.text('area', value * 1e6, { unit: units.system === 'us' ? 'ft²' : 'm²' });
 
-/** A name as it reads inside a sentence: "Grinding" becomes "grinding", "CNC machining" stays. */
-const midSentence = (name: string): string => /^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
 
 interface Guide { hint: string; going?: string; tryThis: string[]; doneWhen?: string }
 
@@ -164,6 +160,28 @@ function driveGuide(design: CarDesign, units: Units): Guide {
   };
 }
 
+/** What the Service step says, with the codes the drive stores and the visits the schedule makes. A drive under way puts
+ * what the scan tool reads in the "What is going on" line instead. */
+function serviceGuide(design: CarDesign, units: Units): Guide {
+  const distance = cycleText(units).range;
+  const misfire = fault('misfire');
+  const coil = design.parts.find(part => part.id === misfire.repair)!;
+  const odometer = kmOf(TRY_ODOMETER[units.system], units);
+  const [next] = visitsFrom(design.maintenance, odometer, 1);
+  const replaced = next!.lines.filter(line => line.action === 'replace').map(line => `the ${midSentence(line.item.name)}`);
+  return {
+    hint: 'Codes, live data, schedule',
+    going: 'the scan tool waits for the drive of the Drive it step, which starts once the engine is simulated.',
+    tryThis: [
+      `In Drive it, inject ${misfire.name}, then come back: the scan tool reads ${misfire.code} and the freeze frame stored with it.`,
+      `Press Clear codes before you repair it: the light goes off, and after ${whole(MISFIRE_WINDOW_REVS)} revolutions the misfire monitor stores ${misfire.code} again.`,
+      `Press Replace ${midSentence(coil.name)}, then Clear codes: this time the code stays cleared.`,
+      `Drag the odometer to ${distance(odometer)}: the next visit, at ${distance(next!.km)}, replaces ${andList(replaced)}.`,
+    ],
+    doneWhen: 'you have replaced a broken part and cleared its trouble code.',
+  };
+}
+
 /** What the rail, the "What is going on" line and the "Try this" list say for each step, with the figures the design gives. */
 function guides(design: CarDesign, units: Units, engineView: EngineView, map: EngineMap | null): Record<StepId, Guide> {
   const { car, engine } = design;
@@ -192,11 +210,7 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
     drag: dragGuide(design, units, map),
     cycles: cyclesGuide(design, units, map),
     drive: driveGuide(design, units),
-    service: {
-      hint: 'Service points',
-      going: `${design.parts.filter(part => part.control === 'service').length} service points, where a technician fills, checks or connects to the car.`,
-      tryThis: [],
-    },
+    service: serviceGuide(design, units),
   };
 }
 
@@ -484,11 +498,10 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const [step, setStep] = useState<StepId>('car');
   const [engineView, setEngineView] = useState<EngineView>('sheet');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  // The Engine step, the Drag and top speed step, the Fuel on drive cycles step and the Drive it step all read the
-  // engine's map, so whichever is opened first starts its simulation, and the map is usually there by the time the next
-  // one asks for it.
-  const progress = useEngineMap(design.engine, step === 'engine' || step === 'drag' || step === 'cycles' || step === 'drive');
-  // The drive is kept here, so it waits where it was while another step is open.
+  // Every step but the first reads the engine's map, the Service step through the drive, so whichever is opened first
+  // starts its simulation, and the map is usually there by the time the next one asks for it.
+  const progress = useEngineMap(design.engine, step !== 'car');
+  // The drive is kept here, so it waits where it was while another step is open, and Drive it and Service read the one drive.
   const [drive, setDrive] = useState<DriveSession | null>(null);
   const [done, setDone] = useState<ReadonlySet<StepId>>(new Set());
   const [status, setStatus] = useState('');
@@ -501,6 +514,7 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const current = steps[index];
   const finish = useCallback((id: StepId) => setDone(finished => finished.has(id) ? finished : new Set(finished).add(id)), []);
   const driven = useCallback(() => finish('drive'), [finish]);
+  const serviced = useCallback(() => finish('service'), [finish]);
   // Back and Next move the focus to the new step's heading so a screen reader starts there; a press in the rail leaves it in the rail.
   const go = (next: StepId, focusHeading = false, view?: EngineView) => {
     setStep(next);
@@ -540,10 +554,14 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
       <DriveView design={design} progress={progress} session={drive} onSession={setDrive} onDone={driven} />
       <DriveStep design={design} />
     </>,
-    service: <ServiceStep design={design} />,
+    service: <>
+      <ServiceView design={design} progress={progress} session={drive} onSession={setDrive} onServiced={serviced} />
+      <h3>Service points</h3>
+      <ServiceStep design={design} />
+    </>,
   };
   const { tryThis, doneWhen } = guide[step];
-  const going = step === 'drive' && drive ? driveGoing(drive, units) : guide[step].going;
+  const going = !drive ? guide[step].going : step === 'drive' ? driveGoing(drive, units) : step === 'service' ? serviceGoing(drive, units) : guide[step].going;
   const previous = steps[index - 1];
   const next = steps[index + 1];
   // Inside the Engine step, Back and Next walk its views before they leave it.
@@ -589,7 +607,6 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
                 </button>)}
               </div>}
               {going && <p className="car-lab-going"><strong>What is going on:</strong> {going}</p>}
-              {current.later && <p className="car-lab-later-note">{current.later}</p>}
             </div>
             {tryThis.length > 0 && <aside className="car-lab-try" aria-label="Try this">
               <h4>Try this</h4>
