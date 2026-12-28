@@ -20,7 +20,7 @@ const state = (sim: Simulation) => {
 
 describe('a run to the next step', () => {
   // Intent: a long Run until something needs you keeps the page responsive by running in parts, and the
-  // shift must come out as it did when one press ran it in one go: every seeded journey and film depends on that.
+  // shift must come out as one run in one go leaves it: every seeded journey and film depends on that.
   it('taken in parts, paused after every moment, stops where one run does and leaves the same shift', () => {
     const whole = shift();
     const parts = shift();

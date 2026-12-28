@@ -125,8 +125,8 @@ export function usePlant(def: PlantDefinition, firstSeed = 7): PlantControls {
     return () => window.clearInterval(timer);
   }, [bump, def.shiftSeconds, playing, sim, speed]);
 
-  // The first part runs in the press itself, so a short run ends before the screen draws again, as it did when a run
-  // was taken in one go; a long one draws at once and then a few times a second, with the clock where it has reached.
+  // The first part runs in the press itself, so a short run ends before the screen draws again and never shows its
+  // progress; a long one draws at once and then a few times a second, with the clock where it has reached.
   const runUntilNeeded = useCallback(() => {
     if (run.current) return;
     setPlayingState(false);

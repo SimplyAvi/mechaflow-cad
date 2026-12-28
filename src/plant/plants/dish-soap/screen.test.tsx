@@ -213,7 +213,7 @@ describe('the dish soap plant in the plant screen', () => {
     };
 
     // Intent: Run until keeps the page answering and shows progress even when it covers the rest of a 12-hour shift,
-    // which froze the screen for seconds when a run was computed in one go. The press runs one part; the screen draws
+    // which a run computed in one task freezes the screen for seconds over. The press runs one part; the screen draws
     // between parts the clock the run has reached and a bar from the press to the shift's end, with where it stops; and
     // Stop ends it there.
     it('runs on in parts, drawing the clock and a bar from the press to the shift end, and Stop ends it where it reached', () => {

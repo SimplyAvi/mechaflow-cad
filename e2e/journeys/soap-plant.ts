@@ -598,10 +598,9 @@ export const soapPlantShift: Journey = {
         await shelve.getByRole('button', { name: 'Cancel' }).click();
         await actAs(page, 'Lucía Ferrer, plant engineer');
 
-        // The rest of the shift is about 236,000 events, which one press once computed in a single task that froze the
-        // page for 4 s on a fast desktop and over 10 s on a CI runner. It now runs in parts the page draws between: the
-        // bar shows how far it has come, a tab opens while it runs, no task holds the page for a second, and Stop ends
-        // it where it reached. The next press runs on from there to the shift's end.
+        // The rest of the shift is about 236,000 events, run in parts the page draws between: the bar shows how far it
+        // has come, a tab opens while it runs, no task holds the page for a second, and Stop ends it where it reached.
+        // The next press runs on from there to the shift's end.
         await page.evaluate(() => {
           const page = window as Window & { longestTask?: number };
           page.longestTask = 0;
