@@ -2,9 +2,8 @@
  * and each time the whole shop waited on its neighbours, then, for the roles that see them, a lane of work orders from
  * report to close in the steps they took, and a lane of alarms at their times. */
 import { sees, STOPPED, stationDef, statusNames, type Alarm, type RoleId, type Simulation, type StationStatus } from '../sim';
-import { listWords } from './levels';
 import { relayOf, type Lane } from './relay';
-import { clockAt, span } from './words';
+import { clockAt, listWords, span } from './words';
 
 /** A shop waits only once all its stations have waited this long together, so the gap between two units on a line
  * making about one a minute is no wait. */
