@@ -52,7 +52,8 @@
   "car-lab": {
     "title": "The MF-1 car lab, in simulation",
     "videos": [
-      { "slug": "car-lab-parts", "title": "The car and its parts", "summary": "The car lab opened in a tab of its own from a new combustion car, and step one's five Try this items done in turn: a design decision opened, an engine line lit in the model, the heaviest line found, a search and the parts list downloaded." }
+      { "slug": "car-lab-parts", "title": "The car and its parts", "summary": "The car lab opened in a tab of its own from a new combustion car, and step one's five Try this items done in turn: a design decision opened, an engine line lit in the model, the heaviest line found, a search and the parts list downloaded." },
+      { "slug": "car-lab-engine", "title": "The engine, view by view", "summary": "The engine's three views, each with its own Try this list: both camshafts turned their furthest on the design sheet, idle and full load on the cycle, and the torque peak, the best point and steady cruising on the efficiency map." }
     ]
   }
 }

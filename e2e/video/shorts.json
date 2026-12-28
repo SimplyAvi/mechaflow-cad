@@ -887,5 +887,58 @@
         "expected": "Download CSV saves mf-1-v1-parts.csv with 251 lines; all five Try this items are ticked and the status bar reads Try this: 5 of 5 done."
       }
     ]
+  },
+  "car-lab-engine": {
+    "cover": { "step": "car-engine-best", "line": "The engine's three views, from its camshafts to its best point on the efficiency map, each Try this item done in turn." },
+    "steps": [
+      {
+        "id": "car-engine-open",
+        "title": "The engine step",
+        "narration": "A new combustion car opens its lab again, and step two on the rail is the engine, the MF16. Its design sheet lists the figures it's designed to, and works out the rest from them. Four cylinders of 79 millimetre bore and 81.5 millimetre stroke make 1,598 cubic centimetres. The engine has three views, each with a Try this list of its own, and this one has two items.",
+        "expected": "Step 2 of 6, Engine, is open on its Design sheet; What is going on reads 4 cylinders of 79 mm bore and 81.5 mm stroke make 1,598 cm³; the status bar reads Try this: 0 of 2 done."
+      },
+      {
+        "id": "car-engine-intake",
+        "title": "The intake cam",
+        "narration": "The valve timing dial shows how long each valve opens, and the overlap round top dead centre, where both are open. The first item slides the intake cam advance to 50 degrees, the furthest it turns. The overlap grows from 10 to 60 degrees, and the item ticks.",
+        "expected": "Intake cam advance reads 50°, the dial's overlap reads 60°, and the first Try this item, the overlap grows from 10° to 60°, is ticked."
+      },
+      {
+        "id": "car-engine-exhaust",
+        "title": "Both camshafts their furthest",
+        "narration": "The second item retards the exhaust cam its furthest as well, by 40 degrees. With both turned, the overlap's 100 degrees, and both items are ticked. The controller sets them by engine speed, at 2,500 rpm to 35 degrees of overlap, keeping some burned gas in the cylinder.",
+        "expected": "Exhaust cam retard reads 40°, the overlap reads 100°, both Try this items are ticked, and the note reads at 2,500 rpm the intake camshaft is advanced 20° and the exhaust camshaft retarded 5°, 35° of overlap."
+      },
+      {
+        "id": "car-engine-idle",
+        "title": "Idle on the cycle",
+        "narration": "The Cycle view follows one cylinder through its four strokes, at the speed and load you set. Its first item slides to idle, 750 rpm, at the lightest load, 10 percent. There, pumping air past the nearly shut throttle takes 12.9 percent of the fuel's energy, and only 11.6 percent reaches the crankshaft. Most of the rest goes into the coolant.",
+        "expected": "The Cycle view reads 750 rpm at 10 % of full-load torque; Where the fuel's energy goes gives Pumping 12.9 %, Crankshaft 11.6 % and Coolant 46.4 %; the first Try this item is ticked."
+      },
+      {
+        "id": "car-engine-full",
+        "title": "Full load",
+        "narration": "The second item slides to 2,500 rpm and full load. With the throttle wide open, pumping falls to almost nothing, and the crankshaft's share rises to 35.1 percent. The knock limit holds the spark back six degrees from its best timing.",
+        "expected": "The Cycle view reads 2,500 rpm at 100 % load: Crankshaft 35.1 %, Pumping 0.4 %, manifold pressure 0.987 bar and the spark held back 6° from its best timing by the knock limit; both Try this items are ticked."
+      },
+      {
+        "id": "car-engine-peak",
+        "title": "The torque peak",
+        "narration": "Curves and efficiency map shows the simulated engine at full throttle, and at every throttle opening. Its first item moves the reading along the torque curve to its peak, at 4,750 rpm. That's 154 newton metres, beside a target of 155 near 4,000.",
+        "expected": "The reading is at 4,750 rpm and 154 N·m; Peaks beside their targets reads 154 N·m at 4,750 rpm, the target 155 N·m near 4,000 rpm; the first of three Try this items is ticked."
+      },
+      {
+        "id": "car-engine-best",
+        "title": "The best point",
+        "narration": "On the map, darker means less fuel for each kilowatt hour of work. Moving the point to 2,500 rpm, then up to the full-load line, lands it in the darkest band. That's 35.1 percent efficiency, the engine's best, just short of its 36 percent target. Two items are ticked, and the engine step's done.",
+        "expected": "The operating point reads 2,500 rpm, 135 N·m on the full-load line and 35.1 % brake efficiency, against a target of 36 %; two of three Try this items are ticked, Engine reads done and the status bar reads 1 of 6 steps done."
+      },
+      {
+        "id": "car-engine-cruise",
+        "title": "Steady cruising",
+        "narration": "The last item moves the point back to 2,000 rpm and 50 newton metres, like steady cruising. Efficiency falls to 28.2 percent, so each kilowatt hour takes 309 grams of fuel, against 248 at the best point. All three items are ticked, and the next video takes the car's drag.",
+        "expected": "The operating point reads 2,000 rpm, 50 N·m, 28.2 % brake efficiency and 309 g/kWh; all three Try this items are ticked."
+      }
+    ]
   }
 }
