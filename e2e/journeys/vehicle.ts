@@ -1992,9 +1992,9 @@ const serviceCodes: Step = {
 
 const serviceLiveData: Step = {
   id: 'car.service-live-data',
-  title: 'Opened first, the Service step shows how far the engine’s simulation has come and the maintenance schedule at once, then a new car’s drive with no code stored and the scan tool’s live data: paused, its engine speed, vehicle speed and coolant agree with Drive it’s cluster, overheating raises the coolant and turns the fan on, a new thermostat fitted with the coolant still over 112 °C does not keep its code cleared, a failed pedal sensor reads a quarter of the first sensor’s volts where a healthy one reads half, and a misfire stores no code until its monitor has counted, the count climbing to 200 and stopping',
+  title: 'Opened first, the Service step shows how far the engine’s simulation has come and the maintenance schedule at once, then a new car’s drive with no code stored and the scan tool’s live data on the drive’s one clock, which stands still while another step is open: paused, its engine speed, vehicle speed and coolant agree with Drive it’s cluster, overheating raises the coolant and turns the fan on, a new thermostat fitted with the coolant still over 112 °C does not keep its code cleared, a failed pedal sensor reads a quarter of the first sensor’s volts where a healthy one reads half, and a misfire stores no code until its monitor has counted, the count climbing to 200 and stopping',
   run: async (context) => {
-    const { expect } = context;
+    const { page, expect } = context;
     await startCar(context);
     const lab = await openCarLab(context);
     await goToStep(context, lab, 'Service');
@@ -2004,6 +2004,26 @@ const serviceLiveData: Step = {
     await expect(liveData(lab)).toBeVisible({ timeout: MAP_WAIT_MS });
     expect(await controllerStatus(lab)).toMatchObject({ 'Check engine light': 'off', 'Stored codes': '0' });
     await expect(troubleCodes(lab)).toContainText('No codes stored.');
+
+    // One clock: at 10× the drive's time moves about ten seconds a second while Service is open, where a second clock
+    // would make it twenty, and it stands still while a step that does not read the drive is open. Frames longer than
+    // the clock's 0.1 s are cut short, so a slow runner reads less than ten.
+    await clockButton(lab, '10×').click();
+    const rate = await liveData(lab).evaluate(async card => {
+      const read = (): number => Number(/Drive time ([\d,]+) s/.exec(card.textContent!)![1].replaceAll(',', ''));
+      const [from, started] = [read(), performance.now()];
+      await new Promise(done => setTimeout(done, 3000));
+      return (read() - from) / ((performance.now() - started) / 1000);
+    });
+    expect(rate).toBeGreaterThan(5);
+    expect(rate).toBeLessThan(15);
+    const driveSeconds = async (): Promise<number> => numberIn((await liveData(lab).getByText(/^Drive time/).textContent())!);
+    const left = await driveSeconds();
+    await goToStep(context, lab, 'The car and its parts');
+    // Two seconds away would be 20 s of drive time with the clock running.
+    await page.waitForTimeout(2000);
+    await goToStep(context, lab, 'Service');
+    expect(await driveSeconds() - left).toBeLessThan(5);
 
     // Paused, the scan tool and the cluster read the same moment of the one drive.
     await clockButton(lab, 'Paused').click();
@@ -2071,7 +2091,7 @@ const serviceLiveData: Step = {
 
 const serviceSchedule: Step = {
   id: 'car.service-schedule',
-  title: 'The Service step’s maintenance schedule, the Kia Gamma 1.6 MPI’s, calls a new car in at 15,000 km; dragging its odometer line to 40,000 km brings the next visit to 45,000 km, which replaces the oil and the air filter, the slider’s arrow keys move it 1,000 km a press to the 60,000 km visit, which replaces four parts and inspects seven, and in US units it reads miles',
+  title: 'The Service step’s maintenance schedule, the Kia Gamma 1.6 MPI’s, calls a new car in at 15,000 km; dragging its odometer line to 40,000 km brings the next visit to 45,000 km, which replaces the oil and the air filter, the slider’s arrow keys move it 1,000 km a press to the 60,000 km visit, which replaces four parts and inspects seven, dragged past either end of the chart it stops at 240,000 km and at 0 km, and in US units it reads miles',
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
@@ -2119,6 +2139,26 @@ const serviceSchedule: Step = {
     expect(await visitLines(lab, 'Inspect at 60,000 km')).toEqual(['Air filter', 'Radiator, coolant hoses and water pump', 'Crankcase ventilation hoses', 'Drive shafts and their boots',
       'Parking brake', 'Fuel lines, vapor hoses and filler cap', EVERY_VISIT]);
     await odometer(lab).press('Home');
+    expect((await nextVisit(lab))['Next visit']).toBe('15,000 km — in 15,000 km');
+
+    // Dragged on past either end of the chart, the odometer stops at its end: 240,000 km, then 0 km. The slider's keys
+    // scrolled the chart's top above the window, so it is found again and pressed near its foot, above the slider.
+    const chart = (await schedule(lab).locator('.car-lab-schedule-drag').boundingBox())!;
+    const chartAt = (km: number): number => chart.x + chart.width * km / 240_000;
+    const foot = chart.y + chart.height - 20;
+    const lineAt = async (): Promise<number> => {
+      const box = (await schedule(lab).locator('.car-lab-schedule-odometer').boundingBox())!;
+      return box.x + box.width / 2;
+    };
+    await page.mouse.move(chartAt(200_000), foot);
+    await page.mouse.down();
+    await page.mouse.move(chart.x + chart.width + 30, foot, { steps: 6 });
+    await expect(odometer(lab)).toHaveAttribute('aria-valuetext', '240,000 km');
+    expect(Math.abs(await lineAt() - chartAt(240_000))).toBeLessThanOrEqual(2);
+    await page.mouse.move(chart.x - 30, foot, { steps: 12 });
+    await page.mouse.up();
+    await expect(odometer(lab)).toHaveAttribute('aria-valuetext', '0 km');
+    expect(Math.abs(await lineAt() - chartAt(0))).toBeLessThanOrEqual(2);
     expect((await nextVisit(lab))['Next visit']).toBe('15,000 km — in 15,000 km');
     await lab.getByRole('button', { name: 'Close car lab' }).click();
 
