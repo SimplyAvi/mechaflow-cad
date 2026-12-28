@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent, type SetStateAction } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent, type SetStateAction } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
 import { Card, clamp, display, fixed, percent, rpmText, whole, type Display } from './charts';
@@ -360,11 +360,15 @@ export function Simulating({ progress, why = 'The drive needs the engine’s tor
 
 export type SessionSetter = Dispatch<SetStateAction<DriveSession | null>>;
 
+/** The drive's clock is held, as it is while the car lab's tab is not the one shown, so the drive waits where it was. */
+export const DriveHeld = createContext(false);
+
 /** Starts the drive once the engine's map is in, and runs its clock while the step that calls it is open. The Drive it
  * and Service steps both read the one drive, and only one of them is open at a time, so only one clock runs. */
 export function useDriveSession(design: CarDesign, map: MapProgress['map'], session: DriveSession | null, onSession: SessionSetter): void {
   const ready = session !== null;
   const rate = session?.rate ?? 0;
+  const held = useContext(DriveHeld);
 
   useEffect(() => {
     if (!map || ready) return;
@@ -374,7 +378,7 @@ export function useDriveSession(design: CarDesign, map: MapProgress['map'], sess
 
   // Each frame moves the drive on by the frame's time at the chosen rate.
   useEffect(() => {
-    if (!ready || rate === 0) return;
+    if (!ready || rate === 0 || held) return;
     let last = performance.now();
     let frame = requestAnimationFrame(function tick(now: number) {
       const seconds = Math.min((now - last) / 1000, MOST_FRAME_S) * rate;
@@ -383,7 +387,7 @@ export function useDriveSession(design: CarDesign, map: MapProgress['map'], sess
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, rate, onSession]);
+  }, [ready, rate, held, onSession]);
 }
 
 /** The drive's clock: how fast it runs, and how long the drive has gone on. */

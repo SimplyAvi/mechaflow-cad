@@ -1,3 +1,4 @@
+import { CarFront } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import materials from '../../schema/materials.json';
 import { useUnits } from '../units/UnitsContext';
@@ -16,23 +17,29 @@ import { statusText, type PartSize } from '../print/printerFit';
 
 const kindName = { part: 'Part', assembly: 'Assembly' } as const;
 
-export function DocumentTabs({ documents, locked = false, onClose }: { documents: Documents; locked?: boolean; onClose: (id: string) => void }) {
+/** The car lab's tab beside the documents': whether it is the one shown, and what pressing it, a document's tab or its close does. */
+export interface LabTab { shown: boolean; onShow: () => void; onHide: () => void; onClose: () => void }
+
+export function DocumentTabs({ documents, locked = false, onClose, lab = null }: { documents: Documents; locked?: boolean; onClose: (id: string) => void; lab?: LabTab | null }) {
   const { tabs, active } = documents;
   // Switching or closing mid-sketch would drop the drawing.
   const busy = documents.busy || locked;
   const current = useRef<HTMLLIElement>(null);
-  const activeId = active?.file.document.id;
+  // While the car lab's tab is shown, no document's tab is the current one.
+  const shown = lab?.shown ? null : active;
+  const activeId = lab?.shown ? 'car-lab' : active?.file.document.id;
   // The strip scrolls on narrow screens; the active tab must stay in sight.
   useEffect(() => { current.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [activeId]);
   return <nav className="document-tabs" aria-label="Open documents">
     {/* Named so the strip of documents is not taken for the design tree below it. */}
     <span className="document-tabs-label" aria-hidden="true">Open</span>
-    {!tabs.length && <span className="document-tabs-empty">No document open</span>}
+    {!tabs.length && !lab && <span className="document-tabs-empty">No document open</span>}
     <ul>
       {tabs.map(tab => {
         const { id, name, kind } = tab.file.document, state = saveState(tab);
-        return <li key={id} ref={tab === active ? current : undefined} className={tab === active ? 'is-active' : ''}>
-          <button type="button" className="document-tab" aria-current={tab === active ? 'page' : undefined} disabled={busy} onClick={() => documents.activate(id)}>
+        return <li key={id} ref={tab === shown ? current : undefined} className={tab === shown ? 'is-active' : ''}>
+          <button type="button" className="document-tab" aria-current={tab === shown ? 'page' : undefined} disabled={busy}
+            onClick={() => { documents.activate(id); lab?.onHide(); }}>
             <span className={`kind-glyph kind-${kind}`} aria-hidden="true" />
             <span className="document-tab-name">{name}</span>
             <span className="sr-only">, {kindName[kind]}{state === 'Saved' ? '' : `, ${state.toLowerCase()}`}</span>
@@ -41,6 +48,13 @@ export function DocumentTabs({ documents, locked = false, onClose }: { documents
           <button type="button" className="document-close" aria-label={`Close ${name}`} disabled={busy} onClick={() => onClose(id)}>×</button>
         </li>;
       })}
+      {lab && <li ref={lab.shown ? current : undefined} className={lab.shown ? 'is-active' : ''}>
+        <button type="button" className="document-tab" aria-current={lab.shown ? 'page' : undefined} disabled={busy} onClick={lab.onShow}>
+          <CarFront className="lab-glyph" size={14} aria-hidden="true" />
+          <span className="document-tab-name">Car lab</span>
+        </button>
+        <button type="button" className="document-close" aria-label="Close Car lab" disabled={busy} onClick={lab.onClose}>×</button>
+      </li>}
     </ul>
   </nav>;
 }

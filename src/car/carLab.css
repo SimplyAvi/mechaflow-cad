@@ -1,20 +1,21 @@
-/* The car lab: a page over the workspace, in the colours of the other pages over it (sourcing.css). */
-.car-lab { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #eef1f4; color: #263444; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+/* The car lab: a document tab of the workspace, shown in the stage's place under the ribbon, in the colours of the pages
+   over the workspace (sourcing.css). */
+.car-lab { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); background: #eef1f4; color: #263444; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+/* Hidden, the lab stays laid out, out of sight and reach, as the stage is behind it: the page and the rail keep where
+   they were scrolled to, and the charts their widths, for when its tab is shown again. */
+.car-lab[hidden] { display: grid; visibility: hidden; }
 .car-lab:focus { outline: none; }
 .car-lab :focus-visible { outline: 2px solid #225f9f; outline-offset: 2px; }
 .car-lab :is(h2, h3, h4, p, dl, dd, figure) { margin: 0; }
 .car-lab button { min-height: 32px; padding: 4px 12px; border: 1px solid #d4dce4; border-radius: 5px; background: white; color: inherit; font: inherit; cursor: pointer; transition: background-color 90ms ease-out; }
 .car-lab button:hover { background: #e7edf3; }
-.car-lab button.primary, .car-lab .car-lab-close { border-color: #263444; background: #263444; color: white; }
-.car-lab button.primary:hover, .car-lab .car-lab-close:hover { background: #3a4b60; }
-
-.car-lab-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; border-bottom: 1px solid #d4dce4; background: #fbfcfd; }
-.car-lab-bar h2 { font-size: 15px; }
-.car-lab-bar .car-lab-close { margin-left: auto; }
+.car-lab button.primary { border-color: #263444; background: #263444; color: white; }
+.car-lab button.primary:hover { background: #3a4b60; }
 .car-lab .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .car-lab-kicker { color: #225f9f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 
 .car-lab-body { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 0; }
+.car-lab-body.is-railless { grid-template-columns: minmax(0, 1fr); }
 .car-lab-rail { overflow: auto; padding: 14px 10px; border-right: 1px solid #d4dce4; background: #f7f9fb; }
 .car-lab-rail .car-lab-kicker { padding: 0 8px 8px; color: #596a7c; }
 .car-lab-rail ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -38,9 +39,16 @@
 .car-lab-purpose { max-width: 720px; font-size: 14px; }
 .car-lab-going { max-width: 720px; padding: 8px 12px; border-left: 3px solid #225f9f; background: #e8eef5; }
 .car-lab-try { padding: 12px 14px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
-.car-lab-try ol { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: try; }
-.car-lab-try li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; counter-increment: try; }
-.car-lab-try li::before { content: counter(try); display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #263444; color: white; font-size: 11px; font-weight: 600; }
+.car-lab-try { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px; }
+.car-lab-try ol { grid-column: 1 / -1; display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.car-lab-try li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+/* An item's number gives way to a tick once it is done, in the green of a step done in the rail. */
+.car-lab-try-mark { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #263444; color: white; font-size: 11px; font-weight: 600; }
+.car-lab-try .is-done .car-lab-try-mark { background: #1f7a4d; }
+.car-lab-try .is-done > span:last-child { color: #44535f; }
+
+/* The lab's part of the workspace's status line, which reads it one item after the other. */
+.car-lab-status-line > span + span::before { content: "·"; margin: 0 8px; }
 .car-lab-step-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 28px; padding-top: 12px; border-top: 1px solid #d4dce4; }
 .car-lab-step-foot p { flex: 1; min-width: 200px; }
 .car-lab-page h3 { margin-top: 24px; padding-bottom: 5px; border-bottom: 2px solid #263444; font-size: 15px; }
@@ -277,6 +285,10 @@
 
 @media (max-width: 760px) {
   .car-lab-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .car-lab-body.is-railless { grid-template-rows: minmax(0, 1fr); }
+  /* The status line keeps where the lab is and how much of its Try this is done, each whole, on two lines if need be. */
+  .car-lab-status-line > :not(.is-where, .is-try) { display: none; }
+  .car-lab-status-line { display: flex; flex-wrap: wrap; }
   .car-lab-rail { padding: 8px; border-right: 0; border-bottom: 1px solid #d4dce4; }
   .car-lab-rail .car-lab-kicker { display: none; }
   .car-lab-rail ol { display: flex; gap: 4px; overflow-x: auto; }

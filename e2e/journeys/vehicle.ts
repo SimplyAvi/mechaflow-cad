@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import type { Journey, Step, StepContext } from '../gate/types';
 import { parseCsv } from '../../src/csv';
 import * as shared from './shared';
@@ -292,6 +292,11 @@ const goToStep = async ({ expect }: StepContext, lab: Locator, step: CarLabStep)
   await expect(carLabStep(lab, step)).toHaveAttribute('aria-current', 'step');
 };
 
+/** The car lab's tab among the open documents. */
+const labTab = (page: Page): Locator => page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: 'Car lab', exact: true });
+/** Closes the car lab with its tab's close button. */
+const closeCarLab = (lab: Locator): Promise<void> => lab.page().getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: 'Close Car lab' }).click();
+
 /** The car lab opens at its first step. */
 const openCarLab = async ({ page, expect }: StepContext): Promise<Locator> => {
   await shared.ribbonTab(page, 'Analyze');
@@ -404,7 +409,7 @@ const partsList: Step = {
     for (const row of (await lights.all()).slice(1)) expect((await row.getByRole('cell').last().innerText()).trim()).not.toBe('');
     await goToStep(context, lab, 'Service');
     await expect(lab.getByRole('list', { name: 'Service points' }).getByRole('heading', { name: 'On-board diagnostics connector, SAE J1962' })).toBeVisible();
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
     await expect(lab).toBeHidden();
     await expect(page.getByRole('main', { name: '3D workspace' })).toBeVisible();
   },
@@ -459,7 +464,7 @@ const partsDownload: Step = {
     expect(Math.round(json.totals.massKg)).toBe(kilograms(totals['Curb mass']));
     // The step asks for a system opened and a part picked, which a download is neither of.
     await expect(carLabStep(lab, 'The car and its parts')).not.toHaveAccessibleName(/, done/);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -533,7 +538,7 @@ const partsViews: Step = {
     await header.getByRole('button').click();
     await expect(header).not.toHaveAttribute('aria-sort');
     expect((await flattenedLines(lab)).map(line => line.number)).toEqual(shown.map(line => line.number));
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -616,7 +621,7 @@ const partsSearch: Step = {
     await tableView(lab, 'Structured').click();
     await expect(systemRows(lab)).toHaveCount(carSystems.length);
     await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true })).toHaveText([/^Engine/]);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -745,7 +750,7 @@ const partsModel: Step = {
     expect([body.system, body.elsewhere]).toEqual(['body', 0]);
     expect(body.lit).toBeGreaterThan(0);
     expect(body.lit).toBe(body.faces);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -805,7 +810,7 @@ const engineSheet: Step = {
     await expect(carLabStep(lab, 'The car and its parts')).toHaveAttribute('aria-current', 'step');
     const engineLines = (await screenLines(lab)).filter(line => line.system === 'Engine');
     expect(inAssemblies).toBe(engineLines.length);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -824,7 +829,7 @@ const inWindow = async (context: StepContext, size: WindowSize, step: CarLabStep
     const lab = await openCarLab(context);
     await goToStep(context, lab, step);
     await run(lab);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   } finally {
     await page.setViewportSize(full);
   }
@@ -1132,7 +1137,7 @@ const engineSimulation: Step = {
       await mapTorque.press('End');
       await onTheLine(`${row.rpm.toLocaleString('en-US')} rpm`, row);
     }
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1209,7 +1214,7 @@ const engineCycle: Step = {
     expect(idle.pumping).toBeGreaterThan(light.pumping);
     expect(numberIn(idle.gives.Torque)).toBeLessThan(numberIn(light.gives.Torque));
     await expect(lab.getByRole('tabpanel')).not.toContainText(/measured/i);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1339,7 +1344,7 @@ const dragBuildUp: Step = {
     await expect(spoiler).toHaveAttribute('aria-valuetext', 'in line with the roof');
     expect(await car()).toEqual(start);
     expect(await shares()).toEqual(designed);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1369,7 +1374,7 @@ const topSpeed: Step = {
     expect(us['0 to 60 mph']).toBe('10.6 s');
     // 1.1575 kg/m³ of air is 1.1575 × 0.3048³ m³ in a cubic foot ÷ 0.4536 kg in a pound = 0.0723 lb/ft³.
     await expect(gearCard(inUs)).toContainText('the air is the engine’s test air, 0.0723 lb/ft³.');
-    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(inUs);
     await system.selectOption({ label: 'Metric' });
     await expect(system).toHaveValue('metric');
 
@@ -1472,7 +1477,7 @@ const topSpeed: Step = {
 
     await lab.getByRole('button', { name: 'Next: Fuel on drive cycles' }).click();
     await expect(carLabStep(lab, 'Fuel on drive cycles')).toHaveAttribute('aria-current', 'step');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1549,7 +1554,7 @@ const fuelCycles: Step = {
     // 23,266 m is 14.46 miles, and the 50 L tank 13.2 gallons.
     await expect(inUs).toContainText('WLTC class 3b: 1,800 s over 14.46 mi');
     expect(usNotes['Range on a full tank']).toBe('on 13.2 gal');
-    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(inUs);
     await system.selectOption({ label: 'Metric' });
     await expect(system).toHaveValue('metric');
 
@@ -1569,7 +1574,7 @@ const fuelCycles: Step = {
     expect(Math.abs(numberIn(us['Fuel for the cycle']) - numberIn(wltc['Fuel for the cycle']) / GALLON_L)).toBeLessThanOrEqual(0.005 / GALLON_L + 0.0005);
     await expect(carLabStep(lab, 'Fuel on drive cycles')).toContainText(`${wltc['Fuel use']} on the WLTC`);
     const tryThis = lab.getByRole('complementary', { name: 'Try this' });
-    await expect(tryThis).toContainText(`Read the WLTC: ${wltc['Fuel use']}, ${wltc['Carbon dioxide']} of carbon dioxide and ${wltc['Range on a full tank']} on a full tank.`);
+    await expect(tryThis).toContainText(`The WLTC takes ${wltc['Fuel use']}, ${wltc['Carbon dioxide']} of carbon dioxide and ${wltc['Range on a full tank']} on a full tank.`);
 
     // The WLTC's phases as table A1/12 publishes them: 589, 433, 455 and 323 s over 3,095, 4,756, 7,162 and 8,254 m, up
     // to 56.5, 76.6, 97.4 and 131.3 km/h. Their fuel, each over its own length, comes to the whole cycle's.
@@ -1618,7 +1623,7 @@ const fuelCycles: Step = {
 
     await lab.getByRole('button', { name: 'Next: Drive it' }).click();
     await expect(carLabStep(lab, 'Drive it')).toHaveAttribute('aria-current', 'step');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
 
     // The EPA cycles in US customary, over the miles the EPA publishes, each in the mpg its metric figures gave as a note.
     await system.selectOption({ label: 'US customary' });
@@ -1636,7 +1641,7 @@ const fuelCycles: Step = {
       expect(figures['Carbon dioxide']).toMatch(/^\d+ g\/mi$/);
       expect(figures['Range on a full tank']).toMatch(/^\d+ mi$/);
     }
-    await epaInUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(epaInUs);
     // The project keeps its unit system for the steps after this one, once the footer says it is written.
     await system.selectOption({ label: 'Metric' });
     await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
@@ -1838,7 +1843,7 @@ const fuelMap: Step = {
     await dragLine(area.x - 40);
     await expect(shiftUp).toHaveAttribute('aria-valuetext', '1,438 rpm, the rule’s least');
     expect(await fuelUse()).toBe(asDesigned.fuel);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1945,7 +1950,7 @@ const driveCruise: Step = {
     await cruiseButton(inUs, 'SET −').click();
     await cruiseButton(inUs, 'SET −').click();
     await expect.poll(() => reading(inUs, 'Cruise control')).toBe('Cruise 61');
-    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(inUs);
     await system.selectOption({ label: 'Metric' });
     await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
 
@@ -2018,7 +2023,7 @@ const driveCruise: Step = {
     await cruiseButton(lab, 'SET −').click();
     await expect(controlsNotice(lab)).toHaveText('Cruise control holds no speed under 30 km/h.');
     expect(await reading(lab, 'Cruise control')).toBe('Cruise 30');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2063,7 +2068,7 @@ const driveTakeover: Step = {
 
     await lab.getByRole('button', { name: 'Next: Service' }).click();
     await expect(carLabStep(lab, 'Service')).toHaveAttribute('aria-current', 'step');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2135,7 +2140,7 @@ const driveFaults: Step = {
     await expect(controlsNotice(lab)).toHaveText('Cruise control is off while the accelerator pedal’s sensors disagree (P2138).');
     expect(await codes()).toEqual(['P2138']);
     await litByPart(context, lab, 'Accelerator pedal with two position sensors');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2210,7 +2215,7 @@ const driveManual: Step = {
     await clockButton(lab, 'Real time').click();
     await page.waitForTimeout(1500);
     expect(await speedOf(lab)).toBeLessThanOrEqual(6);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2356,7 +2361,7 @@ const serviceCodes: Step = {
     expect(await litLights(lab)).not.toContainEqual(expect.stringMatching(/^Check engine/));
     await expect(controllerLog(lab).filter({ hasText: 'Trouble codes cleared: P0303' }).first()).toContainText('Clear codes pressed in Service: the check engine light goes off and each monitor starts again');
     await expect(controllerLog(lab).filter({ hasText: 'Fault repaired: Misfire, cylinder 3' })).toContainText('its code stays stored until Clear codes in Service, or Stop and reset, erases it');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2455,7 +2460,7 @@ const serviceLiveData: Step = {
     const cut = await time();
     await expect.poll(time, { timeout: DRIVE_WAIT_MS }).toBeGreaterThanOrEqual(cut + 30);
     expect(await live(lab, 'Cylinder 3 misfires')).toBe('200');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2484,7 +2489,9 @@ const serviceSchedule: Step = {
     expect(await visitLines(lab, 'Replace at 15,000 km')).toEqual(['Engine oil and filter']);
     expect(await visitLines(lab, 'Inspect at 15,000 km')).toEqual(['Air filter', 'Brake and clutch fluid', EVERY_VISIT]);
 
-    // Dragged along the chart to 40,000 km, a sixth of its 240,000 km.
+    // Dragged along the chart to 40,000 km, a sixth of its 240,000 km. The lab shows under the ribbon, where the chart
+    // starts below the window.
+    await schedule(lab).locator('.car-lab-schedule-drag').scrollIntoViewIfNeeded();
     const area = (await schedule(lab).locator('.car-lab-schedule-drag').boundingBox())!;
     const xAt = (km: number): number => area.x + area.width * km / 240_000;
     await page.mouse.move(xAt(10_000), area.y + 40);
@@ -2530,7 +2537,7 @@ const serviceSchedule: Step = {
     await expect(odometer(lab)).toHaveAttribute('aria-valuetext', '0 km');
     expect(Math.abs(await lineAt() - chartAt(0))).toBeLessThanOrEqual(2);
     expect((await nextVisit(lab))['Next visit']).toBe('15,000 km — in 15,000 km');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
 
     // In US units, in miles: 15,000 km is 9,321 mi, and 25,000 mi is 40,234 km, so the next visit is 45,000 km, 27,962 mi.
     const system = page.getByRole('combobox', { name: 'Unit system' });
@@ -2542,7 +2549,7 @@ const serviceSchedule: Step = {
     await odometer(inUs).fill('25000');
     await expect(odometer(inUs)).toHaveAttribute('aria-valuetext', '25,000 mi');
     expect(await nextVisit(inUs)).toEqual({ 'Next visit': '27,962 mi — in 2,962 mi', 'The visit after': '37,282 mi' });
-    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(inUs);
     await system.selectOption({ label: 'Metric' });
     await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
   },
@@ -2607,4 +2614,557 @@ export const carService: Journey = {
   id: 'car-service',
   title: 'MF-1 car in the car lab: reading and clearing its trouble codes, its live data and its maintenance schedule',
   steps: [serviceCodes, serviceLiveData, serviceSchedule, serviceNarrow],
+};
+
+/* The car lab in a document tab of its own beside the design's, with a ribbon tab of its own commands, its line in the
+ * status bar, and Try this items that tick themselves once what they ask is done, built from the approved design for
+ * the lab's tab and guide. */
+
+const documentStrip = (page: Page): Locator => page.getByRole('navigation', { name: 'Open documents' });
+/** The tab of the car the steps start, named from the sentence it was asked with. */
+const carTab = (page: Page): Locator => documentStrip(page).getByRole('button', { name: /^Road car\b.*, Assembly/ });
+const ribbonTabs = (page: Page): Locator => page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('tab');
+const workspace = (page: Page): Locator => page.getByRole('main', { name: '3D workspace' });
+/** The lab's line in the status bar, an item at a time, shown or not. */
+const labLine = (page: Page): Locator => page.getByRole('contentinfo').locator('.car-lab-status-line > span');
+const tryList = (lab: Locator): Locator => lab.getByRole('complementary', { name: 'Try this' });
+const tryItems = (lab: Locator): Locator => tryList(lab).getByRole('listitem');
+/** Text as a regular expression that matches it alone. */
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** What a Try this item says, without its number or the word Done a screen reader hears once it is ticked. */
+const trySays = async (lab: Locator, position: number): Promise<string> =>
+  (await tryItems(lab).nth(position).locator(':scope > span').nth(1).textContent())!.replace(/ Done\.$/, '');
+
+/** Each Try this item of the step shown is ticked or not, in the order listed: a ticked item reads Done to a screen
+ * reader and shows a check mark where its number was, and the list and the status line count them. */
+const expectTicked = async ({ page, expect }: StepContext, lab: Locator, expected: boolean[]): Promise<void> => {
+  const items = tryItems(lab);
+  await expect(items).toHaveCount(expected.length);
+  await expect.poll(async () => (await items.allTextContents()).map(text => text.endsWith(' Done.'))).toEqual(expected);
+  for (const [position, done] of expected.entries()) {
+    const mark = items.nth(position).locator('.car-lab-try-mark');
+    if (done) await expect(mark.locator('svg')).toHaveCount(1);
+    else await expect(mark).toHaveText(String(position + 1));
+  }
+  const count = `${expected.filter(Boolean).length} of ${expected.length} done`;
+  await expect(tryList(lab).getByText(/^\d+ of \d+ done$/)).toHaveText(count);
+  await expect(labLine(page).filter({ hasText: /^Try this: / })).toHaveText(`Try this: ${count}`);
+};
+
+const labTabStep: Step = {
+  id: 'car.lab-tab',
+  title: 'Car lab opens in a document tab of its own beside the design’s, filling the workspace; the design’s tab brings the 3D workspace back and the lab’s tab the lab as it was left, scrolled where it was, its drive waiting meanwhile; Car lab pressed again shows the same tab, neither the design’s keys nor Escape reach past the lab, closing its tab leaves the 3D workspace with the focus, and closing the design’s tab while the lab is shown leaves the focus in the lab',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await expect(documentStrip(page).getByRole('listitem')).toHaveCount(2);
+    await expect(labTab(page)).toHaveAttribute('aria-current', 'page');
+    await expect(carTab(page)).not.toHaveAttribute('aria-current');
+    await expect(lab).toBeFocused();
+    // The lab takes the 3D workspace's place: the window's width, from under the tabs to the status bar.
+    await expect(workspace(page)).toBeHidden();
+    const box = (await lab.boundingBox())!, strip = (await documentStrip(page).boundingBox())!, bar = (await page.getByRole('contentinfo').boundingBox())!;
+    expect([box.x, box.width]).toEqual([0, page.viewportSize()!.width]);
+    expect(box.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+    expect(box.y + box.height).toBeCloseTo(bar.y, 0);
+
+    // Left with a search typed, a part picked and the engine's Cycle view open.
+    await partSearch(lab).fill('coil');
+    await lineRows(partsOf(lab, 'Engine')).first().click();
+    await expect(carModel(lab).getByRole('img')).toHaveAccessibleName('The MF-1 as a see-through sketch, with Engine lit');
+    await goToStep(context, lab, 'Engine');
+    await engineView(lab, 'Cycle').click();
+    const stepPage = lab.locator('.car-lab-page');
+    await stepPage.evaluate(element => element.scrollTo({ top: 300 }));
+    await expect.poll(() => stepPage.evaluate(element => element.scrollTop)).toBe(300);
+
+    // The design's tab shows the design, with its tree, and keeps the lab's tab.
+    await carTab(page).click();
+    await expect(lab).toBeHidden();
+    await expect(workspace(page)).toBeVisible();
+    await expect(carTab(page)).toHaveAttribute('aria-current', 'page');
+    await expect(labTab(page)).not.toHaveAttribute('aria-current');
+    const tree = page.getByRole('complementary', { name: 'Model' });
+    await expect(tree).toBeVisible();
+
+    // The lab's tab shows it as it was left, scrolled where it was.
+    await labTab(page).click();
+    await expect(lab).toBeVisible();
+    expect(await stepPage.evaluate(element => element.scrollTop)).toBe(300);
+    await expect(carLabStep(lab, 'Engine')).toHaveAttribute('aria-current', 'step');
+    await expect(engineView(lab, 'Cycle')).toHaveAttribute('aria-selected', 'true');
+    await goToStep(context, lab, 'The car and its parts');
+    await expect(partSearch(lab)).toHaveValue('coil');
+    await expect(carModel(lab).getByRole('img')).toHaveAccessibleName('The MF-1 as a see-through sketch, with Engine lit');
+
+    // The design's keys stay with the design: T would close its tree. Escape leaves the lab open.
+    await lab.focus();
+    for (const key of ['t', 'Escape']) await page.keyboard.press(key);
+    await expect(lab).toBeVisible();
+    await expect(labTab(page)).toHaveAttribute('aria-current', 'page');
+
+    // The drive waits while the lab's tab is not the one shown, and goes on when it is again.
+    await goToStep(context, lab, 'Drive it');
+    await expect(cluster(lab)).toBeVisible({ timeout: MAP_WAIT_MS });
+    await clockButton(lab, '60×').click();
+    // Read while the lab is hidden as well.
+    const driveTime = page.getByRole('region', { name: 'Car lab', includeHidden: true }).getByText(/^Drive time [\d,]+ s$/);
+    const seconds = async (): Promise<number> => numberIn((await driveTime.textContent())!);
+    await expect.poll(seconds, { timeout: DRIVE_WAIT_MS }).toBeGreaterThan(0);
+    await carTab(page).click();
+    await expect(tree).toBeVisible();
+    const left = await seconds();
+    // A second here is a minute of the drive at 60 times, were its clock still running.
+    await page.waitForTimeout(1000);
+    expect(await seconds()).toBe(left);
+    await labTab(page).click();
+    await expect.poll(seconds, { timeout: DRIVE_WAIT_MS }).toBeGreaterThan(left);
+
+    // Car lab pressed on the design's Analyze tab shows the one lab, as it was.
+    await carTab(page).click();
+    await shared.ribbonTab(page, 'Analyze');
+    await shared.documentCommand(page, 'Car lab').click();
+    await expect(documentStrip(page).getByRole('listitem')).toHaveCount(2);
+    await expect(labTab(page)).toHaveAttribute('aria-current', 'page');
+    await expect(carLabStep(lab, 'Drive it')).toHaveAttribute('aria-current', 'step');
+
+    // Closed, the lab's tab is gone and the focus is in the 3D workspace; opened again, the lab starts afresh.
+    await closeCarLab(lab);
+    await expect(lab).toBeHidden();
+    await expect(documentStrip(page).getByRole('listitem')).toHaveCount(1);
+    await expect(workspace(page)).toBeVisible();
+    await expect(page.getByRole('application', { name: '3D viewport' })).toBeFocused();
+    const again = await openCarLab(context);
+    await expect(partSearch(again)).toHaveValue('');
+
+    // The design's tab closed while the lab is shown leaves the focus in the lab, not on the hidden design's viewport.
+    await documentStrip(page).getByRole('button', { name: 'Close Road car', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Close without saving?' }).getByRole('button', { name: 'Discard changes' }).click();
+    await expect(documentStrip(page).getByRole('listitem')).toHaveCount(1);
+    await expect(again).toBeFocused();
+    await closeCarLab(again);
+  },
+};
+
+/** The lab's commands on the ribbon, by group. */
+const LAB_COMMANDS = { Guide: ['Steps', 'Restart'], Export: ['Parts CSV', 'Parts JSON'], Rationale: ['Decisions'] } as const;
+const labCommand = (page: Page, name: string): Locator => shared.documentCommand(page, name);
+
+const labRibbon: Step = {
+  id: 'car.lab-ribbon',
+  title: 'While the lab’s tab is shown the ribbon has one tab, Car lab, with Steps, Restart, Parts CSV, Parts JSON and Decisions, each an icon with its label: Steps hides and shows the steps, the two exports download the same files as the step’s own buttons, Decisions opens the design decisions of step 1, and Restart starts the lab over with no step done and no Try this item ticked; the design’s tab brings its own ribbon tabs back, at the one picked before',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await expect(ribbonTabs(page)).toHaveText(['Car lab']);
+    // Pressed, the lab's one tab leaves the design's Analyze tab, which opened the lab, as the design's pick.
+    await ribbonTabs(page).first().click();
+    const toolbar = page.getByRole('toolbar', { name: 'CAD commands' });
+    for (const [group, names] of Object.entries(LAB_COMMANDS)) {
+      await expect(toolbar.getByRole('group', { name: group }).getByRole('button')).toHaveText([...names]);
+      for (const name of names) await expect(labCommand(page, name).locator('svg'), name).toHaveCount(1);
+    }
+
+    // Steps hides the step rail, and the model with it, and shows them again.
+    const rail = lab.getByRole('navigation', { name: 'Car lab steps' });
+    await expect(labCommand(page, 'Steps')).toHaveAttribute('aria-pressed', 'true');
+    await labCommand(page, 'Steps').click();
+    await expect(rail).toBeHidden();
+    await expect(carModel(lab)).toBeHidden();
+    await expect(labCommand(page, 'Steps')).toHaveAttribute('aria-pressed', 'false');
+    await labCommand(page, 'Steps').click();
+    await expect(rail).toBeVisible();
+    await expect(labCommand(page, 'Steps')).toHaveAttribute('aria-pressed', 'true');
+
+    // Each export is the very file the step's own button downloads.
+    const saved = async (button: Locator, file: string, as: string): Promise<string> => {
+      const download = page.waitForEvent('download');
+      await button.click();
+      const done = await download;
+      expect(done.suggestedFilename()).toBe(file);
+      await done.saveAs(outputPath(as));
+      return readFileSync(outputPath(as), 'utf8');
+    };
+    for (const [command, button, file] of [['Parts CSV', 'Download CSV', 'mf-1-v1-parts.csv'], ['Parts JSON', 'Download JSON', 'mf-1-v1-parts.json']] as const) {
+      const fromRibbon = await saved(labCommand(page, command), file, `ribbon-${file}`);
+      await expect(lab.getByRole('status')).toHaveText(`Downloaded ${file}`);
+      expect(fromRibbon).toBe(await saved(lab.getByRole('button', { name: button }), file, `step-${file}`));
+    }
+
+    // Decisions, from another step: step 1, at its decisions, the first one's summary taking the focus.
+    await goToStep(context, lab, 'Drag and top speed');
+    await labCommand(page, 'Decisions').click();
+    await expect(carLabStep(lab, 'The car and its parts')).toHaveAttribute('aria-current', 'step');
+    const decisions = lab.getByRole('list', { name: 'Design decisions' });
+    await expect(decisions.getByRole('listitem').first().locator('summary')).toBeFocused();
+    await expect(decisions).toBeInViewport();
+
+    // Restart, with the first step done and three of its items ticked, the download among them.
+    await decisions.getByRole('listitem').first().locator('summary').click();
+    await systemRow(lab, 'Engine').click();
+    await lineRows(partsOf(lab, 'Engine')).first().click();
+    await expect(carLabStep(lab, 'The car and its parts')).toHaveAccessibleName(/, done/);
+    await expectTicked(context, lab, [true, true, false, false, true]);
+    await goToStep(context, lab, 'Engine');
+    await labCommand(page, 'Restart').click();
+    await expect(carLabStep(lab, 'The car and its parts')).toHaveAttribute('aria-current', 'step');
+    await expect(carLabStep(lab, 'The car and its parts')).not.toHaveAccessibleName(/, done/);
+    await expectTicked(context, lab, [false, false, false, false, false]);
+    await expect(labLine(page).filter({ hasText: /steps done$/ })).toHaveText('0 of 6 steps done');
+    await expect(carModel(lab)).toContainText('Pick a part in the parts list of step 1 to light its system here.');
+
+    // The design's tab has the design's ribbon tabs, without the lab's.
+    await carTab(page).click();
+    await expect(ribbonTabs(page)).toHaveText(['Assembly', /^Analyze/]);
+    await expect(ribbonTabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(labCommand(page, 'Steps')).toHaveCount(0);
+    await labTab(page).click();
+    await expect(ribbonTabs(page)).toHaveText(['Car lab']);
+    await closeCarLab(lab);
+  },
+};
+
+const labStatus: Step = {
+  id: 'car.lab-status',
+  title: 'While the lab’s tab is shown the status bar names its step out of six, the steps done, the step’s Try this items ticked, that every figure is simulated and the design’s name and version, and keeps the units, following each change; the design’s tab brings back the design’s own line',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await expect(labLine(page)).toHaveText(['Car lab · step 1 of 6: The car and its parts', '0 of 6 steps done', 'Try this: 0 of 5 done',
+      'All figures simulated', 'MF-1 compact hatchback, version 1']);
+    await expect(page.locator('#viewport-instructions')).toHaveCount(0);
+
+    // The Engine step counts the Try this items of the view shown, and its simulation's progress shows until the map is in.
+    await goToStep(context, lab, 'Engine');
+    await expect(labLine(page).first()).toHaveText('Car lab · step 2 of 6: Engine');
+    await expect(labLine(page).filter({ hasText: /^Try this/ })).toHaveText('Try this: 0 of 2 done');
+    await lab.getByRole('figure', { name: /Intake open/ }).getByRole('slider', { name: /Intake cam advance/ }).fill('50');
+    await expect(labLine(page).filter({ hasText: /^Try this/ })).toHaveText('Try this: 1 of 2 done');
+    await engineView(lab, 'Curves and efficiency map').click();
+    await expect(lab.getByRole('region', { name: 'Efficiency map', exact: true })).toBeVisible({ timeout: MAP_WAIT_MS });
+    await expect(labLine(page).filter({ hasText: /^Simulating the engine/ })).toHaveCount(0);
+    await expect(labLine(page).filter({ hasText: /^Try this/ })).toHaveText('Try this: 0 of 3 done');
+
+    // A step done counts at once.
+    await goToStep(context, lab, 'The car and its parts');
+    await systemRow(lab, 'Brakes').click();
+    await lineRows(partsOf(lab, 'Brakes')).first().click();
+    await expect(labLine(page).filter({ hasText: /steps done$/ })).toHaveText('1 of 6 steps done');
+
+    // The units stay beside the lab's line, and the lab follows them.
+    const system = page.getByRole('combobox', { name: 'Unit system' });
+    await system.selectOption({ label: 'US customary' });
+    await expect(lab).toContainText(/\d lb/);
+    await expect(labLine(page).first()).toHaveText('Car lab · step 1 of 6: The car and its parts');
+    await system.selectOption({ label: 'Metric' });
+
+    await carTab(page).click();
+    await expect(labLine(page)).toHaveCount(0);
+    await expect(page.locator('#viewport-instructions')).toBeVisible();
+    await labTab(page).click();
+    await closeCarLab(lab);
+  },
+};
+
+const tryCar: Step = {
+  id: 'car.try-car',
+  title: 'Each of the first step’s five Try this items ticks itself once what it asks is done, and not before: a design decision opened, a line of the Engine system picked, Flattened sorted heaviest line first, the suggested search typed, which leaves the lines it says, and the list downloaded; the ticks stay through the other steps',
+  run: async (context) => {
+    const { expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await expectTicked(context, lab, [false, false, false, false, false]);
+
+    await lab.getByRole('list', { name: 'Design decisions' }).getByRole('listitem').first().locator('summary').click();
+    await expectTicked(context, lab, [true, false, false, false, false]);
+    // A line picked in another system is not the Engine's.
+    await systemRow(lab, 'Brakes').click();
+    await lineRows(partsOf(lab, 'Brakes')).first().click();
+    await expectTicked(context, lab, [true, false, false, false, false]);
+    await systemRow(lab, 'Engine').click();
+    await lineRows(partsOf(lab, 'Engine')).nth(3).click();
+    await expectTicked(context, lab, [true, true, false, false, false]);
+
+    await tableView(lab, 'Flattened').click();
+    const lineSort = allParts(lab).getByRole('columnheader', { name: /^Line/ });
+    await lineSort.getByRole('button').click();
+    await expect(lineSort).toHaveAttribute('aria-sort', 'descending');
+    await expectTicked(context, lab, [true, true, true, false, false]);
+    const heaviest = (await flattenedLines(lab))[0];
+    expect((await trySays(lab, 2)).toLowerCase()).toContain(`the heaviest line, ${heaviest.name.toLowerCase()} at `);
+
+    // Part of the word is not the search it suggests; the whole word leaves the lines it says.
+    await partSearch(lab).fill('alumin');
+    await expectTicked(context, lab, [true, true, true, false, false]);
+    await partSearch(lab).fill('aluminum');
+    await expectTicked(context, lab, [true, true, true, true, false]);
+    const [left] = numbersIn((await trySays(lab, 3)).split(': ')[1]!);
+    await expect(lineRows(allParts(lab))).toHaveCount(left);
+
+    const download = context.page.waitForEvent('download');
+    await lab.getByRole('button', { name: 'Download JSON' }).click();
+    await download;
+    await expectTicked(context, lab, [true, true, true, true, true]);
+
+    await goToStep(context, lab, 'Service');
+    await goToStep(context, lab, 'The car and its parts');
+    await expectTicked(context, lab, [true, true, true, true, true]);
+    await closeCarLab(lab);
+  },
+};
+
+const tryEngine: Step = {
+  id: 'car.try-engine',
+  title: 'The engine step’s Try this items tick themselves once done in each view: both cams turned their furthest on the design sheet, idle and full load on the cycle, and on the curves and map the torque peak read, the best point found and the cruising point the operating point starts at reached again, which the start alone does not tick',
+  run: async (context) => {
+    const { expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await goToStep(context, lab, 'Engine');
+
+    // The exhaust cam alone is the second item's half, and ticks nothing; the intake cam then ticks both.
+    const timing = lab.getByRole('figure', { name: /Intake open/ });
+    await expectTicked(context, lab, [false, false]);
+    await timing.getByRole('slider', { name: /Exhaust cam retard/ }).fill('40');
+    await expectTicked(context, lab, [false, false]);
+    await timing.getByRole('slider', { name: /Intake cam advance/ }).fill('50');
+    await expectTicked(context, lab, [true, true]);
+    await expect(timing.locator('strong')).toHaveText(`${numbersIn((await trySays(lab, 1)).split('overlap is ')[1]!)[0]}°`);
+
+    await engineView(lab, 'Cycle').click();
+    const speed = lab.getByRole('slider', { name: /^Engine speed/ });
+    const load = lab.getByRole('slider', { name: /^Load/ });
+    await expectTicked(context, lab, [false, false]);
+    await speed.press('Home');
+    await expectTicked(context, lab, [false, false]);
+    await load.press('Home');
+    await expectTicked(context, lab, [true, false]);
+    await speed.fill('2500');
+    await expectTicked(context, lab, [true, false]);
+    await load.press('End');
+    await expect(load).toHaveAttribute('aria-valuetext', '100 % of full-load torque');
+    await expectTicked(context, lab, [true, true]);
+
+    await engineView(lab, 'Curves and efficiency map').click();
+    const curves = lab.getByRole('region', { name: 'Full-load torque and power', exact: true });
+    const map = lab.getByRole('region', { name: 'Efficiency map', exact: true });
+    await expect(map).toBeVisible({ timeout: MAP_WAIT_MS });
+    // The operating point starts where the third item asks it moved to, and is not ticked for being there.
+    await expectTicked(context, lab, [false, false, false]);
+    const [peakRpm] = numbersIn(await trySays(lab, 0));
+    // The reading moves a simulated speed a press.
+    const toRead = curves.getByRole('slider', { name: /^Engine speed to read/ });
+    const peakText = `${peakRpm.toLocaleString('en-US')} rpm`;
+    await toRead.press('Home');
+    await expectTicked(context, lab, [false, false, false]);
+    for (let press = 0; press < 30 && await toRead.getAttribute('aria-valuetext') !== peakText; press++) await toRead.press('ArrowRight');
+    await expect(toRead).toHaveAttribute('aria-valuetext', peakText);
+    await expect(curves.locator('dl[aria-label="Peaks beside their targets"]')).toContainText(peakText);
+    await expectTicked(context, lab, [true, false, false]);
+
+    const mapSpeed = map.getByRole('slider', { name: /^Engine speed/ });
+    const mapTorque = map.getByRole('slider', { name: /^Torque/ });
+    const [bestRpm] = numbersIn((await trySays(lab, 1)).split('full-load line at ')[1]!);
+    await mapSpeed.fill(String(bestRpm));
+    await mapTorque.press('End');
+    await expectTicked(context, lab, [true, true, false]);
+    await expect(carLabStep(lab, 'Engine')).toHaveAccessibleName(/, done/);
+    await mapSpeed.fill('2000');
+    await mapTorque.fill('50');
+    await expectTicked(context, lab, [true, true, true]);
+    const efficiency = (await figuresIn(map.locator('dl[aria-label="The engine at the operating point"]')))['Brake efficiency'];
+    expect(await trySays(lab, 2)).toContain(`efficiency falls to ${efficiency}.`);
+
+    // Each view keeps its ticks.
+    await engineView(lab, 'Design sheet').click();
+    await expectTicked(context, lab, [true, true]);
+    await closeCarLab(lab);
+  },
+};
+
+const tryRoad: Step = {
+  id: 'car.try-road',
+  title: 'The drag and fuel steps’ Try this items tick themselves once done: the largest feature of the drag build-up pointed at, which starts picked without ticking, the roof spoiler tilted up its furthest and 6th regeared its tallest; a second of the WLTC read other than its peak, EPA city and EPA highway both driven, and the shift-up line moved to 2,500 rpm',
+  run: async (context) => {
+    const { expect } = context;
+    await startCar(context);
+    const lab = await openDragStep(context);
+    const drag = dragCard(lab);
+    await expect(gearCard(lab)).toBeVisible({ timeout: MAP_WAIT_MS });
+    await expectTicked(context, lab, [false, false, false]);
+    const largest = (await trySays(lab, 0)).match(/^Point at (.+) in the drag build-up/)![1];
+    const bars = drag.getByRole('list', { name: 'Drag coefficient by feature' });
+    await expect(bars.getByRole('button', { name: new RegExp(`^${escaped(largest)}`) })).toHaveAttribute('aria-pressed', 'true');
+    await bars.getByRole('button').filter({ hasNotText: largest }).first().focus();
+    await expectTicked(context, lab, [false, false, false]);
+    await bars.getByRole('button', { name: new RegExp(`^${escaped(largest)}`) }).focus();
+    await expectTicked(context, lab, [true, false, false]);
+    await drag.getByRole('slider', { name: /^Roof spoiler angle/ }).press('End');
+    await expectTicked(context, lab, [true, true, false]);
+    const sixth = gearCard(lab).getByRole('slider', { name: /^6th gear ratio/ });
+    await sixth.press('ArrowLeft');
+    await expectTicked(context, lab, [true, true, false]);
+    await sixth.press('Home');
+    await expect(sixth).toHaveAttribute('aria-valuetext', '0.60 to 1');
+    await expectTicked(context, lab, [true, true, true]);
+
+    await goToStep(context, lab, 'Fuel on drive cycles');
+    await expect(cycleMapCard(lab)).toBeVisible({ timeout: MAP_WAIT_MS });
+    await expectTicked(context, lab, [false, false, false]);
+    await traceCard(lab).getByRole('slider', { name: /^Time to read/ }).press('ArrowRight');
+    await expectTicked(context, lab, [true, false, false]);
+    await cycleButton(lab, 'EPA city (UDDS)').click();
+    await expectTicked(context, lab, [true, false, false]);
+    await cycleButton(lab, 'EPA highway (HWFET)').click();
+    await expectTicked(context, lab, [true, true, false]);
+    const shiftUp = cycleMapCard(lab).getByRole('slider', { name: /^Shift up from/ });
+    for (let step = 0; step < 16; step++) await shiftUp.press('ArrowRight');
+    await expectTicked(context, lab, [true, true, false]);
+    await shiftUp.press('ArrowRight');
+    await expect(shiftUp).toHaveAttribute('aria-valuetext', '2,500 rpm');
+    await expectTicked(context, lab, [true, true, true]);
+    await closeCarLab(lab);
+  },
+};
+
+const tryDrive: Step = {
+  id: 'car.try-drive',
+  title: 'The Drive it and Service steps’ Try this items tick themselves from what the drive does: cruise control resumed after the brake cancelled it, the red coolant light lit by overheating, the automatic run taken over with the accelerator; the misfire’s code read in Service, cleared before the repair and stored again, cleared for good after it, and the odometer dragged to the visit it names',
+  run: async (context) => {
+    const { expect } = context;
+    const lab = await openDrive(context);
+    await expectTicked(context, lab, [false, false, false]);
+
+    // Cancelled alone is half of the first item.
+    await clockButton(lab, '10×').click();
+    await pedal(lab, 'Brake').press('PageUp');
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Set 100');
+    await pedal(lab, 'Brake').press('Home');
+    await expectTicked(context, lab, [false, false, false]);
+    await cruiseButton(lab, 'RES +').click();
+    await expectTicked(context, lab, [true, false, false]);
+
+    // Overheating while cruising, at 60 times real time until the red light, then repaired.
+    await clockButton(lab, '60×').click();
+    await faultButton(lab, /^Overheating P0217$/).click();
+    await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).toContain('Engine temperature, on');
+    await expectTicked(context, lab, [true, false, true]);
+    await faultButton(lab, /^Overheating/).click();
+
+    // The automatic run is the second item only once the driver takes over.
+    await lab.getByRole('button', { name: 'Stop and reset' }).click();
+    await lab.getByRole('button', { name: 'Run WLTC automatically' }).click();
+    await expect.poll(() => pedal(lab, 'Accelerator').getAttribute('aria-valuenow').then(Number), { timeout: DRIVE_WAIT_MS }).toBeGreaterThan(0);
+    await expectTicked(context, lab, [true, false, true]);
+    await pedal(lab, 'Accelerator').press('PageUp');
+    await expect(controllerLog(lab).filter({ hasText: 'Driver took over' })).toHaveCount(1);
+    await expectTicked(context, lab, [true, true, true]);
+    await expect(carLabStep(lab, 'Drive it')).toHaveAccessibleName(/, done/);
+
+    // The misfire's code, set off in Drive it at ten times real time, is the first item of Service once it is read there.
+    await lab.getByRole('button', { name: 'Stop and reset' }).click();
+    await expect.poll(() => storedCodes(lab).count()).toBe(0);
+    await clockButton(lab, '10×').click();
+    await faultButton(lab, /^Misfire, cylinder 3 P0303$/).click();
+    await expect(storedCodes(lab)).toContainText(['P0303'], { timeout: DRIVE_WAIT_MS });
+    await goToStep(context, lab, 'Service');
+    await expectTicked(context, lab, [true, false, false, false]);
+    // Paused, so the misfire monitor cannot store the code again before the clear is read.
+    await clockButton(lab, 'Paused').click();
+    await clearCodes(lab).click();
+    await expectTicked(context, lab, [true, false, false, false]);
+    await clockButton(lab, '10×').click();
+    await expect(codesRead(lab)).toHaveCount(1, { timeout: DRIVE_WAIT_MS });
+    await expectTicked(context, lab, [true, true, false, false]);
+    await codesRead(lab).first().getByRole('button', { name: 'Install a new pencil ignition coil' }).click();
+    await expectTicked(context, lab, [true, true, false, false]);
+    await clearCodes(lab).click();
+    await expectTicked(context, lab, [true, true, true, false]);
+    await odometer(lab).fill('40000');
+    await expect(odometer(lab)).toHaveAttribute('aria-valuetext', '40,000 km');
+    await expectTicked(context, lab, [true, true, true, true]);
+    await expect(carLabStep(lab, 'Service')).toHaveAccessibleName(/, done/);
+
+    await goToStep(context, lab, 'Drive it');
+    await expectTicked(context, lab, [true, true, true]);
+    await closeCarLab(lab);
+  },
+};
+
+/** The items of the lab's status line that are shown but cut short by its end, or that reach past the window. In a
+ * window wider than 760 px the line is one line cut short where the bar has no room, as the design's is, and the step,
+ * the steps done and the Try this count come first so that what is cut is only what the lab's page also says. */
+const labLineCut = (page: Page): Promise<string[]> => page.locator('.car-lab-status-slot').evaluate((slot) => {
+  const edge = Math.min(slot.getBoundingClientRect().right, window.innerWidth);
+  const kept = [...slot.querySelectorAll<HTMLElement>('.car-lab-status-line > span')].slice(0, 3).filter(item => getComputedStyle(item).display !== 'none');
+  return kept.filter(item => item.getBoundingClientRect().right > edge + 0.5).map(item => item.textContent!);
+});
+
+const labNarrow: Step = {
+  id: 'car.lab-narrow',
+  title: 'In a window 390 px wide the design’s tab and the lab’s, the Car lab ribbon tab and each of its commands, the status line’s step and Try this count and each Try this item of every step and view sit whole in the window, with nothing in the lab to scroll sideways; in windows from 390 px to 1,464 px wide the status line keeps its step, the steps done and the Try this count whole',
+  run: async (context) => {
+    const { page, expect } = context;
+    const full = page.viewportSize()!;
+    try {
+      await page.setViewportSize(phone);
+      await startCar(context);
+      const lab = await openCarLab(context);
+      // Brought to the middle of what scrolls it: brought to its nearest edge, a scroll of whole pixels can leave part of one
+      // of its own past it.
+      const whole = async (control: Locator): Promise<void> => {
+        await control.evaluate(found => found.scrollIntoView({ block: 'center', inline: 'center' }));
+        await expect(control).toBeInViewport({ ratio: 1 });
+      };
+      // The documents strip and the ribbon each scroll sideways on their own, as they do for a design.
+      for (const control of [carTab(page), labTab(page), documentStrip(page).getByRole('button', { name: 'Close Car lab' }), ribbonTabs(page).first()]) await whole(control);
+      for (const name of Object.values(LAB_COMMANDS).flat()) await whole(labCommand(page, name));
+
+      const everyItemWhole = async (where: string): Promise<void> => {
+        await expect(labLine(page).first()).toHaveText(where);
+        expect(await labLineCut(page), where).toEqual([]);
+        for (const shown of [labLine(page).first(), labLine(page).filter({ hasText: /^Try this/ })]) await expect(shown).toBeInViewport({ ratio: 1 });
+        const items = await tryItems(lab).all();
+        for (const item of items) await whole(item);
+        if (items.length) expect(await sidewaysScroll(items[0]), where).toEqual([]);
+      };
+      const steps: [CarLabStep, number][] = [['The car and its parts', 1], ['Engine', 2], ['Drag and top speed', 3], ['Fuel on drive cycles', 4], ['Drive it', 5], ['Service', 6]];
+      for (const [step, number] of steps) {
+        await goToStep(context, lab, step);
+        if (step !== 'Engine') {
+          await everyItemWhole(`Car lab · step ${number} of 6: ${step}`);
+          continue;
+        }
+        for (const view of ['Design sheet', 'Cycle', 'Curves and efficiency map'] as const) {
+          await engineView(lab, view).click();
+          if (view === 'Curves and efficiency map') await expect(lab.getByRole('region', { name: 'Efficiency map', exact: true })).toBeVisible({ timeout: MAP_WAIT_MS });
+          await everyItemWhole('Car lab · step 2 of 6: Engine');
+        }
+      }
+
+      // The longest step name, at every width up to where the bar has room for the whole line.
+      await goToStep(context, lab, 'Fuel on drive cycles');
+      const widths = [390, 600, 760];
+      for (let width = 761; width <= 1464; width += 37) widths.push(width);
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await labLineCut(page), `a window ${width} px wide`).toEqual([]);
+      }
+      await page.setViewportSize(phone);
+      await closeCarLab(lab);
+    } finally {
+      await page.setViewportSize(full);
+    }
+  },
+};
+
+/** The car lab's own tab, ribbon tab and status line, and the Try this items of its six steps, a job of its own beside the
+ * car lab's so each keeps its room. */
+export const carGuide: Journey = {
+  id: 'car-guide',
+  title: 'MF-1 car in the car lab: its document tab, its ribbon tab, its status line and the Try this items of each step ticking themselves',
+  steps: [labTabStep, labRibbon, labStatus, tryCar, tryEngine, tryRoad, tryDrive, labNarrow],
 };

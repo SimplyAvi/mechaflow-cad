@@ -9,8 +9,8 @@ import type { Modeling } from './useModeling';
 /* Modeling commands are tabbed and grouped the way established CAD tools lay them
  * out: features by what they do to the material, the sketch tools on their own tab,
  * and evaluation on another. Commands of the whole document sit in a slim bar above. */
-type Tab = 'features' | 'sketch' | 'assembly' | 'analyze';
-const tabNames: Record<Tab, string> = { features: 'Features', sketch: 'Sketch', assembly: 'Assembly', analyze: 'Analyze' };
+type Tab = 'features' | 'sketch' | 'assembly' | 'analyze' | 'carLab';
+const tabNames: Record<Tab, string> = { features: 'Features', sketch: 'Sketch', assembly: 'Assembly', analyze: 'Analyze', carLab: 'Car lab' };
 
 /** A group's commands by the room each gets: the main one large, the drawing tools
  * and relations, used often and known by their shape, as icons alone. */
@@ -54,6 +54,11 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
     { label: 'Check', large: ['checks'], medium: assembly ? ['assemblyFit', 'sizing'] : [] },
     { label: 'Rationale', medium: ['decisions', 'report'] },
   ],
+  carLab: [
+    { label: 'Guide', large: ['labSteps'], medium: ['labRestart'] },
+    { label: 'Export', medium: ['labPartsCsv', 'labPartsJson'] },
+    { label: 'Rationale', large: ['labDecisions'] },
+  ],
 } satisfies Record<Tab, Group[]>)[tab];
 
 /* A small screen scrolls the commands sideways, so the tabbed tools come first
@@ -70,9 +75,11 @@ export interface RibbonProps {
   modeling: Modeling;
   singleKeys: boolean;
   onExplain: (reason: string) => void;
+  /** The car lab's tab is the one shown: the ribbon holds its commands alone, as the design's act on a design not in view. */
+  lab?: boolean;
 }
 
-export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProps) {
+export function Ribbon({ commands, modeling, singleKeys, onExplain, lab = false }: RibbonProps) {
   const [learning, setLearning] = useLearning();
   const { document, part, sketching } = modeling;
   const id = useId();
@@ -84,7 +91,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
   const present = (ids: CommandId[]) => ids.filter(command => !(commands[command] as Command).absent);
   const groupsOf = (name: Tab) => panelGroups(name, sketching, assembly).filter(item => present(idsOf(item)).length);
   // A tab with nothing in it, as most are before anything is open, is left out.
-  const tabs = (assembly ? ['assembly', 'analyze'] as Tab[] : ['features', 'sketch', 'analyze'] as Tab[]).filter(name => groupsOf(name).length);
+  const tabs = (lab ? ['carLab'] as Tab[] : assembly ? ['assembly', 'analyze'] as Tab[] : ['features', 'sketch', 'analyze'] as Tab[]).filter(name => groupsOf(name).length);
   // The tab holding the next step: a part with nothing in it yet starts with a sketch.
   const next: Tab = sketching ? 'sketch' : assembly ? 'assembly' : part && !part.features.length && !part.body ? 'sketch' : 'features';
   // A tab picked by hand holds until the document, the next step or sketching changes.
@@ -93,6 +100,8 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
   if (chosen && chosen.context !== context) setChosen(null);
   const wanted = chosen?.context === context ? chosen.tab : next;
   const tab = tabs.includes(wanted) ? wanted : tabs[0];
+  // The lab's tab is the only one while the lab is shown; kept as picked, it would put the design's back at its first tab.
+  const pick = (name: Tab): void => { if (!lab) setChosen({ context, tab: name }); };
 
   const button = (command: CommandId, size: CommandSize, groupName: string) =>
     <CommandButton key={command} command={commands[command]} size={size} group={groupName} onExplain={onExplain} singleKeys={singleKeys} />;
@@ -134,7 +143,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
     <div className="ribbon-tabs" role="tablist" aria-label="Command tabs" onKeyDown={moveTab}>
       {tabs.map(name => <button key={name} type="button" role="tab" id={`${id}-${name}`} tabIndex={name === tab ? 0 : -1}
         aria-selected={name === tab} aria-controls={name === tab ? `${id}-panel` : undefined}
-        onClick={() => setChosen({ context, tab: name })}>
+        onClick={() => pick(name)}>
         {tabNames[name]}
         {name === 'analyze' && toFix && <><span className="ribbon-badge" aria-hidden="true">{toFix.count}</span><span className="sr-only">, {toFix.label}</span></>}
       </button>)}
@@ -145,6 +154,6 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
   </div>;
 
   return <div {...toolbar} className="precision-commands" role="toolbar" aria-label="CAD commands">
-    {narrow ? [ribbon, documentBar] : [documentBar, ribbon]}
+    {lab ? ribbon : narrow ? [ribbon, documentBar] : [documentBar, ribbon]}
   </div>;
 }

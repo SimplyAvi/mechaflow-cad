@@ -7,6 +7,7 @@ import type { EngineMap } from './engineSim';
 import type { MapProgress } from './engineStore';
 import { Figure } from './Figure';
 import { sideView, type Point } from './outline';
+import { useTick } from './tryThis';
 import {
   KMH, airDragN, dragBuildUp, engineRpmAt, fastest, gearCurve, roadCar, roadModel, roadPowerKw, roadSpeedMs, shownShares, spoilerStudyPitches, sprint,
   topSpeeds,
@@ -86,8 +87,14 @@ function SideView({ car, width, picked, onPick, pitch, onPitch }: SideViewProps)
   </svg>;
 }
 
+/** The feature of a build-up with the largest share of its drag. */
+const largestFeature = (build: DragBuildUp) => build.features.reduce((best, feature) => (feature.cd > best.cd ? feature : best));
+
 function DragCard({ design, build, pitch, onPitch }: { design: CarDesign; build: DragBuildUp; pitch: number; onPitch: (deg: number) => void }) {
   const units = useUnits();
+  const tick = useTick();
+  // The Try this list names the largest share of the car as designed, which a tilted spoiler may overtake.
+  const designedLargest = useMemo(() => largestFeature(dragBuildUp(design.car)).id, [design]);
   const shown = display(units);
   const { car } = design;
   const [box, width] = useWidth<HTMLDivElement>();
@@ -99,11 +106,17 @@ function DragCard({ design, build, pitch, onPitch }: { design: CarDesign; build:
   const [, cruise] = quotedSpeeds(shown).cruise;
   const dragN = airDragN(road, cruise / KMH);
   const length = (mm: number): string => units.text('length', mm, { digits: 4 });
-  const pick = (id: DragFeatureId) => ({ onClick: () => setPicked(id), onFocus: () => setPicked(id), onPointerEnter: () => setPicked(id) });
+  const choose = (id: DragFeatureId): void => {
+    setPicked(id);
+    if (id === designedLargest) tick('drag-largest');
+  };
+  const pick = (id: DragFeatureId) => ({ onClick: () => choose(id), onFocus: () => choose(id), onPointerEnter: () => choose(id) });
   const designed = car.aero.spoilerPitchDeg;
   const tilt = (deg: number): void => {
-    onPitch(clamp(Math.round(deg), spoilerPitch.leastDeg, spoilerPitch.mostDeg));
+    const next = clamp(Math.round(deg), spoilerPitch.leastDeg, spoilerPitch.mostDeg);
+    onPitch(next);
     setPicked('rear');
+    if (next === spoilerPitch.mostDeg) tick('drag-spoiler');
   };
 
   return <Card name="Drag build-up" hint="Each part of the body adds its share to the drag coefficient. Point at a bar or at the car, or press a bar, to see what it stands for. Drag the orange tip of the roof spoiler up, or move its slider, to tilt it.">
@@ -118,7 +131,7 @@ function DragCard({ design, build, pitch, onPitch }: { design: CarDesign; build:
       </li>)}
       <li className="is-total"><span>MF-1, all together</span><span /><span>{fixed(total, 4)}</span></li>
     </ul>
-    <div ref={box}><SideView car={car} width={width} picked={picked} onPick={setPicked} pitch={pitch} onPitch={tilt} /></div>
+    <div ref={box}><SideView car={car} width={width} picked={picked} onPick={choose} pitch={pitch} onPitch={tilt} /></div>
     <p className="car-lab-quiet">Side view to scale: {length(car.lengthMm)} long, {length(car.heightMm)} high, {length(car.wheelbaseMm)} between the axles. The outline between them is a sketch.</p>
     <label className="car-lab-slider">Roof spoiler angle, {pitchText(pitch)}
       <input type="range" min={spoilerPitch.leastDeg} max={spoilerPitch.mostDeg} step={1} value={pitch}
@@ -241,6 +254,7 @@ const limitText = (top: GearTop): string => top.limit === 'redline' ? 'the redli
 
 function GearCard({ design, map, cd, onRegeared }: { design: CarDesign; map: EngineMap; cd: number; onRegeared: () => void }) {
   const units = useUnits();
+  const tick = useTick();
   const shown = display(units);
   const { engine } = design;
   const [box, width] = useWidth<HTMLDivElement>();
@@ -254,9 +268,10 @@ function GearCard({ design, map, cd, onRegeared }: { design: CarDesign; map: Eng
   const top = fastest(tops), inSixth = tops[5];
   const peakRpm = gearCurve(car, map, 6).reduce((best, point) => (point.wheelKw > best.wheelKw ? point : best)).rpm;
   const regear = (ratio: number): void => {
-    const next = clamp(Math.round(ratio / SIXTH.step) * SIXTH.step, SIXTH.tallest, shortest);
-    setSixth(Number(next.toFixed(2)));
+    const next = Number(clamp(Math.round(ratio / SIXTH.step) * SIXTH.step, SIXTH.tallest, shortest).toFixed(2));
+    setSixth(next);
     onRegeared();
+    if (next === SIXTH.tallest) tick('drag-sixth');
   };
   // The peak of 6th sits where the pointer is: the ratio that puts the engine's peak-power speed at that road speed.
   const peakTo = (speedKmh: number): void => regear(sixth * roadSpeedMs(car, 6, peakRpm) * KMH / Math.max(speedKmh, 1));
@@ -322,7 +337,7 @@ export function DragView({ design, progress, onRegeared }: { design: CarDesign; 
 export function dragSummary(design: CarDesign, map: EngineMap | null, units: Units) {
   const shown = display(units);
   const build = dragBuildUp(design.car);
-  const largest = build.features.reduce((best, feature) => (feature.cd > best.cd ? feature : best));
+  const largest = largestFeature(build);
   const { shares, total } = shownShares(build);
   const largestCd = shares[build.features.indexOf(largest)]!;
   const tiltedCd = dragBuildUp(design.car, spoilerPitch.mostDeg).cd;

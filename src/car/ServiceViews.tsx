@@ -8,6 +8,7 @@ import { ClockButtons, Simulating, clock, gearWord, useDriveSession, words, type
 import { HOT_LIMIT_C, OIL_SWITCH_BAR, clearCodes, faultOfCode, lightsOf, misfireCount, pedalVolts, repairFault, type ClearedCodes, type DriveState } from './driveSim';
 import type { MapProgress } from './engineStore';
 import { dueKm, visitsFrom } from './maintenance';
+import { useTick } from './tryThis';
 
 /* The Service step: what a scan tool on the diagnostic connector reads from the engine controller during the drive of
  * the Drive it step, the part to replace for each stored code, and the maintenance schedule by the odometer. */
@@ -168,14 +169,20 @@ const Schedule = memo(function Schedule({ design, units }: { design: CarDesign; 
   const most = Math.floor(SCHEDULE_KM / kmOf(step, units)) * step;
   // Kept as dragged, in km. What is read is rounded to the unit's step, so its figures stay round in either unit system.
   const [odometerKm, setOdometerKm] = useState(0);
-  const shownOdometer = clamp(Math.round(odometerKm / kmOf(step, units)) * step, 0, most);
+  const rounded = (km: number): number => clamp(Math.round(km / kmOf(step, units)) * step, 0, most);
+  const shownOdometer = rounded(odometerKm);
+  const tick = useTick();
+  const move = (km: number): void => {
+    setOdometerKm(km);
+    if (rounded(km) === TRY_ODOMETER[units.system]) tick('service-odometer');
+  };
   const atKm = kmOf(shownOdometer, units);
   const [box, width] = useWidth<HTMLDivElement>();
   const narrow = width < 560;
   const dragging = useRef(false);
   const pick = (event: PointerEvent<HTMLDivElement>): void => {
     const area = event.currentTarget.getBoundingClientRect();
-    setOdometerKm(clamp((event.clientX - area.left) / area.width, 0, 1) * SCHEDULE_KM);
+    move(clamp((event.clientX - area.left) / area.width, 0, 1) * SCHEDULE_KM);
   };
   const at = (km: number): string => `${km / SCHEDULE_KM * 100}%`;
   const [next, after] = visitsFrom(design.maintenance, atKm, 2);
@@ -208,7 +215,7 @@ const Schedule = memo(function Schedule({ design, units }: { design: CarDesign; 
     </div>
     <label className="car-lab-slider">Odometer, {distance(atKm)}
       <input type="range" min={0} max={most} step={step} value={shownOdometer} aria-valuetext={distance(atKm)}
-        onChange={event => setOdometerKm(kmOf(Number(event.target.value), units))} />
+        onChange={event => move(kmOf(Number(event.target.value), units))} />
     </label>
     <Reading label="Next service visit" items={next ? [
       ['Next visit', distance(next.km), next.km === atKm ? 'due now' : `in ${distance(next.km - atKm)}`],

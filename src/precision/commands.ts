@@ -1,7 +1,7 @@
 import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, CarFront, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
-  Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hand, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListOrdered, ListTree, LocateFixed, Maximize2, MousePointer2,
-  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, Ruler, RulerDimensionLine, Save, Scale, ScanLine,
+  Factory, FileJson, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hand, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListOrdered, ListTree, LocateFixed, Maximize2, MousePointer2,
+  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RotateCcw, Ruler, RulerDimensionLine, Save, Scale, ScanLine, Sheet,
   Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
@@ -97,6 +97,15 @@ export interface CommandContext {
   analysesOpen: boolean;
   onToggleAnalyses: () => void;
   onCarLab: () => void;
+  /** What the Car lab ribbon tab does, while the car lab's tab is the one shown; null otherwise, which leaves its commands out. */
+  carLab: {
+    /** Its steps and the model beside them are shown. */
+    rail: boolean;
+    onRail: () => void;
+    onRestart: () => void;
+    onDownload: (extension: 'csv' | 'json') => void;
+    onDecisions: () => void;
+  } | null;
   checksOpen: boolean;
   /** Checks that fail or are out of date, across the open design. */
   toFix: number;
@@ -162,7 +171,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, hipsStandardOpen, onToggleHipsStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, carLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, hipsStandardOpen, onToggleHipsStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -436,6 +445,26 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       icon: CarFront, label: 'Car lab', hint: 'The MF-1 car: its parts list, engine design, controls and warning lights',
       reason: locked || noDocument || carLabProblem(assembling.assembly ?? null),
       run: onCarLab,
+    },
+    labSteps: {
+      icon: ListOrdered, label: 'Steps', pressed: carLab?.rail ?? false, hint: 'Show or hide the six steps and the model of the car beside them',
+      absent: !carLab, run: () => carLab?.onRail(),
+    },
+    labRestart: {
+      icon: RotateCcw, label: 'Restart', hint: 'Start the car lab again at step 1, with no step done and no Try this item ticked',
+      absent: !carLab, run: () => carLab?.onRestart(),
+    },
+    labPartsCsv: {
+      icon: Sheet, label: 'Parts CSV', hint: 'Download the MF-1 parts list as CSV, one row a line',
+      absent: !carLab, run: () => carLab?.onDownload('csv'),
+    },
+    labPartsJson: {
+      icon: FileJson, label: 'Parts JSON', hint: 'Download the MF-1 parts list as JSON, with the design’s name and version',
+      absent: !carLab, run: () => carLab?.onDownload('json'),
+    },
+    labDecisions: {
+      icon: Scale, label: 'Decisions', hint: 'Why the MF-1 is built the way it is, and what else was weighed',
+      absent: !carLab, run: () => carLab?.onDecisions(),
     },
     checks: {
       icon: ListChecks, label: 'Checks', expanded: checksOpen, hint: 'Every need you stated and every check, each passing, failing, not checked or out of date',

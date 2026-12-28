@@ -51,6 +51,10 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // 11 s for the codes, 14 s for the live data with 5 s of its clock timed, and 12 s for the phone's window and 56 other
   // widths. At the 1.98 ratio of run 52128248752, 43.0 s is 85 s, 21.3 s a step, rounded up.
   'car-service': 22,
+  // Its eight steps open the car lab as a document tab, use its ribbon tab and status line, and tick each step's Try
+  // this items, driving the car at up to 60 times real time for those of Drive it and Service: 36.1 s on a laptop. At
+  // the 1.98 ratio of run 52128248752 that is 71.5 s, 8.9 s a step, rounded up.
+  'car-guide': 9,
   forearm: 19,
   'forearm-sample': 47,
   'body-start': 24,
