@@ -49,6 +49,12 @@ export function planCrew(sim: Simulation): void {
 export function performCrew(sim: Simulation, event: SimEvent): void {
   const step = event.crew!;
   sim.planned.delete(step.key);
+  // The crew takes a step only while planCrew would still offer it. Since it was planned, someone may have taken it
+  // (trying it again would only log a refusal for work that is done), or the person at the screen may have switched to
+  // a role that may take it, which leaves it to them. This is checked when the step comes due rather than at the
+  // switch, because a step blocked at the switch may be offered again before it comes due, and is then the person's.
+  const offered = pendingSteps(sim).find(pending => stepKey(pending) === step.key);
+  if (!offered || waitsForPerson(sim, offered)) return;
   let technician = step.technician;
   // The technician chosen when the step was planned may have taken another job since: send whoever is free now, and
   // when nobody is, leave the step to be planned again.

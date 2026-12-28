@@ -1,14 +1,16 @@
 /* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated
  * crew plays the rest. A strip across the top says what the view is for, what is going on and the next step. On the
  * left is the plant's drawing: its process flow where the plant gives one, with the station map and its key behind a
- * switch, and the overview of the shift for a role that runs it. On the station map a picked station opens two levels
- * under the plant: its shop's line, and its cell. Beside it: the steps waiting for someone else, the alarms, the shift
- * so far, and the panels for a machine's data sheet, a station and what the role may see. */
+ * switch, and the overview of the shift for a role that runs it. On the station map a picked station opens levels
+ * under the plant: its shop's line, its cell and, for a role that sees work orders, the work order at it. Under every
+ * drawing and level the shift timeline lays the shift so far out against its hours. Beside it: the steps waiting for
+ * someone else, the alarms, the shift so far, and the panels for a machine's data sheet, a station and what the role
+ * may see. */
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Users } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
 import { plantById, plants } from '../plants';
-import { personOf, roleNames, sees, type PanelId } from '../sim';
+import { personOf, roleNames, sees, type PanelId, type WorkOrder } from '../sim';
 import { CellLevel } from './CellLevel';
 import { Figures } from './Figures';
 import { LevelBar, type Level } from './LevelBar';
@@ -18,11 +20,13 @@ import { AlarmList, Drills, HeldWork, PeopleList, WorkOrderList } from './Panels
 import { Overview } from './Overview';
 import { drawingsFor, PlantDrawing, type Drawing } from './PlantDrawing';
 import { PlantPicker } from './PlantPicker';
+import { repairOrderAt } from './relay';
+import { RepairLevel, repairLevelName } from './RepairLevel';
 import { SeedField } from './SeedField';
+import { ShiftTimeline } from './ShiftTimeline';
 import { ShopLevel } from './ShopLevel';
 import { StationPanel } from './StationPanel';
 import { Strip, Waiting } from './Strip';
-import { ShiftTimeline } from './ShiftTimeline';
 import { SPEEDS, usePlant, type Speed } from './usePlant';
 import { MaintenancePanel, ShiftLog } from './Upkeep';
 import { clockAt, span } from './words';
@@ -46,6 +50,7 @@ export default function PlantView({ search = window.location.search }: { search?
   const [tab, setTab] = useState<Tab>('quality');
   const [wanted, setDrawing] = useState<Drawing | null>(null);
   const [level, setLevel] = useState<Level>('plant');
+  const [orderPick, setOrderPick] = useState<string | null>(null);
   const panels = useRef<HTMLDivElement>(null);
   const alarms = useRef<HTMLDivElement>(null);
   const floorArea = useRef<HTMLDivElement>(null);
@@ -71,13 +76,26 @@ export default function PlantView({ search = window.location.search }: { search?
     setTab('machine');
     reveal();
   };
+  const pick = (station: string) => {
+    select(station);
+    setOrderPick(null);
+  };
   const openCell = (station: string) => {
     setSelected(station);
     setTab('station');
+    setOrderPick(null);
     setLevel('cell');
+  };
+  // A work order picked on the timeline opens at the repair level, which sits under the station map.
+  const openOrder = (order: WorkOrder) => {
+    select(order.station);
+    setOrderPick(order.id);
+    setLevel('repair');
+    setDrawing('map');
   };
   const unpick = () => {
     setSelected(null);
+    setOrderPick(null);
     setLevel('plant');
   };
   const show = (panel: Tab | 'alarms') => {
@@ -89,14 +107,20 @@ export default function PlantView({ search = window.location.search }: { search?
   // A role that may not read the overview falls back to the plant's first drawing when the person acting changes.
   const drawings = drawingsFor(sim, sees(me.role, 'overview'));
   const drawing = wanted && drawings.includes(wanted) ? wanted : drawings[0];
-  // The shop and the cell are those of the picked station on the station map, so with none picked, or on another
-  // drawing, only the plant is open.
+  // The shop, the cell and the work order are those of the picked station on the station map, so with none picked, or
+  // on another drawing, only the plant is open. The work order's level shows only to a role that sees work orders, at
+  // a station that has had one this shift: the order picked on the timeline, else the one repairOrderAt chooses.
   const picked = selected ? def.stations.find(station => station.id === selected) : undefined;
-  const at: Level = picked && drawing === 'map' ? level : 'plant';
-  // A level opens at its top, wherever the one before it was scrolled to.
+  const pickedOrder = sim.workOrders.find(order => order.id === orderPick && order.station === picked?.id);
+  const repairOrder = picked && sees(me.role, 'work-orders') ? pickedOrder ?? repairOrderAt(sim, picked.id) : undefined;
+  const at: Level = !picked || drawing !== 'map' ? 'plant' : level === 'repair' && !repairOrder ? 'cell' : level;
+  // A level opens at its top, wherever the one before it was scrolled to, and so does a level that comes to show
+  // another shop, cell or work order, as a pick on the timeline under it can make it. The plant level shows the whole
+  // drawing whatever is picked, so a pick there leaves it where it is.
+  const shows = at === 'plant' ? at : at === 'shop' ? `shop ${picked?.area}` : at === 'cell' ? `cell ${selected}` : `repair ${repairOrder?.id}`;
   useEffect(() => {
     floorArea.current?.scrollTo?.(0, 0);
-  }, [at]);
+  }, [shows]);
   const restart = (seed?: number) => {
     plant.restart(seed);
     unpick();
@@ -142,20 +166,23 @@ export default function PlantView({ search = window.location.search }: { search?
       </p>
     </div>
 
-    {drawing === 'map' && <LevelBar sim={sim} level={at} station={selected} onLevel={setLevel} />}
+    {drawing === 'map' && <LevelBar sim={sim} level={at} station={selected} repair={repairOrder && repairLevelName(repairOrder)} onLevel={setLevel} />}
 
     <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} level={at} />
 
     <main className="plant-main">
       <div className="plant-floor-area" ref={floorArea}>
-        <PlantDrawing sim={sim} role={me.role} playing={plant.playing} station={selected} machine={machine} onStation={select} onMachine={open}
+        <PlantDrawing sim={sim} role={me.role} playing={plant.playing} station={selected} machine={machine} onStation={pick} onMachine={open}
           drawing={drawing} drawings={drawings} onDrawing={setDrawing}
           under={at === 'plant' || !picked ? undefined : <>
-            {/* Over a cell its shop's line follows it, for where the stop sits and how it spreads. */}
-            {at === 'cell' && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}
-            <ShopLevel sim={sim} role={me.role} area={picked.area} selected={selected} onSelect={openCell} compact={at === 'cell'} />
+            {/* Under a work order its cell follows it, for the machine and guards being worked on; under a cell its
+                shop's line follows, for where the stop sits and how it spreads. */}
+            {at === 'repair' && repairOrder && <RepairLevel sim={sim} order={repairOrder} person={plant.person} onAct={plant.act} />}
+            {(at === 'cell' || at === 'repair') && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}
+            {(at === 'shop' || at === 'cell') && <ShopLevel sim={sim} role={me.role} area={picked.area} selected={selected} onSelect={openCell} compact={at === 'cell'} />}
           </>}
           overview={<Overview sim={sim} person={plant.person} onAct={plant.act} onStation={select} onPanel={show} panels={[...(sees(me.role, 'alarms') ? ['alarms' as const] : []), ...tabs]} />} />
+        <ShiftTimeline sim={sim} role={me.role} selected={selected} onStation={pick} onOrder={openOrder} />
       </div>
       <div className="plant-side">
         <Waiting sim={sim} person={plant.person} onActAs={actAs} />

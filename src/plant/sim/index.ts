@@ -1,7 +1,7 @@
 /* The shared plant layer's public face: a plant's definition in, a running simulation out, people's actions on it and
  * its figures. A plant module (src/plant/plants/) uses only what is exported here. */
 export * from './model';
-export type { Alarm, BatchPhase, BatchRecord, BufferRun, Defect, LogEntry, Simulation, StationRun, StationStatus, Unit, WorkOrder, WorkOrderEntry, WorkOrderState, RepairStage, JamStage } from './state';
+export type { Alarm, BatchPhase, BatchRecord, BufferRun, Defect, JamStage, LogEntry, RepairStage, Simulation, StationRun, StationStatus, Unit, WorkOrder, WorkOrderEntry, WorkOrderState } from './state';
 export { DOWN, STOPPED } from './state';
 export { amountIn, checkDefinition, createSimulation, equipmentDef, inSentence, level, modeDef, past, stationDef, statusNames, statusOf, type SimulationOptions } from './engine';
 export { act, inOneSentence, jobOf, pendingSteps, personOf, repairStage, stepKey, waitsForPerson, type Outcome, type PendingStep, type Target } from './actions';

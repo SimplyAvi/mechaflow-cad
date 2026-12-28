@@ -154,11 +154,11 @@ export interface StationRun {
   sinceRoutine: Record<string, number>;
   status: StationStatus;
   since: Seconds;
+  /** Every status the station has been in this shift and when it began, oldest first, for the shift's timeline. */
+  statuses: Array<{ status: StationStatus; at: Seconds }>;
   /** Since when it has done nothing but wait after a cycle or a step of its phases ended: the pause between two
    * units. Null while it works, before it has worked, and once anything else has stopped it. */
   gapSince: Seconds | null;
-  /** Every status the station has been in this shift and when it began, oldest first, for the shift's timeline. */
-  statuses: Array<{ status: StationStatus; at: Seconds }>;
   /** Seconds spent in each status. */
   time: Record<StationStatus, Seconds>;
   made: number;

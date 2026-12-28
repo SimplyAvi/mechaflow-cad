@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { upkeepShift } from '../../test/lemonadeUpkeep';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, runUntil } from '../sim';
-import { situation, stepsFor } from './words';
+import { advance, createSimulation, pendingSteps, perform, runUntil, type Simulation, type WorkOrder } from '../sim';
+import { orderProgress, situation, stagesOf, stepsFor } from './words';
 
 /** A shift with no crew, run to the Respot line's cap wear warning and then stopped by a drilled weld gun servo
  * fault: two work orders open at one station, the planned cap change the older. */

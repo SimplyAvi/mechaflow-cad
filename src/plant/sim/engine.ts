@@ -373,7 +373,7 @@ function newStationRun(sim: Simulation, station: StationDef): StationRun {
     guardOpen: false, safetyLatched: false, estop: null, bypass: null, needsRestart: false, tripped: null, tripApproved: false, locks: [], repair: null, awaitingApproval: false,
     paused: false, planned: false, routine: null, cycles: 0, runningSeconds: 0, workingSince: null, nextFailure: {},
     signals: {}, warned: [], alarmed: [], renewed: [], readAt: 0, tasksDone: {}, cause: null, causeSince: 0, causeTime: {},
-    sinceRoutine: {}, status: 'starved', since: 0, gapSince: null, time: emptyTime(), made: 0, madeBad: 0,
+    sinceRoutine: {}, status: 'starved', since: 0, statuses: [{ status: 'starved', at: 0 }], gapSince: null, time: emptyTime(), made: 0, madeBad: 0,
     rejected: 0, reworked: 0,
   };
   startTasks(run, station);

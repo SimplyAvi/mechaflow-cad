@@ -120,7 +120,7 @@ describe('planned maintenance', () => {
 describe('a repair with people in the loop', () => {
   // Intent: requirement 5, the technician locks out, verifies zero energy, finds the cause, repairs and returns the
   // machine to service with its checks (locks off, test run, the operator's sign-off), each in that order and each
-  // recorded with who did it and when.
+  // recorded with who did it and when; the repair level reads which step each entry finishes from its stage.
   it('refuses each step taken before the one it rests on, and records who did each and when', () => {
     const sim = upkeepShift([]);
     advance(sim, 100);
@@ -151,19 +151,19 @@ describe('a repair with people in the loop', () => {
     expect(perform(sim, 'dee', 'approve-restart', target).ok).toBe(true);
 
     expect(order.history).toEqual([
-      { at: 100, text: 'Filling valve stuck stopped Drum filler.' },
-      { at: 100, text: 'Cal Reyes sent.', person: 'cal' },
-      { at: 340, text: 'Technician arrived.', person: 'cal' },
-      { at: 340, text: 'Locked out and tagged with their own lock.', person: 'cal' },
+      { at: 100, text: 'Filling valve stuck stopped Drum filler.', stage: 'reported' },
+      { at: 100, text: 'Cal Reyes sent.', person: 'cal', stage: 'sent' },
+      { at: 340, text: 'Technician arrived.', person: 'cal', stage: 'on-site' },
+      { at: 340, text: 'Locked out and tagged with their own lock.', person: 'cal', stage: 'locked-out' },
       { at: 340, text: 'Zero energy verified: tried to start it and nothing moved; pressure, heat and stored motion released.', person: 'cal' },
       { at: 340, text: 'Cause found: The valve seal has swollen and holds the stem. It needs 1 valve seal kit; 1 in the store.', person: 'cal' },
       { at: 340, text: 'Took 1 valve seal kit from the store; 0 left.', person: 'cal' },
       { at: 340, text: 'Repair started: Free the valve.', person: 'cal' },
-      { at: 1540, text: 'Repair done.', person: 'cal' },
-      { at: 1540, text: 'Lock and tag taken off; tools out and everyone clear of the cell.', person: 'cal' },
-      { at: 1540, text: 'Return to service: locks off, guards on, test run at slow speed passed.', person: 'cal' },
+      { at: 1540, text: 'Repair done.', person: 'cal', stage: 'repaired' },
+      { at: 1540, text: 'Lock and tag taken off; tools out and everyone clear of the cell.', person: 'cal', stage: 'lock-off' },
+      { at: 1540, text: 'Return to service: locks off, guards on, test run at slow speed passed.', person: 'cal', stage: 'tested' },
       { at: 1540, text: 'Signed off by the operator: the machine is clean, clear and ready to run.', person: 'ana' },
-      { at: 1540, text: 'Restart approved.', person: 'dee' },
+      { at: 1540, text: 'Restart approved.', person: 'dee', stage: 'approved' },
     ]);
     expect(sim.stations.filler.status).not.toBe('awaiting-restart');
   });

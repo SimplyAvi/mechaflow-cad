@@ -74,6 +74,15 @@ const orderOf = (sim: Simulation, target: Target): WorkOrder | undefined =>
 
 const repairsAt = (sim: Simulation, station: string): WorkOrder[] => sim.workOrders.filter(order => order.station === station && order.state !== 'closed');
 
+/** A repair's steps as one sentence: each after the first starts in lower case after its semicolon, unless it starts
+ * with an abbreviation such as PLC. */
+export const inOneSentence = (steps: readonly string[]): string =>
+  steps.map((step, index) => (index && /^[A-Z][a-z]/.test(step) ? step[0].toLowerCase() + step.slice(1) : step)).join('; ');
+
+/** The jam at a station that is not restarted yet: its guard, reset and restart steps go in its history. */
+const openJam = (sim: Simulation, station: string): WorkOrder | undefined =>
+  sim.workOrders.find(order => order.station === station && order.kind === 'jam' && order.state !== 'closed');
+
 const hasGuard = (sim: Simulation, station: string): boolean =>
   (stationDef(sim, station).cell?.guards ?? []).some(guard => guard === 'interlocked-door' || guard === 'light-curtain' || guard === 'area-scanner');
 
@@ -168,7 +177,7 @@ function restartStation(sim: Simulation, person: PersonDef, id: string): void {
   if (jam) {
     jam.state = 'closed';
     jam.closedAt = sim.now;
-    jam.history.push({ at: sim.now, text: 'Restarted.', person: person.id });
+    jam.history.push({ at: sim.now, text: 'Restarted.', person: person.id, stage: 'restarted' });
   }
   const ended = (alarm: Alarm): boolean =>
     (alarm.kind === 'safety' && !STANDING_SAFETY.some(prefix => alarm.text.startsWith(prefix))) || alarm.kind === 'trip' || (jam !== undefined && alarm.workOrder === jam.id);
@@ -271,7 +280,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     order.state = 'locked-out';
     order.stoppedAt ??= sim.now;
     order.history.push({
-      at: sim.now, person: person.id,
+      at: sim.now, person: person.id, stage: 'locked-out',
       text: sim.def.repairChecks?.zeroEnergy ? 'Locked out and tagged with their own lock.' : 'Locked out and tagged; no energy left in the cell, checked by trying to start it.',
     });
     orderPartFor(sim, order);
@@ -372,7 +381,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     const checked = sim.def.repairChecks !== undefined;
     if (checked && run.guardOpen) return refuse(sim, person, target, 'close the guard first: every guard is back on before the test run.');
     order.state = 'verified';
-    order.history.push({ at: sim.now, text: checked ? 'Return to service: locks off, guards on, test run at slow speed passed.' : 'Test cycle run at slow speed; it works.', person: person.id });
+    order.history.push({ at: sim.now, text: checked ? 'Return to service: locks off, guards on, test run at slow speed passed.' : 'Test cycle run at slow speed; it works.', person: person.id, stage: 'tested' });
     return done(sim, person, target, `tested ${name(sim, target.station)} after the repair; it works.`);
   },
 
@@ -458,6 +467,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     if (run.repair && orderOf(sim, target)?.kind === 'jam') return refuse(sim, person, target, 'someone is still clearing the jam inside.');
     run.guardOpen = false;
     for (const alarm of sim.alarms.filter(candidate => candidate.station === target.station && candidate.active && candidate.text.startsWith('Guard open at'))) clearAlarm(sim, alarm);
+    openJam(sim, target.station)?.history.push({ at: sim.now, text: 'Guard shut.', person: person.id, stage: 'guard-shut' });
     return done(sim, person, target, `closed the guard at ${name(sim, target.station)}.`);
   },
 
