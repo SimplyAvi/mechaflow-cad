@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { runJourney } from '../gate/runner';
 import type { Journey } from '../gate/types';
 import { openWorkspace } from '../journeys/shared';
@@ -35,8 +35,8 @@ const journeys = [
     await page.evaluate(() => { setTimeout(() => { for (;;); }, 0); });
   }),
   brokenBy('crashed', 'A step fails on a page whose renderer has crashed', async (page) => {
-    // Chromium's own crash page ends the renderer, and the navigation to it is refused with "Page crashed".
-    await page.goto('chrome://crash').catch(() => undefined);
+    // Chromium's own crash page ends the renderer, so the navigation to it is refused.
+    await expect(page.goto('chrome://crash')).rejects.toThrow('Page crashed');
   }),
 ];
 

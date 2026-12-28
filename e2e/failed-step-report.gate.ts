@@ -41,6 +41,7 @@ async function gateRun(journey: string, testInfo: TestInfo): Promise<GateRun> {
   const run = spawn(
     process.execPath,
     [playwright, 'test', '-c', resolve(import.meta.dirname, 'failed-step-report/gate.config.ts')],
+    // Stopped a minute before this test's own time limit, so a run that never ends is ended and its log still read.
     { cwd: repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 },
   );
   let log = '';
