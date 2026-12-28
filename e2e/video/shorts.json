@@ -940,5 +940,34 @@
         "expected": "The operating point reads 2,000 rpm, 50 N·m, 28.2 % brake efficiency and 309 g/kWh; all three Try this items are ticked."
       }
     ]
+  },
+  "car-lab-drag": {
+    "cover": { "step": "car-drag-largest", "line": "The drag coefficient built up from the body's shape, the roof spoiler tilted up, and sixth gear regeared against the top speed." },
+    "steps": [
+      {
+        "id": "car-drag-open",
+        "title": "The drag step",
+        "narration": "A new combustion car opens its lab again, and step three is drag and top speed. The drag coefficient's built up from the form of each part of the body. Each gear's power at the wheels is then set against the power the road takes. Built up, the MF-1's drag coefficient is 0.304, against a target of 0.29.",
+        "expected": "Step 3 of 6, Drag and top speed, is open with its gear chart simulated; Drag coefficient beside its target reads 0.304 built up, the target 0.29; the status bar reads Try this: 0 of 3 done."
+      },
+      {
+        "id": "car-drag-largest",
+        "title": "The largest share",
+        "narration": "The first item asks to point at the largest share. Wheels and arches gives 0.0897 of the 0.3039 total, 30 percent of the car's drag. The fenders don't cover the wheels' sides, so the front pair and the rear pair each add 0.0449. It's a screening estimate, good to about seven percent, and nothing was measured in a wind tunnel.",
+        "expected": "Wheels and arches is picked, 0.0897, 30 % of the car's, its front and rear wheels each Fender doesn't cover side; the build-up totals 0.3039, a screening estimate good to about 7 %; the first Try this item is ticked."
+      },
+      {
+        "id": "car-drag-spoiler",
+        "title": "The roof spoiler",
+        "narration": "The second item tilts the roof spoiler up its furthest, 15 degrees. The drag coefficient goes from 0.304 to 0.341, and the top speed from 211 to 203 kilometres an hour. The spoiler's effect is an estimate, from a study of a roof spoiler on a simplified hatchback. Back in line with the roof, the car reads as designed again.",
+        "expected": "Tilted up 15°, the car's drag reads 0.341 and the top speed 203 km/h in 5th, and the second Try this item is ticked; back in line with the roof it reads 0.304 and 211 km/h in 5th, 201 km/h in 6th."
+      },
+      {
+        "id": "car-drag-sixth",
+        "title": "Sixth gear",
+        "narration": "The top speed's 211 kilometres an hour in fifth, where that gear's curve crosses the road's. Sixth is an overdrive, so its curve crosses lower, at 201. The last item slides the sixth gear ratio to 0.60, its tallest. At 120 kilometres an hour, the engine now turns 2,501 rpm instead of 2,876, and sixth tops out at 184. All three items are ticked, and the step's done.",
+        "expected": "6th gear ratio reads 0.60 to 1; Top speed and 6th gear reads 211 km/h in 5th, 184 km/h in 6th and 2,501 rpm at 120 km/h in 6th; all three Try this items are ticked and Drag and top speed reads done."
+      }
+    ]
   }
 }
