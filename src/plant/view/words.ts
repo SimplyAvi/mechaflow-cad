@@ -66,7 +66,13 @@ export function orderProgress(sim: Simulation, order: WorkOrder): string {
     case 'requested': return order.kind === 'predictive' ? 'Asked for by a wear signal; waiting for a technician to be sent.' : 'Waiting for a technician to be sent.';
     case 'assigned': return `${who} is on the way, there at ${clockAt(sim, order.arrivesAt ?? sim.now)}.`;
     case 'on-site': return `${who} is at the station and locks it out next.`;
-    case 'locked-out': return `${who} has locked it out and starts the repair.`;
+    case 'locked-out': {
+      // Only one technician repairs a station at a time, so another's repair under way holds this one back.
+      const other = run.repair;
+      return other
+        ? `Locked out; waiting for ${personOf(sim, other.person).name}'s repair (${other.workOrder}), done at ${clockAt(sim, other.endsAt)}, before ${who} starts the repair.`
+        : `${who} has locked it out and starts the repair.`;
+    }
     case 'in-repair': return `${who} is repairing the ${equipment.toLowerCase()}, done at ${clockAt(sim, run.repair?.endsAt ?? sim.now)}.`;
     case 'repaired': {
       if (ownLockOn(sim, order)) return `Repaired; ${who} takes their lock off next.`;

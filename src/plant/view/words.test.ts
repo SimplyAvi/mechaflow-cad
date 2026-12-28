@@ -39,9 +39,9 @@ describe('where a repair has got to', () => {
     };
   };
 
-  // Intent: with two repairs at one station, a repaired work order whose own technician's lock is off names the other
-  // technician's lock and the work order it waits for, and its Lock off step is done.
-  it('says a repaired work order waits for the other technician\'s lock once its own technician\'s lock is off', () => {
+  /** The Respot line with two repairs open, each locked out with its own technician's lock: the cap change its wear
+   * warning asks for, sent to Sam Ortiz, and a drilled servo fault, sent to Grace Kim. */
+  const twoRepairs = () => {
     const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
     expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
     expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
@@ -53,6 +53,16 @@ describe('where a repair has got to', () => {
     advance(sim, sim.now + 240);
     expect(perform(sim, 'sam', 'lock', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
     expect(perform(sim, 'grace', 'lock', { station: 'respot', workOrder: servo.id }).ok).toBe(true);
+    return { sim, caps, servo };
+  };
+  const stepsAt = (sim: Simulation, orders: readonly WorkOrder[]): string[] =>
+    pendingSteps(sim).filter(step => orders.some(order => step.target.workOrder === order.id) && step.action !== 'acknowledge')
+      .map(step => `${step.action} ${step.target.workOrder}${step.person ? ` by ${step.person}` : ''}`);
+
+  // Intent: with two repairs at one station, a repaired work order whose own technician's lock is off names the other
+  // technician's lock and the work order it waits for, and its Lock off step is done.
+  it('says a repaired work order waits for the other technician\'s lock once its own technician\'s lock is off', () => {
+    const { sim, caps, servo } = twoRepairs();
     expect(perform(sim, 'sam', 'repair', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
     advance(sim, sim.now + 10 * 60);
 
@@ -79,6 +89,20 @@ describe('where a repair has got to', () => {
     expect(orderProgress(sim, caps)).toBe('Repaired and unlocked; Sam Ortiz tests it next.');
     expect(orderProgress(sim, servo)).toBe('Repaired and unlocked; Grace Kim tests it next.');
     expect(steps(sim, caps).underWay).toEqual(['Tested']);
+  });
+
+  // Intent: with two repairs at one station, a locked-out work order whose technician is offered no repair, because the
+  // other technician is repairing there, names that repair and when it is done. The cap change's wear warning asks for
+  // it at 06:19; sent then and 240 s on the way, Sam Ortiz starts the 10 min cap change at 06:23, done at 06:33.
+  it('says a locked-out work order waits for the other technician\'s repair under way', () => {
+    const { sim, caps, servo } = twoRepairs();
+    expect(perform(sim, 'sam', 'repair', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
+    expect(orderProgress(sim, servo)).toBe('Locked out; waiting for Sam Ortiz\'s repair (WO-0001), done at 06:33, before Grace Kim starts the repair.');
+    expect(stepsAt(sim, [servo])).toEqual([]);
+
+    advance(sim, sim.now + 10 * 60);
+    expect(orderProgress(sim, servo)).toBe('Grace Kim has locked it out and starts the repair.');
+    expect(stepsAt(sim, [servo])).toEqual(['repair WO-0002 by grace']);
   });
 
   // Intent: a repair by one technician waits at Lock off until their lock is off, then at Tested. The framing clamp
