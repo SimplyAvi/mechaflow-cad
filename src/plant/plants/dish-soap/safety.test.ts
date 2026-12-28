@@ -42,7 +42,7 @@ describe('an emergency stop', () => {
 });
 
 describe('the downtime of a stop for safety', () => {
-  // Intent: requirement 3, downtime by cause: an emergency stop is a safety stop, even while a repair an operator asked
+  // Intent: downtime by cause: an emergency stop is a safety stop, even while a repair an operator asked
   // for at the station still waits for its technician, which stops nothing yet.
   it('counts an emergency stop as a safety stop while a repair asked for at the station waits for its technician', () => {
     const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator', 'maintenance', 'admin') });
@@ -57,7 +57,7 @@ describe('the downtime of a stop for safety', () => {
     expect(Object.keys(causeTime(sim, 'filler'))).not.toContain('waiting-technician');
   });
 
-  // Intent: requirement 3 and the safety requirement: a high-high trip waits for its reading to come back and for the
+  // Intent: safety and downtime by cause: a high-high trip waits for its reading to come back and for the
   // supervisor's approval, which is lost to the trip, not to a minor stop or to the want of an operator.
   it('counts a reactor trip on its temperature as a trip on a process limit until the restart', () => {
     const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'engineer', 'supervisor') });

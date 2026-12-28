@@ -14,7 +14,7 @@ const card = (name: string): HTMLElement => screen.getByRole('region', { name })
 const rows = (name: string): string[][] => within(card(name)).getAllByRole('row').slice(1).map(row => [...row.querySelectorAll('th, td')].map(cell => cell.textContent!));
 
 describe('the plant overview on screen', () => {
-  // Intent: requirement 8, the overview, and the app explains itself: the page says what it is for and, in one
+  // Intent: the overview, and the app explains itself: the page says what it is for and, in one
   // line, what needs attention. At 06:00 nothing has happened but the store opens with its one valve seal kit at the
   // reorder level.
   it('says what the page is for and what needs attention before anything has happened', () => {
@@ -29,7 +29,7 @@ describe('the plant overview on screen', () => {
     expect(rows('Spare parts')).toEqual([['Valve seal kit', '1', '1', 'None'], ['Pump bearing kit', '1', '0', 'None']]);
   });
 
-  // Intent: requirement 8, open alarms and work orders and downtime by cause and machine. A voltage dip at 06:01
+  // Intent: open alarms and work orders and downtime by cause and machine. A voltage dip at 06:01
   // trips the filler and the labeller; ten minutes on, with nobody answering, the overview counts the two alarms,
   // names both machines with their ten minutes, and says the plant is behind its plan of a drum a minute.
   it('counts the alarms and the lost time ten minutes after a voltage dip nobody answered', () => {
@@ -61,7 +61,7 @@ describe('the plant overview on screen', () => {
     expect(within(card('Handover')).getByRole('list', { name: 'Left open' })).toHaveTextContent('holds its work for quality.');
   });
 
-  // Intent: THIS STEP, an overview a newcomer reads right. One drum made is one drum, not one drums.
+  // Intent: an overview a newcomer reads right. One drum made is one drum, not one drums.
   it('names one unit made in the singular', () => {
     const sim = upkeepShift();
     expect(runUntil(sim, current => current.finished.length === 1, 3600)).toBe(true);
@@ -69,7 +69,7 @@ describe('the plant overview on screen', () => {
     expect(card('Output against plan').querySelector('.plant-card-hero')).toHaveTextContent(/^1 drum made of \d+ planned by now$/);
   });
 
-  // Intent: THIS STEP, requirement 6's rework read on the overview. Seed 14's first batch fails its viscosity and is
+  // Intent: rework read on the overview. Seed 14's first batch fails its viscosity and is
   // reworked; waiting for its second test it is one batch made and held, once reworked, not one held and one reworked.
   it('counts a reworked batch once among the batches made, and says it was reworked', () => {
     const sound: PlantDefinition = {
@@ -87,7 +87,7 @@ describe('the plant overview on screen', () => {
     expect(within(card('Output against plan')).getByText('Batches').nextElementSibling).toHaveTextContent('1 made: 0 released, 1 held for quality, 0 rejected; 1 was reworked');
   }, 30_000);
 
-  // Intent: requirement 8, OEE quality: the plant sells bottles, so the overview counts its quality in bottles. By
+  // Intent: OEE quality: the plant sells bottles, so the overview counts its quality in bottles. By
   // 12:00 on seed 1, 19 pallets of 1,296 bottles have left the plant.
   it('counts quality in the bottles the plant sells, not in pallets', () => {
     const sim = createSimulation(dishSoapPlant, { seed: 1 });
@@ -96,7 +96,7 @@ describe('the plant overview on screen', () => {
     expect(within(card('OEE')).getByText('Quality').nextElementSibling!.textContent).toMatch(/^(99|100)%, [\d,]+ of 24,624 bottles right first time$/);
   }, 30_000);
 
-  // Intent: requirement 5, the supervisor keeps the shift log for handover. A lock put on at 06:06 is handed over
+  // Intent: the supervisor keeps the shift log for handover. A lock put on at 06:06 is handed over
   // with the output, the OEE, what is open and the supervisor's note, in the log the next shift reads; the overview
   // says when and by whom. The engineer, who also reads the overview, is told who hands over and is offered no button.
   it('lets the supervisor hand the shift over with a note, written into the shift log with what is left open', async () => {
@@ -152,7 +152,7 @@ describe('the plant overview on screen', () => {
 });
 
 describe('the overview on the plant screen', () => {
-  // Intent: requirement 5, each role sees only its own part, and requirement 8, the supervisor sees the overview.
+  // Intent: each role sees only its own part, and the supervisor sees the overview.
   // In the dish soap plant the supervisor has the overview beside the two drawings and the operator does not; a
   // person who switches from the supervisor to the operator while reading it is back on the process flow.
   it('offers the overview to the supervisor and not to the operator, who falls back to the process flow', async () => {

@@ -26,7 +26,7 @@ const visionRejects = (machine: (name: RegExp) => HTMLElement): string => {
 afterEach(() => vi.useRealTimers());
 
 describe('the dish soap plant in the plant screen', () => {
-  // Intent (this step): the process flow from tank farm to pallet with every machine and its stack light, and words
+  // Intent: the process flow from tank farm to pallet with every machine and its stack light, and words
   // that say what the view is for and what to do next. The drawing has 63 symbols: 11 in receiving, 6 in purified
   // water, 12 in processing, 27 on the packaging line (13 machines, 12 stretches of conveyor, the case erector and
   // the rework bench) and 7 for cleaning, wastewater, utilities and control. The SLES tank opens with 32,000 kg of
@@ -48,7 +48,7 @@ describe('the dish soap plant in the plant screen', () => {
     ]);
   });
 
-  // Intent (this step): tank levels and flows move as the simulation runs, with run, pause and speed controls. The
+  // Intent: tank levels and flows move as the simulation runs, with run, pause and speed controls. The
   // clock steps five times a second: 12 s of the plant at 1 min a second, 60 s at 5 min a second. The mixer checks its
   // vessel for 60 s, then charges 4,322 kg of water in 25 steps of 60 s, each step's 172.88 kg drawn as it starts:
   // at 324 s five steps have started (864 kg of 12,420 kg, 7%), at 444 s seven (1,210 kg, 10%).
@@ -81,7 +81,7 @@ describe('the dish soap plant in the plant screen', () => {
     expect(machine('M-321 Main mixer: working, 10% full')).toBeInTheDocument();
   });
 
-  // Intent (this step): each machine opens its data sheet with a drawing of it. The sheet has the nine parts the
+  // Intent: each machine opens its data sheet with a drawing of it. The sheet has the nine parts the
   // plant's design lists, each figure with what it rests on, and leads on to the machine's station.
   it('opens the mixer\'s data sheet with a drawing of it and its nine parts, and its station from there', () => {
     const { machine } = open();
@@ -107,7 +107,7 @@ describe('the dish soap plant in the plant screen', () => {
     expect(within(screen.getByRole('tabpanel', { name: 'Station' })).getByRole('heading', { level: 2, name: 'M-321 main mixer' })).toBeInTheDocument();
   });
 
-  // Intent (this step): each machine opens its data sheet with a drawing of it. The eleven packaging machines that are
+  // Intent: each machine opens its data sheet with a drawing of it. The eleven packaging machines that are
   // neither the rotary filler and capper nor the palletising robot each show what they are inside their box: a bin
   // over a sorting disc, air jets, a label roll, a print head, a scale, a camera, a case open, packed and sealed, and
   // a load on a turntable. The labeller and the pallet labeller are both a label roll, so the eleven make ten drawings.
@@ -125,7 +125,7 @@ describe('the dish soap plant in the plant screen', () => {
     expect(marks(sheet)).toBe(drawn('cd-406'));
   });
 
-  // Intent (this step): each machine opens its data sheet. One sheet covers the plant's eleven transfer pumps, so
+  // Intent: each machine opens its data sheet. One sheet covers the plant's eleven transfer pumps, so
   // the sheet opened from P-322 leads with P-322's own station and shows P-322's state alone: at 06:00 the mixer is
   // making batch 1, and that batch is the mixer's, not this pump's.
   it('opens a pump\'s sheet on that pump: its own station first and no other machine\'s batch', () => {
@@ -140,7 +140,7 @@ describe('the dish soap plant in the plant screen', () => {
     expect(stations[0]).toBe('Open P-322 transfer to holding');
   });
 
-  // Intent (this step): a seed control; requirement 2: the shift is deterministic from its seed. The first batch is
+  // Intent: a seed control; the shift is deterministic from its seed. The first batch is
   // held for quality at 09:05 whatever the seed (docs/dish-soap-plant.md); what chance decides by then is which
   // machines jam and how many bottles the vision inspection rejects: seven in seed 7's shift and one in seed 12's.
   it('starts the shift again from another seed, replays a seed it has run, and keeps its seed when one is refused', () => {
@@ -169,7 +169,7 @@ describe('the dish soap plant in the plant screen', () => {
     expect(visionRejects(machine)).toBe('7');
   });
 
-  // Intent: THIS STEP, a run button that says what it does. The run leaves the steps already waiting and stops at the
+  // Intent: a run button that says what it does. The run leaves the steps already waiting and stops at the
   // next one, so once a step waits for the operator the button says it runs until something new needs them, and the
   // heading counts the steps, since only their list scrolls.
   it('says the run stops at something new once a step already waits for the person, and counts the steps', () => {
@@ -185,7 +185,7 @@ describe('the dish soap plant in the plant screen', () => {
     expect(within(next()).getByRole('heading', { level: 2 })).toHaveTextContent(`Next step · Operator · ${waiting} waiting`);
   });
 
-  // Intent: THIS STEP, words that fit the plant: the soap plant is divided into areas, not a car plant's shops, in the
+  // Intent: words that fit the plant: the soap plant is divided into areas, not a car plant's shops, in the
   // shift figures as on the station map.
   it('calls its eight parts areas in the shift figures and on the station map', () => {
     open();
@@ -194,7 +194,7 @@ describe('the dish soap plant in the plant screen', () => {
     expect(screen.getByRole('heading', { level: 2, name: /^Plant floor 8 areas,/ })).toBeInTheDocument();
   });
 
-  // Intent (this step): the station map the earlier steps built stays one click away, with the batches under both.
+  // Intent: the station map the earlier steps built stays one click away, with the batches under both.
   // Intent: a screen that explains itself: the call-maintenance form starts afresh at each station, so what was picked
   // and typed at the mixer is never sent for the reactor picked next on the station map.
   it('starts the call-maintenance form afresh at each station', () => {

@@ -18,7 +18,7 @@ const dip = (sim: Simulation) => perform(sim, 'eli', 'inject-fault', { station: 
 const restart = (sim: Simulation, station: string) => perform(sim, 'ana', 'restart', { station });
 
 describe('condition readings and their alarms', () => {
-  // Intent: requirement 4, a condition reading crosses a warning and then an alarm limit, with a work order from it,
+  // Intent: a condition reading crosses a warning and then an alarm limit, with a work order from it,
   // while the machine still runs.
   it('warns at the warning level, alarms at the alarm level on the same work order, and stops the machine only at the limit', () => {
     const sim = upkeepShift();
@@ -55,7 +55,7 @@ describe('condition readings and their alarms', () => {
 });
 
 describe('a reading that falls toward trouble', () => {
-  // Intent: requirement 3 names readings that fall as a machine wears (a fouled membrane's flow, a gripper's vacuum);
+  // Intent: readings that fall as a machine wears (a fouled membrane's flow, a gripper's vacuum);
   // they warn, alarm and stop at levels below their healthy value.
   it('warns and alarms as it falls past each level, and never reads past its limit', () => {
     const sim = upkeepShift();
@@ -78,7 +78,7 @@ describe('a reading that falls toward trouble', () => {
 });
 
 describe('the alarm list', () => {
-  // Intent: requirement 4, alarms by priority with the ISA-18.2 states; requirement 5, the operator acknowledges.
+  // Intent: alarms by priority with the ISA-18.2 states; the operator acknowledges.
   it('lists alarms by priority, the newest first, and follows each from unacknowledged to returned to normal', () => {
     const sim = upkeepShift([]);
     advance(sim, 100);
@@ -109,7 +109,7 @@ describe('the alarm list', () => {
     expect(alarmFigures(sim)).toMatchObject({ open: { critical: 0, high: 2, medium: 0, low: 1 }, unacknowledged: 3, shelved: 0 });
   });
 
-  // Intent: requirement 5, the operator shelves an alarm with a reason and a time limit; requirement 4, the shelved state.
+  // Intent: the operator shelves an alarm with a reason and a time limit; the shelved state.
   it('shelves an alarm for a reason and a limited time, and puts it back on the list when the time is up', () => {
     const sim = upkeepShift();
     expect(runUntil(sim, current => pumpAlarms(current).length === 1, SHIFT)).toBe(true);
@@ -152,7 +152,7 @@ describe('the alarm list', () => {
     expect(alarm.shelved).toBeNull();
   });
 
-  // Intent: requirement 4, flood suppression: past ten alarms in ten minutes the alarms that can wait are held back.
+  // Intent: flood suppression: past ten alarms in ten minutes the alarms that can wait are held back.
   it('holds low alarms back once more than ten come in ten minutes, lets a high one through, and ends the flood when the rate falls', () => {
     const sim = upkeepShift([]);
     advance(sim, 100);

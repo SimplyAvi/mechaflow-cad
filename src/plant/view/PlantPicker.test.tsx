@@ -6,7 +6,7 @@ import { carPlant } from '../plants/car';
 import { PlantPicker } from './PlantPicker';
 
 describe('the plant picker', () => {
-  // Intent (this step): a plant is reachable from the start screen as the layer does for its plants. The start
+  // Intent: a plant is reachable from the start screen as the layer does for its plants. The start
   // screen links to the plant screen, and the plant screen lists every plant at its own address.
   it('links every plant at its own address and marks the one that is open', () => {
     render(<PlantPicker plants={[carPlant, lemonade()]} open="drinks-flow-sample" />);

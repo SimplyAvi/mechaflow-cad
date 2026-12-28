@@ -54,7 +54,7 @@ describe('the quality panel', () => {
     expect(batch()).toHaveTextContent(/Released by Hana Sato/);
   });
 
-  // Intent: THIS STEP, results as a laboratory writes them: each to its test's places, so a pH of exactly 7 reads 7.0
+  // Intent: results as a laboratory writes them: each to its test's places, so a pH of exactly 7 reads 7.0
   // and a salt content of 1.2 % reads 1.20 %.
   it('writes each result to its test\'s places, a trailing nought included', async () => {
     const user = userEvent.setup();
@@ -72,7 +72,7 @@ describe('the quality panel', () => {
     expect(results).toEqual(['1000 mPa·s', '7.0', '21.0 %', '1.20 %', '9.0 of 10', '20 CFU/g']);
   });
 
-  // Intent: requirement "each role sees and does only its own part": an operator sees the held batch and is told whom
+  // Intent: each role sees and does only its own part: an operator sees the held batch and is told whom
   // to ask, and has no button to decide it.
   it('shows an operator the batch and whom to ask, with no button to test or decide it', () => {
     const sim = held();
@@ -110,7 +110,7 @@ describe('the quality panel', () => {
     expect(screen.getByText(/^Last subgroup/)).toHaveTextContent('No rule broken.');
   });
 
-  // Intent: THIS STEP, a chart a newcomer can read. A fill that drifts 6 g an hour soon breaks a run rule, and the
+  // Intent: a chart a newcomer can read. A fill that drifts 6 g an hour soon breaks a run rule, and the
   // panel names the rule in words, not by the program's name for it.
   it('names a broken run rule in words', () => {
     const drifting = { ...dishSoapPlant, assurance: { ...dishSoapPlant.assurance!, chart: { ...dishSoapPlant.assurance!.chart!, driftPerHour: 6 } } };

@@ -22,7 +22,7 @@ const lampsOf = (symbol: HTMLElement): string[] =>
 const pipe = (drawing: HTMLElement, id: string): Element => drawing.querySelector(`[data-pipe="${id}"]`)!;
 
 describe('the process flow drawing', () => {
-  // Intent (requirement 4): a stack light per machine, one lamp lit: red at the top, then blue, amber and green. The
+  // Intent: a stack light per machine, one lamp lit: red at the top, then blue, amber and green. The
   // design asks that colour never stands alone, so the lamp's place, a badge and the machine's name say it too.
   it('lights one lamp of each machine\'s stack light in its own place and says the state in words', () => {
     const sim = lemonadeShift();
@@ -38,7 +38,7 @@ describe('the process flow drawing', () => {
     expect(lampsOf(symbol('EL-1 Electrical supply: not simulated'))).toEqual(['dark', 'dark', 'dark', 'dark']);
   });
 
-  // Intent (this step): tank levels move as the simulation runs. The holding tank is 60 units tall with 1.5 units of
+  // Intent: tank levels move as the simulation runs. The holding tank is 60 units tall with 1.5 units of
   // wall at each end, so 1,800 kg of its 5,000 kg stand 0.36 x 57 = 20.52 units high.
   it('fills a tank to its level, and draws a batch that waits for its release apart from it', () => {
     const sim = lemonadeShift();
@@ -56,7 +56,7 @@ describe('the process flow drawing', () => {
     expect(Number(released.querySelector('.plant-shape-level')!.getAttribute('height'))).toBeCloseTo(20.52, 6);
   });
 
-  // Intent (this step): flows move as the simulation runs. At 10 s the vessel is charging water and no syrup yet,
+  // Intent: flows move as the simulation runs. At 10 s the vessel is charging water and no syrup yet,
   // and the lines run only while the shift's clock does.
   it('marks a pipe as moving while its station moves what it carries, and runs it only while the clock plays', () => {
     const sim = lemonadeShift();
@@ -69,7 +69,7 @@ describe('the process flow drawing', () => {
     expect(drawing).toHaveClass('is-playing');
   });
 
-  // Intent (this step): the batch and its phase. At 600 s the first batch is in its second phase of four.
+  // Intent: the batch and its phase. At 600 s the first batch is in its second phase of four.
   it('writes the batch and the phase it has reached under the vessel that makes it', () => {
     const sim = lemonadeShift();
     advance(sim, 600);
@@ -79,7 +79,7 @@ describe('the process flow drawing', () => {
     expect(symbol('P-11 Transfer pump: starved').querySelectorAll('.plant-flowsymbol-note')).toHaveLength(0);
   });
 
-  // Intent (this step): each machine opens its data sheet, by the mouse or by the keyboard.
+  // Intent: each machine opens its data sheet, by the mouse or by the keyboard.
   it('opens a machine by a click, by Enter and by Space', () => {
     const sim = lemonadeShift();
     advance(sim, 10);
@@ -91,7 +91,7 @@ describe('the process flow drawing', () => {
     expect(onOpen.mock.calls).toEqual([['syrup'], ['pump'], ['belt']]);
   });
 
-  // Intent (this step: words on screen that say what the view is for; the design's rule that the drawing writes no
+  // Intent (words on screen that say what the view is for; the design's rule that the drawing writes no
   // state words): a machine that waits for material or room is outlined dashed, one that runs with a maintenance
   // warning in amber, and the legend says what the dashes mean. The line is starved until the first batch is released
   // at 1,801 s; by 1,900 s its labeller has worn past its warning limit (../sim/flowsheet.test.ts).
@@ -108,7 +108,7 @@ describe('the process flow drawing', () => {
     expect(symbol('L-30 Drum filling line: Drum labeller is working, with a maintenance warning')).toHaveClass('is-warned');
   });
 
-  // Intent (this step): the flow ends at the plant's output. A drum that has left is in no buffer any more, so the
+  // Intent: the flow ends at the plant's output. A drum that has left is in no buffer any more, so the
   // drawing counts what the simulation finished: the first drum is labelled by 1,891 s and the second by 1,951 s.
   it('counts the units that have left the plant where the flow ends', () => {
     const sim = lemonadeShift();

@@ -20,7 +20,7 @@ const equipmentOf = (station: string, equipment: string) =>
   dishSoapPlant.stations.find(candidate => candidate.id === station)!.equipment.find(candidate => candidate.id === equipment)!;
 
 describe('the data sheets\' failure modes', () => {
-  // Intent (this step): each machine's failure modes from the design document run on the layer. Every mode a data
+  // Intent: each machine's failure modes from the design document run on the layer. Every mode a data
   // sheet lists is a failure mode of a piece of equipment in the simulation, by the sheet's own name, but for the
   // lines the design names as not run: the laboratory's, the UPS battery's and the controller's (the electrical
   // supply and the control system run as the plant's four disturbances), a line that points at another sheet, and
@@ -49,7 +49,7 @@ describe('the data sheets\' failure modes', () => {
     expect(checkDefinition(dishSoapPlant)).toEqual([]);
   });
 
-  // Intent (this step): each machine's failure modes run on that machine. Fault seen on screen: the mixer's pH probe
+  // Intent: each machine's failure modes run on that machine. Fault seen on screen: the mixer's pH probe
   // offered "viscometer drift" to call maintenance for. Sheet AT-323/4 is one sheet for the viscometer and the pH
   // probe; each of its three lines names its instrument.
   it('gives each of two instruments on one sheet the lines that name it', () => {
@@ -58,7 +58,7 @@ describe('the data sheets\' failure modes', () => {
     expect(lines('at-324')).toEqual(['pH electrode ageing (slope and offset)', 'pH reference junction fouling']);
   });
 
-  // Intent (this step): condition readings with their warning and alarm limits. The feed pump's sheet gives ISO
+  // Intent: condition readings with their warning and alarm limits. The feed pump's sheet gives ISO
   // 10816 zones for its bearing housing: warning at 4.5 mm/s, alarm at 5.6, trip at 8.9.
   it('carry the sheet\'s warning, alarm and trip levels into the reading the engine trends', () => {
     const vibration = equipmentOf('filler-feed', 'p-361').signals!.find(signal => signal.id === 'bearing-and-timing-gear-wear')!;
@@ -77,8 +77,8 @@ describe('the feed pump\'s bearing through a shift', () => {
     order = orderFor(day, 'filler-feed', 'bearing-and-timing-gear-wear')!;
   }, 30_000);
 
-  // Intent: requirement 4, a condition reading crosses its warning and then its alarm level, each with an alarm and
-  // one work order; requirement 5, the technician's lockout, zero-energy check, cause, spare part, repair and return
+  // Intent: a condition reading crosses its warning and then its alarm level, each with an alarm and
+  // one work order; the technician's lockout, zero-energy check, cause, spare part, repair and return
   // to service with its checks.
   it('warns, asks for a work order, alarms, and is repaired under lockout with a bearing set from the store', () => {
     expect(order.kind).toBe('predictive');
@@ -107,7 +107,7 @@ describe('the feed pump\'s bearing through a shift', () => {
     expect(order.partUsed).toBe('bearing-set');
   });
 
-  // Intent: requirement 3, gradual wear: the new bearing reads healthy again and wears at its life's pace.
+  // Intent: gradual wear: the new bearing reads healthy again and wears at its life's pace.
   it('reads healthy again after the repair', () => {
     const start = equipmentOf('filler-feed', 'p-361').signals!.find(signal => signal.id === 'bearing-and-timing-gear-wear')!.start;
     expect(day.stations['filler-feed'].signals['p-361/bearing-and-timing-gear-wear']).toBeCloseTo(start, 2);
@@ -115,7 +115,7 @@ describe('the feed pump\'s bearing through a shift', () => {
 });
 
 describe('stops on the packaging line', () => {
-  // Intent: requirement 3, conveyor jams as minor stops; requirement 5, the operator clears them. The sheet's two
+  // Intent: conveyor jams as minor stops; the operator clears them. The sheet's two
   // minutes to clear a jam is the stop.
   it('lets the packaging operator clear a conveyor jam at the labeller, counted as a minor stop of two minutes', () => {
     const sim = nobody();
@@ -136,7 +136,7 @@ describe('stops on the packaging line', () => {
     expect(causeTime(sim, 'labeller')['minor-stop']).toBe(120);
   });
 
-  // Intent: requirement 3, power dips: a voltage dip trips the drives of the packaging line; nothing is broken, no
+  // Intent: power dips: a voltage dip trips the drives of the packaging line; nothing is broken, no
   // work order is raised, and an operator restarts each machine.
   it('trips the running packaging machines on a voltage dip, with an alarm each and no work order', () => {
     const sim = nobody();
@@ -153,9 +153,9 @@ describe('stops on the packaging line', () => {
 });
 
 describe('planned work and the store', () => {
-  // Intent: requirement 4, run-hour counters bring planned maintenance due. The labeller's sensors are calibrated
+  // Intent: run-hour counters bring planned maintenance due. The labeller's sensors are calibrated
   // every 500 running hours and were last done 498 hours ago, so they fall due two running hours into the shift;
-  // requirement 3, the calibration is counted as calibration.
+  // the calibration is counted as calibration.
   it('brings the labeller\'s sensor calibration due after two running hours, with a work order and no alarm', () => {
     const sim = everyone();
     expect(runUntil(sim, current => orderFor(current, 'labeller', 'calibrate-the-sensors') !== undefined, SHIFT)).toBe(true);
@@ -169,7 +169,7 @@ describe('planned work and the store', () => {
     expect(taskCounters(sim).find(counter => counter.task.id === 'calibrate-the-sensors' && counter.station.id === 'labeller')!.hours).toBeLessThan(2);
   });
 
-  // Intent: requirement 5, the repair uses a spare part from stock; requirement 3, waiting for a spare part is its
+  // Intent: the repair uses a spare part from stock; waiting for a spare part is its
   // own downtime cause. The store holds one set of chuck inserts and the next takes a day to come, so the second
   // capper repair of a shift waits with the machine locked out.
   it('waits for a chuck insert set once the only one in the store is used, and counts the wait as waiting for a part', () => {
@@ -197,7 +197,7 @@ describe('planned work and the store', () => {
 });
 
 describe('a shift\'s downtime', () => {
-  // Intent: requirement 3, downtime is counted by cause. A shift of seed 7 with its wear, its planned work and its
+  // Intent: downtime is counted by cause. A shift of seed 7 with its wear, its planned work and its
   // jams has time under planned maintenance, cleaning, calibration, minor stops, starved, blocked and quality hold;
   // the drills above show breakdown and the waits for a technician and a part.
   it('is counted under each cause the shift had', () => {

@@ -13,7 +13,7 @@ const open = (sim: Simulation, symbol: string) => {
 };
 
 describe('a machine\'s data sheet', () => {
-  // Intent (this step): each machine opens its data sheet with a drawing of it, and the sheet says what the machine
+  // Intent: each machine opens its data sheet with a drawing of it, and the sheet says what the machine
   // is doing now. At 1,801 s the first 2,000 kg batch is in the 5,000 kg holding tank and not yet released.
   it('draws the machine and says its light, what it holds and what is on its way into it', () => {
     const sim = lemonadeShift();
@@ -26,7 +26,7 @@ describe('a machine\'s data sheet', () => {
     });
   });
 
-  // Intent (this step): the batch and its phase. At 600 s the vessel's first batch is in its second phase of four.
+  // Intent: the batch and its phase. At 600 s the vessel's first batch is in its second phase of four.
   it('names the batch a vessel is making and its phase', () => {
     const sim = lemonadeShift();
     advance(sim, 600);
@@ -43,7 +43,7 @@ describe('a machine\'s data sheet', () => {
     expect(within(place).queryByRole('button')).toBeNull();
   });
 
-  // Intent (this step): the sheet leads on to the machine's station, where its controls, wear signals and checks are.
+  // Intent: the sheet leads on to the machine's station, where its controls, wear signals and checks are.
   it('opens each station the machine works at', () => {
     const { onStation } = open(lemonadeShift(), 'line');
     const place = screen.getByRole('region', { name: 'In the simulation' });

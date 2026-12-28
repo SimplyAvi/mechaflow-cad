@@ -124,9 +124,10 @@ function weighed(): PlantDefinition {
 }
 
 describe('where the floor map puts what a buffer holds', () => {
-  // Intent (review finding on the floor map): a store's chip jumped between its line and above it as its count
-  // passed ten, because its place was decided by how long the amount is. With the labeller paused the drum conveyor,
-  // which holds 20, has nine drums at 2,341 s and ten at 2,401 s, and its chip stays above the line.
+  // Intent: the floor map keeps a store's chip in one place as its count grows. It jumped between its line and
+  // above it as its count passed ten, because its place was decided by how long the amount is. With the labeller
+  // paused the drum conveyor, which holds 20, has nine drums at 2,341 s and ten at 2,401 s, and its chip stays
+  // above the line.
   it('keeps a queue\'s chip in one place as its count passes ten', () => {
     const def = lemonade();
     const roomy = { ...def, buffers: def.buffers.map(buffer => (buffer.id === 'filled' ? { ...buffer, capacity: 20 } : buffer)) };
@@ -148,9 +149,10 @@ describe('where the floor map puts what a buffer holds', () => {
     expect(ten).toEqual(nine);
   });
 
-  // Intent (review finding on the floor map): on a station with a rework station under it and a product no line
-  // carries, the product's chip sat on top of the reject line. The filler's reject line runs straight down from its
-  // box to the top-up bench, and the drum conveyor's chip under the filler stands clear of it, to its right.
+  // Intent: the floor map keeps a product's chip off a reject line. On a station with a rework station under it
+  // and a product no line carries, the product's chip sat on top of the reject line. The filler's reject line runs
+  // straight down from its box to the top-up bench, and the drum conveyor's chip under the filler stands clear of
+  // it, to its right.
   it('keeps a product\'s chip off the reject line of a station with a rework station under it', () => {
     const sim = createSimulation(weighed(), { seed: 3, simulated: ['operator', 'maintenance', 'supervisor'] });
     const { container } = render(<FloorMap sim={sim} role="operator" selected={null} onSelect={() => undefined} />);

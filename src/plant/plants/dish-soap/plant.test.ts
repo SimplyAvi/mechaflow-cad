@@ -91,7 +91,7 @@ describe('the dish soap plant', () => {
 });
 
 describe('the receiving bay\'s pumps', () => {
-  // Intent: THIS STEP, a plant a plant engineer would build: acid and caustic never pass through one pump, and no
+  // Intent: a plant a plant engineer would build: acid and caustic never pass through one pump, and no
   // ingredient carries into another's tank, so each material's route has its own pump, lettered as its coupling is.
   it('gives each material its own unloading pump and drum pump', () => {
     const pumps = (prefix: string) => dishSoapPlant.stations.filter(station => station.id.startsWith(prefix)).map(station => [station.name, station.equipment.find(item => item.kind === 'pump')!.name]);
@@ -174,7 +174,7 @@ describe('a twelve-hour shift', () => {
   });
 });
 
-// Intent (this step, requirement 3): machines wear and break down on the shared layer. A stop must not make or lose
+// Intent: machines wear and break down on the shared layer. A stop must not make or lose
 // material: a machine frozen mid-cycle keeps what it holds, so the same balances close on the shift with its
 // failures, which makes fewer pallets than the 44 planned.
 describe('a twelve-hour shift with its failures', () => {

@@ -13,7 +13,7 @@ const linesAt = (sim: Simulation): string[] => {
 };
 
 describe('the batch strip', () => {
-  // Intent (this step): the batch and its phase. 600 s into a 1,200 s batch the vessel is dosing, half way through.
+  // Intent: the batch and its phase. 600 s into a 1,200 s batch the vessel is dosing, half way through.
   it('names the batch, its phase and how far it has got', () => {
     const sim = lemonadeShift();
     advance(sim, 600);

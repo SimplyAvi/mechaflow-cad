@@ -33,7 +33,7 @@ const cells = (row: HTMLElement): string[] => [...row.querySelectorAll('th, td')
 const tableRows = (section: string): string[][] => within(screen.getByRole('region', { name: section })).getAllByRole('row').slice(1).map(cells);
 
 describe('the alarm list on screen', () => {
-  // Intent: requirement 4, alarms by priority with the ISA-18.2 states; requirement 5, the operator acknowledges and
+  // Intent: alarms by priority with the ISA-18.2 states; the operator acknowledges and
   // shelves with a reason and a time limit. A dip 100 s into the shift trips the filler and the labeller: 06:01.
   it('says each alarm’s state, and lets an operator acknowledge one and shelve one for a reason and a time', async () => {
     const user = userEvent.setup();
@@ -65,7 +65,7 @@ describe('the alarm list on screen', () => {
     expect(rowOf('Alarm list', 'A-0002')).toHaveTextContent('Unacknowledged.');
   });
 
-  // Intent: requirement 4, the returned-to-normal state: an alarm whose cause has gone stays until it is acknowledged.
+  // Intent: the returned-to-normal state: an alarm whose cause has gone stays until it is acknowledged.
   it('keeps an alarm whose cause has cleared on the list as returned to normal', () => {
     const sim = upkeepShift([]);
     advance(sim, 100);
@@ -75,7 +75,7 @@ describe('the alarm list on screen', () => {
     expect(rowOf('Alarm list', 'A-0001')).toHaveTextContent('Returned to normal, not acknowledged. The condition has cleared.');
   });
 
-  // Intent: design decision, a high alarm is answered and never shelved; requirement 5, each role does only its own
+  // Intent: design decision, a high alarm is answered and never shelved; each role does only its own
   // part: a technician reads the list and answers nothing on it.
   it('offers no shelf for a high alarm, and no buttons to a technician', () => {
     const sim = upkeepShift([]);
@@ -97,7 +97,7 @@ describe('the alarm list on screen', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  // Intent: requirement 4, flood suppression. Five dips restarted make ten alarms; the sixth dip's two are the
+  // Intent: flood suppression. Five dips restarted make ten alarms; the sixth dip's two are the
   // eleventh and twelfth inside ten minutes.
   it('says a flood is on and sets the alarms it holds back apart from the list', () => {
     const sim = upkeepShift([]);
@@ -121,7 +121,7 @@ describe('the alarm list on screen', () => {
 });
 
 describe('the work orders on screen', () => {
-  // Intent: requirement 4, a work order from each signal; requirement 5, the technician uses a spare part from stock.
+  // Intent: a work order from each signal; the technician uses a spare part from stock.
   // The pump's bearing passes its alarm level on its third transfer; the store holds one bearing kit.
   it('says the work is due now once the reading passes its alarm level, and where its spare part is', () => {
     const sim = upkeepShift();
@@ -152,7 +152,7 @@ describe('the work orders on screen', () => {
     expect(row()).not.toHaveTextContent('due now');
   });
 
-  // Intent: requirement 5, the operator calls maintenance, recorded with who. Fault seen on screen: an order an
+  // Intent: the operator calls maintenance, recorded with who. Fault seen on screen: an order an
   // operator called for read "Planned from a warning".
   it('says who called for an order that a person asked for', () => {
     const sim = upkeepShift([]);
@@ -175,7 +175,7 @@ describe('names inside a sentence', () => {
 });
 
 describe('the maintenance panel', () => {
-  // Intent: requirement 4, run-hour and cycle counters bring planned maintenance due. The sensor check was last done
+  // Intent: run-hour and cycle counters bring planned maintenance due. The sensor check was last done
   // 499.9 of its 500 hours ago; the seals are changed every 20 drums and none is filled yet.
   it('lists each planned task with what its machine has run against its interval, and the store with its reorder levels', () => {
     const sim = upkeepShift();
@@ -194,7 +194,7 @@ describe('the maintenance panel', () => {
     expect(within(screen.getByRole('region', { name: 'Spare parts' })).getAllByRole('row').slice(1).map(row => row.classList.contains('is-due'))).toEqual([true, false]);
   });
 
-  // Intent: THIS STEP, condition readings trend on screen with their warning and alarm limits. The pump's vibration
+  // Intent: condition readings trend on screen with their warning and alarm limits. The pump's vibration
   // starts at 2.8 mm/s and rises 1 mm/s a transfer, so its second transfer takes it past the warning at 4.5.
   it('shows a reading past its warning with its value, its levels and its trend, and opens its station', async () => {
     const user = userEvent.setup();
@@ -210,7 +210,7 @@ describe('the maintenance panel', () => {
     expect(opened).toHaveBeenCalledWith('transfer');
   });
 
-  // Intent: requirement 3, readings that fall as a machine wears. The fill rate falls a point a drum from 100, so
+  // Intent: readings that fall as a machine wears. The fill rate falls a point a drum from 100, so
   // the twentieth drum brings it to its alarm level of 80, the drum that also brings the seals due.
   it('shows a reading that falls toward trouble past its alarm level, and a task that is due with its work order', () => {
     const sim = upkeepShift();
@@ -223,7 +223,7 @@ describe('the maintenance panel', () => {
     expect(tableRows('Planned maintenance').find(row => row[0].startsWith('Change the valve seals'))).toEqual(['Change the valve seals · Filling valve', '20 cycles', '20 cycles', `Due: ${seals.id}`]);
   });
 
-  // Intent: requirement 3, waiting for a spare part: the store reorders at its level and says when the delivery comes.
+  // Intent: waiting for a spare part: the store reorders at its level and says when the delivery comes.
   // The seal change takes the only kit; two are ordered and take 30 minutes.
   it('says what is on order and when it arrives once a repair takes the last part', () => {
     const sim = upkeepShift();
@@ -240,7 +240,7 @@ describe('the maintenance panel', () => {
 });
 
 describe('the shift log on screen', () => {
-  // Intent: requirement 5, everything recorded with who and when in simulated time. The dip is at 100 s, 06:01; the
+  // Intent: everything recorded with who and when in simulated time. The dip is at 100 s, 06:01; the
   // restart, its refusal and the acknowledgement at 400 s, 06:06.
   it('lists what people did with the time and the name, a refusal marked, and the plant’s own events apart', async () => {
     const user = userEvent.setup();
@@ -280,7 +280,7 @@ describe('the shift log on screen', () => {
 });
 
 describe('downtime by cause on screen', () => {
-  // Intent: THIS STEP, downtime counted by cause. The filler and the labeller stand tripped from 100 s to 400 s, 300 s
+  // Intent: downtime counted by cause. The filler and the labeller stand tripped from 100 s to 400 s, 300 s
   // each: ten minutes of minor stops. Until the dip the filler and labeller waited 100 s each for lemonade and the
   // pump waited all 400 s: ten minutes starved.
   it('adds the stops up under their cause with the station that lost most, and says the waiting apart', () => {
@@ -300,7 +300,7 @@ describe('downtime by cause on screen', () => {
 describe('asking for help at a station', () => {
   const panel = (sim: Simulation, station: string, person: string, onAct: Act) => render(<StationPanel sim={sim} station={station} person={person} onAct={onAct} onClose={() => undefined} />);
 
-  // Intent: requirement 5, the operator calls maintenance and holds a batch.
+  // Intent: the operator calls maintenance and holds a batch.
   it('lets an operator call maintenance to what looks wrong with what they saw, and hold the work with a reason', async () => {
     const user = userEvent.setup();
     const asked = vi.fn();
@@ -318,7 +318,7 @@ describe('asking for help at a station', () => {
     expect(asked).toHaveBeenLastCalledWith('hold-work', { station: 'transfer', reason: 'Looks cloudy' });
   });
 
-  // Intent: requirement 5, each role sees and does only its own part: a technician is not offered either, and a
+  // Intent: each role sees and does only its own part: a technician is not offered either, and a
   // quality inspector may hold work and not call maintenance.
   it('offers a technician neither, and a quality inspector only the hold', () => {
     const sim = upkeepShift([]);
@@ -332,7 +332,7 @@ describe('asking for help at a station', () => {
 });
 
 describe('a work order offered to a technician', () => {
-  // Intent: requirement 5, the technician takes the work order. Fault the soap plant showed: with two orders open, a
+  // Intent: the technician takes the work order. Fault the soap plant showed: with two orders open, a
   // technician on the first was offered the second, and pressing it did nothing. The valve sticks, then the bearing
   // fails; Cal takes the valve's order.
   it('is theirs to take while they are free, and says which job holds them once they are on one', () => {

@@ -76,8 +76,8 @@ describe('a repair as a relay between roles', () => {
     expect(met()).toContainEqual(['Guard closed', false]);
   });
 
-  // Intent: a plant whose repairs ask for zero energy to be proved, the cause found and the operator's sign-off (the
-  // dish soap plant's requirement 5) shows those steps at its repair level too, the sign-off in the operator's lane,
+  // Intent: a plant whose repairs ask for zero energy to be proved, the cause found and the operator's sign-off (as the
+  // dish soap plant's do) shows those steps at its repair level too, the sign-off in the operator's lane,
   // and holds the restart until the operator has signed off. The lemonade plant with upkeep asks for all three.
   it('adds the checked steps of a plant that asks for them, with the sign-off in the operator\'s lane', () => {
     const sim = upkeepShift([]);

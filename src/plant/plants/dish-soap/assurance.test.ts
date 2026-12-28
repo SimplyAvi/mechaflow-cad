@@ -113,7 +113,7 @@ describe('a batch waiting for its tests', () => {
     expect(Math.abs(materialBalance(sim)!.unaccounted)).toBeLessThan(0.001);
   });
 
-  // Intent: THIS STEP, results a laboratory could report. A count is whole and never below none, a panel score never
+  // Intent: results a laboratory could report. A count is whole and never below none, a panel score never
   // above its top, a viscosity whole mPa·s and a pH to one place; a batch truly at 1,200.4 mPa·s reads 1,200 and
   // passes, as ASTM E29's rounding method judges the reported figure.
   it('reports each result to its test\'s places, inside the ends of its scale, and judges the figure it reports', () => {

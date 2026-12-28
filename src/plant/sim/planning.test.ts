@@ -21,7 +21,7 @@ const sentAt = (order: WorkOrder): number | undefined => order.history.find(entr
 const refusals = (sim: Simulation): string[] => sim.log.filter(entry => entry.kind === 'refused').map(entry => entry.text);
 
 describe('work that can wait', () => {
-  // Intent: requirement 4, a reading crosses a warning and then an alarm limit. The warning asks for work that can be
+  // Intent: a reading crosses a warning and then an alarm limit. The warning asks for work that can be
   // planned; the alarm level means now. The crew leaves the first for its planned time and goes at once on the second.
   it('is left for the crew\'s planned time after a warning, and sent for at once when the reading passes its alarm level', () => {
     // Three technicians, so that none of the three jobs this hour brings waits for a free pair of hands.
@@ -48,7 +48,7 @@ describe('work that can wait', () => {
 });
 
 describe('a renewed part', () => {
-  // Intent: requirement 3, gradual wear: a bearing at the end of its life climbs fast, and the new one the repair
+  // Intent: gradual wear: a bearing at the end of its life climbs fast, and the new one the repair
   // fits wears at its life's pace, not at the old one's.
   it('wears at its own rate once a repair has returned its reading to the start value', () => {
     const renewedPerHour = 0.6;
@@ -72,7 +72,7 @@ describe('a renewed part', () => {
     expect((reading() - first) / ((pump.readAt - firstAt) / 3600)).toBeCloseTo(renewedPerHour, 6);
   });
 
-  // Intent: requirement 4, a work order from each signal, and requirement 5, the repair: a planned task that fits the
+  // Intent: a work order from each signal, and the repair: a planned task that fits the
   // part a reading had warned of does that reading's work too, so its order closes with the task's and its alarm
   // clears, instead of sending a technician twice for one part.
   it('closes the waiting work order of a reading when another job renews that reading\'s part', () => {
@@ -105,7 +105,7 @@ describe('a renewed part', () => {
 });
 
 describe('the simulated crew', () => {
-  // Intent: requirement 5, everything recorded with who and when: the crew is refused nothing it should not have
+  // Intent: everything recorded with who and when: the crew is refused nothing it should not have
   // tried. A technician it had planned to send to a reading's work order is not sent once another job has closed
   // that order. Here the seals fall due at fifteen drums, five after the fill rate's warning, the supervisor sends
   // Cal to the seals at once, and the hour the warning's work was left for runs out after the seals are in.
@@ -133,7 +133,7 @@ describe('the simulated crew', () => {
     expect(refusals(sim)).toEqual([]);
   });
 
-  // Intent: requirement 5, the technician takes the work order: with two breakdowns at once, the crew sends the
+  // Intent: the technician takes the work order: with two breakdowns at once, the crew sends the
   // technician who is free to the second, and with one technician the second waits for them, neither by being refused.
   it('sends a free technician to a second breakdown, and with one technician waits for them without a refusal', () => {
     const two = { ...lemonadeUpkeep(), people: [...lemonadeUpkeep().people, { id: 'fay', name: 'Fay Lund', role: 'maintenance' as const }] };
@@ -161,7 +161,7 @@ describe('the simulated crew', () => {
 });
 
 describe('one technician with two jobs waiting', () => {
-  // Intent: requirement 4, alarms by priority, carried into who is sent: when the technician comes free with a
+  // Intent: alarms by priority, carried into who is sent: when the technician comes free with a
   // planned task and a reading past its alarm level both waiting, the crew sends them to the alarm first, though the
   // planned task has waited longer.
   it('goes to the work a reading\'s alarm level calls for before the planned task that was asked for earlier', () => {
@@ -179,7 +179,7 @@ describe('one technician with two jobs waiting', () => {
 });
 
 describe('a plant that counts pieces', () => {
-  // Intent: requirement 3, downtime: availability is the share of the shift the line ran. Where the last station works
+  // Intent: downtime: availability is the share of the shift the line ran. Where the last station works
   // once for many pieces, the line is read at the station that makes the piece: while it fills, the line is not down.
   it('reads the line as down at the station that makes the piece, not at the last station', () => {
     const jamTheLabeller = (plant: PlantDefinition): Simulation => {

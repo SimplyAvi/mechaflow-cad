@@ -17,7 +17,7 @@ describe('the plant screen of a plant without a process flow', () => {
 });
 
 describe('the lists beside the floor', () => {
-  // Intent: requirement 5, each role sees only its own part: the maintenance lists show to those who keep or run the
+  // Intent: each role sees only its own part: the maintenance lists show to those who keep or run the
   // plant, the shift log to the supervisor and the engineer, and an administrator sees people and no machine's lists.
   // The alarms stand beside the map for every role that answers or watches them, and not for the administrator.
   it('shows each role its own lists and no others', async () => {

@@ -35,7 +35,7 @@ function toService(sim: Simulation, target: Target): void {
 }
 
 describe('planned maintenance', () => {
-  // Intent: requirement 4, cycle counters bring planned maintenance due, with a work order and an amber light; the
+  // Intent: cycle counters bring planned maintenance due, with a work order and an amber light; the
   // technician does it under lockout with a part from the store, and it is counted as planned maintenance.
   it('raises a work order and no alarm when a task reaches its cycles, and starts the count again once it is done', () => {
     const sim = upkeepShift();
@@ -69,7 +69,7 @@ describe('planned maintenance', () => {
     expect(causeTime(sim, 'filler').breakdown).toBeUndefined();
   });
 
-  // Intent: requirement 8, downtime by cause and the mean repair. A planned stop that stands for want of its part is
+  // Intent: downtime by cause and the mean repair. A planned stop that stands for want of its part is
   // counted as waiting for a part, like a repair's, and planned work is no repair in the mean time to repair. The
   // store opens without the seal kit; Cal's first try at 20 cycles orders two, which take 30 minutes.
   it('counts a planned stop without its part as waiting for a part, and its work as no repair', () => {
@@ -93,7 +93,7 @@ describe('planned maintenance', () => {
     expect(plantFigures(sim)).toMatchObject({ meanRepairMinutes: null, repairs: 0 });
   });
 
-  // Intent: requirement 4, run-hour counters bring planned maintenance due; requirement 3, calibration is its own
+  // Intent: run-hour counters bring planned maintenance due; calibration is its own
   // downtime cause.
   it('raises a task by running hours counted from when it was last done, and counts a calibration as calibration', () => {
     const sim = upkeepShift();
@@ -118,7 +118,7 @@ describe('planned maintenance', () => {
 });
 
 describe('a repair with people in the loop', () => {
-  // Intent: requirement 5, the technician locks out, verifies zero energy, finds the cause, repairs and returns the
+  // Intent: the technician locks out, verifies zero energy, finds the cause, repairs and returns the
   // machine to service with its checks (locks off, test run, the operator's sign-off), each in that order and each
   // recorded with who did it and when; the repair level reads which step each entry finishes from its stage.
   it('refuses each step taken before the one it rests on, and records who did each and when', () => {
@@ -168,7 +168,7 @@ describe('a repair with people in the loop', () => {
     expect(sim.stations.filler.status).not.toBe('awaiting-restart');
   });
 
-  // Intent: requirement 5, people in the loop: the roles nobody plays at the screen are played by the simulated crew,
+  // Intent: people in the loop: the roles nobody plays at the screen are played by the simulated crew,
   // which goes through the same checks in the same order.
   it('has the simulated crew take a breakdown from the alarm to the approved restart through every check', () => {
     const sim = upkeepShift([...ROLES]);
@@ -194,7 +194,7 @@ describe('a repair with people in the loop', () => {
     expect(sim.alarms[0]).toMatchObject({ kind: 'fault', active: false, acknowledged: { person: 'ana' } });
   });
 
-  // Intent: requirement 5, the repair uses a spare part from stock; requirement 3, downtime is counted by cause:
+  // Intent: the repair uses a spare part from stock; downtime is counted by cause:
   // waiting for a technician, waiting for a spare part, and the breakdown's repair.
   it('takes the part from the store, orders more at the reorder level, waits when the shelf is empty, and counts each wait by its cause', () => {
     const sim = upkeepShift([]);
@@ -238,7 +238,7 @@ describe('a repair with people in the loop', () => {
     });
   });
 
-  // Intent: requirement 5, the store's entries in the shift log read as English: a count above one takes the
+  // Intent: the store's entries in the shift log read as English: a count above one takes the
   // plural, and an initialism in a part's name keeps its capitals.
   it('names a count of spare parts in the plural and keeps an initialism in a part name', () => {
     const part = (name: string): SpareDef => ({ id: 'part', name, stock: 1, reorderAt: 0, orderQuantity: 1, leadMinutes: 60 });
@@ -247,7 +247,7 @@ describe('a repair with people in the loop', () => {
     expect(partName(part('UV lamp'))).toBe('UV lamp');
   });
 
-  // Intent: requirement 5, a repair's step and its log entry name the machine part as it reads inside a sentence.
+  // Intent: a repair's step and its log entry name the machine part as it reads inside a sentence.
   it('names the part under repair in lower case inside the step and the log entry', () => {
     const sim = upkeepShift([]);
     advance(sim, 100);
@@ -258,7 +258,7 @@ describe('a repair with people in the loop', () => {
     expect(perform(sim, 'cal', 'repair', target)).toEqual({ ok: true, text: 'Cal Reyes started repairing filling valve (20 min).' });
   });
 
-  // Intent: requirement 5, the operator calls maintenance and holds a batch; each role does only its own part.
+  // Intent: the operator calls maintenance and holds a batch; each role does only its own part.
   it('lets an operator call maintenance to a machine and hold its work, each with a reason, and nobody else', () => {
     const sim = upkeepShift([]);
     const call = { station: 'transfer', equipment: 'pump', mode: 'bearing' };
@@ -281,7 +281,7 @@ describe('a repair with people in the loop', () => {
 });
 
 describe('stops nobody repairs', () => {
-  // Intent: requirement 3, power dips; a drive that tripped is restarted by an operator and counted as a minor stop.
+  // Intent: power dips; a drive that tripped is restarted by an operator and counted as a minor stop.
   it('trips the running stations a disturbance reaches, lights them red, and counts the stop as a minor stop until an operator restarts them', () => {
     const sim = upkeepShift([]);
     advance(sim, 100);
@@ -300,7 +300,7 @@ describe('stops nobody repairs', () => {
     expect(causeTime(sim, 'filler')['minor-stop']).toBe(300);
   });
 
-  // Intent: requirement 3, jams and minor stops; a machine without a guard door is cleared without one.
+  // Intent: jams and minor stops; a machine without a guard door is cleared without one.
   it('lets an operator clear a jam at a machine without a guard, and counts it as a minor stop', () => {
     const sim = upkeepShift([]);
     advance(sim, 100);
@@ -314,7 +314,7 @@ describe('stops nobody repairs', () => {
     expect(causeTime(sim, 'labeller')['minor-stop']).toBe(120);
   });
 
-  // Intent: THIS STEP, downtime by cause read by a plant engineer. A jam nobody clears for a quarter of an hour is not
+  // Intent: downtime by cause read by a plant engineer. A jam nobody clears for a quarter of an hour is not
   // fifteen minutes of minor stops: the first five minutes are, and the rest is lost waiting for an operator, both while
   // it stands and once it is cleared.
   it('counts no more than five minutes of a jam left standing as a minor stop, and the rest as waiting for an operator', () => {
@@ -332,7 +332,7 @@ describe('stops nobody repairs', () => {
 });
 
 describe('cleaning', () => {
-  // Intent: requirement 3, downtime by cause: CIP and changeover. A repair that is a cleaning is counted as cleaning,
+  // Intent: downtime by cause: CIP and changeover. A repair that is a cleaning is counted as cleaning,
   // not as a breakdown or planned maintenance.
   it('counts a repair that is a cleaning under cleaning', () => {
     const sim = upkeepShift();

@@ -34,7 +34,7 @@ describe('what is going on', () => {
     });
   });
 
-  // Intent: THIS STEP, words a newcomer reads right: the first drum made is one drum, not one drums.
+  // Intent: words a newcomer reads right: the first drum made is one drum, not one drums.
   it('names one unit made in the singular while the plant runs', () => {
     const sim = upkeepShift();
     expect(runUntil(sim, current => current.finished.length === 1, 3600)).toBe(true);
@@ -342,7 +342,7 @@ describe('where a repair has got to', () => {
     });
   });
 
-  // Intent: review finding on the restart approval's words: at a plant that asks for the operator's sign-off and for
+  // Intent: the restart approval's words: at a plant that asks for the operator's sign-off and for
   // work permits, a signed-off work order names what its restart approval still waits for, as the approval checks it: a
   // permit open at the station, then another repair there tested but not signed off; nobody is offered the approval
   // until both are done. The reactor's valve is drilled to fail, and the operator calls maintenance to its agitator,

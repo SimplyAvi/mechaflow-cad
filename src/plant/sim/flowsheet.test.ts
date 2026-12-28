@@ -89,7 +89,7 @@ describe('a process flow drawing in a plant definition', () => {
 });
 
 describe('a machine\'s stack light', () => {
-  // Intent (requirement 4): a stack light per machine: green running, amber needs attention, red stopped or
+  // Intent: a stack light per machine: green running, amber needs attention, red stopped or
   // faulted, blue needs a person; one lamp at a time.
   it('is green while its station works and blue while its work waits for a person', () => {
     const sim = shift();
@@ -175,7 +175,7 @@ describe('a machine\'s stack light', () => {
 });
 
 describe('what a tank holds on the drawing', () => {
-  // Intent (this step): tank levels move as the simulation runs. A vessel holds the batch it is making, before
+  // Intent: tank levels move as the simulation runs. A vessel holds the batch it is making, before
   // the batch is finished.
   it('counts the batch a vessel is making as in the vessel', () => {
     const sim = shift();
@@ -215,7 +215,7 @@ describe('what a tank holds on the drawing', () => {
 });
 
 describe('what moves on the drawing', () => {
-  // Intent (this step): flows move as the simulation runs. A pipe into a batch vessel moves only in the phase that
+  // Intent: flows move as the simulation runs. A pipe into a batch vessel moves only in the phase that
   // takes from it.
   it('moves a pipe only while its station works on what the pipe carries', () => {
     const sim = shift();
@@ -290,7 +290,7 @@ describe('what moves on the drawing', () => {
 });
 
 describe('the batch a vessel is making', () => {
-  // Intent (this step): the batch and its phase are shown as the simulation runs.
+  // Intent: the batch and its phase are shown as the simulation runs.
   it('names the batch, its phase, the phase\'s place and how far the batch has got', () => {
     const sim = shift();
     advance(sim, 10);

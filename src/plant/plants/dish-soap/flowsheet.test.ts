@@ -11,7 +11,7 @@ const stationsOf = (symbol: FlowSymbol | undefined): StationDef[] =>
   (symbol?.stations ?? []).map(id => dishSoapPlant.stations.find(station => station.id === id)!);
 
 describe('the dish soap plant drawn as a process flow', () => {
-  // Intent (this step): the process flow from tank farm to pallet. The acid's way to the filler is the plant's
+  // Intent: the process flow from tank farm to pallet. The acid's way to the filler is the plant's
   // spine: storage, dosing, reactor, mixer, filter, deaerator, holding tanks, filler.
   it('joins the LABSA tank to the filler by pipes, machine by machine', () => {
     const route = ['tk-112', 'wd-301', 'r-311', 'p-312', 'm-321', 'p-322', 'f-331', 'da-341', 'tk-361', 'p-361', 'fl-403'];
@@ -38,7 +38,7 @@ describe('the dish soap plant drawn as a process flow', () => {
     expect(misplaced.map(belt => belt.id)).toEqual([]);
   });
 
-  // Intent (this step): every machine and its stack light, and tank levels as the simulation runs. With quality
+  // Intent: every machine and its stack light, and tank levels as the simulation runs. With quality
   // played by a person, seed 7 holds the first batch at 09:05, three hours and five minutes into the shift: the
   // 9,960 kg the transfer made waits on the holding tanks, and the transfer's machines ask for a person. The filler
   // feed pump is locked out by then for the bearings its vibration warned of (docs/dish-soap-plant.md, "The shift's
