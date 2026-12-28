@@ -500,8 +500,8 @@ export const soapPlantShift: Journey = {
         const gearbox = 'A-321 agitator: agitator gearbox bearing and gear wear';
         const pick = ask.getByLabel('What looks wrong');
         await pick.selectOption({ label: gearbox });
-        // The operator reads what they picked without opening the list; a list drawn on one line would cut this
-        // failure to 'A-321 agitator: agitator g' at 1440 by 900.
+        // The operator reads what they picked without opening the list: the face draws the whole failure, and a press
+        // on it reaches the list.
         await pick.scrollIntoViewIfNeeded();
         expect(await pickFace(pick)).toEqual({ text: gearbox, cut: false, pressLandsOnList: true });
         await ask.getByLabel('What you saw').fill('A knocking noise from the gearbox');
