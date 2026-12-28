@@ -1,6 +1,6 @@
 # Narrated videos
 
-A script that is also a test: it builds a robot arm in the real app, one approved step at a time, and records it in four episodes (Design, Prove, Wire, Make), and a few short videos of one feature each (see [Short videos](#short-videos)). Each step is `{ id, narration, actions, expected result }`. The walkthrough's words are in [`e2e/video/script.json`](../e2e/video/script.json); its actions and checks are in `e2e/video/design.ts`, `prove.ts`, `wire.ts` and `make.ts`. A step whose expectation fails stops the take and leaves a screenshot in `<out>/failures/`.
+A script that is also a test: it builds a robot arm in the real app, one approved step at a time, and records it in four episodes (Design, Prove, Wire, Make), and a few short videos of one feature each (see [Short videos](#short-videos)). Each step is `{ id, narration, actions, expected result }`. The walkthrough's words are in [`e2e/video/script.json`](../e2e/video/script.json); its actions and checks are in `e2e/video/design.ts`, `prove.ts`, `wire.ts` and `make.ts`. A step whose expectation fails stops the take: the log names the step, its expected result and its error, and a screenshot is left in `<out>/failures/`. A page the step left frozen or crashed cannot be pictured; the log then says why after the step's own error, which is still the one the test fails with (`e2e/failed-step-report.gate.ts`).
 
 ## Order, numbers and names
 

@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test, type Locator, type Page } from '@playwright/test';
 import { estimatedSentences } from '../../scripts/video/sentences.mjs';
+import { summarize } from '../gate/runner';
 import type { StepContext } from '../gate/types';
 import type { EpisodeId } from './episodes';
 
@@ -182,7 +183,7 @@ export const syncFlash = async (page: Page): Promise<number> => {
 
 /**
  * Runs the steps in order on one page. The first failed expectation stops the take,
- * leaving a screenshot and the step's name behind.
+ * leaving the step's name, its error and a screenshot behind.
  */
 export async function runEpisode(episode: string, steps: FilmStep[], context: StepContext, syncedAt: number): Promise<void> {
   const timeline: Timeline = { episode, steps: [] };
@@ -199,9 +200,16 @@ export async function runEpisode(episode: string, steps: FilmStep[], context: St
         await step.check(context);
         if (await context.page.getByRole('tooltip').filter({ visible: true }).count()) await rest(context.page);
       } catch (error) {
+        // Said before the page is pictured: a page the step left frozen or crashed cannot be, and the screenshot's
+        // error must not take the place of the step's own.
+        console.error(`${step.id} failed. Expected: ${step.expected} Error: ${summarize(error)}`);
         const screenshot = join(outputDirectory, 'failures', `${step.id}.png`);
-        await context.page.screenshot({ path: screenshot });
-        console.error(`${step.id} failed. Expected: ${step.expected} Screenshot: ${screenshot}`);
+        try {
+          await context.page.screenshot({ path: screenshot });
+          console.error(`Screenshot: ${screenshot}`);
+        } catch (pictureError) {
+          console.error(`No screenshot of ${step.id}: ${summarize(pictureError)}`);
+        }
         throw error;
       }
       // As long as the words, then a moment after them; and long enough to see what happened.

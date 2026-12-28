@@ -7,7 +7,7 @@ const REQUIRED_TIMEOUT = 10_000;
 const PENDING_TIMEOUT = 2_000;
 
 /** The failed assertion and, when Playwright names one, the element it was waiting for. */
-const summarize = (error: unknown): string => {
+export const summarize = (error: unknown): string => {
   // Strip terminal colour codes so the job summary stays readable.
   // eslint-disable-next-line no-control-regex
   const lines = (error instanceof Error ? error.message : String(error)).replace(/\u001b\[[0-9;]*m/g, '').split('\n');
@@ -44,8 +44,11 @@ export async function runJourney(
     const took = () => ({ ms: Date.now() - started });
 
     if (step.pending) {
-      const probe = await browser.newContext({ storageState: await context.storageState() });
+      let probe: BrowserContext | undefined;
       try {
+        // Set up inside the try: once the browser has gone, this throws, and the step is then pending like any other
+        // the probe cannot run, so the journey still ends with its results attached.
+        probe = await browser.newContext({ storageState: await context.storageState() });
         const probePage = await probe.newPage();
         await writeProjectStorage(probePage, await readProjectStorage(page));
         await step.run(stepContext(probePage, PENDING_TIMEOUT));
@@ -53,7 +56,7 @@ export async function runJourney(
       } catch (error) {
         results.push({ ...base, ...took(), status: 'pending', error: summarize(error) });
       } finally {
-        await probe.close();
+        await probe?.close();
       }
       continue;
     }

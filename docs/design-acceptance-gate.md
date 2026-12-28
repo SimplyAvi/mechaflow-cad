@@ -54,7 +54,7 @@ The job log and the CI job summary list each journey's steps:
 | pending | The app cannot do this yet. The follow-up id (F1-F29, F0) is from the design-workflow review's task list. |
 | PROMOTE | A pending step now works. CI raises a warning; make it required. |
 
-Pending steps run in a throwaway copy of the session, including its browser file storage, so they cannot disturb required steps.
+Pending steps run in a throwaway copy of the session, including its browser file storage, so they cannot disturb required steps. A copy that cannot be made, as when the browser has ended, leaves the step pending with that error, and the journey still reports every step (`e2e/failed-step-report.gate.ts`).
 
 ## Add a step
 
