@@ -4,43 +4,26 @@
  * again out of the film. */
 import type { Locator, Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
-import { actAs, alarms, nextStep, panel, runUntilNeeded } from '../../journeys/plant';
+import { actAs, alarms, guidance, headline, nextStep, panel, runUntilNeeded } from '../../journeys/plant';
+import {
+  CAPPER, CONTROL, FEED, FILLER, HOLDING, LABELLER, MIXER, PUMP, REACTOR, TRANSFER,
+  card, cardRows, clock, fact, floor, flow, machine, overview, purpose, release, results, said, sample, shift, tab, tabs, take,
+} from '../../journeys/soap-plant';
 import { beat, sentence } from '../film';
 
-export { actAs, alarms, nextStep, panel, runUntilNeeded };
+/* The locators and names the gate's soap-plant journeys already define are shared, so a renamed machine or control fails
+ * the journeys and the videos in one place. */
+export { actAs, alarms, headline, nextStep, panel, runUntilNeeded };
+export {
+  CAPPER, CONTROL, FEED, FILLER, HOLDING, LABELLER, MIXER, PUMP, REACTOR, TRANSFER,
+  card, cardRows, clock, fact, floor, flow, machine, overview, purpose, release, results, sample, shift, tab, tabs, take,
+};
+/** The guide's middle part, and what the last step taken reported under the next step. */
+export const going = guidance;
+export const outcome = said;
 
-export const flow = (page: Page): Locator => page.getByRole('group', { name: 'Dish soap plant process flow drawing' });
-const pattern = (name: string): string => name.replace(/[()/.]/g, '\\$&');
-/** A machine on the drawing by the name it carries there: its accessible name is that name, a colon and its state. */
-export const machine = (page: Page, name: string): Locator => flow(page).getByRole('button', { name: new RegExp(`^${pattern(name)}:`) });
-export const floor = (page: Page): Locator => page.getByRole('group', { name: 'Dish soap plant floor map' });
-export const shift = (page: Page): Locator => page.getByRole('toolbar', { name: 'Shift' });
-export const clock = (page: Page): Locator => shift(page).locator('.plant-clock strong');
-export const tab = (page: Page, name: string): Locator => page.getByRole('tab', { name: new RegExp(`^${name}`) });
-/** What the last step taken reported, under the next step. */
-export const outcome = (page: Page, text: string): Locator => page.getByRole('status').filter({ hasText: text });
-export const purpose = (page: Page): Locator => page.getByRole('region', { name: 'What this view is for' });
-export const going = (page: Page): Locator => page.getByRole('region', { name: 'What is going on' });
-export const headline = (page: Page): Locator => going(page).getByRole('heading', { level: 3 });
 export const step = (page: Page, name: string | RegExp): Locator => nextStep(page).getByRole('button', { name, exact: typeof name === 'string' });
-export const take = (page: Page, name: string | RegExp): Promise<void> => step(page, name).click();
-/** What the open panel says beside one of its facts. */
-export const fact = (page: Page, name: string): Locator =>
-  panel(page).getByRole('term').filter({ hasText: new RegExp(`^${name}$`) }).locator('xpath=following-sibling::dd[1]');
 export const alarm = (page: Page, id: string): Locator => alarms(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem').filter({ hasText: id });
-export const overview = (page: Page): Locator => page.getByRole('region', { name: 'Plant overview' });
-export const card = (page: Page, name: string): Locator => overview(page).getByRole('region', { name, exact: true });
-
-/** The names the drawing gives the machines the videos point at. */
-export const MIXER = 'M-321 Main mixer';
-export const REACTOR = 'R-311 Neutralisation reactor';
-export const TRANSFER = 'P-322 (Transfer pumps)';
-export const HOLDING = 'TK-361/362 holding (Holding tanks)';
-export const FEED = 'P-361 (Transfer pumps)';
-export const FILLER = 'FL-403 Filler';
-/** The stations those machines belong to, as their panels and the steps name them. */
-export const PUMP = 'P-361 feed to the filler';
-export const CAPPER = 'FL-403 filler and CP-404 capper';
 
 export const INES = 'Inés Duarte, operator';
 export const MARTA = 'Marta Lindqvist, maintenance technician';
@@ -120,21 +103,18 @@ export async function throughTheRepair({ page, expect }: StepContext): Promise<v
   await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'green');
 }
 
-const sample = (page: Page): Promise<void> => take(page, 'Draw a sample of Batch 0001 at P-322 transfer to holding');
-const results = (page: Page): Promise<void> => take(page, "Enter the laboratory's results for Batch 0001");
-
 /** Video 03's quality hold, unfilmed: sampled, failed, reworked, sampled again and released at 10:35. */
 export async function throughTheQualityHold({ page, expect }: StepContext): Promise<void> {
   await actAs(page, HANA);
   await runUntilNeeded(page);
-  await sample(page);
+  await sample(page).click();
   await runUntilNeeded(page);
-  await results(page);
+  await results(page).click();
   await take(page, 'Send Batch 0001 for rework');
-  await sample(page);
+  await sample(page).click();
   await runUntilNeeded(page);
-  await results(page);
-  await take(page, 'Release Batch 0001 to the holding tanks');
+  await results(page).click();
+  await release(page).click();
   await expect(clock(page)).toHaveText('10:35');
 }
 

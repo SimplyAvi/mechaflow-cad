@@ -6,11 +6,10 @@
 import { beat, cut, sentence, type, type Actions } from '../film';
 import {
   CAPPER, FEED, FILLER, HANA, INES, JAM, KOFI, MARTA, OWEN, PUMP, SIGN, TRANSFER,
-  actAs, bring, clock, headline, machine, nextStep, outcome, panel, point, runUntilNeeded, say, step, tab, take, toTheWorkOrder,
+  actAs, bring, clock, headline, machine, nextStep, outcome, panel, point, release, results, runUntilNeeded, sample, say, step, tab, take,
+  toTheWorkOrder,
 } from './soap-plant';
 
-const SAMPLE = 'Draw a sample of Batch 0001 at P-322 transfer to holding';
-const RESULTS = "Enter the laboratory's results for Batch 0001";
 const entry = (page: Parameters<typeof panel>[0], text: string) => panel(page).getByRole('list', { name: 'Log entries' }).getByRole('listitem').filter({ hasText: text });
 const station = (page: Parameters<typeof panel>[0], name: string) => panel(page).getByRole('button', { name: `Open ${name}`, exact: true });
 
@@ -124,7 +123,7 @@ export const soapPeople: Actions = {
       await say(page, 1);
       await bring(page, machine(page, TRANSFER), point);
       await say(page, 2);
-      await take(page, SAMPLE);
+      await sample(page).click();
       await say(page, 3);
       await outcome(page, 'results in 45 min').hover();
     },
@@ -140,23 +139,23 @@ export const soapPeople: Actions = {
       await sentence(page, 0, 0);
       await runUntilNeeded(page);
       await expect(clock(page)).toHaveText('09:50');
-      await step(page, RESULTS).hover();
+      await results(page).hover();
       await say(page, 1);
-      await take(page, RESULTS);
+      await results(page).click();
       await outcome(page, 'outside the limits').hover();
       await say(page, 2);
       await take(page, 'Send Batch 0001 for rework');
       await outcome(page, 'dye solution').hover();
       await say(page, 3);
-      await take(page, SAMPLE);
+      await sample(page).click();
       await outcome(page, 'results in 45 min').hover();
       await say(page, 4);
       await runUntilNeeded(page);
       await expect(clock(page)).toHaveText('10:35');
-      await take(page, RESULTS);
+      await results(page).click();
       await outcome(page, 'every test is inside its limits').hover();
       await say(page, 5);
-      await take(page, 'Release Batch 0001 to the holding tanks');
+      await release(page).click();
       await say(page, 6);
       await tab(page, 'Quality').click();
       await bring(page, panel(page).getByRole('listitem', { name: 'Batch 0001' }));

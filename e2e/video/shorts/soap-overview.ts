@@ -5,16 +5,12 @@ import type { Page } from '@playwright/test';
 import { beat, cut, sentence, type, type Actions } from '../film';
 import {
   CAPPER, INES, MARTA, OWEN, PUMP,
-  actAs, alarms, bring, card, clock, fact, overview, panel, say, tab, throughTheBypass, throughTheGuardStop, throughTheQualityHold,
-  throughTheRepair, toTheWorkOrder,
+  actAs, alarms, bring, card, cardRows, clock, fact, overview, panel, say, tab, tabs, throughTheBypass, throughTheGuardStop,
+  throughTheQualityHold, throughTheRepair, toTheWorkOrder,
 } from './soap-plant';
 
-/** What a role is offered beside the drawing: the alarm list where it stands there, then its tabs. */
-const offered = async (page: Page): Promise<string[]> =>
-  [...(await alarms(page).count() ? ['Alarms'] : []), ...await page.getByRole('tab').evaluateAll(list => list.map(item => item.textContent ?? ''))]
-    .filter(name => name !== 'Machine' && name !== 'Station');
-const cardRows = (page: Page, name: string): Promise<string[]> => card(page, name).getByRole('row')
-  .evaluateAll(list => list.map(row => [...row.querySelectorAll('th,td')].map(cell => cell.textContent).join(' | ')));
+/** What a role is offered beside the drawing, leaving out the panels of a machine or station opened on it. */
+const offered = async (page: Page): Promise<string[]> => (await tabs(page)).filter(name => name !== 'Machine' && name !== 'Station');
 const log = (page: Page) => panel(page).getByRole('list', { name: 'Log entries' });
 const NOTE = 'Bearing set on order.';
 

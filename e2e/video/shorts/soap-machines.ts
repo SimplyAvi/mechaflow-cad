@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { beat, cut, scrollAlong, sentence, type Actions } from '../film';
 import {
-  FEED, FILLER, HOLDING, MIXER, PUMP, REACTOR, TRANSFER,
+  CONTROL, FEED, FILLER, HOLDING, LABELLER, MIXER, PUMP, REACTOR, TRANSFER,
   bring, clock, fact, floor, flow, going, machine, nextStep, panel, point, purpose, shift,
 } from './soap-plant';
 
@@ -159,7 +159,7 @@ export const soapMachines: Actions = {
       await machine(page, FILLER).click();
       await panel(page).getByText(/^Rotary net-weight filler, 24 heads, 120 bottles a minute/).hover();
       await sentence(page, 3);
-      await pointAlong(page, ['LB-405 Labeller', 'CD-406 Lot and date coder', 'CW-407 Checkweigher with reject', 'VI-408 Vision inspection']);
+      await pointAlong(page, [LABELLER, 'CD-406 Lot and date coder', 'CW-407 Checkweigher with reject', 'VI-408 Vision inspection']);
       await sentence(page, 4);
       await pointAlong(page, ['PK-411 case packer (Case erector, case packer and case sealer)', 'PZ-413 Palletiser', 'SW-414 wrapper (Stretch wrapper and pallet labeller)', 'PL-415 pallet labels (Stretch wrapper and pallet labeller)']);
     },
@@ -182,13 +182,13 @@ export const soapMachines: Actions = {
       await machine(page, 'EL-731 Electrical supply').click();
       await fact(page, 'State').hover();
       await beat(page, 700);
-      await machine(page, 'PLC-801 to CMMS-806 Control system').click();
+      await machine(page, CONTROL).click();
       await fact(page, 'State').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(sheet(page, 'PLC-801 to CMMS-806 Control system')).toBeVisible();
+      await expect(sheet(page, CONTROL)).toBeVisible();
       await expect(fact(page, 'State')).toHaveText('Not simulated');
-      await expect(machine(page, 'PLC-801 to CMMS-806 Control system')).toHaveAccessibleName('PLC-801 to CMMS-806 Control system: not simulated');
+      await expect(machine(page, CONTROL)).toHaveAccessibleName(`${CONTROL}: not simulated`);
     },
   },
 

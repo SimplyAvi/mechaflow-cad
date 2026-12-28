@@ -30,40 +30,40 @@ import { actAs, alarms, headline, nextStep, panel, runUntilNeeded } from './plan
  */
 
 const plantPath = (plant: string): string => `/?workspace=plant&plant=${plant}`;
-const flow = (page: Page): Locator => page.getByRole('group', { name: 'Dish soap plant process flow drawing' });
+export const flow = (page: Page): Locator => page.getByRole('group', { name: 'Dish soap plant process flow drawing' });
 /** A machine on the drawing, by the name it carries there: its accessible name is that name, a colon and its state. */
-const machine = (page: Page, name: string): Locator => flow(page).getByRole('button', { name: new RegExp(`^${name.replace(/[()/]/g, '\\$&')}:`) });
+export const machine = (page: Page, name: string): Locator => flow(page).getByRole('button', { name: new RegExp(`^${name.replace(/[()/]/g, '\\$&')}:`) });
 const line = (page: Page, id: string): Locator => flow(page).locator(`[data-pipe="${id}"]`);
-const floor = (page: Page): Locator => page.getByRole('group', { name: 'Dish soap plant floor map' });
-const shift = (page: Page): Locator => page.getByRole('toolbar', { name: 'Shift' });
-const clock = (page: Page): Locator => shift(page).locator('.plant-clock strong');
+export const floor = (page: Page): Locator => page.getByRole('group', { name: 'Dish soap plant floor map' });
+export const shift = (page: Page): Locator => page.getByRole('toolbar', { name: 'Shift' });
+export const clock = (page: Page): Locator => shift(page).locator('.plant-clock strong');
 const batches = (page: Page): Locator => page.getByRole('list', { name: 'Batches' }).getByRole('listitem');
-const tab = (page: Page, name: string): Locator => page.getByRole('tab', { name: new RegExp(`^${name}`) });
-const said = (page: Page, text: string): Locator => page.getByRole('status').filter({ hasText: text });
+export const tab = (page: Page, name: string): Locator => page.getByRole('tab', { name: new RegExp(`^${name}`) });
+export const said = (page: Page, text: string): Locator => page.getByRole('status').filter({ hasText: text });
 const heading = headline;
-const purpose = (page: Page): Locator => page.getByRole('region', { name: 'What this view is for' });
+export const purpose = (page: Page): Locator => page.getByRole('region', { name: 'What this view is for' });
 /** The open alarms at one priority, as the count beside the alarm list names it. */
 const open = (page: Page, priority: string, count: number): Locator => alarms(page).getByRole('listitem', { name: `${priority}: ${count} open`, exact: true });
-const take = (page: Page, name: string | RegExp): Promise<void> => nextStep(page).getByRole('button', { name, exact: true }).click();
+export const take = (page: Page, name: string | RegExp): Promise<void> => nextStep(page).getByRole('button', { name, exact: true }).click();
 /** A table's rows on the open panel, each as its cells joined by a bar. */
 const rows = (page: Page, region: string): Promise<string[]> => panel(page).getByRole('region', { name: region }).getByRole('row')
   .evaluateAll(list => list.map(row => [...row.querySelectorAll('th,td')].map(cell => cell.textContent).join(' | ')));
-const sample = (page: Page): Locator => nextStep(page).getByRole('button', { name: 'Draw a sample of Batch 0001 at P-322 transfer to holding' });
-const results = (page: Page): Locator => nextStep(page).getByRole('button', { name: "Enter the laboratory's results for Batch 0001" });
-const release = (page: Page): Locator => nextStep(page).getByRole('button', { name: 'Release Batch 0001 to the holding tanks' });
+export const sample = (page: Page): Locator => nextStep(page).getByRole('button', { name: 'Draw a sample of Batch 0001 at P-322 transfer to holding' });
+export const results = (page: Page): Locator => nextStep(page).getByRole('button', { name: "Enter the laboratory's results for Batch 0001" });
+export const release = (page: Page): Locator => nextStep(page).getByRole('button', { name: 'Release Batch 0001 to the holding tanks' });
 
-const MIXER = 'M-321 Main mixer';
-const REACTOR = 'R-311 Neutralisation reactor';
-const TRANSFER = 'P-322 (Transfer pumps)';
-const HOLDING = 'TK-361/362 holding (Holding tanks)';
-const FEED = 'P-361 (Transfer pumps)';
-const FILLER = 'FL-403 Filler';
-const LABELLER = 'LB-405 Labeller';
+export const MIXER = 'M-321 Main mixer';
+export const REACTOR = 'R-311 Neutralisation reactor';
+export const TRANSFER = 'P-322 (Transfer pumps)';
+export const HOLDING = 'TK-361/362 holding (Holding tanks)';
+export const FEED = 'P-361 (Transfer pumps)';
+export const FILLER = 'FL-403 Filler';
+export const LABELLER = 'LB-405 Labeller';
 const VISION = ['VI-408 Vision inspection', 'VI-408 vision inspection', 'Rejected'] as const;
-const CONTROL = 'PLC-801 to CMMS-806 Control system';
+export const CONTROL = 'PLC-801 to CMMS-806 Control system';
 
 /** What the open panel says beside one of its facts. */
-const fact = (page: Page, name: string): Locator =>
+export const fact = (page: Page, name: string): Locator =>
   panel(page).getByRole('term').filter({ hasText: new RegExp(`^${name}$`) }).locator('xpath=following-sibling::dd[1]');
 
 /** What a machine's data sheet, opened from the drawing, says beside one of its facts. */
@@ -697,16 +697,16 @@ export const soapPlantShift: Journey = {
  * Its step ids are permanent and carry the `plant.` prefix the car plant's journey uses. The batch step is
  * `plant.soap-quality` because `plant.quality` is the car plant's inspection step, and one id names one step.
  */
-const PUMP = 'P-361 feed to the filler';
-const CAPPER = 'FL-403 filler and CP-404 capper';
-const overview = (page: Page): Locator => page.getByRole('region', { name: 'Plant overview' });
-const card = (page: Page, name: string): Locator => overview(page).getByRole('region', { name });
+export const PUMP = 'P-361 feed to the filler';
+export const CAPPER = 'FL-403 filler and CP-404 capper';
+export const overview = (page: Page): Locator => page.getByRole('region', { name: 'Plant overview' });
+export const card = (page: Page, name: string): Locator => overview(page).getByRole('region', { name });
 const drawings = (page: Page): Locator => page.getByRole('radiogroup', { name: 'Drawing' }).getByRole('radio');
 /** A card's table rows on the overview, each as its cells joined by a bar. */
-const cardRows = (page: Page, name: string): Promise<string[]> => card(page, name).getByRole('row')
+export const cardRows = (page: Page, name: string): Promise<string[]> => card(page, name).getByRole('row')
   .evaluateAll(list => list.map(row => [...row.querySelectorAll('th,td')].map(cell => cell.textContent).join(' | ')));
 /** What a role is offered beside the drawing: the alarm list where it stands there, then its tabs. */
-const tabs = async (page: Page): Promise<string[]> =>
+export const tabs = async (page: Page): Promise<string[]> =>
   [...(await alarms(page).count() ? ['Alarms'] : []), ...await page.getByRole('tab').evaluateAll(list => list.map(item => item.textContent ?? ''))];
 
 export const soapPlant: Journey = {
