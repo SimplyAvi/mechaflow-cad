@@ -16,7 +16,8 @@ const alarm = (page: Page, mark: string): Locator => alarms(page).getByRole('lis
 const wearChart = (page: Page): Locator =>
   cell(page, respot).getByRole('figure', { name: '16 spot welding robots: electrode cap face diameter this shift' });
 const workOrder = (page: Page, id: string): Locator => panel(page).getByRole('listitem').filter({ hasText: new RegExp(`^${id} · `) });
-/** One of the guard's controls on the open station's panel: Open the guard, Close the guard, Reset the safety stop or Restart. */
+/** A button on the open station's panel, by the start of its name: one of the guard's controls (Open the guard, Close the guard,
+ * Reset the safety stop, Restart) or Clear the jam. */
 const control = (page: Page, name: RegExp): Locator => panel(page).getByRole('button', { name });
 /** A refusal shows in the next step beside its reason, where the acting person looks for what to do. */
 const refused = (page: Page, reason: string): Locator => nextStep(page).getByText(`Not done: ${reason}`);
@@ -42,6 +43,8 @@ export const carPlantWearJam: Actions = {
       await expect(crew(page, 'on')).toHaveAttribute('aria-pressed', 'true');
       await expect(actingAs(page).locator('option:checked')).toHaveText('Luis Romero, operator');
       await expect(clock(page)).toHaveText('06:12');
+      await expect(going(page)).toContainText('Framing station is stopped by a fault: clamp cylinder failure.');
+      await expect(alarm(page, 'A-0001 · 06:12')).toContainText('Framing station stopped: Framing gate, clamp cylinder failure.');
       await expect(status(page, 'Luis Romero acknowledged A-0001')).toBeVisible();
       await expect(nextStep(page)).toContainText('Nothing needs you now. The crew takes every step that is not yours.');
     },
@@ -89,6 +92,8 @@ export const carPlantWearJam: Actions = {
       const reading = readings(page, respot).getByRole('listitem');
       await expect(reading).toContainText('7.44 mm · Past its warning level');
       await expect(reading).toContainText('Normal band 6 to 7.4 · warning 7.4 · limit 8 mm');
+      await expect(wearChart(page)).toContainText('dashed amber the warning level, red the limit');
+      await expect(wearChart(page)).toContainText('One reading a cycle at Respot line.');
       await expect(wearChart(page).getByRole('img')).toHaveAccessibleName(/; first past its warning level of 7\.4 at 07:05; limit 8 mm\.$/);
       await expect(answer(page, respot, 'If nobody acts')).toHaveText(
         'It makes some bad parts already, weak spot weld, and more the nearer it gets to its limit of 8 mm, about 4 h 18 min of running away.',
