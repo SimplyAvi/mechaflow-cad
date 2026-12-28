@@ -22,6 +22,9 @@ const STATUS_WORDS: Readonly<Record<BatchQc['status'], string>> = {
   reworked: 'Reworked', rejected: 'Rejected',
 };
 
+/** The plot ends at 290; its limit labels start at 292, and one such as UCL 522.3 at size 9 needs about 48 more. */
+const CHART_WIDTH = 345;
+
 /** The control chart: the mean of each subgroup against its centre line and its three-sigma limits. */
 function Chart({ sim }: { sim: Simulation }) {
   const chart = sim.def.assurance?.chart;
@@ -41,7 +44,7 @@ function Chart({ sim }: { sim: Simulation }) {
   return <section className="plant-subsection" aria-label={chart.name}>
     <h3>{chart.name}</h3>
     <p className="plant-muted">Mean of {chart.subgroup} {sim.def.assurance!.words.items} every {span(chart.everySeconds)}, against {chart.target} {chart.unit} with limits at three standard errors.</p>
-    <svg viewBox="0 0 330 120" width="100%" role="img" aria-label={`${chart.name}: ${points.length} subgroups${last?.broke.length ? `, the last broke the rule of ${broke(last.broke).join(' and ')}` : ''}`}>
+    <svg viewBox={`0 0 ${CHART_WIDTH} 120`} width="100%" role="img" aria-label={`${chart.name}: ${points.length} subgroups${last?.broke.length ? `, the last broke the rule of ${broke(last.broke).join(' and ')}` : ''}`}>
       {line(chart.target + 3 * error, `UCL ${(chart.target + 3 * error).toFixed(1)}`, '4 3')}
       {line(chart.target, `${chart.target} ${chart.unit}`)}
       {line(chart.target - 3 * error, `LCL ${(chart.target - 3 * error).toFixed(1)}`, '4 3')}
