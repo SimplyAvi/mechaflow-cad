@@ -1,0 +1,103 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { expect, test, type TestInfo } from '@playwright/test';
+
+/*
+ * Intent: when a journey step fails and the runner's full-page screenshot of the page then fails or times out, the
+ * gate still reports which step failed and the step's own error. In a round of the plant journey the screenshot after
+ * a failed step ended the test with "TimeoutError: page.screenshot: Timeout 10000ms exceeded", so the round's log
+ * named no step and no error of its own.
+ *
+ * Each test starts a gate run of its own, with the gate's config, runner and reporter and a real page of the app, on a
+ * journey whose second step fails on a page that cannot be pictured afterwards
+ * (`failed-step-report/broken-pages.journey.ts`), and reads what that run reported.
+ */
+
+const repoRoot = resolve(import.meta.dirname, '..');
+const playwright = createRequire(import.meta.url).resolve('@playwright/test/cli');
+
+interface GateRun {
+  exitCode: number | null;
+  /** What the run printed. */
+  log: string;
+  /** The job summary CI would show for the run. */
+  summary: string;
+}
+
+async function gateRun(journey: string, testInfo: TestInfo): Promise<GateRun> {
+  const summaryPath = testInfo.outputPath('job-summary.md');
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GATE_JOURNEY: journey,
+    GATE_OUTPUT_DIR: testInfo.outputPath('gate-run'),
+    GITHUB_STEP_SUMMARY: summaryPath,
+    FORCE_COLOR: '0',
+  };
+  // In CI this test's own run has a job: the run it starts must neither raise that job's warnings nor take its limit.
+  for (const name of ['GITHUB_ACTIONS', 'GATE_GLOBAL_TIMEOUT_MS', 'GATE_DEBUG']) delete env[name];
+  const run = spawn(
+    process.execPath,
+    [playwright, 'test', '-c', resolve(import.meta.dirname, 'failed-step-report/gate.config.ts')],
+    { cwd: repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 },
+  );
+  let log = '';
+  for (const stream of [run.stdout, run.stderr]) stream.on('data', (chunk: Buffer) => { log += chunk.toString(); });
+  const exitCode = await new Promise<number | null>((done, failed) => {
+    run.once('error', failed);
+    run.once('close', done);
+  });
+  const logPath = testInfo.outputPath('gate-run.log');
+  await writeFile(logPath, log);
+  await testInfo.attach('gate-run.log', { path: logPath, contentType: 'text/plain' });
+  // The reporter writes no summary for a run in which no journey reported its steps.
+  return { exitCode, log, summary: existsSync(summaryPath) ? await readFile(summaryPath, 'utf8') : '' };
+}
+
+/** The step lines of the run's log, each without its time: the result, the step's id and what the gate says of it. */
+const stepLines = (log: string): string[] => log.split('\n')
+  .filter((line) => /^ {2}(PASS|FAIL|not run) /.test(line))
+  .map((line) => line.trim().replace(/\s+\d+\.\ds\s+/, ' ').replace(/\s+/g, ' '));
+
+/** The step rows of the job summary, each without its time. */
+const stepRows = (summary: string): string[] => summary.split('\n')
+  .filter((line) => /^\| (PASS|FAIL|not run) \|/.test(line))
+  .map((line) => line.replace(/\| \d+\.\ds \|/, '| |').replace(/ +/g, ' '));
+
+for (const { id, title, ownError, screenshotError } of [
+  {
+    id: 'frozen',
+    title: 'A step fails on a page that has stopped answering',
+    ownError: "locator.click: Timeout 1000ms exceeded. at getByRole('button', { name: 'Sample assembly' })",
+    // The error of the plant journey's round: the runner gives the screenshot the ten seconds a step may wait.
+    screenshotError: 'TimeoutError: page.screenshot: Timeout 10000ms exceeded.',
+  },
+  {
+    id: 'crashed',
+    title: 'A step fails on a page whose renderer has crashed',
+    ownError: "locator.click: Target crashed at getByRole('button', { name: 'Sample assembly' })",
+    screenshotError: 'Error: page.screenshot: Target crashed',
+  },
+]) {
+  // Playwright requires an object pattern here even when no fixture is used.
+  // eslint-disable-next-line no-empty-pattern
+  test(`the gate names the failed step and its own error: ${title.toLowerCase()}`, async ({}, testInfo) => {
+    const run = await gateRun(id, testInfo);
+
+    expect(run.log, 'the screenshot of the failed step is what failed next').toContain(screenshotError);
+    expect(stepLines(run.log)).toEqual([
+      `PASS ${id}.opens`,
+      `FAIL ${id}.sample - ${ownError}`,
+      `not run ${id}.after - blocked by ${id}.sample`,
+    ]);
+    expect(run.log).toContain(`${title}: 1 passing, 0 pending, 0 ready to promote, 1 failing, 1 not run`);
+    expect(stepRows(run.summary)).toEqual([
+      `| PASS | The workspace opens (\`${id}.opens\`) | | | |`,
+      `| FAIL | The sample assembly opens (\`${id}.sample\`) | | | ${ownError} |`,
+      `| not run | The workspace opens again (\`${id}.after\`) | | | blocked by ${id}.sample |`,
+    ]);
+    expect(run.exitCode).toBe(1);
+  });
+}
