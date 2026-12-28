@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssemblyDocument, MeasuredReference } from '../../precision/documents';
-import { METRIC } from '../../units/units';
+import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import type { MeasureSession } from '../useMeasure';
 import { withReference } from '../reference';
 import { ASSIST_DEFAULTS } from './assist';
@@ -18,13 +18,13 @@ afterEach(cleanup);
 
 const built = (document: AssemblyDocument) => makeStep(makeStep(makeStep(fitCuff(document), 'rings'), 'cables'), 'springs');
 
-function open(document: AssemblyDocument, { checked = false, sampleHand = null as { lengthMm: number; breadthMm: number } | null, cupGrab = null as CupGrab | null } = {}) {
+function open(document: AssemblyDocument, { checked = false, sampleHand = null as { lengthMm: number; breadthMm: number } | null, cupGrab = null as CupGrab | null, units = METRIC as Units } = {}) {
   const calls = {
     change: vi.fn(), onMeasure: vi.fn(), onSettings: vi.fn(), onFitCuff: vi.fn(), onMake: vi.fn(), onUpdate: vi.fn(),
     onPlay: vi.fn(), onExport: vi.fn(), onWorn: vi.fn(),
   };
   const session = { change: calls.change, endField: () => {} } as unknown as MeasureSession;
-  render(<StandardPanel document={document} documents={[]} session={session} units={METRIC} locked={false} title="Left hand and fingers"
+  render(<StandardPanel document={document} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
     sampleHand={sampleHand} exporting={null} worn={{ checked, onChange: calls.onWorn }} cupGrab={cupGrab}
     onMeasure={calls.onMeasure} onSettings={calls.onSettings} onEndField={() => {}} onFitCuff={calls.onFitCuff} onMake={calls.onMake}
     onUpdate={calls.onUpdate} onPlay={calls.onPlay} onExport={calls.onExport} onClose={() => {}} />);
@@ -106,6 +106,18 @@ describe('the hand assist standard panel', () => {
     fireEvent.click(step(7));
     expect(screen.getByRole('button', { name: 'Export the parts' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Play the cup grab' })).toBeDisabled();
+  });
+
+  // Asked: in a US customary project every check sentence shows its figures in inches and pounds-force. The limits are
+  // typed from their sources: 200 g on a finger is 0.441 lbf, or 7.05 oz, and 100 g is 3.53 oz; a grip of 0.5 N is 0.112 lbf.
+  it('shows every check and what to change in the project’s US customary units', () => {
+    open(built(withHandAssistSettings(assemblyFor(arm('arm-24')), { ...ASSIST_DEFAULTS, gripN: 0.5 })), { units: US_CUSTOMARY });
+    const checks = screen.getByRole('list', { name: 'Every check, the springs, the grip and finger force first' });
+    const finger = within(checks).getAllByRole('listitem').find(item => item.querySelector('strong')!.textContent === 'Pull on a finger at rest')!;
+    expect(finger).toHaveTextContent(/, against 0\.441 lbf \(7\.05 oz\)\./);
+    expect(finger.querySelector('details')).toHaveTextContent('It gives 3.53 to 7.05 oz as the steady pull on a finger.');
+    const change = within(panel()).getByRole('group', { name: /^What to change\./ });
+    expect(within(change).getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringMatching(/^Effort to close the hand\. .* against the 0\.112 lbf the wearer can grip\./)]);
   });
 
   // The approved plan: a hand too stiff for the springs gets its figures shown plainly, with nothing powered offered.

@@ -203,8 +203,8 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
         <span className="measure-hand-verdict">{check.pass ? 'Pass' : 'Fail'}</span>
         <div>
           <strong>{check.label}</strong>
-          <p>{check.text}</p>
-          <details><summary>Where the limit comes from</summary><p>{check.basis}</p></details>
+          <p>{units.prose(check.text)}</p>
+          <details><summary>Where the limit comes from</summary><p>{units.prose(check.basis)}</p></details>
         </div>
       </li>)}
     </ul>

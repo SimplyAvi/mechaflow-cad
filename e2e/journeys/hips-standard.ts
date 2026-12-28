@@ -240,22 +240,30 @@ const sizes: Step = {
   },
 };
 
+/** A design for an arm and the hips, as a person starts one: sample arm 12 as the left arm, drawn, with the arm assist
+ * standard open on what the arm can lift. */
+async function armAndHips(context: StepContext): Promise<Locator> {
+  const { page, expect } = context;
+  await openWorkspace(context);
+  const dialog = await newDesign(context);
+  await dialog.getByRole('button', { name: 'Design for a person' }).click();
+  for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) await dialog.getByRole('button', { name: region, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('radio', { name: 'Left' }).check();
+  await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
+  await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: /^Sample arm 12:/ }).click();
+  const arm = page.getByRole('complementary', { name: 'Arm assist standard' });
+  await arm.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+  await expect(arm.getByRole('heading', { level: 3 })).toHaveText('What the arm can lift');
+  return arm;
+}
+
 const withArm: Step = {
   id: 'hips-standard.with-arm',
   title: 'In a design for an arm and the hips, the hip assist standard’s view shows its wearer alone: the measured arm, the hand beside it, the arm’s layout and its motors give way with their names until the standard closes, and are back after',
   run: async (context) => {
     const { page, expect } = context;
-    await openWorkspace(context);
-    const dialog = await newDesign(context);
-    await dialog.getByRole('button', { name: 'Design for a person' }).click();
-    for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) await dialog.getByRole('button', { name: region, exact: true }).click();
-    await dialog.getByRole('button', { name: 'Continue' }).click();
-    await dialog.getByRole('radio', { name: 'Left' }).check();
-    await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
-    await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: /^Sample arm 12:/ }).click();
-    const arm = page.getByRole('complementary', { name: 'Arm assist standard' });
-    await arm.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
-    await expect(arm.getByRole('heading', { level: 3 })).toHaveText('What the arm can lift');
+    await armAndHips(context);
 
     // Everything the design draws of the arm, and a name of each kind: the measured arm's first reading and its chip,
     // the layout's upper arm, and the two motors the arm is drawn with.
@@ -295,9 +303,37 @@ const withArm: Step = {
   },
 };
 
+/** Asked: in a US customary project every check sentence in the hand, arm and hip assist panels shows its figures in inches
+ * and pounds-force. The checks are written in metric and converted as they are shown; the figures are typed from their
+ * sources: the arm is held to 5 kg, 11 lb; a finger's pull at rest to 200 g, 0.441 lbf or 7.05 oz; the middling wearer is
+ * 1700 mm tall, 5.58 ft; a band is worn all day at 4.2 kPa, 0.609 psi. */
+const usCustomary: Step = {
+  id: 'hips-standard.us-customary',
+  title: 'In a US customary design for an arm and the hips, the arm assist standard’s and the hip assist standard’s checks give their figures in pounds, pounds-force, feet and psi',
+  run: async (context) => {
+    const { page, expect } = context;
+    const arm = await armAndHips(context);
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
+
+    await step(arm, 7).click();
+    await expect(check(arm, 'Checks of mass and the lightest walls', 'Mass of the machine')).toContainText(/[\d.]+ lb against 11 lb\./);
+    await step(arm, 8).click();
+    await expect(check(arm, 'Every check', 'Hand: Pull on a finger at rest')).toContainText('against 0.441 lbf (7.05 oz)');
+
+    await page.getByRole('button', { name: 'Hip standard', exact: true }).click();
+    const panel = page.getByRole('complementary', { name: 'Hip assist standard' });
+    await panel.getByRole('combobox', { name: 'Simulated wearer' }).selectOption('middling');
+    await expect(panel.getByText(CODE)).toBeVisible({ timeout: 30_000 });
+    await expect(check(panel, 'Checks of body and strength', 'A suit size fits')).toContainText('Size M fits 5.58 ft.');
+    await step(panel, 2).click();
+    await expect(check(panel, 'Checks of the fitting, out of the way', 'Hip belt: sitting hooked on')).toContainText('within the 0.609 psi worn all day');
+    await page.screenshot({ path: context.outputPath('hips-us-customary.png') });
+  },
+};
+
 /** The hip assist standard on the simulated wearers. Each step starts a design of its own. */
 export const hipsStandardJourney: Journey = {
   id: 'hips-standard',
-  title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, overseen from the tablet through faults and falls, and alone in the view of a design for an arm and the hips',
-  steps: [middling, sizes, withArm],
+  title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, overseen from the tablet through faults and falls, alone in the view of a design for an arm and the hips, and its checks with the arm assist standard’s in US customary',
+  steps: [middling, sizes, withArm, usCustomary],
 };

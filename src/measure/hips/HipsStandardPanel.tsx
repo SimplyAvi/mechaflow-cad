@@ -84,7 +84,7 @@ export function HipsStandardPanel(props: Props) {
         </div>}
         {viewing === 'summary' && standard && <Summary {...props} standard={standard} />}
         {step && <StepDecisions step={step} units={units} />}
-        {standard && viewing !== 'summary' && <CheckList checks={standard.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} />}
+        {standard && viewing !== 'summary' && <CheckList checks={standard.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
       </section>
     </div>
     <div className="standard-foot">
@@ -118,13 +118,13 @@ function Wearer({ wearer, locked, onWearer }: Props) {
   </div>;
 }
 
-function Summary({ standard, locked, cleared, onClinician }: Props & { standard: HipsStandard }) {
+function Summary({ standard, units, locked, cleared, onClinician }: Props & { standard: HipsStandard }) {
   return <>
     {standard.failures.length > 0 && <div className="standard-fix" role="group" aria-label="What would make each failure pass">
       <p><strong>To pass.</strong> Each failing check, and what would make it pass.</p>
-      <ul>{standard.failures.map(check => <li key={check.id}><strong>{check.label}.</strong> {check.fix ?? check.text}</li>)}</ul>
+      <ul>{standard.failures.map(check => <li key={check.id}><strong>{check.label}.</strong> {units.prose(check.fix ?? check.text)}</li>)}</ul>
     </div>}
-    <CheckList checks={standard.checks} label="Every check" />
+    <CheckList checks={standard.checks} label="Every check" units={units} />
     <label className="measure-check standard-tick">
       <input type="checkbox" checked={cleared === standard.code} disabled={locked || !standard.passes} onChange={event => onClinician(standard.code, event.target.checked)} />
       A clinician will fit it and check the wearer’s technique before anyone wears it
@@ -133,16 +133,16 @@ function Summary({ standard, locked, cleared, onClinician }: Props & { standard:
   </>;
 }
 
-function CheckList({ checks, label }: { checks: HipsCheck[]; label: string }) {
+function CheckList({ checks, label, units }: { checks: HipsCheck[]; label: string; units: Units }) {
   if (!checks.length) return null;
   return <ul className="measure-hand-checks standard-checks" aria-label={label}>
     {checks.map(check => <li key={check.id} data-pass={check.pass}>
       <span className="measure-hand-verdict">{check.pass ? 'Pass' : 'Fail'}</span>
       <div>
         <strong>{check.label}</strong>
-        <p>{check.text}</p>
-        {!check.pass && check.fix && <p className="standard-remedy"><strong>To pass:</strong> {check.fix}</p>}
-        <details><summary>Where the limit comes from</summary><p>{check.basis}</p></details>
+        <p>{units.prose(check.text)}</p>
+        {!check.pass && check.fix && <p className="standard-remedy"><strong>To pass:</strong> {units.prose(check.fix)}</p>}
+        <details><summary>Where the limit comes from</summary><p>{units.prose(check.basis)}</p></details>
       </div>
     </li>)}
   </ul>;

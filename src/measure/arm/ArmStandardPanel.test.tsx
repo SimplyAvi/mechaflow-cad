@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
-import { METRIC } from '../../units/units';
+import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { ArmStandardPanel } from './ArmStandardPanel';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
@@ -17,11 +17,11 @@ afterEach(cleanup);
 const arm = (id: string) => SAMPLE_ARMS.find(item => item.id === id)!;
 const blank = () => withPerson(newAssembly('Left arm'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
 
-function Harness({ start, calls }: { start: AssemblyDocument; calls: { onExport: () => void; onOpenLayout: () => void } }) {
+function Harness({ start, calls, units = METRIC }: { start: AssemblyDocument; calls: { onExport: () => void; onOpenLayout: () => void }; units?: Units }) {
   const [past, setPast] = useState<AssemblyDocument[]>([]);
   const [document, set] = useState(start);
   const setDocument = (change: (current: AssemblyDocument) => AssemblyDocument) => { setPast(earlier => [...earlier, document]); set(change(document)); };
-  return <><button type="button" onClick={() => { set(past[past.length - 1]!); setPast(past.slice(0, -1)); }}>Undo</button><ArmStandardPanel document={document} units={METRIC} locked={false} title="Left shoulder, upper arm, elbow, forearm and hand"
+  return <><button type="button" onClick={() => { set(past[past.length - 1]!); setPast(past.slice(0, -1)); }}>Undo</button><ArmStandardPanel document={document} units={units} locked={false} title="Left shoulder, upper arm, elbow, forearm and hand"
     arms={SAMPLE_ARMS.filter(item => item.side === 'left')} safetyFactor={2} exporting={null}
     cleared={(document.metadata.armStandard as { cleared?: string } | undefined)?.cleared ?? null}
     onClinician={(code, ticked) => setDocument(current => withClinicianCheck(current, code, ticked))}
@@ -97,6 +97,26 @@ describe('the arm assist standard panel', () => {
     expect(step(4)).toHaveAccessibleName(/done$/);
     expect(panel()).not.toHaveTextContent('Draw the arm in step 4 to export the parts');
     expect(screen.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' })).toBeEnabled();
+  });
+
+  // Asked: in a US customary project every check sentence shows its figures in inches and pounds-force. The 5 kg a wearable
+  // arm is held to is 11 lb; 200 g on a finger is 0.441 lbf, or 7.05 oz.
+  it('shows every check, its fix and where its limit comes from in the project’s US customary units', () => {
+    const small = withSimulatedArm(blank(), arm('arm-01'));
+    render(<Harness start={drawArm(withHandAssistSettings(small, { ...handAssistSettingsOf(small), stiffnessNm: 0.06 }), 2)} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} units={US_CUSTOMARY} />);
+    fireEvent.click(step(7));
+    const mass = within(within(panel()).getByRole('list', { name: 'Checks of mass and the lightest walls' })).getAllByRole('listitem')[0]!;
+    expect(mass).toHaveTextContent(/^PassMass of the machine[\d.]+ lb against 11 lb\./);
+    expect(mass.querySelector('details')).toHaveTextContent('with the 11 lb a wearable arm is held to');
+    fireEvent.click(step(8));
+    // The hand's skin checks fail at these fingers: their fix is the check's sentence, its pressure in mmHg and psi.
+    const fix = within(panel()).getByRole('group', { name: 'What would make each failure pass' });
+    expect(fix).toHaveTextContent(/mmHg \([\d.]+ psi\) on the skin under the middle ring/);
+    expect(fix).not.toHaveTextContent(/kPa/);
+    const every = within(within(panel()).getByRole('list', { name: 'Every check' })).getAllByRole('listitem');
+    expect(every.find(item => item.querySelector('strong')!.textContent === 'Hand: Pull on a finger at rest')).toHaveTextContent(/, against 0\.441 lbf \(7\.05 oz\)\./);
+    const skin = every.find(item => item.querySelector('strong')!.textContent === 'Hand: Skin under the middle rings')!;
+    expect(within(skin).getByText('To pass:').closest('p')).toHaveTextContent(/^To pass: [\d.]+ mmHg \([\d.]+ psi\)/);
   });
 
   it('exports only after a clinician is told to check this design’s code', () => {

@@ -279,7 +279,7 @@ function SpringChoice({ locked, onSettings, design }: WorkProps) {
   </label>;
 }
 
-function Checks({ design, document, locked, onSettings, onEndField }: WorkProps & { design: StandardDesign }) {
+function Checks({ design, document, units, locked, onSettings, onEndField }: WorkProps & { design: StandardDesign }) {
   const id = useId();
   const checks = checksInOrder(design.figures);
   const failed = checks.filter(check => !check.pass);
@@ -290,7 +290,7 @@ function Checks({ design, document, locked, onSettings, onEndField }: WorkProps 
   return <>
     {(failed.length > 0 || fixing) && <div className="standard-fix" role="group" aria-labelledby={`${id}-fix`}>
       <p id={`${id}-fix`}><strong>What to change.</strong> Each failing check says what would make it pass. Change only what the wearer can really do: measure it with a clinician.</p>
-      {failed.length > 0 && <ul>{failed.map(check => <li key={check.id}><strong>{check.label}.</strong> {check.text}</li>)}</ul>}
+      {failed.length > 0 && <ul>{failed.map(check => <li key={check.id}><strong>{check.label}.</strong> {units.prose(check.text)}</li>)}</ul>}
       <FiguresFields document={document} locked={locked} onSettings={onSettings} onEndField={onEndField} />
     </div>}
     {!design.figures.springs.some(option => option.fits) && <p className="measure-worn" role="status">
@@ -301,8 +301,8 @@ function Checks({ design, document, locked, onSettings, onEndField }: WorkProps 
         <span className="measure-hand-verdict">{check.pass ? 'Pass' : 'Fail'}</span>
         <div>
           <strong>{check.label}</strong>
-          <p>{check.text}</p>
-          <details><summary>Where the limit comes from</summary><p>{check.basis}</p></details>
+          <p>{units.prose(check.text)}</p>
+          <details><summary>Where the limit comes from</summary><p>{units.prose(check.basis)}</p></details>
         </div>
       </li>)}
     </ul>

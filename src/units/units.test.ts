@@ -210,6 +210,8 @@ describe('prose written in metric', () => {
     expect(us('Heat to 190 to 220 °C')).toBe('Heat to 374 to 428 °F');
     expect(us('PETG, 1,270 kg/m³')).toBe('PETG, 0.0459 lb/in³');
     expect(us('Yield 276 MPa')).toBe('Yield 40,000 psi');
+    // As a link's strength check writes it.
+    expect(us('Upper arm holds: 60.2 N/mm² against 276 N/mm² at a safety factor of 2.')).toBe('Upper arm holds: 8,730 psi against 40,000 psi at a safety factor of 2.');
   });
 
   it('converts a range or a size as one, in one unit', () => {

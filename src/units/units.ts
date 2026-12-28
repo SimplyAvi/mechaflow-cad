@@ -399,13 +399,14 @@ export const US_CUSTOMARY: Units = unitsFor('us');
  * (why a load was proposed, what a check found, a rule's limit), are written once in metric. On the
  * way to a US customary screen the figures in them are converted, so no metric number is left. */
 
-const proseUnits: ReadonlyArray<readonly [string, Quantity]> = [
+/** Each unit prose is written in, its quantity, and the unit it is in the catalog when it is written another way. */
+const proseUnits: ReadonlyArray<readonly [string, Quantity, string?]> = [
   ['kg/m³', 'density'], ['g/cm³', 'density'], ['m/s²', 'acceleration'], ['N·m', 'torque'], ['N·mm', 'torque'], ['Nm', 'torque'],
   ['km', 'distance'], ['mm²', 'area'], ['cm²', 'area'], ['m²', 'area'], ['mm³', 'volume'], ['cm³', 'volume'],
-  ['MPa', 'stress'], ['GPa', 'stress'], ['kPa', 'stress'], ['kN', 'force'], ['N', 'force'],
+  ['MPa', 'stress'], ['GPa', 'stress'], ['kPa', 'stress'], ['N/mm²', 'stress', 'MPa'], ['kN', 'force'], ['N', 'force'],
   ['kg', 'mass'], ['g', 'mass'], ['°C', 'temperature'], ['mm', 'length'], ['cm', 'length'], ['m', 'length'],
 ];
-const proseQuantity = new Map(proseUnits);
+const proseQuantity = new Map(proseUnits.map(([symbol, quantity, as]) => [symbol, { quantity, as: as ?? symbol }]));
 const SEPARATOR = String.raw`(?:\s*(?:×|x|to|–|-)\s*|\s+and\s+)`;
 const PROSE_NUMBER = String.raw`[-−]?\d[\d,]*(?:\.\d+)?`;
 const PROSE = new RegExp(
@@ -418,11 +419,11 @@ const plain = (value: number, digits: number): string => figureText(value, digit
 export function localizeText(source: string, system: UnitSystem): string {
   if (system === 'metric' || !source) return source;
   return source.replace(PROSE, (whole, group: string, symbol: string) => {
-    const quantity = proseQuantity.get(symbol)!;
+    const { quantity, as } = proseQuantity.get(symbol)!;
     const numbers = group.split(new RegExp(`(${SEPARATOR})`)).map((part, i) => i % 2 === 0 ? Number(part.replace(/,/g, '').replace('−', '-')) : part);
     const values = numbers.filter((part): part is number => typeof part === 'number');
     if (values.some(value => !Number.isFinite(value))) return whole;
-    const inStored = values.map(value => toStored(quantity, value, symbol));
+    const inStored = values.map(value => toStored(quantity, value, as));
     const unit = unitFor(quantity, quantity === 'temperature' ? Math.max(...inStored) : Math.max(...inStored.map(Math.abs)), 'us');
     let at = 0;
     const shown = numbers.map(part => typeof part === 'number' ? plain(fromStored(quantity, inStored[at++]!, unit), 3) : part).join('');
