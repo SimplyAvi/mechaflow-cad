@@ -84,12 +84,14 @@ export const STARTUP_SECONDS = 10;
  * its own: on a busy laptop they took 17.7 s and 1.5 s, of which 15 s are waits no runner stretches (the ten seconds
  * the runner gives a screenshot, and five that Chromium takes to close a page that does not answer); times 1.8, that
  * is 35 s. Its test of a pending step after the browser has ended took at most 2.2 s over ten runs on a laptop; times
- * 1.8, that is 4 s.
+ * 1.8, that is 4 s. Its two tests of the video runner, on a page that has stopped answering and on one whose renderer
+ * has crashed, took at most 10.1 s and 2.2 s over those runs, of which 8 s are such waits (the click's second, the two
+ * seconds the video test gives a screenshot and the five to close the page); times 1.8, that is 23 s.
  */
 export const SLOW_FILES_SECONDS: Record<string, number> = {
   ratchet: 51 + 27 + 32,
   fittings: 26 + 9 + 9,
-  pins: 51 + 35 + 4,
+  pins: 51 + 35 + 4 + 23,
 };
 
 /** A job is to run for no more than this share of its limit, so a slower runner does not fail a good run. */

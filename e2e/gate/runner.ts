@@ -7,7 +7,7 @@ const REQUIRED_TIMEOUT = 10_000;
 const PENDING_TIMEOUT = 2_000;
 
 /** The failed assertion and, when Playwright names one, the element it was waiting for. */
-const summarize = (error: unknown): string => {
+export const summarize = (error: unknown): string => {
   // Strip terminal colour codes so the job summary stays readable.
   // eslint-disable-next-line no-control-regex
   const lines = (error instanceof Error ? error.message : String(error)).replace(/\u001b\[[0-9;]*m/g, '').split('\n');

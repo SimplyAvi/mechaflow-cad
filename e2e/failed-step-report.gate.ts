@@ -9,12 +9,13 @@ import { expect, test, type TestInfo } from '@playwright/test';
  * Intent: when a journey step fails and the runner's full-page screenshot of the page then fails or times out, the
  * gate still reports which step failed and the step's own error. In a round of the plant journey the screenshot after
  * a failed step ended the test with "TimeoutError: page.screenshot: Timeout 10000ms exceeded", so the round's log
- * named no step and no error of its own. The gate's probe of a pending step was set up outside the runner's guard, and
- * is held to the same intent.
+ * named no step and no error of its own. The video runner pictured a failed step's page the same way, before it
+ * printed the step's line, and the gate's probe of a pending step was set up outside the runner's guard: each is held
+ * to the same intent.
  *
- * Each test starts a gate run of its own, with the gate's config, runner and reporter and a real page of the app, on a
- * journey whose page breaks or whose browser ends (`failed-step-report/broken-pages.journey.ts`), and reads what that
- * run reported.
+ * Each test starts a run of its own, with the gate's or the video steps' config, runner and reporter and a real page
+ * of the app, on steps whose page breaks or whose browser ends (`failed-step-report/`), and reads what that run
+ * reported.
  */
 
 const repoRoot = resolve(import.meta.dirname, '..');
@@ -49,12 +50,15 @@ async function run(config: string, settings: NodeJS.ProcessEnv, testInfo: TestIn
   const logPath = testInfo.outputPath(logName);
   await writeFile(logPath, log);
   await testInfo.attach(logName, { path: logPath, contentType: 'text/plain' });
-  // The reporter writes no summary for a run in which no journey reported its steps.
+  // The gate's reporter writes no summary for a run in which no journey reported its steps.
   return { exitCode, log, summary: existsSync(summaryPath) ? await readFile(summaryPath, 'utf8') : '' };
 }
 
 const gateRun = (journey: string, testInfo: TestInfo, settings: NodeJS.ProcessEnv = {}): Promise<Run> =>
   run('gate.config.ts', { GATE_JOURNEY: journey, GATE_OUTPUT_DIR: testInfo.outputPath('gate-run'), ...settings }, testInfo);
+
+const videoRun = (brokenPage: string, testInfo: TestInfo): Promise<Run> =>
+  run('video.config.ts', { BROKEN_PAGE: brokenPage, VIDEO_RECORD: '0', VIDEO_OUT: testInfo.outputPath('video-out') }, testInfo);
 
 /** The step lines of the run's log, each without its time: the result, the step's id and what the gate says of it. */
 const stepLines = (log: string): string[] => log.split('\n')
@@ -125,3 +129,44 @@ test('the gate names every step when the browser has ended before a pending step
   expect(run.exitCode).toBe(1);
 });
 
+/** The lines the video runner prints of its steps, each without its time. */
+const videoStepLines = (log: string, episode: string): string[] => log.split('\n')
+  .filter((line) => line.startsWith(`${episode}.`) || line.startsWith(`No screenshot of ${episode}.`) || line.startsWith('Screenshot: '))
+  .map((line) => line.replace(/: ok in \d+\.\d s$/, ': ok').replace(/\s+/g, ' '));
+
+/** The first line of each error Playwright's list reporter gives for a failed test. */
+const reportedErrors = (log: string): string[] => log.split('\n')
+  .filter((line) => /^ {4}\w*Error: /.test(line))
+  .map((line) => line.trim());
+
+for (const { id, title, ownError, screenshotError, reported } of [
+  {
+    id: 'frozen',
+    title: 'A step fails on a page that has stopped answering',
+    ownError: "locator.click: Timeout 1000ms exceeded. at getByRole('button', { name: 'Sample assembly' })",
+    // The page's two seconds that `failed-step-report/broken-pages.film.ts` gives every wait.
+    screenshotError: 'page.screenshot: Timeout 2000ms exceeded.',
+    reported: 'TimeoutError: locator.click: Timeout 1000ms exceeded.',
+  },
+  {
+    id: 'crashed',
+    title: 'A step fails on a page whose renderer has crashed',
+    ownError: "locator.click: Target crashed at getByRole('button', { name: 'Sample assembly' })",
+    screenshotError: 'page.screenshot: Target crashed',
+    reported: 'Error: locator.click: Target crashed',
+  },
+]) {
+  // eslint-disable-next-line no-empty-pattern
+  test(`the video steps name the failed step and its own error: ${title.toLowerCase()}`, async ({}, testInfo) => {
+    const run = await videoRun(id, testInfo);
+
+    expect(videoStepLines(run.log, id)).toEqual([
+      `${id}.opens The workspace opens: ok`,
+      `${id}.sample failed. Expected: The sample assembly is open in the workspace. Error: ${ownError}`,
+      // What Playwright adds after the screenshot's error, what it was doing then, differs from run to run.
+      expect.stringContaining(`No screenshot of ${id}.sample: ${screenshotError}`),
+    ]);
+    expect(reportedErrors(run.log), 'the error the test failed with').toEqual([reported]);
+    expect(run.exitCode).toBe(1);
+  });
+}
