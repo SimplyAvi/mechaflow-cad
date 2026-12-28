@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import PlantView from './PlantView';
 
 describe('the plant screen of a plant without a process flow', () => {
-  // Intent (whole goal): the layer's behaviour is kept. A plant that gives no drawing shows its station map alone,
+  // Intent: the layer's behaviour is kept. A plant that gives no drawing shows its station map alone,
   // with no switch to a drawing it does not have, and its own words on how to look closer.
   it('shows the station map alone, and says to click a station', () => {
     render(<PlantView search="?workspace=plant&plant=car" />);

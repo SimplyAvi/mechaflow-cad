@@ -194,7 +194,7 @@ describe('the dish soap plant in the plant screen', () => {
     expect(screen.getByRole('heading', { level: 2, name: /^Plant floor 8 areas,/ })).toBeInTheDocument();
   });
 
-  // Intent: the station map the earlier steps built stays one click away, with the batches under both.
+  // Intent: the station map stays one click away, with the batches under both.
   // Intent: a screen that explains itself: the call-maintenance form starts afresh at each station, so what was picked
   // and typed at the mixer is never sent for the reactor picked next on the station map.
   it('starts the call-maintenance form afresh at each station', () => {
