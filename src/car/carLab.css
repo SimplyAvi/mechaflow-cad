@@ -351,7 +351,7 @@
 .car-lab-drive-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .car-lab :is(.car-lab-drive-buttons, .car-lab-service) button { min-height: 30px; padding: 3px 10px; font-weight: 600; }
 .car-lab :is(.car-lab-drive-buttons, .car-lab-service) button.is-on { border-color: #1f7a4d; background: #e3f4ea; color: #155c39; }
-.car-lab :is(.car-lab-drive-buttons, .car-lab-service) button:disabled { cursor: default; opacity: 0.6; }
+.car-lab :is(.car-lab-drive-buttons, .car-lab-service) button:is(:disabled, [aria-disabled='true']) { cursor: default; opacity: 0.6; }
 .car-lab-drive-notice:not(:empty) { padding: 6px 10px; border-left: 3px solid #a65d09; background: #fdf4e7; color: #5b3a0c; }
 .car-lab-faults { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .car-lab .car-lab-faults button { display: grid; align-content: start; gap: 2px; min-height: 52px; padding: 6px 10px; text-align: left; }

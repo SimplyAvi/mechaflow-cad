@@ -55,6 +55,7 @@ function clearedText({ t, cleared, stillFaulty, stillHot }: ClearedCodes, w: Wor
 
 function TroubleCodes({ design, session, onSession, w }: { design: CarDesign; session: DriveSession; onSession: SessionSetter; w: Words }) {
   const { state } = session;
+  const clearButton = useRef<HTMLButtonElement>(null);
   const change = (to: (state: DriveState) => DriveState) => onSession(current => current && { ...current, state: to(current.state) });
   const partName = (id: string): string => midSentence(design.parts.find(part => part.id === id)?.name ?? id);
   const frame = state.freezeFrame;
@@ -71,12 +72,14 @@ function TroubleCodes({ design, session, onSession, w }: { design: CarDesign; se
           <p><span className="car-lab-code">{code.code}</span> <strong>{fault.codeTitle}</strong></p>
           <p className="car-lab-quiet">Stored {clock(code.t)} into the drive. Likely cause: {midSentence(fault.cause)}</p>
           {state.faults[fault.id]
-            ? <button type="button" onClick={() => change(now => repairFault(now, fault.id))}>Replace {partName(fault.repair)}</button>
+            // The button goes once the part is new, so the focus moves on to Clear codes, the next thing to press.
+            ? <button type="button" onClick={() => { change(now => repairFault(now, fault.id)); clearButton.current?.focus(); }}>Replace {partName(fault.repair)}</button>
             : <p className="car-lab-service-fixed">Repaired: the {partName(fault.repair)} is new. Clear codes to erase the code.</p>}
         </li>;
       })}
     </ul> : <p className="car-lab-quiet">No codes stored. Inject a fault in Drive it, and the monitor that finds it stores its code here.</p>}
-    <div><button type="button" disabled={none} onClick={() => change(clearCodes)}>Clear codes</button></div>
+    {/* aria-disabled, not disabled, so the button keeps the focus once its press has cleared every code. */}
+    <div><button type="button" ref={clearButton} aria-disabled={none} onClick={() => { if (!none) change(clearCodes); }}>Clear codes</button></div>
     <p className="car-lab-service-status" role="status">{state.lastClear ? clearedText(state.lastClear, w) : ''}</p>
     <h5 className="car-lab-kicker">Freeze frame</h5>
     {frame ? <>
