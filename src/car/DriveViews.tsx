@@ -441,8 +441,8 @@ export function DriveView({ design, progress, session, onSession }: DriveViewPro
           <GearGate gear={state.gear} gears={car.road.gearRatios.length} onMove={to => drive((now, seat) => moveLever(now, seat, to))} />
           <div className="car-lab-drive-buttons">
             <p className="car-lab-kicker">Engine</p>
-            {/* Start engine and Run WLTC automatically are aria-disabled, not disabled, once pressed: a disabled button
-                drops the focus its press gave it to the page, and the keyboard and a screen reader lose their place. */}
+            {/* Start engine and Run WLTC automatically are aria-disabled, not disabled, while they cannot act: a button
+                disabled by its own press drops the focus to the page, and the keyboard and a screen reader lose their place. */}
             <div><button type="button" aria-disabled={state.running} onClick={() => drive(pressStart)}>{state.running ? 'Engine running' : 'Start engine'}</button></div>
             <p className="car-lab-kicker">Cruise control</p>
             <div className="car-lab-drive-row" role="group" aria-label="Cruise control">
