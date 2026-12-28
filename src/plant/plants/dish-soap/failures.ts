@@ -365,7 +365,7 @@ export const disturbances: DisturbanceDef[] = [
 ];
 
 /** More than ten alarms in ten minutes is a flood for one operator (ISA-18.2); it is over when the ten minutes hold
- * fewer than five. A high alarm, the plant's highest until the safety step adds critical ones, is answered, not shelved. */
+ * fewer than five. A critical or a high alarm is answered, not shelved. */
 export const alarmRules: AlarmRules = {
   floodCount: 10, floodSeconds: 600, floodEndCount: 5, shelveMaxMinutes: 120, neverShelve: ['critical', 'high'],
   basis: citeEstimate('isa182', 'ISA-18.2 counts more than 10 alarms in 10 minutes for one operator as a flood and asks that a shelved alarm carry a reason and come back by itself; the two-hour limit and the end of a flood below five are the plant\'s own.'),
