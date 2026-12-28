@@ -506,7 +506,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.two-repairs',
-      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, the overview gives the progress of the work order for the fault it names there and names its work order once that fault is repaired, and one approval restarts the station after both tests',
+      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, the overview gives the progress of the work order for the fault it names there, with every line whole while a second stop leads it, and names its work order once that fault is repaired, and one approval restarts the station after both tests',
       run: async (context) => {
         const { page, expect } = context;
         await page.getByRole('button', { name: 'Simulated crew on' }).click();
@@ -541,6 +541,18 @@ export const plant: Journey = {
         const repairWait = new RegExp(`Locked out; waiting for Sam Ortiz's repair \\(${capsId}\\), done at \\d{2}:\\d{2}, before Grace Kim starts the repair\\.`);
         await expect(servo).toContainText(repairWait);
         await expect(others(page).getByRole('listitem').filter({ hasText: /a job for Grace Kim/ })).toHaveCount(0);
+        // The Closures cell's drilled fault leads the overview, so the Respot line has a line of its own there, and it
+        // carries the servo order's wait for Sam's repair, which wraps onto several rows. Every line under What is going
+        // on shows whole, with nothing left to scroll to, here and in a window 1,000 px wide, where they wrap further.
+        const respotLine = guidance(page).getByRole('listitem').filter({ hasText: /^Respot line is / });
+        await expect(headline(page)).toHaveText(/^Closures cell is stopped by a fault/);
+        await expect(respotLine).toHaveText(new RegExp(`^Respot line is in repair: weld gun servo fault, for [^.]+\\. ${repairWait.source}$`));
+        const size = page.viewportSize()!;
+        for (const viewport of [size, { width: 1000, height: 800 }]) {
+          await page.setViewportSize(viewport);
+          await expect.poll(() => guidance(page).evaluate(part => part.scrollHeight - part.clientHeight), { message: `${viewport.width} px window` }).toBe(0);
+        }
+        await page.setViewportSize(size);
         await station(page, 'Respot line').click();
         await levels(page).getByRole('button', { name: `Repair ${servoId}` }).click();
         await expect(page.getByRole('region', { name: `Repair ${servoId} at Respot line` }).getByRole('paragraph').first()).toHaveText(repairWait);
@@ -553,9 +565,8 @@ export const plant: Journey = {
         await page.getByRole('tab', { name: 'Work orders' }).click();
         await expect(caps).toContainText('Repaired; Sam Ortiz takes their lock off next.');
         await expect(stage(caps, 'Lock off')).toHaveAttribute('aria-current', 'step');
-        // The Closures cell's drilled fault leads the overview, so the Respot line has a line of its own there. It names
-        // the servo fault, which nobody has started, so the sentence after it is the servo order's.
-        const respotLine = guidance(page).getByRole('listitem').filter({ hasText: /^Respot line is / });
+        // The Respot line's line names the servo fault, which nobody has started, so the sentence after it is the servo
+        // order's.
         const servoWaits = /^Respot line is locked out: weld gun servo fault, for [^.]+\. Grace Kim has locked it out and starts the repair\.$/;
         await expect(respotLine).toHaveText(servoWaits);
 
