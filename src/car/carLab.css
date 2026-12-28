@@ -366,7 +366,7 @@
 .car-lab-model-lit strong { color: #174f8a; }
 .car-lab-model-lit span { color: #596a7c; font-size: 12px; }
 /* With the steps above the page, the model stays with them only on the step whose parts list it answers to; on the
-   others the page keeps the room. These come after the model's own rules, which would otherwise undo them. */
+   others the page keeps the room. */
 @media (max-width: 760px) {
   .car-lab-rail:not(.is-linked) .car-lab-model, .car-lab-model > .car-lab-quiet { display: none; }
   .car-lab-rail.is-linked .car-lab-model { grid-template-columns: 150px minmax(0, 1fr); align-content: start; gap: 2px 10px; margin-top: 6px; padding: 6px 0 0; }
