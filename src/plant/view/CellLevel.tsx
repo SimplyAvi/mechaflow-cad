@@ -6,11 +6,11 @@ import { useState, type PointerEvent } from 'react';
 import {
   anyOf, modeDef, personOf, ROLES, sees, statusNames, type ActionId, type SafetyCellDef, type Simulation, type StationDef, type Target,
 } from '../sim';
-import { alarmMeaning, cellGroups, listWords, PLACE_WORDS, readingsAt, ZONE_WORDS, type CellGroup, type Reading } from './levels';
+import { alarmMeaning, cellGroups, PLACE_WORDS, readingsAt, ZONE_WORDS, type CellGroup, type Reading } from './levels';
 import { PRIORITY_LOOK } from './look';
 import { PriorityMark } from './PriorityMark';
 import { StepButtons } from './StepButton';
-import { clockAt, stepsFor } from './words';
+import { clockAt, listWords, stepsFor } from './words';
 
 interface Props {
   sim: Simulation;

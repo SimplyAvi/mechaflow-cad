@@ -6,17 +6,12 @@ import {
   equipmentDef, modeDef, reaches, statusNames, STOPPED,
   type Alarm, type EquipmentDef, type PlantDefinition, type SignalDef, type Simulation, type StationDef, type StationRun,
 } from '../sim';
-import { span } from './words';
+import { listWords, span } from './words';
 
 /** One shop of a plant on its own, laid out and drawn as a plant of one area. Flows from other shops arrive from
  * outside it and flows to them leave it. */
 export function shopOnly(def: PlantDefinition, area: string): PlantDefinition {
   return { ...def, areas: def.areas.filter(item => item.id === area), stations: def.stations.filter(station => station.area === area) };
-}
-
-/** Names in a sentence: Underbody cell, Body side cell and Respot line. */
-export function listWords(names: readonly string[]): string {
-  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 const be = (names: readonly unknown[]): string => names.length === 1 ? 'is' : 'are';
