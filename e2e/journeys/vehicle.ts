@@ -1597,7 +1597,7 @@ const driveCruise: Step = {
     await clockButton(lab, '10×').click();
     await pedal(lab, 'Brake').press('PageUp');
     await expect(pedal(lab, 'Brake')).toHaveAttribute('aria-valuetext', '25 % pressed');
-    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise on, 100 km/h set');
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Set 100');
     await expect(controllerLog(lab).first()).toContainText('Cruise cancelledbrake pressed');
     await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBeLessThanOrEqual(90);
     await pedal(lab, 'Brake').press('Home');
@@ -1624,13 +1624,13 @@ const driveCruise: Step = {
 
     // The clutch cancels it too, and so does CANCEL.
     await pedal(lab, 'Clutch').press('PageUp');
-    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise on, 99 km/h set');
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Set 99');
     await expect(controllerLog(lab).first()).toContainText('Cruise cancelledclutch pressed');
     await pedal(lab, 'Clutch').press('Home');
     await cruiseButton(lab, 'RES +').click();
     await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise 99');
     await cruiseButton(lab, 'CANCEL').click();
-    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise on, 99 km/h set');
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Set 99');
     await expect(controllerLog(lab).first()).toContainText('Cruise cancelledCANCEL pressed');
 
     // Accelerator and brake held together for a second: the brake wins and the controller cuts the engine's torque.

@@ -136,8 +136,10 @@ function Cluster({ session, warnings, w }: { session: DriveSession; warnings: re
   const us = shown.speed.unit === 'mph';
   const speedMost = us ? 160 : 240;
   const { cruise } = state;
-  const cruiseText = cruise.mode === 'holding' ? `Cruise ${whole(shown.speed.number(cruise.setMs! * KMH))}`
-    : cruise.mode === 'ready' ? cruise.setMs === null ? 'Cruise on' : `Cruise on, ${w.speed(cruise.setMs)} set` : 'Cruise off';
+  // Short, as a cluster's are: the readout gives cruise control half its width, under 80 px in a window about 1,230 px wide.
+  const setSpeed = cruise.setMs === null ? null : whole(shown.speed.number(cruise.setMs * KMH));
+  const cruiseText = cruise.mode === 'holding' ? `Cruise ${setSpeed}`
+    : cruise.mode === 'ready' ? setSpeed === null ? 'Cruise on' : `Set ${setSpeed}` : 'Cruise off';
   const coolantShare = clamp((state.coolantC - 50) / (COOLANT_MOST_C - 50), 0, 1);
   const fuelShare = clamp(state.tankL / car.tankL, 0, 1);
   const tank = cycleText(w.units).volume(state.tankL);
