@@ -49,6 +49,20 @@ const otherLocks = (sim: Simulation, order: WorkOrder): string[] =>
     return `${personOf(sim, lock.person).name}'s lock${job ? ` (${job.id})` : ''}`;
   });
 
+/** What the restart approval of a tested work order still waits for, as pendingSteps offers it: every other repair at
+ * the station tested, and the guard shut. A lock still on the station is always the lock of another repair there that
+ * is not tested yet, since a technician locks out only for their own work order and the approval needs every lock off.
+ * A closed work order keeps its technician, who may have locked out here again since, so it is left out. */
+const approvalWaits = (sim: Simulation, order: WorkOrder): string[] => {
+  const run = sim.stations[order.station];
+  const untested = sim.workOrders.filter(other => other !== order && other.station === order.station && other.kind !== 'jam'
+    && other.state !== 'closed' && (other.state === 'repaired' || run.locks.some(lock => lock.person === other.assignee)));
+  return [
+    ...untested.map(other => `${other.assignee ? personOf(sim, other.assignee).name : 'a technician'} to test ${other.id}`),
+    ...(run.guardOpen ? ['the guard to be shut'] : []),
+  ];
+};
+
 /** Where a work order has got to and who has it, in one sentence. */
 export function orderProgress(sim: Simulation, order: WorkOrder): string {
   const who = order.assignee ? personOf(sim, order.assignee).name : null;
@@ -66,14 +80,25 @@ export function orderProgress(sim: Simulation, order: WorkOrder): string {
     case 'requested': return order.kind === 'predictive' ? 'Asked for by a wear signal; waiting for a technician to be sent.' : 'Waiting for a technician to be sent.';
     case 'assigned': return `${who} is on the way, there at ${clockAt(sim, order.arrivesAt ?? sim.now)}.`;
     case 'on-site': return `${who} is at the station and locks it out next.`;
-    case 'locked-out': return `${who} has locked it out and starts the repair.`;
+    case 'locked-out': {
+      // Only one technician repairs a station at a time, so another's repair under way holds this one back.
+      const other = run.repair;
+      return other
+        ? `Locked out; waiting for ${personOf(sim, other.person).name}'s repair (${other.workOrder}), done at ${clockAt(sim, other.endsAt)}, before ${who} starts the repair.`
+        : `${who} has locked it out and starts the repair.`;
+    }
     case 'in-repair': return `${who} is repairing the ${equipment.toLowerCase()}, done at ${clockAt(sim, run.repair?.endsAt ?? sim.now)}.`;
     case 'repaired': {
       if (ownLockOn(sim, order)) return `Repaired; ${who} takes their lock off next.`;
       const held = otherLocks(sim, order);
       return held.length ? `Repaired; waiting for ${listWords(held)} to come off before ${who} tests it.` : `Repaired and unlocked; ${who} tests it next.`;
     }
-    case 'verified': return 'Tested; waiting for a team leader or supervisor to approve the restart.';
+    case 'verified': {
+      const waits = approvalWaits(sim, order);
+      return waits.length
+        ? `Tested; waiting for ${listWords(waits)} before the restart is approved.`
+        : 'Tested; waiting for a team leader or supervisor to approve the restart.';
+    }
     case 'closed': return `Closed at ${clockAt(sim, order.closedAt ?? sim.now)}.`;
   }
 }

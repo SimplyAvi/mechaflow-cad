@@ -39,9 +39,9 @@ describe('where a repair has got to', () => {
     };
   };
 
-  // Intent: with two repairs at one station, a repaired work order whose own technician's lock is off names the other
-  // technician's lock and the work order it waits for, and its Lock off step is done.
-  it('says a repaired work order waits for the other technician\'s lock once its own technician\'s lock is off', () => {
+  /** The Respot line with two repairs open, each locked out with its own technician's lock: the cap change its wear
+   * warning asks for, sent to Sam Ortiz, and a drilled servo fault, sent to Grace Kim. */
+  const twoRepairs = () => {
     const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
     expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
     expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
@@ -53,6 +53,16 @@ describe('where a repair has got to', () => {
     advance(sim, sim.now + 240);
     expect(perform(sim, 'sam', 'lock', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
     expect(perform(sim, 'grace', 'lock', { station: 'respot', workOrder: servo.id }).ok).toBe(true);
+    return { sim, caps, servo };
+  };
+  const stepsAt = (sim: Simulation, orders: readonly WorkOrder[]): string[] =>
+    pendingSteps(sim).filter(step => orders.some(order => step.target.workOrder === order.id) && step.action !== 'acknowledge')
+      .map(step => `${step.action} ${step.target.workOrder}${step.person ? ` by ${step.person}` : ''}`);
+
+  // Intent: with two repairs at one station, a repaired work order whose own technician's lock is off names the other
+  // technician's lock and the work order it waits for, and its Lock off step is done.
+  it('says a repaired work order waits for the other technician\'s lock once its own technician\'s lock is off', () => {
+    const { sim, caps, servo } = twoRepairs();
     expect(perform(sim, 'sam', 'repair', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
     advance(sim, sim.now + 10 * 60);
 
@@ -79,6 +89,118 @@ describe('where a repair has got to', () => {
     expect(orderProgress(sim, caps)).toBe('Repaired and unlocked; Sam Ortiz tests it next.');
     expect(orderProgress(sim, servo)).toBe('Repaired and unlocked; Grace Kim tests it next.');
     expect(steps(sim, caps).underWay).toEqual(['Tested']);
+  });
+
+  // Intent: with two repairs at one station, a locked-out work order whose technician is offered no repair, because the
+  // other technician is repairing there, names that repair and when it is done. The cap change's wear warning asks for
+  // it at 06:19; sent then and 240 s on the way, Sam Ortiz starts the 10 min cap change at 06:23, done at 06:33.
+  it('says a locked-out work order waits for the other technician\'s repair under way', () => {
+    const { sim, caps, servo } = twoRepairs();
+    expect(perform(sim, 'sam', 'repair', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
+    expect(orderProgress(sim, servo)).toBe('Locked out; waiting for Sam Ortiz\'s repair (WO-0001), done at 06:33, before Grace Kim starts the repair.');
+    expect(stepsAt(sim, [servo])).toEqual([]);
+
+    advance(sim, sim.now + 10 * 60);
+    expect(orderProgress(sim, servo)).toBe('Grace Kim has locked it out and starts the repair.');
+    expect(stepsAt(sim, [servo])).toEqual(['repair WO-0002 by grace']);
+  });
+
+  // Intent: with two repairs at one station, a tested work order whose restart approval nobody is offered yet names the
+  // other repair's test it waits for; once both are tested, a team leader or supervisor is offered the approval.
+  it('says a tested work order waits for the other repair\'s test', () => {
+    const { sim, caps, servo } = twoRepairs();
+    const at = (order: WorkOrder) => ({ station: 'respot', workOrder: order.id });
+    expect(perform(sim, 'sam', 'repair', at(caps)).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+    expect(perform(sim, 'sam', 'unlock', at(caps)).ok).toBe(true);
+    expect(perform(sim, 'grace', 'repair', at(servo)).ok).toBe(true);
+    advance(sim, sim.now + 35 * 60);
+    expect(perform(sim, 'grace', 'unlock', at(servo)).ok).toBe(true);
+    expect(perform(sim, 'sam', 'verify', at(caps)).ok).toBe(true);
+
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0002 before the restart is approved.');
+    expect(steps(sim, caps).underWay).toEqual(['Restart approved']);
+    expect(stepsAt(sim, [caps, servo])).toEqual(['verify WO-0002 by grace']);
+
+    expect(perform(sim, 'grace', 'verify', at(servo)).ok).toBe(true);
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for a team leader or supervisor to approve the restart.');
+    expect(stepsAt(sim, [caps, servo])).toEqual(['approve-restart WO-0001', 'approve-restart WO-0002']);
+  });
+
+  // Intent: with two repairs at one station, a tested work order whose restart waits for a repair locked out after its
+  // test names that repair's test too, since nobody is offered the approval while a lock is on.
+  it('says a tested work order waits for the test of a repair locked out after it', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+    const servo = sim.workOrders.find(order => order.mode === 'gun-servo')!;
+    const at = (order: WorkOrder) => ({ station: 'respot', workOrder: order.id });
+    expect(perform(sim, 'priya', 'dispatch', { ...at(caps), technician: 'sam' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'repair'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
+    expect(perform(sim, 'priya', 'dispatch', { ...at(servo), technician: 'grace' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    expect(perform(sim, 'grace', 'lock', at(servo)).ok).toBe(true);
+
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0002 before the restart is approved.');
+    expect(stepsAt(sim, [caps, servo])).toEqual(['repair WO-0002 by grace']);
+  });
+
+  // Intent: a tested work order names only the open repair a technician's lock is on, not an earlier work order of
+  // theirs at the station that is already closed.
+  it('says a tested work order waits for the open repair of a technician who closed one there before', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    const drill = { station: 'respot', equipment: 'welders', mode: 'gun-servo' };
+    expect(perform(sim, 'ken', 'inject-fault', drill).ok).toBe(true);
+    const at = (order: WorkOrder) => ({ station: 'respot', workOrder: order.id });
+    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+    const first = sim.workOrders.find(order => order.mode === 'gun-servo')!;
+    expect(perform(sim, 'priya', 'dispatch', { ...at(first), technician: 'grace' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'repair'] as const) expect(perform(sim, 'grace', action, at(first)).ok).toBe(true);
+    advance(sim, sim.now + 35 * 60);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'grace', action, at(first)).ok).toBe(true);
+    expect(perform(sim, 'priya', 'approve-restart', at(first)).ok).toBe(true);
+
+    // The servo fails again, and Grace Kim, who closed the first servo repair, takes the second.
+    expect(perform(sim, 'ken', 'inject-fault', drill).ok).toBe(true);
+    const second = sim.workOrders.find(order => order.mode === 'gun-servo' && order.state !== 'closed')!;
+    expect([caps.id, first.id, first.state, second.id]).toEqual(['WO-0001', 'WO-0002', 'closed', 'WO-0003']);
+    expect(perform(sim, 'priya', 'dispatch', { ...at(caps), technician: 'sam' }).ok).toBe(true);
+    expect(perform(sim, 'priya', 'dispatch', { ...at(second), technician: 'grace' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'repair'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
+    expect(perform(sim, 'grace', 'lock', at(second)).ok).toBe(true);
+
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0003 before the restart is approved.');
+  });
+
+  // Intent: a tested work order whose cell's guard is open names the guard it waits for, not a team leader or supervisor
+  // who is offered no approval while it is open.
+  it('says a tested work order waits for an open guard to be shut', () => {
+    const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
+    advance(sim, 12 * 60 + 1);
+    const order = sim.workOrders.find(candidate => candidate.station === 'framing')!;
+    const target = { station: 'framing' };
+    expect(perform(sim, 'priya', 'dispatch', { ...target, technician: 'sam' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'repair'] as const) expect(perform(sim, 'sam', action, target).ok).toBe(true);
+    advance(sim, sim.now + 25 * 60);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'sam', action, target).ok).toBe(true);
+    expect(perform(sim, 'priya', 'open-guard', target).ok).toBe(true);
+
+    expect(orderProgress(sim, order)).toBe('Tested; waiting for the guard to be shut before the restart is approved.');
+    expect(pendingSteps(sim).filter(step => step.target.station === 'framing' && step.action !== 'acknowledge').map(step => step.action)).toEqual(['close-guard']);
+
+    expect(perform(sim, 'priya', 'close-guard', target).ok).toBe(true);
+    expect(orderProgress(sim, order)).toBe('Tested; waiting for a team leader or supervisor to approve the restart.');
+    expect(stepsAt(sim, [order])).toEqual([`approve-restart ${order.id}`]);
   });
 
   // Intent: a repair by one technician waits at Lock off until their lock is off, then at Tested. The framing clamp
