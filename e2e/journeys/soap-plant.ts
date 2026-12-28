@@ -89,6 +89,19 @@ async function restartShift(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Restart the shift' }).click();
 }
 
+/** What a pick list draws as its chosen item, whether any of it is cut off, and whether a press at the middle of what it
+ * draws lands on the list. */
+const pickFace = (pick: Locator): Promise<{ text: string; cut: boolean; pressLandsOnList: boolean }> => pick.evaluate(select => {
+  const face = select.nextElementSibling as HTMLElement;
+  const words = face.firstElementChild as HTMLElement;
+  const box = face.getBoundingClientRect();
+  return {
+    text: words.textContent ?? '',
+    cut: words.scrollWidth > words.clientWidth + 1 || face.scrollHeight > face.clientHeight + 1,
+    pressLandsOnList: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === select,
+  };
+});
+
 /** What each page reported as an error since its journey opened it. */
 const errors = new WeakMap<Page, string[]>();
 
@@ -489,7 +502,13 @@ export const soapPlantShift: Journey = {
         await machine(page, MIXER).click();
         await panel(page).getByRole('button', { name: 'Open M-321 main mixer', exact: true }).click();
         const ask = panel(page).getByRole('region', { name: 'Ask for help' });
-        await ask.getByLabel('What looks wrong').selectOption({ label: 'A-321 agitator: agitator gearbox bearing and gear wear' });
+        const gearbox = 'A-321 agitator: agitator gearbox bearing and gear wear';
+        const pick = ask.getByLabel('What looks wrong');
+        await pick.selectOption({ label: gearbox });
+        // The operator reads what they picked without opening the list: the face draws the whole failure, and a press
+        // on it reaches the list.
+        await pick.scrollIntoViewIfNeeded();
+        expect(await pickFace(pick)).toEqual({ text: gearbox, cut: false, pressLandsOnList: true });
         await ask.getByLabel('What you saw').fill('A knocking noise from the gearbox');
         await ask.getByRole('button', { name: 'Call maintenance' }).click();
         await expect(said(page, 'Inés Duarte called maintenance to A-321 agitator at M-321 main mixer (WO-0006): A knocking noise from the gearbox')).toBeVisible();
@@ -520,7 +539,7 @@ export const soapPlantShift: Journey = {
         await tab(page, 'Work orders').click();
         const order = panel(page).getByRole('listitem', { name: 'WO-0006, M-321 main mixer' });
         await expect(order).toContainText('WO-0006 · Called by Inés Duarte · M-321 main mixer');
-        await expect(order).toContainText('A-321 agitator: agitator gearbox bearing and gear wear');
+        await expect(order).toContainText(gearbox);
         await expect(order).toContainText('Spare part: bearing and seal set, 1 in the store.');
         await tab(page, 'Shift log').click();
         // Newest first, each with its simulated time and who did it.
