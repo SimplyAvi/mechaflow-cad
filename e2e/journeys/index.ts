@@ -7,7 +7,7 @@ import { hipsStandardJourney } from './hips-standard';
 import { humanHand } from './human-hand';
 import { plant } from './plant';
 import { robotArm, robotArmMake, robotArmWire } from './robot-arm';
-import { soapPlant } from './soap-plant';
+import { soapPlant, soapPlantShift } from './soap-plant';
 import { carDrive, carLab, vehicle } from './vehicle';
 
-export const journeys: Journey[] = [robotArm, robotArmWire, robotArmMake, humanHand, vehicle, carLab, carDrive, forearm, forearmSample, bodyStart, handStandardJourney, handStandardLargeJourney, handStandardRightJourney, armStandardJourney, armStandardLargeJourney, plant, soapPlant, hipsStandardJourney];
+export const journeys: Journey[] = [robotArm, robotArmWire, robotArmMake, humanHand, vehicle, carLab, carDrive, forearm, forearmSample, bodyStart, handStandardJourney, handStandardLargeJourney, handStandardRightJourney, armStandardJourney, armStandardLargeJourney, plant, soapPlant, soapPlantShift, hipsStandardJourney];
