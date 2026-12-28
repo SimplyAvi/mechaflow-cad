@@ -194,6 +194,9 @@ export const soapMaintenance: Actions = {
       await bring(page, panel(page).getByText(/^WO-\d{4} · Called by Inés Duarte/));
       await say(page, 7);
       await panel(page).getByRole('listitem', { name: /^WO-\d{4}, M-321 main mixer$/ }).getByText(/A-321 agitator: agitator gearbox/).first().hover();
+      // Videos 03 and 04 set their shift up without this call, and the words say so.
+      await say(page, 8);
+      await bring(page, panel(page).getByRole('listitem', { name: `WO-0001, ${PUMP}` }));
     },
     check: async ({ page, expect }) => {
       const called = panel(page).getByRole('listitem', { name: /^WO-\d{4}, M-321 main mixer$/ });

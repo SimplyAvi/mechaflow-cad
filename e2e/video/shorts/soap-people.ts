@@ -230,9 +230,14 @@ export const soapPeople: Actions = {
       await expect(permit).toHaveCount(0);
       await say(page, 7);
       await panel(page).getByRole('region', { name: 'Permits' }).getByText('No permit is open.').hover();
+      // The alarm signing raised is Owen's next step once the permit is closed, and video 04's shift opens after it.
+      await say(page, 8);
+      await take(page, /^Acknowledge A-0007 at /);
+      await outcome(page, 'Owen Clarke acknowledged A-0007').hover();
     },
     check: async ({ page, expect }) => {
       await expect(panel(page).getByRole('region', { name: 'Permits' })).toContainText('No permit is open.');
+      await expect(outcome(page, `Owen Clarke acknowledged A-0007: The interlocks of ${CAPPER} are bypassed`)).toBeVisible();
       await expect(panel(page).getByRole('region', { name: 'Interlock bypass' }).getByRole('button', { name: 'Ask for the bypass' })).toHaveCount(0);
     },
   },
@@ -252,7 +257,8 @@ export const soapPeople: Actions = {
     },
     check: async ({ page, expect }) => {
       const log = panel(page).getByRole('list', { name: 'Log entries' });
-      await expect(log.getByRole('listitem').first()).toContainText('Owen Clarke closed');
+      await expect(log.getByRole('listitem').first()).toContainText('Owen Clarke acknowledged A-0007');
+      await expect(log.getByRole('listitem').nth(1)).toContainText('Owen Clarke closed');
       await expect(log).toContainText('Hana Sato released Batch 0001 to the holding tanks');
       await expect(log).toContainText(`Owen Clarke approved the restart of ${PUMP}.`);
       await expect(log).toContainText(`Kofi Mensah restarted ${CAPPER}.`);

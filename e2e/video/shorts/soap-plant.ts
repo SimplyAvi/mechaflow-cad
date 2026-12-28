@@ -74,7 +74,9 @@ export async function point(machine: Locator): Promise<void> {
   await beat(machine.page(), 420);
 }
 
-/** The steps up to the end of video 02's work order, unfilmed: the pump's warning acknowledged and its work order taken. */
+/** The steps up to the end of video 02's work order, unfilmed: the pump's warning acknowledged and its work order taken.
+ * Video 02's later call to maintenance on the mixer is left out, as its last words say: carried, it would add a work
+ * order to the shift that videos 03 and 04 read out. */
 export async function toTheWorkOrder(context: StepContext): Promise<void> {
   const { page, expect } = context;
   await openPlant(context);
@@ -131,8 +133,8 @@ export async function throughTheGuardStop({ page, expect }: StepContext): Promis
   await expect(machine(page, FILLER)).not.toHaveAttribute('data-lamp', 'red');
 }
 
-/** Video 03's bypass, unfilmed: asked for by Kofi, signed by Owen and closed at once, so that video 04's shift log holds
- * it as video 03 ended. Owen then acknowledges the alarm the bypass raised, the next step video 03 leaves him. */
+/** Video 03's bypass, unfilmed: asked for by Kofi, signed by Owen and closed at once, and the alarm signing raised
+ * acknowledged by Owen, so that video 04's shift log holds it as video 03 ended. */
 export async function throughTheBypass({ page, expect }: StepContext): Promise<void> {
   const asked = panel(page).getByRole('region', { name: 'Interlock bypass' });
   const permit = panel(page).getByRole('region', { name: 'Permits' }).getByRole('listitem').filter({ hasText: 'Interlock bypass' });
