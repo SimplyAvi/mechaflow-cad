@@ -117,6 +117,7 @@ export const carPlantWearJam: Actions = {
       await page.getByRole('tab', { name: 'Station' }).click();
       await actAs(page, 'Luis Romero, operator');
       await bring(page, ownSteps(page, respot));
+      await say(page, 4);
       await ownSteps(page, respot).click();
       await answer(page, respot, 'Alarm').hover();
     },

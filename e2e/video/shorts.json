@@ -576,7 +576,7 @@
       {
         "id": "car-wear-order",
         "title": "Planned before it fails",
-        "narration": "So the response is to plan a change of every gun's caps soon. Under Work orders, work order two reads planned from a warning, not a repair after a stop. It waits for a technician to be sent, and the crew sends one. Back as Luis, the operator acknowledges the low alarm.",
+        "narration": "So the response is to plan a change of every gun's caps soon. Under Work orders, work order two reads planned from a warning, not a repair after a stop. It waits for a technician to be sent, and the crew sends one. Back as Luis, the cell's alarm response now offers a step for the operator to take. Luis acknowledges the low alarm there, and it reads acknowledged by Luis Romero.",
         "expected": "The alarm response is to plan Change the electrode caps on every gun soon; the Work orders tab lists WO-0002, Planned from a warning, Respot line, worn electrode caps, waiting for a technician to be sent; acting as Luis Romero again, A-0002 is acknowledged by Luis Romero."
       },
       {
@@ -600,7 +600,7 @@
       {
         "id": "car-jam-restart",
         "title": "Closed, reset and restarted",
-        "narration": "Run until something needs you stops again at once, because press line A misfeeds in the same minute. Luis runs on, and three minutes later the jam's cleared. Now the guard closes and the reset holds, but the cell doesn't start by itself. Luis restarts it, and the fascias run again.",
+        "narration": "Run until something needs you stops again at once, because press line A misfeeds in the same minute. Luis runs on, and three minutes later the jam's cleared. Now the guard closes and the reset holds, but the cell waits for a restart, and won't start by itself. So Luis presses Restart on the station's panel, and the fascias run again.",
         "expected": "Run until something needs you stops at 07:52 on Press line A's misfeed, then at 07:55 with the jam cleared and the guard still open; Close the guard, Reset the safety stop, which waits for a restart and does not start by itself, and Restart each succeed, and Luis Romero restarted Bumper moulding cell."
       },
       {
