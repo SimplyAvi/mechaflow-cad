@@ -269,12 +269,12 @@ export function FiguresFields({ document, locked, onSettings, onEndField }: { do
   </fieldset>;
 }
 
-function SpringChoice({ locked, onSettings, design }: WorkProps) {
+function SpringChoice({ locked, onSettings, design, units }: WorkProps) {
   const settings = design!.inputs.settings;
   return <label className="standard-choice">Spring on each cable
     <select value={settings.springItemId ?? ''} disabled={locked} onChange={event => onSettings({ ...settings, springItemId: event.target.value || null }, 'figures.spring')}>
       <option value="">Chosen by the standard</option>
-      {SPRINGS.map(spring => <option key={spring.itemId} value={spring.itemId}>{springLabel(spring.itemId)}</option>)}
+      {SPRINGS.map(spring => <option key={spring.itemId} value={spring.itemId}>{units.prose(springLabel(spring.itemId))}</option>)}
     </select>
   </label>;
 }

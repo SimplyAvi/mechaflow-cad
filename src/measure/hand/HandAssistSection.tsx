@@ -132,7 +132,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
         <label className="measure-hand-wide">Spring on each cable
           <select value={shown.springItemId} disabled={locked} onChange={event => set('springItemId', event.target.value)}>
             <option value="">Chosen by the design</option>
-            {SPRINGS.map(spring => <option key={spring.itemId} value={spring.itemId}>{springLabel(spring.itemId)}</option>)}
+            {SPRINGS.map(spring => <option key={spring.itemId} value={spring.itemId}>{units.prose(springLabel(spring.itemId))}</option>)}
           </select>
         </label>
       </div>
@@ -185,15 +185,17 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
   // Whole millimetres, as the springs check's sentence gives the lever, rounded before the unit system converts them.
   // units.text's digits are significant figures, so they cannot ask for this.
   const mm = (value: number) => units.text('length', Math.round(value));
+  // Forces in newtons to two places, as the checks' sentences give them, then converted as those sentences are.
+  const force = units.prose;
   return <div className="measure-hand-figures">
     <dl aria-label="What the design asks">
-      <div><dt>Springs opening the hand</dt><dd>{figures.openSpareN >= 0 ? `${figures.openSpareN.toFixed(2)} N to spare` : `${(-figures.openSpareN).toFixed(2)} N short`}</dd></div>
+      <div><dt>Springs opening the hand</dt><dd>{force(figures.openSpareN >= 0 ? `${figures.openSpareN.toFixed(2)} N to spare` : `${(-figures.openSpareN).toFixed(2)} N short`)}</dd></div>
       <div><dt>Cable’s lever over a knuckle</dt><dd>{mm(figures.leverMm.rest)} straight, {mm(figures.leverMm.least)} or more as it closes</dd></div>
-      <div><dt>Grip to close the hand</dt><dd>up to {figures.closeN.toFixed(2)} N at a middle ring, against {gripN} N</dd></div>
-      <div><dt>Finger force at rest</dt><dd>{figures.restN.toFixed(2)} N, against {SKIN.fingerN.toFixed(2)} N</dd></div>
+      <div><dt>Grip to close the hand</dt><dd>{force(`up to ${figures.closeN.toFixed(2)} N at a middle ring, against ${gripN} N`)}</dd></div>
+      <div><dt>Finger force at rest</dt><dd>{force(`${figures.restN.toFixed(2)} N, against ${SKIN.fingerN.toFixed(2)} N`)}</dd></div>
       <div><dt>Skin while gripping</dt><dd>up to {mmHg(kPa).toFixed(0)} mmHg, under a {PLACES[where]}</dd></div>
       <div><dt>Cable taken up opening</dt><dd>{mm(Math.min(...travel))} to {mm(Math.max(...travel))}</dd></div>
-      <div><dt>Spring</dt><dd>{springLabel(figures.spring.itemId)}, about {figures.springMonths.toFixed(0)} months</dd></div>
+      <div><dt>Spring</dt><dd>{force(springLabel(figures.spring.itemId))}, about {figures.springMonths.toFixed(0)} months</dd></div>
     </dl>
     <p id={`${id}-summary`} className={passed === figures.checks.length ? 'measure-drawn' : 'measure-worn'} role="status">
       {passed === figures.checks.length ? `All ${figures.checks.length} checks pass.` : `${figures.checks.length - passed} of ${figures.checks.length} checks fail.`}
