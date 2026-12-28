@@ -480,5 +480,76 @@
         "expected": "The Final inspection's cell reads that people work beside the line, the cobots limiting their force, stop category 2; its Quality names the inspectors and the build record; then Plant brings back the floor map."
       }
     ]
+  },
+  "car-plant-fault": {
+    "cover": { "step": "car-fault-send", "line": "The framing station's clamp failure, taken from its alarm to an approved restart by the people whose roles allow each step." },
+    "steps": [
+      {
+        "id": "car-fault-crew-off",
+        "title": "Only people answer it",
+        "narration": "This video follows one fault in the car plant, from its alarm to the restart. Usually a simulated crew answers each fault on its own. Here the crew's switched off, so nothing's put right until a person acts. The Acting as list switches between the people on this shift. Each person's role decides what they see, and which steps they can take.",
+        "expected": "The car plant opens at 06:00; Simulated crew on is pressed and reads Simulated crew off; Acting as reads Luis Romero, operator, and the next step is the operator's."
+      },
+      {
+        "id": "car-fault-stop",
+        "title": "The framing station stops",
+        "narration": "Run until something needs someone plays the shift, and stops when a step waits for a person. At twelve past six, the framing station stops with a clamp cylinder failure. It turns red on the map, with a two for a high priority alarm. The alarm list says what stopped, and that the response is to send a maintenance technician.",
+        "expected": "The clock stops at 06:12; Framing station reads stopped by a fault, alarm priority 2, high; alarm A-0001 is High, reads Framing gate, clamp cylinder failure, and its response is Send a maintenance technician to repair it."
+      },
+      {
+        "id": "car-fault-cell",
+        "title": "What the alarm means",
+        "narration": "Luis Romero, one of the operators, opens the framing station's cell. The drawing marks gate B, the framing gate, as failed. The alarm response gives the likely cause, a failure that no reading warns of. If nobody acts, the stations before it block, and the ones after it starve. Each hour it stands, about sixty four bodies aren't made.",
+        "expected": "The Framing station's cell is open; its key reads B, Framing gate, failed with a clamp cylinder failure; the alarm response's likely cause is a failure no reading warns of, and if nobody acts the stations before it block, those after starve, and about 64 bodies an hour are not made."
+      },
+      {
+        "id": "car-fault-roles",
+        "title": "Who sees what",
+        "narration": "Not everyone sees the same cell. Acting as Ken Ito, the plant engineer, the welding robots' electrode cap reading appears, beside its normal band. Alex Morgan, the administrator, sees the same cell with no alarm and no readings. Instead, Alex keeps the list of people on shift, and what each role does. Back as Luis, the alarm's still waiting to be acknowledged.",
+        "expected": "As Ken Ito the cell's Readings list the 8 spot welding robots' electrode cap face diameter against its normal band of 6 to 7.4; as Alex Morgan it has no readings and no alarm response, and People lists who is on shift with what each role does; as Luis Romero the alarm is not acknowledged and its Acknowledge button is there."
+      },
+      {
+        "id": "car-fault-ack",
+        "title": "Luis acknowledges",
+        "narration": "Luis acknowledges the alarm, and the alarm response now says who did. Luis can't send a technician, though. That step waits beside the cell, with a button to act as Priya Nair, the team leader. Sam Ortiz, a maintenance technician, could take the job too.",
+        "expected": "The alarm reads Acknowledged by Luis Romero; Waiting for someone else lists Send a technician to Framing station (WO-0001) with Act as Priya Nair, team leader, and Act as Sam Ortiz, maintenance technician."
+      },
+      {
+        "id": "car-fault-send",
+        "title": "Priya sends a technician",
+        "narration": "Acting as Priya Nair, the repair gets a level of its own, for work order one. Each step sits in the lane of the role that takes it, and the lit step is under way. Priya sends Sam Ortiz, one of four free technicians. Above, what's going on now says Sam's on the way, and there at sixteen past six.",
+        "expected": "Acting as Priya Nair, team leader, Repair WO-0001 is the open level, with Technician sent under way in the team leader's lane and four Send buttons; after Send Sam Ortiz, What is going on reads Sam Ortiz is on the way, there at 06:16."
+      },
+      {
+        "id": "car-fault-lockout",
+        "title": "Sam locks out the cell",
+        "narration": "Running on, Sam reaches the station, and the next step waits for Sam alone. On the cell, only the person who puts a lock on can take it off. Acting as Sam Ortiz, the cell's locked out with Sam's own lock and tag. Sam tries to start it, to prove nothing can move.",
+        "expected": "The clock reads 06:16 and Lock out Framing station waits for Sam Ortiz; Locks on the cell says only the person who puts a lock on takes it off; acting as Sam Ortiz, Locks on the cell reads Sam Ortiz's lock and tag, on since 06:16, and Locked out is done by Sam Ortiz."
+      },
+      {
+        "id": "car-fault-repair",
+        "title": "The repair",
+        "narration": "Next, Sam starts the repair, which takes twenty five minutes. Sam bleeds the air and changes the clamp cylinder, then checks the clamp closes on its sensor. Running on to forty one past six, the repair's done. The cell's still locked out, though, until Sam takes the lock off.",
+        "expected": "Repaired reads Bleed the air; change the clamp cylinder; check the clamp closes on its sensor (25 min); after running on, the clock reads 06:41 and What is going on reads Framing station is locked out, Repaired; Sam Ortiz takes their lock off next."
+      },
+      {
+        "id": "car-fault-test",
+        "title": "Lock off and a slow test",
+        "narration": "Before a restart, five things must be true, and this list ticks each one off. Sam takes the lock off once the tools are out and everyone's clear. Then Sam runs a test cycle at slow speed under power, and it works. With every sign-off ticked, the restart waits for a team leader or supervisor.",
+        "expected": "Before restart lists five sign-offs; after Sam Ortiz takes the lock off and tests, all five read yes, and Approve the restart of Framing station waits for a team leader or shift supervisor."
+      },
+      {
+        "id": "car-fault-approve",
+        "title": "Dana approves the restart",
+        "narration": "Acting as Dana Brooks, the shift supervisor, the restart's approved, and the framing station runs again. Each step now shows who took it, and when. The record keeps every entry with a name beside it. The stop cost twenty nine minutes, time for thirty one of its cycles.",
+        "expected": "Dana Brooks approves the restart; Restart approved is done by Dana Brooks and no step is under way; the Record's last entry is Restart approved, Dana Brooks; Cost of this stop reads 29 min stopped, time for 31 of its 56 s cycles."
+      },
+      {
+        "id": "car-fault-timeline",
+        "title": "The stop on the timeline",
+        "narration": "Back on the whole plant, the shift timeline shows the stop as a box in the body shop's lane. The work order sits in the repairs lane, with the alarm below it. In the shift so far, mean repair reads twenty nine minutes for the one repair. Where the time went splits it into four minutes stopped by the fault, and twenty five in repair. The next video follows a machine as it wears, and the safety cell around it.",
+        "expected": "The Shift timeline's Body shop lane holds Framing station stopped by a fault, then locked out, in repair and waiting for restart approval, 06:12 to 06:41, 29 min; Repairs holds WO-0001 and Alarms holds A-0001; Mean repair reads 29 min, 1 repair; Where the time went reads Framing station, in repair 25 min and stopped by a fault 4 min."
+      }
+    ]
   }
 }
