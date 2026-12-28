@@ -54,7 +54,7 @@ function words(units: Units): Words {
     temperature: celsius => shown.temperature(celsius + 273.15),
     economy: (state, car) => {
       if (!state.running) return 'engine stopped';
-      if (state.fuelKgS === 0) return 'no fuel';
+      if (state.fuelKgS === 0) return 'none burned';
       const now = fuelNow(state, car);
       return 'lPerH' in now ? shown.fuel.text(now.lPerH, 2) : text.economy(now.lPer100Km);
     },
