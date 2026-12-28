@@ -1,4 +1,4 @@
-/* What a station's panel says about its work and its inputs, at the start of the car plant's shift. */
+/* What a station's panel says about its work, its inputs and how long it has been in its state, on a car plant shift. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
