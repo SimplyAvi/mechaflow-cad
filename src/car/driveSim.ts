@@ -383,7 +383,14 @@ export interface DriveState {
   /** A trouble code has been cleared for good with its fault repaired: what the Service step asks of a newcomer. Kept
    * through a reset. */
   serviced: boolean;
+  /** What the last Clear codes did, for the scan tool to say. */
+  lastClear: ClearedCodes | null;
 }
+
+/** What a Clear codes erased, and which of those codes will be stored again: those whose fault is still there for its
+ * monitor to find, and the overheating code while the coolant is still over the limit that stores it, though the
+ * thermostat is new. */
+export interface ClearedCodes { t: number; cleared: string[]; stillFaulty: string[]; stillHot: string[] }
 
 const noFaults = (): Record<FaultId, boolean> => ({ overheating: false, 'oil-pressure': false, misfire: false, 'pedal-sensor': false });
 const freshController = (): Controller => ({
@@ -404,7 +411,7 @@ export function startDrive(car: DriveCar): DriveState {
     cruise: { mode: 'holding', setMs: speedMs, correctionN: 0 },
     coolantC: WARM_C, fan: false, oilBar: oilFor(car, rpm, false), tankL: car.tankL,
     faults: noFaults(), controller: freshController(), codes: [], freezeFrame: null, log: [{ t: 0, kind: 'cruise-set', setMs: speedMs }], logged: 1,
-    auto: null, tookOver: false, sawWarning: false, serviced: false,
+    auto: null, tookOver: false, sawWarning: false, serviced: false, lastClear: null,
   };
   // A step of no time works out the torque and fuel the cluster shows before the first step is taken.
   step(state, car, 0);
@@ -592,16 +599,20 @@ export function repairFault(state: DriveState, id: FaultId): DriveState {
 
 /** A scan tool's Clear trouble codes (SAE J1979 service $04): every stored code and the freeze frame are erased, which
  * turns the check engine light off, and the controller's monitors start again from nothing, so a fault still there is
- * found again as its monitor first sees it: an engine over its limit or pedal sensors that disagree at once, low oil
- * pressure after `OIL_CODE_S`, a misfire after another `MISFIRE_WINDOW_REVS`. */
+ * found again as its monitor first sees it: an engine over its limit at once, with a new thermostat or not, a failed
+ * pedal sensor as soon as the pedal is pressed an eighth of the way and the two disagree, low oil pressure after
+ * `OIL_CODE_S`, a misfire after another `MISFIRE_WINDOW_REVS`. */
 export function clearCodes(state: DriveState): DriveState {
   const next = copy(state);
   const cleared = next.codes.map(item => item.code);
+  const stillFaulty = cleared.filter(code => next.faults[faultOfCode(code)!.id]);
+  const stillHot = cleared.filter(code => !stillFaulty.includes(code) && code === fault('overheating').code && next.coolantC >= HOT_LIMIT_C);
   next.codes = [];
   next.freezeFrame = null;
   Object.assign(next.controller, { hotLimit: false, oilLowS: 0, misfireRevs: 0, misfireCounted: false, cylinderCut: false, pedalFault: false });
   note(next, { kind: 'codes-cleared', cleared });
-  if (cleared.some(code => !next.faults[faultOfCode(code)!.id])) next.serviced = true;
+  next.lastClear = { t: next.t, cleared, stillFaulty, stillHot };
+  if (cleared.some(code => !stillFaulty.includes(code) && !stillHot.includes(code))) next.serviced = true;
   return next;
 }
 

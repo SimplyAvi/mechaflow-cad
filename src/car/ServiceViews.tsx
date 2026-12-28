@@ -5,7 +5,7 @@ import { Card, Reading, clamp, fixed, midSentence, percent, roundStep, rpmText, 
 import { cycleText } from './CycleViews';
 import type { CarDesign, Maintenance, ServiceAction, ServiceItem, ServiceTask } from './design';
 import { ClockButtons, Simulating, clock, gearWord, useDriveSession, words, type DriveSession, type SessionSetter, type Words } from './DriveViews';
-import { OIL_SWITCH_BAR, clearCodes, faultOfCode, lightsOf, misfireCount, pedalVolts, repairFault, type DriveState } from './driveSim';
+import { HOT_LIMIT_C, OIL_SWITCH_BAR, clearCodes, faultOfCode, lightsOf, misfireCount, pedalVolts, repairFault, type ClearedCodes, type DriveState } from './driveSim';
 import type { MapProgress } from './engineStore';
 import { dueKm, visitsFrom } from './maintenance';
 
@@ -42,21 +42,23 @@ export function serviceGoing(session: DriveSession, units: Units): string {
 
 /* The trouble codes. */
 
+/** What the scan tool says of the last Clear codes. The drive time makes each clear's words new, so a screen reader
+ * reads a second clear that ends as the first did. */
+function clearedText({ t, cleared, stillFaulty, stillHot }: ClearedCodes, w: Words): string {
+  const back = [
+    stillFaulty.length ? `${andList(stillFaulty)} will come back: ${stillFaulty.length === 1 ? 'its fault is' : 'their faults are'} still there for the monitor to find. Replace the part, then clear the code again.` : '',
+    stillHot.length ? `${andList(stillHot)} will come back: the thermostat is new, but the coolant is still over ${w.temperature(HOT_LIMIT_C)}. Let it cool, then clear the code again.` : '',
+  ].filter(Boolean);
+  const stays = cleared.length === 1 ? 'Its fault is repaired, so it stays cleared.' : 'Their faults are repaired, so they stay cleared.';
+  return `Cleared ${andList(cleared)}, ${clock(t)} into the drive. ${back.length ? back.join(' ') : stays}`;
+}
+
 function TroubleCodes({ design, session, onSession, w }: { design: CarDesign; session: DriveSession; onSession: SessionSetter; w: Words }) {
   const { state } = session;
-  const [cleared, setCleared] = useState('');
   const change = (to: (state: DriveState) => DriveState) => onSession(current => current && { ...current, state: to(current.state) });
   const partName = (id: string): string => midSentence(design.parts.find(part => part.id === id)?.name ?? id);
   const frame = state.freezeFrame;
-  const clear = (): void => {
-    const codes = state.codes.map(item => item.code);
-    const still = codes.filter(code => state.faults[faultOfCode(code)!.id]);
-    change(clearCodes);
-    const after = still.length
-      ? `${andList(still)} will come back: ${still.length === 1 ? 'its fault is' : 'their faults are'} still there for the monitor to find. Replace the part, then clear the code again.`
-      : codes.length === 1 ? 'Its fault is repaired, so it stays cleared.' : 'Their faults are repaired, so they stay cleared.';
-    setCleared(`Cleared ${andList(codes)}. ${after}`);
-  };
+  const none = !state.codes.length;
   return <Card name="Trouble codes" hint="What a scan tool on the diagnostic connector reads from the engine controller.">
     <Reading label="Engine controller status" items={[
       ['Check engine light', lightsOf(state)['check-engine'] ?? 'off'],
@@ -74,8 +76,8 @@ function TroubleCodes({ design, session, onSession, w }: { design: CarDesign; se
         </li>;
       })}
     </ul> : <p className="car-lab-quiet">No codes stored. Inject a fault in Drive it, and the monitor that finds it stores its code here.</p>}
-    <div><button type="button" disabled={!state.codes.length} onClick={clear}>Clear codes</button></div>
-    <p className="car-lab-service-status" role="status">{cleared}</p>
+    <div><button type="button" disabled={none} onClick={() => change(clearCodes)}>Clear codes</button></div>
+    <p className="car-lab-service-status" role="status">{state.lastClear ? clearedText(state.lastClear, w) : ''}</p>
     <h5 className="car-lab-kicker">Freeze frame</h5>
     {frame ? <>
       <p className="car-lab-quiet">The engine as it was when <span className="car-lab-code">{frame.code}</span> was stored, {clock(frame.t)} into the drive.</p>

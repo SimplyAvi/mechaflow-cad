@@ -284,7 +284,7 @@ The Service step reads the drive of `src/car/driveSim.ts` as a scan tool on the 
 
 The controller keeps one freeze frame, of the first code it stores, and only a misfire's replaces another code's, as 13 CCR 1968.2 has it. It holds what the simulation has of the signals the rule lists: the engine speed, the vehicle speed, the coolant temperature and the calculated load, with the drive's clock.
 
-**Clear codes** erases every stored code and the freeze frame, turns the check engine light off and starts each monitor again, as a scan tool's clear service does. A fault still there is found again the way it was the first time: the hot engine and the disagreeing pedal sensors at once, low oil pressure after 2 s and the misfire after 200 revolutions. **Replace** repairs the fault behind a code, as pressing it again in Drive it does; its code stays stored until it is cleared.
+**Clear codes** erases every stored code and the freeze frame, turns the check engine light off and starts each monitor again, as a scan tool's clear service does. A fault still there is found again the way it was the first time: the failed pedal sensor at once if the pedal is pressed an eighth of the way or more, where the two sensors disagree by 0.5 V, low oil pressure after 2 s and the misfire after 200 revolutions. The overheating code comes back at once while the coolant is over 112 °C, even with a new thermostat, so the step says to let the engine cool before clearing it again. **Replace** repairs the fault behind a code, as pressing it again in Drive it does; its code stays stored until it is cleared. Only a code cleared that stays away finishes the step.
 
 ### Live data
 

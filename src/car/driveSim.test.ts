@@ -303,6 +303,7 @@ describe('what a scan tool reads and clears', () => {
     state = clearCodes(state);
     expect([codes(state), state.freezeFrame, lit(state), state.serviced]).toEqual([[], null, [], false]);
     expect(last(state)).toMatchObject({ kind: 'codes-cleared', cleared: ['P0303'] });
+    expect(state.lastClear).toEqual({ t: expect.closeTo(6, 6), cleared: ['P0303'], stillFaulty: ['P0303'], stillHot: [] });
     // The misfire monitor counts its 200 revolutions afresh, 5.0 s at 2,397 rpm, and flashes the light again.
     state = advance(state, car, 4.9);
     expect(codes(state)).toEqual([]);
@@ -311,7 +312,9 @@ describe('what a scan tool reads and clears', () => {
     // A code stays stored after its part is replaced, until it is cleared, and then stays away.
     state = advance(repairFault(state, 'misfire'), car, 5);
     expect([codes(state), lit(state)]).toEqual([['P0303'], ['check-engine']]);
-    state = advance(clearCodes(state), car, 20);
+    state = clearCodes(state);
+    expect(state.lastClear).toMatchObject({ cleared: ['P0303'], stillFaulty: [], stillHot: [] });
+    state = advance(state, car, 20);
     expect([codes(state), lit(state), state.serviced]).toEqual([[], [], true]);
     expect([resetDrive(state, car).serviced, repairFault(state, 'misfire')]).toEqual([true, state]);
   });
@@ -329,6 +332,23 @@ describe('what a scan tool reads and clears', () => {
     // 1 s at about 2,400 rpm is 40 revolutions.
     expect(misfireCount(advance(state, car, 1))).toBeGreaterThanOrEqual(19);
     expect(misfireCount(advance(state, car, 1))).toBeLessThanOrEqual(20);
+  });
+
+  it('stores the overheating code again when it is cleared with the coolant still over 112 °C, though the thermostat is new', () => {
+    // With the thermostat stuck shut the coolant passes 112 °C about 128 s into the drive.
+    let state = advance(toggleFault(startDrive(car), 'overheating'), car, 130);
+    expect(codes(state)).toEqual(['P0217']);
+    expect(state.coolantC).toBeGreaterThanOrEqual(112);
+    state = clearCodes(repairFault(state, 'overheating'));
+    expect([state.lastClear!.stillFaulty, state.lastClear!.stillHot, state.serviced]).toEqual([[], ['P0217'], false]);
+    state = advance(state, car, STEP_S);
+    expect(codes(state)).toEqual(['P0217']);
+    // The thermostat open, the coolant is under 112 °C within a second or two, and the code cleared then stays away.
+    state = advance(state, car, 5);
+    expect(state.coolantC).toBeLessThan(112);
+    state = clearCodes(state);
+    expect([state.lastClear!.stillHot, state.serviced]).toEqual([[], true]);
+    expect(codes(advance(state, car, 60))).toEqual([]);
   });
 
   it('finds disagreeing pedal sensors again at once after a clear, and low oil pressure after another 2 s', () => {
