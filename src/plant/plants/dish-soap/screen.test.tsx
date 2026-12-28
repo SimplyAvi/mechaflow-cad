@@ -233,6 +233,27 @@ describe('the dish soap plant in the plant screen', () => {
       staysAt(reached);
     });
 
+    // Intent: a keyboard user keeps their place through a run. The run button and then Stop give way under their focus,
+    // which would fall to the page; it goes to the run's progress, not to Stop, which a held Enter would press, and back
+    // to the run button once Stop ends the run, so Enter starts the next one.
+    it('keeps keyboard focus in the box: on the run\'s progress while it goes, on the run button once Stop ends it', () => {
+      stepTimers();
+      open();
+      actAs('lucia');
+      runButton().focus();
+      pressRun();
+      expect(bar()).toBeInTheDocument();
+      const stop = within(next()).getByRole('button', { name: 'Stop' });
+      expect(next()).toContainElement(document.activeElement as HTMLElement);
+      expect(stop).not.toHaveFocus();
+      nextPart();
+      expect(next()).toContainElement(document.activeElement as HTMLElement);
+
+      stop.focus();
+      fireEvent.click(stop);
+      expect(runButton()).toHaveFocus();
+    });
+
     // Intent: a page that answers during a run lets a person act mid-run; the run stops first, so the action happens at
     // the moment the run reached and the run never goes on over a shift changed under it.
     it('stops when the person takes a step, plays, restarts or acts as someone else, and goes no further', () => {
