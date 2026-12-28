@@ -2,6 +2,7 @@
 import type { Actions } from '../film';
 import { armStandard } from './arm-standard';
 import { carLabDrag } from './car-lab-drag';
+import { carLabDrive } from './car-lab-drive';
 import { carLabEngine } from './car-lab-engine';
 import { carLabFuel } from './car-lab-fuel';
 import { carLabParts } from './car-lab-parts';
@@ -23,6 +24,7 @@ export const shorts: Record<string, Actions> = {
   'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells, 'car-plant-fault': carPlantFault, 'car-plant-wear-jam': carPlantWearJam,
   'soap-machines': soapMachines, 'soap-maintenance': soapMaintenance, 'soap-people': soapPeople, 'soap-overview': soapOverview,
   'car-lab-parts': carLabParts, 'car-lab-engine': carLabEngine, 'car-lab-drag': carLabDrag, 'car-lab-fuel': carLabFuel,
+  'car-lab-drive': carLabDrive,
 };
 
 /** Which shorts to film: all of them, or the comma-separated slugs in VIDEO_SHORTS. */

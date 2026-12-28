@@ -998,5 +998,34 @@
         "expected": "Back on the WLTC class 3b, Shift up from moves from 1,438 rpm and 27.4 % engine efficiency to 2,500 rpm and 24.4 %; Fuel on the WLTC reads 6.2 L/100 km, 140 g/km and 809 km; all three Try this items are ticked."
       }
     ]
+  },
+  "car-lab-drive": {
+    "cover": { "step": "car-drive-overheat", "line": "Cruise control cancelled and resumed, an automatic run taken over, and an overheating engine's warnings, then its repair." },
+    "steps": [
+      {
+        "id": "car-drive-open",
+        "title": "At the wheel",
+        "narration": "A new combustion car opens its lab again, and step five puts you at the wheel. The drive starts on cruise control, holding 100 kilometres an hour in sixth at about 2,400 rpm. Under the cluster are the pedals, the gear lever and the cruise buttons, and a clock that runs the drive faster. Beside them, faults can be set off, and a log says what the engine controller did.",
+        "expected": "Step 5 of 6, Drive it, is open with the cluster reading 100 km/h, Cruise 100 and gear 6, the clock at Real time; the status bar reads Try this: 0 of 3 done."
+      },
+      {
+        "id": "car-drive-brake",
+        "title": "Cruise cancelled and resumed",
+        "narration": "The first item presses the brake. Cruise control cancels at once, and the car slows. Let go and press resume, and the car speeds back up to 100. The log reads cruise cancelled, brake pressed, then holding 100 again, and the item ticks.",
+        "expected": "The brake cancels cruise control to Set 100 and RES + resumes it: the log reads Cruise cancelled, brake pressed, and Cruise holding 100 km/h again, RES + pressed; the first Try this item is ticked."
+      },
+      {
+        "id": "car-drive-takeover",
+        "title": "Taking over",
+        "narration": "The second item runs the WLTC automatically, here at ten times real time. The lab drives the cycle itself, working the pedals and changing gear as the fuel step did. Pressing the accelerator takes over, and the log reads driver took over. Back at real time, the car's yours to drive.",
+        "expected": "At 10×, Run WLTC automatically drives in the fuel step's gears, and the accelerator pressed takes over: the log reads Driver took over, accelerator pressed; the clock is back at Real time and two Try this items are ticked."
+      },
+      {
+        "id": "car-drive-overheat",
+        "title": "Overheating",
+        "narration": "The last item needs a fault, so Stop and reset starts a new drive, cruising at 100 again. Overheating sticks the thermostat shut, so no coolant reaches the radiator. Sped up to sixty times real time, the coolant climbs fast. At 112 degrees, the controller runs the fan full, halves the torque and stores a code. At 120, the red engine temperature light comes on, telling the driver to stop safely. Pressed again, the fault's repaired, though its code stays stored until Service clears it. With a warning seen and the car taken over, step five's done.",
+        "expected": "Overheating set off and played at 60×: the log reads Fan on full, torque limited to 50 % at 112 °C with code P0217 stored, then Engine temperature light on at 120 °C; repaired, it reads Fault repaired; all three Try this items are ticked and Drive it reads done."
+      }
+    ]
   }
 }

@@ -55,7 +55,8 @@
       { "slug": "car-lab-parts", "title": "The car and its parts", "summary": "The car lab opened in a tab of its own from a new combustion car, and step one's five Try this items done in turn: a design decision opened, an engine line lit in the model, the heaviest line found, a search and the parts list downloaded." },
       { "slug": "car-lab-engine", "title": "The engine, view by view", "summary": "The engine's three views, each with its own Try this list: both camshafts turned their furthest on the design sheet, idle and full load on the cycle, and the torque peak, the best point and steady cruising on the efficiency map." },
       { "slug": "car-lab-drag", "title": "Drag and top speed", "summary": "The drag coefficient built up from the body and its largest share, the roof spoiler tilted up its furthest, and sixth gear regeared its tallest against the top speed." },
-      { "slug": "car-lab-fuel", "title": "Fuel on drive cycles", "summary": "The car driven over the WLTC a second at a time, both EPA cycles beside it, and the shift-up line moved later, which costs fuel." }
+      { "slug": "car-lab-fuel", "title": "Fuel on drive cycles", "summary": "The car driven over the WLTC a second at a time, both EPA cycles beside it, and the shift-up line moved later, which costs fuel." },
+      { "slug": "car-lab-drive", "title": "Drive it", "summary": "At the wheel: cruise control cancelled with the brake and resumed, an automatic WLTC run taken over with the accelerator, and an overheating engine's warnings, then its repair." }
     ]
   }
 }
