@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { memo, useRef, useState, type PointerEvent } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import { convert, type Units } from '../units/units';
 import { Card, Reading, clamp, fixed, midSentence, percent, roundStep, rpmText, ticks, useWidth, whole } from './charts';
@@ -161,7 +161,8 @@ function marksOf(item: ServiceItem): Mark[] {
   return [...at].map(([km, action]) => ({ km, action })).sort((a, b) => a.km - b.km);
 }
 
-function Schedule({ design, units }: { design: CarDesign; units: Units }) {
+// The scan tool above it redraws every frame of the drive; the schedule reads only the design, the units and its odometer.
+const Schedule = memo(function Schedule({ design, units }: { design: CarDesign; units: Units }) {
   const distance = cycleText(units).range;
   const step = ODOMETER_STEP[units.system];
   const most = Math.floor(SCHEDULE_KM / kmOf(step, units)) * step;
@@ -224,7 +225,7 @@ function Schedule({ design, units }: { design: CarDesign; units: Units }) {
     </div>}
     <p className="car-lab-quiet">{monthsFirst(design.maintenance, distance)} The schedule is {midSentence(design.maintenance.basis)}.</p>
   </Card>;
-}
+});
 
 /* The step. */
 

@@ -483,9 +483,10 @@ const DriveStep = memo(function DriveStep({ design }: { design: CarDesign }) {
   </>;
 });
 
-function ServiceStep({ design }: { design: CarDesign }) {
+/** The service points as listed in the design. The scan tool above them redraws every frame of the drive; these stay as they are. */
+const ServiceStep = memo(function ServiceStep({ design }: { design: CarDesign }) {
   return <ControlList label="Service points" parts={design.parts.filter(part => part.control === 'service')} design={design} />;
-}
+});
 
 /** The MF-1 car as a guided lab over the workspace: six numbered steps down the left, one open at a time. */
 export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => void }) {
