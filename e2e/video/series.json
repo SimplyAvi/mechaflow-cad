@@ -34,7 +34,8 @@
   "car-plant": {
     "title": "The MF-1 car plant, in simulation",
     "videos": [
-      { "slug": "car-plant-shops", "title": "The car plant, shop by shop", "summary": "The simulated plant that builds the MF-1 car, its nine shops walked in the order the car's parts meet them with a station picked in each, one shop's line on its own, and the shift played at speed." }
+      { "slug": "car-plant-shops", "title": "The car plant, shop by shop", "summary": "The simulated plant that builds the MF-1 car, its nine shops walked in the order the car's parts meet them with a station picked in each, one shop's line on its own, and the shift played at speed." },
+      { "slug": "car-plant-cells", "title": "Each part and the robots that make it", "summary": "Down from the floor map into the cells: the parts each station makes and fits, its robots and machines by their real models and figures, how each fails and who puts it right, its guard and its quality, from the press line to final inspection." }
     ]
   }
 }

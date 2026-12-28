@@ -403,5 +403,82 @@
         "expected": "The plant level is back and the shift plays at 5 min a second; the clock has moved past 06:00 and Cars made reads more than 0 in the shift so far."
       }
     ]
+  },
+  "car-plant-cells": {
+    "cover": { "step": "car-cells-framing", "line": "Each station opens to its cell: the parts it makes and fits, the robots and machines by their real models, and the guard round them." },
+    "steps": [
+      {
+        "id": "car-cells-levels",
+        "title": "Three levels: plant, shop and cell",
+        "narration": "Every station on the plant floor opens at three levels. Click one, and its panel says what it does. The bar above then offers its shop, and the station's own cell. Here's press line A, the first in the press shop.",
+        "expected": "Press line A is picked on the floor map; the level bar reads Plant, Press shop and Press line A, and its cell opens with the line drawn from above."
+      },
+      {
+        "id": "car-cells-press",
+        "title": "A press line from above",
+        "narration": "From above, the cell shows its machines on the line and its robots around it. Five servo presses stand in a row, and six crossbar feeders lift each panel from one press into the next. The panel lists the parts made here, the two body side outers and the roof. It says where each one's fitted later.",
+        "expected": "The cell drawing shows the five-press servo tandem line on the line and the 6 crossbar transfer feeders around it; Made here lists the body side outer panel times 2, fitted at Body side cell, and the roof panel, fitted at Framing station."
+      },
+      {
+        "id": "car-cells-machines",
+        "title": "The machines, by their real models",
+        "narration": "Each machine names the real model it's based on, and where its figures come from. This line is modelled on an AIDA servo tandem line. Its draw press pushes with 25,000 kilonewtons, at up to twenty strokes a minute. The feeders are Schuler crossbar feeders, quick enough for twenty three strokes a minute.",
+        "expected": "Machines shows the five-press servo tandem line, Model: AIDA five-press servo tandem line with its source, a 25,000 kN draw press and up to 20 strokes a minute, then the Schuler crossbar feeders at up to 23 strokes a minute."
+      },
+      {
+        "id": "car-cells-fails",
+        "title": "How each machine fails, and who puts it right",
+        "narration": "Under each machine, the panel says how it fails and how it's put right. The press's main drive bearing wears out, and its vibration warns first. A maintenance technician changes it, with the press locked out. In the feeders, a double blank jams the line. An operator opens the gate and clears it in about four minutes.",
+        "expected": "How it fails and how it is put right is open under the press, naming the main drive bearing failure, its vibration warning and a maintenance technician's repair locked out, and under the feeders, the double blank an operator clears in 4 min."
+      },
+      {
+        "id": "car-cells-guard",
+        "title": "The guard round the cell",
+        "narration": "Every cell has a guard. The press line is fenced, and its gates are interlocked. Opening one is a category zero stop, which cuts power to the presses and the feeders at once. The drawing shows the fence and the interlocked door, and says whether the guard's closed.",
+        "expected": "The Safety cell section reads the fenced press line with interlocked gates and stop category 0; the drawing shows the fence, the light curtain and the interlocked door, closed."
+      },
+      {
+        "id": "car-cells-framing",
+        "title": "The framing station",
+        "narration": "In the body shop, the framing station holds the underbody, both sides and the roof in one framing gate. Eight Fanuc spot welding robots stand around it. Together they put in about three hundred welds a body, the ones that fix its shape. The roof panel from press line A is fitted here.",
+        "expected": "The Framing station's cell shows 8 spot welding robots around the framing gate; Machines names the FANUC R-2000iC/210F with 300 welds per body and the Comau Open RoboGate; Fitted here lists the roof panel, spot welded."
+      },
+      {
+        "id": "car-cells-framing-guard",
+        "title": "A robot cell's guard, and its quality",
+        "narration": "Its guard is a fence with interlocked doors, and a light curtain where parts are loaded. Opening a door is a category one stop. The robots brake to a standstill first, and then their power's cut. About eight bodies in a thousand come out of shape at a framing point, and the measuring after it finds them.",
+        "expected": "The framing station's Safety cell reads stop category 1, the robots braking to a stop before power is cut, and its Quality reads about 0.8% body out of shape at a framing point."
+      },
+      {
+        "id": "car-cells-paint",
+        "title": "The paint booth",
+        "narration": "The paint booth has twelve robots. Eight ABB FlexPainters spray the outside with rotary bells, and four Dürr robots paint inside the openings. About six bodies in a hundred come out with dirt or a crater in the paint. The scan after the oven marks them, and robots sand and polish each one.",
+        "expected": "The Paint booth's cell shows 8 exterior and 4 interior painting robots; Machines names the ABB IRB 5500-22 FlexPainter and the Dürr EcoRP E043i; Quality reads about 6% with dirt or crater in the paint."
+      },
+      {
+        "id": "car-cells-engine",
+        "title": "Robots and people on the engine line",
+        "narration": "On the engine line, robots and people work together. Twelve ABB robots lift the crankshaft and head into place, and eight people fit the hoses and covers. Ten Atlas Copco nutrunners tighten the bolts and record each one. Fifty five parts are fitted here, from the block and crankshaft to the bearings, pistons and head.",
+        "expected": "The Engine assembly line's panel reads 12 robots; Machines lists 12 assembly robots, 10 nutrunners and 8 assemblers; Fitted here lists 55 parts, starting with the cylinder block."
+      },
+      {
+        "id": "car-cells-glazing",
+        "title": "The glazing cell",
+        "narration": "In general assembly, the glazing cell sets the glass. Two adhesive robots run a bead of urethane round each pane, with a camera checking it's unbroken. Two larger robots lift the glass on suction cups, centre it by camera and press it in. The windscreen and rear glass are bought in, and bonded here.",
+        "expected": "The Glazing cell shows 2 glass setting robots and 2 adhesive robots; Fitted here lists the windshield, tailgate window and rear quarter windows, bonded and bought in."
+      },
+      {
+        "id": "car-cells-wheels",
+        "title": "Wheel fitting",
+        "narration": "At wheel fitting, two robots carry each wheel to its hub. They find the bolt holes by camera, and a five spindle head runs all the bolts in at once. Each joint's torque is recorded against the car's number, so final inspection can check every one.",
+        "expected": "The Wheel fitting cell shows 2 wheel robots and 2 five-spindle nutrunner heads, which record each joint against the car's number."
+      },
+      {
+        "id": "car-cells-people",
+        "title": "Where people work beside the robots",
+        "narration": "Not every station is a fenced robot cell. At final inspection, people work beside the line. A cobot there limits its force, and stops are category two, with the robots braked but powered. Inspectors check each car with its build record, and send anything wrong to the repair bay. Plant, on the bar above, goes back to the whole floor.",
+        "expected": "The Final inspection's cell reads that people work beside the line, the cobots limiting their force, stop category 2; its Quality names the inspectors and the build record; then Plant brings back the floor map."
+      }
+    ]
   }
 }
