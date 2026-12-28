@@ -59,7 +59,7 @@ export const roleNames: Readonly<Record<RoleId, string>> = {
 };
 
 export const roleDuties: Readonly<Record<RoleId, string>> = {
-  operator: 'Runs the stations: answers and shelves alarms, clears jams, calls maintenance, holds work, and resets and restarts after a guard opens; where the plant asks, adjusts the process, signs a repaired machine back and cleans up a spill.',
+  operator: 'Runs the stations: answers alarms and, where the plant allows, shelves them, clears jams, calls maintenance, holds work, and resets and restarts after a guard opens; where the plant asks, adjusts the process, signs a repaired machine back and cleans up a spill.',
   'team-leader': 'Leads a team on the line: does what an operator does, sends a technician, and approves a restart after a repair.',
   maintenance: 'Keeps machines running: takes work orders, locks a machine out, repairs it, tests it and takes their lock off; where the plant asks, proves it dead, finds the cause and asks for a permit.',
   quality: 'Owns the checks: reads what inspections find, holds work and releases work held for a test; where the plant tests its batches, samples a batch, enters its results and reworks or rejects it.',
