@@ -10,10 +10,11 @@ export const forearm: Journey = {
 
 /** The bug this step guards: the panel once asked for these two figures to no significant figures, which threw, and the
  * page showed The 3D workspace could not start in place of the workspace. In US customary the springs check's sentence
- * once kept the lever in millimetres beside the figure in inches; it is asked to read as the figure does. */
+ * once kept the lever in millimetres beside the figure in inches, and the figures kept their forces in newtons beside
+ * sentences in pounds-force; each is asked to read as the other does. */
 const handFigures: Step = {
   id: 'forearm.hand-figures',
-  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, and the workspace stays',
+  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, and the workspace stays',
   run: async (context) => {
     const { page, expect } = context;
     await shared.openWorkspace(context);
@@ -55,7 +56,24 @@ const handFigures: Step = {
     const [, straightIn, closingIn] = inches.exec((await lever.textContent())!)!;
     await expect(springs).toContainText(`with a lever of ${straightIn} in or more with the finger straight, and ${closingIn} in or more as it closes`);
     // 200 g on a finger, the limit its pull at rest is held to, is 0.441 lbf.
-    await expect(hand.getByRole('listitem').filter({ hasText: 'Pull on a finger at rest' })).toContainText('against 0.441 lbf (7.05 oz)');
+    const atRest = hand.getByRole('listitem').filter({ hasText: 'Pull on a finger at rest' });
+    await expect(atRest).toContainText('against 0.441 lbf (7.05 oz)');
+    // Each force beside the checks reads in pounds-force, the same figure as its check's sentence gives.
+    const pounds = async (term: string, shape: RegExp) => {
+      const shown = hand.getByRole('term').filter({ hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd');
+      await expect(shown).toHaveText(shape);
+      return shape.exec((await shown.textContent())!)!.slice(1);
+    };
+    const [spring] = await pounds('Spring', /^([\d.]+) lbf constant-force spring, about \d+ months$/);
+    const [spare] = await pounds('Springs opening the hand', /^([\d.]+) lbf to spare$/);
+    await expect(springs).toContainText(`Each ${spring} lbf spring opens its finger by itself, with at least ${spare} lbf to spare`);
+    const [close, grip] = await pounds('Grip to close the hand', /^up to ([\d.]+) lbf at a middle ring, against ([\d.]+) lbf$/);
+    const effort = hand.getByRole('listitem').filter({ hasText: 'Effort to close the hand' });
+    await expect(effort).toContainText(`takes up to ${close} lbf at a middle ring`);
+    await expect(effort).toContainText(`against the ${grip} lbf the wearer can grip`);
+    const [rest] = await pounds('Finger force at rest', /^([\d.]+) lbf, against 0\.441 lbf$/);
+    await expect(atRest).toContainText(`with up to ${rest} lbf all the time it is worn`);
+    await expect(hand.getByRole('combobox', { name: 'Spring on each cable' }).getByRole('option', { name: `${spring} lbf constant-force spring` })).toHaveCount(1);
     await expect(page.getByRole('main', { name: /3D workspace/ })).toBeVisible();
   },
 };

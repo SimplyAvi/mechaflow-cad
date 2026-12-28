@@ -309,24 +309,40 @@ const withArm: Step = {
  * 1700 mm tall, 5.58 ft; a band is worn all day at 4.2 kPa, 0.609 psi. */
 const usCustomary: Step = {
   id: 'hips-standard.us-customary',
-  title: 'In a US customary design for an arm and the hips, the arm assist standard’s and the hip assist standard’s checks give their figures in pounds, pounds-force, feet and psi',
+  title: 'In a US customary design for an arm and the hips, the arm assist standard’s and the hip assist standard’s checks, what their steps decided and why, the arm’s To pass rows and the simulated wearers give their figures in pounds, pounds-force, feet, psi and lbf/in',
   run: async (context) => {
     const { page, expect } = context;
     const arm = await armAndHips(context);
     await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
+    const decided = (panel: Locator, label: string) => panel.getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
 
+    // Twice a relaxed stroke hand's stiffness fails the hand's skin checks, which the summary decides To pass rows for.
+    await step(arm, 3).click();
+    await arm.getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' }).fill('0.06');
     await step(arm, 7).click();
+    // The 5 kg a wearable machine is held to is 11 lb.
+    await expect(arm.getByText('The whole machine against 11 lb, with every link at the thinnest wall that holds.')).toBeVisible();
+    await expect(decided(arm, 'Target')).toHaveText('11 lb');
     await expect(check(arm, 'Checks of mass and the lightest walls', 'Mass of the machine')).toContainText(/[\d.]+ lb against 11 lb\./);
     await step(arm, 8).click();
     await expect(check(arm, 'Every check', 'Hand: Pull on a finger at rest')).toContainText('against 0.441 lbf (7.05 oz)');
+    await expect(decided(arm, 'To pass: Hand: Skin at rest')).toHaveText(/^At rest the springs press up to \d+ mmHg \([\d.]+ psi\) under a middle ring, against 33 mmHg for all-day wear\./);
 
     await page.getByRole('button', { name: 'Hip standard', exact: true }).click();
     const panel = page.getByRole('complementary', { name: 'Hip assist standard' });
-    await panel.getByRole('combobox', { name: 'Simulated wearer' }).selectOption('middling');
+    const wearer = panel.getByRole('combobox', { name: 'Simulated wearer' });
+    // The wearers' 1550 mm and 55 kg, 1700 mm and 72 kg, and 1880 mm and 100 kg.
+    await expect(wearer.getByRole('option')).toHaveText(['Choose a simulated wearer', 'Small: 5.09 ft, 121 lb', 'Middling: 5.58 ft, 159 lb', 'Large: 6.17 ft, 220 lb']);
+    await wearer.selectOption('middling');
     await expect(panel.getByText(CODE)).toBeVisible({ timeout: 30_000 });
     await expect(check(panel, 'Checks of body and strength', 'A suit size fits')).toContainText('Size M fits 5.58 ft.');
+    await expect(decided(panel, 'Wearer')).toHaveText('5.58 ft, 159 lb: a simulated person, not a real one');
     await step(panel, 2).click();
     await expect(check(panel, 'Checks of the fitting, out of the way', 'Hip belt: sitting hooked on')).toContainText('within the 0.609 psi worn all day');
+    await step(panel, 3).click();
+    await expect(decided(panel, 'Band in Rise')).toHaveText(/^2 latex tubes side by side, [\d.]+ in at rest, [\d.]+ lbf\/in$/);
+    // One band stiff enough for the deepest lean's 160 N would press the straps past the 4.2 kPa worn all day.
+    await expect(panel.getByRole('heading', { name: 'Why' }).locator('xpath=following-sibling::ul[1]')).toContainText('One band stiff enough to pull 36 lbf at the deepest lean would press the straps past the 0.609 psi worn all day seated upright');
     await page.screenshot({ path: context.outputPath('hips-us-customary.png') });
   },
 };

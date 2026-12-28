@@ -137,6 +137,17 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
       await system.selectOption({ label: 'US customary' });
       await expect(change).toContainText(hand.fixInUs);
       await expect(checks.getByRole('listitem').filter({ hasText: 'Pull on a finger at rest' })).toContainText('against 0.441 lbf (7.05 oz)');
+      // So does what each step decided and why: the grip to close the hand the checks step decided, the same figure as
+      // its check, and the springs step's limits, the wearer's grip and 200 g on a finger among them.
+      const decided = (label: string) => panel.getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
+      await expect(decided('Grip to close the hand')).toHaveText(/^[\d.]+ lbf: fail$/);
+      const close = /^([\d.]+) lbf/.exec((await decided('Grip to close the hand').textContent())!)![1];
+      await expect(checks.getByRole('listitem').filter({ hasText: hand.fails[0] })).toContainText(`takes up to ${close} lbf at a middle ring`);
+      await rail.getByRole('button', { name: /^Step 5: / }).click();
+      await expect(decided('Grip to close the hand')).toHaveText(`up to ${close} lbf at a middle ring`);
+      await expect(panel.getByRole('heading', { name: 'Why' }).locator('xpath=following-sibling::ul[1]'))
+        .toContainText('with no more than their grip, 0.112 lbf at a middle ring; and at rest it pulls a finger at most 0.441 lbf (7.05 oz)');
+      await rail.getByRole('button', { name: /^Step 6: / }).click();
       await system.selectOption({ label: 'Metric' });
       await expect(change).toContainText(`against the ${hand.start!.value} N the wearer can grip`);
     }
@@ -226,7 +237,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
 /** A hand through the standard twice, and then, if others are named, each of them measured to tell its design apart. */
 const handStandard = (hand: Hand, others: readonly Hand[] = []): Step => ({
   id: `hand-standard.${hand.name}`,
-  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.fixInUs ? 'what to change read in US customary too, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words and offers nothing powered, and back, ' : ''}and taken through again to the same design code and the same exported files${others.length ? `, with a design code none of the ${others.map(other => other.name).join(' and ')} hands has` : ''}`,
+  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.fixInUs ? 'what to change, what its steps decided and why read in US customary too, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words and offers nothing powered, and back, ' : ''}and taken through again to the same design code and the same exported files${others.length ? `, with a design code none of the ${others.map(other => other.name).join(' and ')} hands has` : ''}`,
   run: async (context) => {
     const { expect } = context;
     const first = await throughTheStandard(context, hand, false);
