@@ -420,7 +420,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // Analyses belong to a design, so the panel waits while a part is on screen.
   const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
   /** The full-screen view over the workspace: the rationale report, sourcing, the fabrication
-   * lookup, the car lab, or a part's drawing by its id. */
+   * lookup, or a part's drawing by its id. */
   const [overlay, setOverlay] = useState<'report' | 'sourcing' | 'fabrication' | { drawing: string } | null>(null);
   const drawn = overlay !== null && typeof overlay === 'object' && modeling.part?.id === overlay.drawing ? modeling.part : null;
   const covered = overlay === 'report' || overlay === 'sourcing' || overlay === 'fabrication' || drawn !== null;
@@ -936,7 +936,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     const last = focused.current;
     if (!last || (last.isConnected && !last.matches(':disabled'))) return;
     focused.current = null;
-    if (window.document.activeElement === window.document.body || window.document.activeElement === last) focusViewport();
+    if (window.document.activeElement !== window.document.body && window.document.activeElement !== last) return;
+    // The car lab's tab hides the viewport, so focus stays in the lab.
+    if (labShown) labHandle.current?.focus(); else focusViewport();
   });
 
   const closeDocument = (id: string) => {
@@ -2469,9 +2471,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {labShown ? <span ref={setLabStatus} className="car-lab-status-slot" /> : <span id="viewport-instructions" title={instructions}>{instructions}</span>}
       <span className="status-document">
         {/* The line speaks for the tab shown: the design's notices and save state are its own, and the lab's progress is
-            not saved, so they wait for the design's tab, which leaves the lab's line the room to say where it is. */}
+            not saved, so they wait for the design's tab, which leaves the lab's line the room to say where it is. A notice
+            is still read out while the lab is shown, from a live region kept in place: one added with its words already in
+            it is not read. */}
+        <span role="status" className={labShown ? 'sr-only' : undefined}>{documents.notice}</span>
         {!labShown && <>
-          <span role="status">{documents.notice}</span>
           <AutosaveStatus autosave={documents.autosave} storage={storage} />
           <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
         </>}

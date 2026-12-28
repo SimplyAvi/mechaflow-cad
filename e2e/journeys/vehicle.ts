@@ -2629,6 +2629,8 @@ const workspace = (page: Page): Locator => page.getByRole('main', { name: '3D wo
 const labLine = (page: Page): Locator => page.getByRole('contentinfo').locator('.car-lab-status-line > span');
 const tryList = (lab: Locator): Locator => lab.getByRole('complementary', { name: 'Try this' });
 const tryItems = (lab: Locator): Locator => tryList(lab).getByRole('listitem');
+/** Text as a regular expression that matches it alone. */
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** What a Try this item says, without its number or the word Done a screen reader hears once it is ticked. */
 const trySays = async (lab: Locator, position: number): Promise<string> =>
   (await tryItems(lab).nth(position).locator(':scope > span').nth(1).textContent())!.replace(/ Done\.$/, '');
@@ -2651,7 +2653,7 @@ const expectTicked = async ({ page, expect }: StepContext, lab: Locator, expecte
 
 const labTabStep: Step = {
   id: 'car.lab-tab',
-  title: 'Car lab opens in a document tab of its own beside the design’s, filling the workspace; the design’s tab brings the 3D workspace back and the lab’s tab the lab as it was left, its drive waiting meanwhile; Car lab pressed again shows the same tab, neither the design’s keys nor Escape reach past the lab, and closing its tab leaves the 3D workspace with the focus',
+  title: 'Car lab opens in a document tab of its own beside the design’s, filling the workspace; the design’s tab brings the 3D workspace back and the lab’s tab the lab as it was left, its drive waiting meanwhile; Car lab pressed again shows the same tab, neither the design’s keys nor Escape reach past the lab, closing its tab leaves the 3D workspace with the focus, and closing the design’s tab while the lab is shown leaves the focus in the lab',
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
@@ -2731,6 +2733,12 @@ const labTabStep: Step = {
     await expect(page.getByRole('application', { name: '3D viewport' })).toBeFocused();
     const again = await openCarLab(context);
     await expect(partSearch(again)).toHaveValue('');
+
+    // The design's tab closed while the lab is shown leaves the focus in the lab, not on the hidden design's viewport.
+    await documentStrip(page).getByRole('button', { name: 'Close Road car', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Close without saving?' }).getByRole('button', { name: 'Discard changes' }).click();
+    await expect(documentStrip(page).getByRole('listitem')).toHaveCount(1);
+    await expect(again).toBeFocused();
     await closeCarLab(again);
   },
 };
@@ -2741,12 +2749,14 @@ const labCommand = (page: Page, name: string): Locator => shared.documentCommand
 
 const labRibbon: Step = {
   id: 'car.lab-ribbon',
-  title: 'While the lab’s tab is shown the ribbon has one tab, Car lab, with Steps, Restart, Parts CSV, Parts JSON and Decisions, each an icon with its label: Steps hides and shows the steps, the two exports download the same files as the step’s own buttons, Decisions opens the design decisions of step 1, and Restart starts the lab over with no step done and no Try this item ticked; the design’s tab brings its own ribbon tabs back',
+  title: 'While the lab’s tab is shown the ribbon has one tab, Car lab, with Steps, Restart, Parts CSV, Parts JSON and Decisions, each an icon with its label: Steps hides and shows the steps, the two exports download the same files as the step’s own buttons, Decisions opens the design decisions of step 1, and Restart starts the lab over with no step done and no Try this item ticked; the design’s tab brings its own ribbon tabs back, at the one picked before',
   run: async (context) => {
     const { page, expect, outputPath } = context;
     await startCar(context);
     const lab = await openCarLab(context);
     await expect(ribbonTabs(page)).toHaveText(['Car lab']);
+    // Pressed, the lab's one tab leaves the design's Analyze tab, which opened the lab, as the design's pick.
+    await ribbonTabs(page).first().click();
     const toolbar = page.getByRole('toolbar', { name: 'CAD commands' });
     for (const [group, names] of Object.entries(LAB_COMMANDS)) {
       await expect(toolbar.getByRole('group', { name: group }).getByRole('button')).toHaveText([...names]);
@@ -2804,6 +2814,7 @@ const labRibbon: Step = {
     // The design's tab has the design's ribbon tabs, without the lab's.
     await carTab(page).click();
     await expect(ribbonTabs(page)).toHaveText(['Assembly', /^Analyze/]);
+    await expect(ribbonTabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
     await expect(labCommand(page, 'Steps')).toHaveCount(0);
     await labTab(page).click();
     await expect(ribbonTabs(page)).toHaveText(['Car lab']);
@@ -2928,6 +2939,7 @@ const tryEngine: Step = {
     await load.press('Home');
     await expectTicked(context, lab, [true, false]);
     await speed.fill('2500');
+    await expectTicked(context, lab, [true, false]);
     await load.press('End');
     await expect(load).toHaveAttribute('aria-valuetext', '100 % of full-load torque');
     await expectTicked(context, lab, [true, true]);
@@ -2943,6 +2955,7 @@ const tryEngine: Step = {
     const toRead = curves.getByRole('slider', { name: /^Engine speed to read/ });
     const peakText = `${peakRpm.toLocaleString('en-US')} rpm`;
     await toRead.press('Home');
+    await expectTicked(context, lab, [false, false, false]);
     for (let press = 0; press < 30 && await toRead.getAttribute('aria-valuetext') !== peakText; press++) await toRead.press('ArrowRight');
     await expect(toRead).toHaveAttribute('aria-valuetext', peakText);
     await expect(curves.locator('dl[aria-label="Peaks beside their targets"]')).toContainText(peakText);
@@ -2980,10 +2993,10 @@ const tryRoad: Step = {
     await expectTicked(context, lab, [false, false, false]);
     const largest = (await trySays(lab, 0)).match(/^Point at (.+) in the drag build-up/)![1];
     const bars = drag.getByRole('list', { name: 'Drag coefficient by feature' });
-    await expect(bars.getByRole('button', { name: new RegExp(`^${largest}`) })).toHaveAttribute('aria-pressed', 'true');
-    await bars.getByRole('button', { name: /^Front end/ }).focus();
+    await expect(bars.getByRole('button', { name: new RegExp(`^${escaped(largest)}`) })).toHaveAttribute('aria-pressed', 'true');
+    await bars.getByRole('button').filter({ hasNotText: largest }).first().focus();
     await expectTicked(context, lab, [false, false, false]);
-    await bars.getByRole('button', { name: new RegExp(`^${largest}`) }).focus();
+    await bars.getByRole('button', { name: new RegExp(`^${escaped(largest)}`) }).focus();
     await expectTicked(context, lab, [true, false, false]);
     await drag.getByRole('slider', { name: /^Roof spoiler angle/ }).press('End');
     await expectTicked(context, lab, [true, true, false]);
@@ -3004,7 +3017,9 @@ const tryRoad: Step = {
     await cycleButton(lab, 'EPA highway (HWFET)').click();
     await expectTicked(context, lab, [true, true, false]);
     const shiftUp = cycleMapCard(lab).getByRole('slider', { name: /^Shift up from/ });
-    for (let step = 0; step < 17; step++) await shiftUp.press('ArrowRight');
+    for (let step = 0; step < 16; step++) await shiftUp.press('ArrowRight');
+    await expectTicked(context, lab, [true, true, false]);
+    await shiftUp.press('ArrowRight');
     await expect(shiftUp).toHaveAttribute('aria-valuetext', '2,500 rpm');
     await expectTicked(context, lab, [true, true, true]);
     await closeCarLab(lab);
@@ -3053,6 +3068,8 @@ const tryDrive: Step = {
     await expect(storedCodes(lab)).toContainText(['P0303'], { timeout: DRIVE_WAIT_MS });
     await goToStep(context, lab, 'Service');
     await expectTicked(context, lab, [true, false, false, false]);
+    // Paused, so the misfire monitor cannot store the code again before the clear is read.
+    await clockButton(lab, 'Paused').click();
     await clearCodes(lab).click();
     await expectTicked(context, lab, [true, false, false, false]);
     await clockButton(lab, '10×').click();

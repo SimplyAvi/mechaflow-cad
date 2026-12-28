@@ -100,6 +100,8 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain, lab = false 
   if (chosen && chosen.context !== context) setChosen(null);
   const wanted = chosen?.context === context ? chosen.tab : next;
   const tab = tabs.includes(wanted) ? wanted : tabs[0];
+  // The lab's tab is the only one while the lab is shown; kept as picked, it would put the design's back at its first tab.
+  const pick = (name: Tab): void => { if (!lab) setChosen({ context, tab: name }); };
 
   const button = (command: CommandId, size: CommandSize, groupName: string) =>
     <CommandButton key={command} command={commands[command]} size={size} group={groupName} onExplain={onExplain} singleKeys={singleKeys} />;
@@ -141,7 +143,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain, lab = false 
     <div className="ribbon-tabs" role="tablist" aria-label="Command tabs" onKeyDown={moveTab}>
       {tabs.map(name => <button key={name} type="button" role="tab" id={`${id}-${name}`} tabIndex={name === tab ? 0 : -1}
         aria-selected={name === tab} aria-controls={name === tab ? `${id}-panel` : undefined}
-        onClick={() => setChosen({ context, tab: name })}>
+        onClick={() => pick(name)}>
         {tabNames[name]}
         {name === 'analyze' && toFix && <><span className="ribbon-badge" aria-hidden="true">{toFix.count}</span><span className="sr-only">, {toFix.label}</span></>}
       </button>)}

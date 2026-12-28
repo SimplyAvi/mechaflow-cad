@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { memo, useRef, useState, type PointerEvent } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import { convert, type Units } from '../units/units';
 import { Card, Reading, clamp, fixed, midSentence, percent, roundStep, rpmText, ticks, useWidth, whole } from './charts';
@@ -169,16 +169,20 @@ const Schedule = memo(function Schedule({ design, units }: { design: CarDesign; 
   const most = Math.floor(SCHEDULE_KM / kmOf(step, units)) * step;
   // Kept as dragged, in km. What is read is rounded to the unit's step, so its figures stay round in either unit system.
   const [odometerKm, setOdometerKm] = useState(0);
-  const shownOdometer = clamp(Math.round(odometerKm / kmOf(step, units)) * step, 0, most);
+  const rounded = (km: number): number => clamp(Math.round(km / kmOf(step, units)) * step, 0, most);
+  const shownOdometer = rounded(odometerKm);
   const tick = useTick();
-  useEffect(() => { if (shownOdometer === TRY_ODOMETER[units.system]) tick('service-odometer'); }, [shownOdometer, units.system, tick]);
+  const move = (km: number): void => {
+    setOdometerKm(km);
+    if (rounded(km) === TRY_ODOMETER[units.system]) tick('service-odometer');
+  };
   const atKm = kmOf(shownOdometer, units);
   const [box, width] = useWidth<HTMLDivElement>();
   const narrow = width < 560;
   const dragging = useRef(false);
   const pick = (event: PointerEvent<HTMLDivElement>): void => {
     const area = event.currentTarget.getBoundingClientRect();
-    setOdometerKm(clamp((event.clientX - area.left) / area.width, 0, 1) * SCHEDULE_KM);
+    move(clamp((event.clientX - area.left) / area.width, 0, 1) * SCHEDULE_KM);
   };
   const at = (km: number): string => `${km / SCHEDULE_KM * 100}%`;
   const [next, after] = visitsFrom(design.maintenance, atKm, 2);
@@ -211,7 +215,7 @@ const Schedule = memo(function Schedule({ design, units }: { design: CarDesign; 
     </div>
     <label className="car-lab-slider">Odometer, {distance(atKm)}
       <input type="range" min={0} max={most} step={step} value={shownOdometer} aria-valuetext={distance(atKm)}
-        onChange={event => setOdometerKm(kmOf(Number(event.target.value), units))} />
+        onChange={event => move(kmOf(Number(event.target.value), units))} />
     </label>
     <Reading label="Next service visit" items={next ? [
       ['Next visit', distance(next.km), next.km === atKm ? 'due now' : `in ${distance(next.km - atKm)}`],

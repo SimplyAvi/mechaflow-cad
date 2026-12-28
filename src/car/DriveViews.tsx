@@ -360,11 +360,11 @@ export function Simulating({ progress, why = 'The drive needs the engine’s tor
 
 export type SessionSetter = Dispatch<SetStateAction<DriveSession | null>>;
 
-/** Starts the drive once the engine's map is in, and runs its clock while the step that calls it is open. The Drive it
- * and Service steps both read the one drive, and only one of them is open at a time, so only one clock runs. */
 /** The drive's clock is held, as it is while the car lab's tab is not the one shown, so the drive waits where it was. */
 export const DriveHeld = createContext(false);
 
+/** Starts the drive once the engine's map is in, and runs its clock while the step that calls it is open. The Drive it
+ * and Service steps both read the one drive, and only one of them is open at a time, so only one clock runs. */
 export function useDriveSession(design: CarDesign, map: MapProgress['map'], session: DriveSession | null, onSession: SessionSetter): void {
   const ready = session !== null;
   const rate = session?.rate ?? 0;

@@ -451,6 +451,8 @@ export interface CarLabHandle {
   download: (extension: 'csv' | 'json') => Promise<void>;
   /** Opens step 1 at its design decisions. */
   decisions: () => void;
+  /** Takes the keyboard's focus, as when the workspace's control that had it is gone while the lab is shown. */
+  focus: () => void;
 }
 
 interface CarLabProps {
@@ -545,6 +547,7 @@ export function CarLab({ design, shown, rail, statusLine, ref }: CarLabProps) {
       decisions.current?.scrollIntoView({ block: 'start' });
       decisions.current?.querySelector('summary')?.focus({ preventScroll: true });
     },
+    focus: () => view.current?.focus({ preventScroll: true }),
   }));
 
   const bodies: Record<StepId, ReactNode> = {
