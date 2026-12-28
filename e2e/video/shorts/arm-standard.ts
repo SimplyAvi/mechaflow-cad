@@ -229,9 +229,9 @@ export const armStandard: Actions = {
       await checks(page, 'mass and the lightest walls').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(checks(page, 'mass and the lightest walls')).toContainText('1.8 kg against 5 kg');
-      await expect(panel(page)).toContainText('1.8 kg');
-      await expect(panel(page)).toContainText('3.2 kg');
+      await expect(checks(page, 'mass and the lightest walls')).toContainText('1.81 kg against 5 kg');
+      await expect(panel(page)).toContainText('1.81 kg');
+      await expect(panel(page)).toContainText('3.19 kg');
       await expect(panel(page)).toContainText('All 4 checks of this step pass.');
     },
   },

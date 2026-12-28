@@ -215,8 +215,8 @@
       {
         "id": "arm-mass",
         "title": "The mass budget",
-        "narration": "Step seven adds up the mass. The whole machine weighs one point eight kilograms, against a target of five. Most of the weight sits on the arm, and a little at the back. That leaves three point two kilograms to spare. Every link is also the thinnest wall that still holds.",
-        "expected": "The mass step shows the machine at 1.8 kg against the 5 kg target with 3.2 kg to spare, and its four checks pass."
+        "narration": "Step seven adds up the mass. The whole machine weighs one point eight one kilograms, against a target of five. Most of the weight sits on the arm, and a little at the back. That leaves three point one nine kilograms to spare. Every link is also the thinnest wall that still holds.",
+        "expected": "The mass step shows the machine at 1.81 kg against the 5 kg target with 3.19 kg to spare, and its four checks pass."
       },
       {
         "id": "arm-result",
