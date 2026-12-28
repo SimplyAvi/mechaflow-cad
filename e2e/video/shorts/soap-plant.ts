@@ -5,7 +5,7 @@
 import type { Locator, Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
 import { actAs, alarms, nextStep, panel, runUntilNeeded } from '../../journeys/plant';
-import { beat } from '../film';
+import { beat, sentence } from '../film';
 
 export { actAs, alarms, nextStep, panel, runUntilNeeded };
 
@@ -51,6 +51,10 @@ export const OWEN = 'Owen Clarke, shift supervisor';
 /** The step that signs video 03's interlock bypass, and the reason Kofi gives for it. */
 export const SIGN = /^Sign bypass P-\d{3} at FL-403 filler and CP-404 capper$/;
 export const JAM = 'clear a cap jam';
+
+/** Waits for a sentence after the first, starting its actions 0.7 s before the words: the pointer's glide to a control
+ * takes about that long, so a click lands as its sentence starts and what it does shows while the words say it. */
+export const say = (page: Page, index: number): Promise<void> => sentence(page, index, 0.7);
 
 /** The dish soap plant at 06:00, opened by its address. */
 export async function openPlant({ page, expect }: StepContext): Promise<void> {

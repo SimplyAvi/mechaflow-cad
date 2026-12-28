@@ -6,7 +6,7 @@
 import { beat, cut, sentence, type, type Actions } from '../film';
 import {
   CAPPER, FEED, FILLER, HANA, INES, JAM, KOFI, MARTA, OWEN, PUMP, SIGN, TRANSFER,
-  actAs, bring, clock, headline, machine, nextStep, outcome, panel, point, runUntilNeeded, step, tab, take, toTheWorkOrder,
+  actAs, bring, clock, headline, machine, nextStep, outcome, panel, point, runUntilNeeded, say, step, tab, take, toTheWorkOrder,
 } from './soap-plant';
 
 const SAMPLE = 'Draw a sample of Batch 0001 at P-322 transfer to holding';
@@ -21,14 +21,14 @@ export const soapPeople: Actions = {
       await cut(() => toTheWorkOrder(context));
       await sentence(page, 0, 0);
       await bring(page, machine(page, FEED), point);
-      await sentence(page, 1);
+      await say(page, 1);
       await runUntilNeeded(page);
       await step(page, `Lock out ${PUMP}`).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await take(page, `Lock out ${PUMP}`);
       await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'red');
       await point(machine(page, FEED));
-      await sentence(page, 3);
+      await say(page, 3);
       await headline(page).hover();
     },
     check: async ({ page, expect }) => {
@@ -44,9 +44,9 @@ export const soapPeople: Actions = {
       await actAs(page, INES);
       await machine(page, FEED).click();
       await station(page, PUMP).click();
-      await sentence(page, 1);
+      await say(page, 1);
       await panel(page).getByText('Locked out', { exact: false }).first().hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await nextStep(page).hover();
     },
     check: async ({ page, expect }) => {
@@ -64,14 +64,14 @@ export const soapPeople: Actions = {
       await take(page, `Verify zero energy at ${PUMP}`);
       await expect(outcome(page, `Marta Lindqvist verified zero energy at ${PUMP}`)).toBeVisible();
       await nextStep(page).getByRole('status').hover();
-      await sentence(page, 1);
+      await say(page, 1);
       await take(page, `Find the cause at ${PUMP}`);
-      await sentence(page, 2);
+      await say(page, 2);
       await outcome(page, 'The bearing has play and its grease is dark.').hover();
-      await sentence(page, 3);
+      await say(page, 3);
       await take(page, 'Repair P-361 filler feed pump');
       await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: in repair`);
-      await sentence(page, 4);
+      await say(page, 4);
       await tab(page, 'Work orders').click();
       await bring(page, panel(page).getByRole('list', { name: 'WO-0001 steps' }));
     },
@@ -90,17 +90,17 @@ export const soapPeople: Actions = {
       await runUntilNeeded(page);
       await expect(clock(page)).toHaveText(started.replace(/^06/, '08'));
       await clock(page).hover();
-      await sentence(page, 1);
+      await say(page, 1);
       await take(page, `Take the lock off ${PUMP}`);
       await beat(page, 900);
       await take(page, `Test ${PUMP} after the repair`);
       await expect(outcome(page, `Marta Lindqvist tested ${PUMP} after the repair; it works.`)).toBeVisible();
-      await sentence(page, 2);
+      await say(page, 2);
       await point(machine(page, FEED));
-      await sentence(page, 3);
+      await say(page, 3);
       await actAs(page, INES);
       await take(page, `Sign off ${PUMP} after WO-0001`);
-      await sentence(page, 4);
+      await say(page, 4);
       await actAs(page, OWEN);
       await take(page, `Approve the restart of ${PUMP}`);
       await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'green');
@@ -120,11 +120,11 @@ export const soapPeople: Actions = {
       await runUntilNeeded(page);
       await expect(clock(page)).toHaveText('09:05');
       await clock(page).hover();
-      await sentence(page, 1);
+      await say(page, 1);
       await bring(page, machine(page, TRANSFER), point);
-      await sentence(page, 2);
+      await say(page, 2);
       await take(page, SAMPLE);
-      await sentence(page, 3);
+      await say(page, 3);
       await outcome(page, 'results in 45 min').hover();
     },
     check: async ({ page, expect }) => {
@@ -140,23 +140,23 @@ export const soapPeople: Actions = {
       await runUntilNeeded(page);
       await expect(clock(page)).toHaveText('09:50');
       await step(page, RESULTS).hover();
-      await sentence(page, 1);
+      await say(page, 1);
       await take(page, RESULTS);
       await outcome(page, 'outside the limits').hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await take(page, 'Send Batch 0001 for rework');
       await outcome(page, 'dye solution').hover();
-      await sentence(page, 3);
+      await say(page, 3);
       await take(page, SAMPLE);
       await outcome(page, 'results in 45 min').hover();
-      await sentence(page, 4);
+      await say(page, 4);
       await runUntilNeeded(page);
       await expect(clock(page)).toHaveText('10:35');
       await take(page, RESULTS);
       await outcome(page, 'every test is inside its limits').hover();
-      await sentence(page, 5);
+      await say(page, 5);
       await take(page, 'Release Batch 0001 to the holding tanks');
-      await sentence(page, 6);
+      await say(page, 6);
       await tab(page, 'Quality').click();
       await bring(page, panel(page).getByRole('listitem', { name: 'Batch 0001' }));
     },
@@ -171,24 +171,24 @@ export const soapPeople: Actions = {
       await sentence(page, 0, 0);
       await actAs(page, KOFI);
       await bring(page, machine(page, FILLER), point);
-      await sentence(page, 1);
       await machine(page, FILLER).click();
+      await say(page, 1);
       await station(page, CAPPER).click();
       await panel(page).getByRole('button', { name: 'Open the guard' }).click();
       await expect(outcome(page, `Kofi Mensah opened the guard at ${CAPPER}; its machines stopped.`)).toBeVisible();
-      await sentence(page, 2);
+      await say(page, 2);
       await point(machine(page, FILLER));
-      await sentence(page, 3);
+      await say(page, 3);
       await take(page, `Acknowledge A-0006 at ${CAPPER}`);
       await take(page, `Close the guard at ${CAPPER}`);
       await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
-      await sentence(page, 4);
+      await say(page, 4);
       await take(page, `Reset the safety stop at ${CAPPER}`);
       await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
-      await sentence(page, 5);
+      await say(page, 5);
       await take(page, `Restart ${CAPPER}`);
       await outcome(page, `Kofi Mensah restarted ${CAPPER}.`).hover();
-      await sentence(page, 6);
+      await say(page, 6);
       await point(machine(page, FILLER));
       await panel(page).getByText('Starved', { exact: true }).hover();
     },
@@ -207,27 +207,26 @@ export const soapPeople: Actions = {
       await sentence(page, 0, 0);
       await tab(page, 'Safety').click();
       await bring(page, panel(page).getByRole('region', { name: 'Emergency stops' }));
-      await sentence(page, 1);
-      await bring(page, asked.getByLabel('Cell'));
-      await asked.getByLabel('Cell').selectOption({ label: CAPPER });
+      await say(page, 1);
+      await bring(page, asked.getByLabel('Cell'), async (cell) => { await cell.selectOption({ label: CAPPER }); });
       // The reason is typed as soon as the cell is picked, not with the sentence that gives it: on a busy machine the
       // pick and the typing ran on, and the permit showed after the words had said it.
       await type(asked.getByLabel('Reason'), JAM);
-      await sentence(page, 3);
+      await say(page, 3);
       await asked.getByRole('button', { name: 'Ask for the bypass' }).click();
       await bring(page, permit);
       await expect(permit).toContainText('waiting for a signature');
-      await sentence(page, 4);
+      await say(page, 4);
       await actAs(page, OWEN);
       await take(page, SIGN);
-      await sentence(page, 5);
+      await say(page, 5);
       await tab(page, 'Safety').click();
       await bring(page, permit);
       await expect(permit).toContainText('signed by Owen Clarke');
-      await sentence(page, 6);
+      await say(page, 6);
       await permit.getByRole('button', { name: /^Close P-\d{3}$/ }).click();
       await expect(permit).toHaveCount(0);
-      await sentence(page, 7);
+      await say(page, 7);
       await panel(page).getByRole('region', { name: 'Permits' }).getByText('No permit is open.').hover();
     },
     check: async ({ page, expect }) => {
@@ -241,11 +240,12 @@ export const soapPeople: Actions = {
       await sentence(page, 0, 0);
       await tab(page, 'Shift log').click();
       await bring(page, panel(page).getByRole('list', { name: 'Log entries' }).getByRole('listitem').first());
-      await sentence(page, 1);
+      await say(page, 1);
       await bring(page, entry(page, `Kofi Mensah opened the guard at ${CAPPER}`));
-      await sentence(page, 2);
-      await bring(page, entry(page, 'Hana Sato released Batch 0001 to the holding tanks'));
-      await sentence(page, 3);
+      await say(page, 2);
+      // The hold's oldest entry, so the release and everything between are in view above it.
+      await bring(page, entry(page, 'Hana Sato drew sample S-001'));
+      await say(page, 3);
       await bring(page, entry(page, 'Marta Lindqvist started repairing P-361 filler feed pump'));
     },
     check: async ({ page, expect }) => {

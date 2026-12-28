@@ -5,8 +5,8 @@ import type { Page } from '@playwright/test';
 import { beat, cut, sentence, type, type Actions } from '../film';
 import {
   CAPPER, INES, MARTA, OWEN, PUMP,
-  actAs, alarms, bring, card, clock, fact, overview, panel, tab, throughTheBypass, throughTheGuardStop, throughTheQualityHold, throughTheRepair,
-  toTheWorkOrder,
+  actAs, alarms, bring, card, clock, fact, overview, panel, say, tab, throughTheBypass, throughTheGuardStop, throughTheQualityHold,
+  throughTheRepair, toTheWorkOrder,
 } from './soap-plant';
 
 /** What a role is offered beside the drawing: the alarm list where it stands there, then its tabs. */
@@ -33,16 +33,16 @@ export const soapOverview: Actions = {
       });
       await sentence(page, 0, 0);
       await clock(page).hover();
-      await sentence(page, 1);
+      await say(page, 1);
       await actAs(page, INES);
-      await sentence(page, 2);
+      await say(page, 2);
       await bring(page, alarms(page).getByRole('heading', { name: /^Alarms/ }));
-      await sentence(page, 3);
+      await say(page, 3);
       await bring(page, page.getByRole('tablist', { name: 'Panels' }));
-      await sentence(page, 4);
+      await say(page, 4);
       await actAs(page, MARTA);
       await bring(page, page.getByRole('tablist', { name: 'Panels' }));
-      await sentence(page, 5);
+      await say(page, 5);
       await actAs(page, OWEN);
       await page.getByRole('radio', { name: 'Overview' }).hover();
     },
@@ -57,9 +57,9 @@ export const soapOverview: Actions = {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
       await page.getByRole('radio', { name: 'Overview' }).click();
-      await sentence(page, 1);
+      await say(page, 1);
       await overview(page).getByText(/^The shift on one page at/).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await overview(page).getByRole('status').hover();
     },
     check: async ({ page, expect }) => {
@@ -73,9 +73,9 @@ export const soapOverview: Actions = {
       const output = card(page, 'Output against plan');
       await sentence(page, 0, 0);
       await bring(page, output.getByText(/bottles made of/));
-      await sentence(page, 1);
+      await say(page, 1);
       await output.getByText(/11 of 16 planned/).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await output.getByText(/1 was reworked/).hover();
     },
     check: async ({ page, expect }) => {
@@ -91,11 +91,11 @@ export const soapOverview: Actions = {
       const oee = card(page, 'OEE');
       await sentence(page, 0, 0);
       await bring(page, oee.getByText(/% OEE/));
-      await sentence(page, 1);
+      await say(page, 1);
       await oee.getByText(/with the line down/).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await oee.getByText(/ideal cycle/).hover();
-      await sentence(page, 3);
+      await say(page, 3);
       await oee.getByText(/right first time/).hover();
     },
     check: async ({ page, expect }) => {
@@ -114,14 +114,13 @@ export const soapOverview: Actions = {
       const machines = card(page, 'Downtime by machine');
       await sentence(page, 0, 0);
       await bring(page, causes);
-      await sentence(page, 1);
+      await say(page, 1);
       await causes.getByText('Planned maintenance', { exact: true }).hover();
       await beat(page, 1500);
       await causes.getByText('Quality hold', { exact: true }).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await bring(page, machines);
-      // The click starts as the sentence before it ends, so the station is open while the words say so.
-      await sentence(page, 3, 0.8);
+      await say(page, 3);
       await machines.getByRole('button', { name: PUMP }).click();
     },
     check: async ({ page, expect }) => {
@@ -142,11 +141,11 @@ export const soapOverview: Actions = {
       await bring(page, card(page, 'Open alarms'));
       await beat(page, 900);
       await bring(page, card(page, 'Open work orders'));
-      await sentence(page, 1);
+      await say(page, 1);
       await bring(page, card(page, 'Spare parts').getByRole('row').filter({ hasText: 'Bearing and seal set' }));
-      await sentence(page, 2);
+      await say(page, 2);
       await bring(page, card(page, 'Energy and water'));
-      await sentence(page, 3);
+      await say(page, 3);
       await card(page, 'Energy and water').getByRole('row').filter({ hasText: 'Electricity' }).hover();
     },
     check: async ({ page, expect }) => {
@@ -162,14 +161,14 @@ export const soapOverview: Actions = {
       const handover = card(page, 'Handover');
       await sentence(page, 0, 0);
       await bring(page, handover);
-      await sentence(page, 1);
+      await say(page, 1);
       await handover.getByText(/^Nothing is left open/).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await type(handover.getByLabel('Note for the next shift'), NOTE);
-      await sentence(page, 3);
+      await say(page, 4);
       await handover.getByRole('button', { name: 'Hand the shift over' }).click();
       await expect(handover).toContainText('Handed over at 10:35 by Owen Clarke.');
-      await sentence(page, 4);
+      await say(page, 5);
       await bring(page, handover.getByRole('list', { name: 'Latest log entries' }).getByRole('listitem').first());
     },
     check: async ({ page, expect }) => {
@@ -187,11 +186,11 @@ export const soapOverview: Actions = {
       await sentence(page, 0, 0);
       await card(page, 'Handover').getByRole('button', { name: 'Open the whole shift log' }).click();
       await bring(page, log(page).getByRole('listitem').first());
-      await sentence(page, 1);
+      await say(page, 1);
       await log(page).getByRole('listitem').first().hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await bring(page, log(page).getByRole('listitem').filter({ hasText: `Owen Clarke approved the restart of ${PUMP}.` }));
-      await sentence(page, 3);
+      await say(page, 3);
       await page.getByRole('textbox', { name: 'Seed' }).hover();
     },
     check: async ({ page, expect }) => {

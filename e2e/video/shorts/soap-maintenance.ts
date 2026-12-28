@@ -5,7 +5,7 @@
 import { beat, cut, sentence, type, type Actions } from '../film';
 import {
   FEED, INES, MARTA, MIXER, PUMP,
-  actAs, alarm, alarms, bring, clock, going, machine, nextStep, openPlant, outcome, panel, point, runUntilNeeded, step, tab, take,
+  actAs, alarm, alarms, bring, clock, going, machine, nextStep, openPlant, outcome, panel, point, runUntilNeeded, say, step, tab, take,
 } from './soap-plant';
 
 const ASK = `Acknowledge A-0001 at ${PUMP}`;
@@ -18,12 +18,12 @@ export const soapMaintenance: Actions = {
       await cut(() => openPlant(context));
       await sentence(page, 0, 0);
       await clock(page).hover();
-      await sentence(page, 1);
+      await say(page, 1);
       await page.getByRole('combobox', { name: 'Acting as' }).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await runUntilNeeded(page);
       await expect(clock(page)).toHaveText('06:19');
-      await sentence(page, 3);
+      await say(page, 3);
       await clock(page).hover();
     },
     check: async ({ page, expect }) => {
@@ -37,9 +37,9 @@ export const soapMaintenance: Actions = {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
       await bring(page, machine(page, FEED), point);
-      await sentence(page, 2);
+      await say(page, 2);
       await going(page).getByText(/Asked for before a failure/).hover();
-      await sentence(page, 3);
+      await say(page, 3);
       await step(page, ASK).hover();
     },
     check: async ({ page, expect }) => {
@@ -55,9 +55,9 @@ export const soapMaintenance: Actions = {
       await alarms(page).getByRole('heading', { name: /^Alarms/ }).hover();
       await beat(page, 900);
       await alarm(page, 'A-0001').locator('.plant-priority').hover();
-      await sentence(page, 1);
+      await say(page, 1);
       await alarm(page, 'A-0001').getByText(/^Maintenance due soon/).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await alarm(page, 'A-0001').getByText(/Send a technician while it still runs/).hover();
     },
     check: async ({ page, expect }) => {
@@ -75,15 +75,15 @@ export const soapMaintenance: Actions = {
       await form.getByLabel('Reason').hover();
       await beat(page, 900);
       await form.getByLabel('Minutes, 120 at most').hover();
-      await sentence(page, 1);
+      await say(page, 1);
       await form.getByRole('button', { name: 'Shelve A-0001' }).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await form.getByRole('button', { name: 'Cancel' }).click();
       await expect(form).toHaveCount(0);
       await alarm(page, 'A-0001').getByRole('button', { name: 'Acknowledge' }).click();
       // Shelve moves into the place Acknowledge had, under the pointer, as if it had been pressed.
       await alarm(page, 'A-0001').getByText(/^Acknowledged by/).hover();
-      await sentence(page, 3);
+      await say(page, 3);
       await point(machine(page, FEED));
     },
     check: async ({ page, expect }) => {
@@ -98,13 +98,15 @@ export const soapMaintenance: Actions = {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
       await actAs(page, MARTA);
-      await sentence(page, 1);
+      await say(page, 1);
       await tab(page, 'Maintenance').click();
       await bring(page, panel(page).getByText(/readings are trended/));
-      await sentence(page, 2);
+      await say(page, 2);
       await panel(page).getByRole('button', { name: `P-361 filler feed pump, ${PUMP}` }).hover();
-      await sentence(page, 3);
-      await panel(page).getByText(/^Warning 4\.5/).hover();
+      await say(page, 3);
+      const levels = panel(page).getByText(/^Warning 4\.5/);
+      // Under the line's first word the pointer hides none of the levels the words read out.
+      await levels.hover({ position: { x: 2, y: (await levels.boundingBox())!.height - 1 } });
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('combobox', { name: 'Acting as' }).locator('option:checked')).toHaveText(MARTA);
@@ -121,11 +123,11 @@ export const soapMaintenance: Actions = {
       const store = panel(page).getByRole('region', { name: 'Spare parts' });
       await sentence(page, 0, 0);
       await bring(page, planned.getByRole('heading', { name: 'Planned maintenance' }));
-      await sentence(page, 1);
+      await say(page, 1);
       await bring(page, planned.getByRole('row').filter({ hasText: 'Calibrate the sensors' }));
-      await sentence(page, 2);
+      await say(page, 2);
       await planned.getByText(/^Each task falls due/).hover();
-      await sentence(page, 3);
+      await say(page, 3);
       await bring(page, store.getByRole('row').filter({ hasText: 'Bearing and seal set' }));
     },
     check: async ({ page, expect }) => {
@@ -143,13 +145,13 @@ export const soapMaintenance: Actions = {
       await sentence(page, 0, 0);
       await tab(page, 'Work orders').click();
       await bring(page, order.getByText(/Planned from a warning/));
-      await sentence(page, 1);
+      await say(page, 1);
       await order.getByText(/bearing and timing gear wear/).hover();
       await beat(page, 1200);
       await order.getByText(/^Spare part/).hover();
-      await sentence(page, 2);
+      await say(page, 2);
       await order.getByRole('list', { name: 'WO-0001 steps' }).hover();
-      await sentence(page, 3);
+      await say(page, 3);
       await take(page, `Take WO-0001 at ${PUMP} yourself`);
       await expect(outcome(page, `Marta Lindqvist took WO-0001 at ${PUMP}.`)).toBeVisible();
     },
@@ -169,25 +171,26 @@ export const soapMaintenance: Actions = {
       const ask = panel(page).getByRole('region', { name: 'Ask for help' });
       await sentence(page, 0, 0);
       await bring(page, machine(page, MIXER), point);
-      await sentence(page, 1);
+      await say(page, 1);
       await actAs(page, INES);
       await machine(page, MIXER).click();
       await panel(page).getByRole('button', { name: 'Open M-321 main mixer', exact: true }).click();
       await bring(page, ask.getByRole('heading', { name: 'Ask for help' }));
-      await sentence(page, 2);
+      await say(page, 2);
       await ask.getByLabel('What looks wrong').selectOption({ label: 'A-321 agitator: agitator gearbox bearing and gear wear' });
-      // The typing starts as soon as the pick is made, not with the sentence about the noise: on a busy machine it ran
-      // on into the next sentence, and the call came after the words had said it.
-      await type(ask.getByLabel('What you saw'), 'A knocking noise from the gearbox');
-      await sentence(page, 4);
+      // The typing starts as soon as the pick is made, not with the sentence about the noise, and the note is short: on a
+      // busy machine a longer one ran on into the next sentence, and the call came after the words had said it.
+      await type(ask.getByLabel('What you saw'), 'A knocking noise');
+      await say(page, 4);
       await ask.getByRole('button', { name: 'Call maintenance' }).click();
       await expect(outcome(page, CALL)).toBeVisible();
       await nextStep(page).getByRole('status').hover();
-      await sentence(page, 5);
+      await say(page, 5);
       await actAs(page, MARTA);
       await tab(page, 'Work orders').click();
+      await say(page, 6);
       await bring(page, panel(page).getByText(/^WO-\d{4} · Called by Inés Duarte/));
-      await sentence(page, 6);
+      await say(page, 7);
       await panel(page).getByRole('listitem', { name: /^WO-\d{4}, M-321 main mixer$/ }).getByText(/A-321 agitator: agitator gearbox/).first().hover();
     },
     check: async ({ page, expect }) => {
