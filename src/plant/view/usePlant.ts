@@ -10,9 +10,15 @@ import {
 
 /** Real milliseconds between clock steps while the plant plays. */
 const TICK_MS = 200;
-/** Real milliseconds a run to the next step computes before the page draws it and takes the person's input. The rest
- * of a 12-hour shift is several seconds of computing, so a run is taken in parts of this length. */
-export const RUN_PART_MS = 40;
+/** Real milliseconds a run to the next step computes before the page takes the person's input. The rest of a 12-hour
+ * shift is several seconds of computing, so a run is taken in parts of this length. */
+const RUN_PART_MS = 40;
+/** Real milliseconds between the screen's redraws while a run goes on, at least. Drawing the whole plant takes longer
+ * than a part, 50 to 80 ms on a fast desktop and several times that on a slow computer, so before it draws again the
+ * run computes for RUN_DRAW_SHARE times as long as its last redraw took: drawing then takes at most a fifth of the
+ * run's time on any computer, and the clock and the bar still move a few times a second. */
+const RUN_DRAW_MS = 250;
+const RUN_DRAW_SHARE = 4;
 export const SPEEDS = [1, 10, 60, 300] as const;
 export type Speed = typeof SPEEDS[number];
 
@@ -66,8 +72,9 @@ export function usePlant(def: PlantDefinition, firstSeed = 7): PlantControls {
   const [runFrom, setRunFrom] = useState<Seconds | null>(null);
   // One simulation per shift, changed in place by the clock and by people; `version` redraws after each change.
   const [sim, setSim] = useState(() => createSimulation(def, { seed, simulated: simulatedFor(def, firstPerson(def), true) }));
-  // The run under way: its next part's timer. Only the run that holds this goes on, so a stopped run's part does nothing.
-  const run = useRef<{ timer: number } | null>(null);
+  // The run under way: its next part's timer, when the screen draws it next and when it last asked for a redraw. Only
+  // the run that holds this goes on, so a stopped run's part does nothing.
+  const run = useRef<{ timer: number; drawAt: number; drewAt: number | null } | null>(null);
   const bump = useCallback(() => setVersion(value => value + 1), []);
   const shiftOver = sim.now >= def.shiftSeconds;
 
@@ -119,27 +126,37 @@ export function usePlant(def: PlantDefinition, firstSeed = 7): PlantControls {
   }, [bump, def.shiftSeconds, playing, sim, speed]);
 
   // The first part runs in the press itself, so a short run ends before the screen draws again, as it did when a run
-  // was taken in one go; a long one draws after each part, with the clock where it has reached.
+  // was taken in one go; a long one draws at once and then a few times a second, with the clock where it has reached.
   const runUntilNeeded = useCallback(() => {
     if (run.current) return;
     setPlayingState(false);
     // Steps already waiting are the person's to take or leave; the run stops at the next one that was not.
     const waiting = new Set(waitingKeys(sim));
     const needed = (current: Simulation) => waitingKeys(current).some(key => !waiting.has(key));
-    const mine = { timer: 0 };
+    const mine: { timer: number; drawAt: number; drewAt: number | null } = { timer: 0, drawAt: 0, drewAt: null };
     run.current = mine;
     setRunFrom(sim.now);
     const part = () => {
       if (run.current !== mine) return;
-      const ends = performance.now() + RUN_PART_MS;
-      const end = runPart(sim, needed, def.shiftSeconds, () => performance.now() < ends);
-      bump();
+      const started = performance.now();
+      // React draws between a part's request and the next part, so the time between them is what the redraw took,
+      // with whatever else the page did meanwhile.
+      if (mine.drewAt !== null) {
+        mine.drawAt = started + Math.max(RUN_DRAW_MS, RUN_DRAW_SHARE * (started - mine.drewAt));
+        mine.drewAt = null;
+      }
+      const end = runPart(sim, needed, def.shiftSeconds, () => performance.now() < started + RUN_PART_MS);
       if (end === 'paused') {
+        if (performance.now() >= mine.drawAt) {
+          bump();
+          mine.drewAt = performance.now();
+        }
         mine.timer = window.setTimeout(part, 0);
         return;
       }
       run.current = null;
       setRunFrom(null);
+      bump();
     };
     part();
   }, [bump, def.shiftSeconds, sim]);
