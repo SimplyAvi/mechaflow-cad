@@ -635,19 +635,19 @@
       {
         "id": "car-quality-rejects",
         "title": "Rejects at the paint scan",
-        "narration": "Now the quality inspector, Hana Sato. The quality tab says nothing is held for a test. Below that are the latest rejects. Since the booth restarted, the paint scan has rejected two bodies, at six forty four and six fifty, with dirt or a crater in the paint. The scan's robots read every painted surface with a striped light pattern, and send each body they reject for repair.",
+        "narration": "Now the quality inspector, Hana Sato. The quality tab says nothing is held for a test. Below that are the latest rejects. Since the booth restarted, the paint scan rejected two bodies for dirt or a crater, at six forty four and six fifty. The scan's robots read every painted surface with a striped light pattern, and send each body they reject for repair.",
         "expected": "Acting as Hana Sato, quality inspector, the Quality tab reads Nothing is held for a test, and its latest rejects are 06:50 and 06:44 Paint scan rejected Body 0018 and Body 0024 for dirt or crater in the paint, then two engine cold test rejects; the Paint scan's Quality section says it checks dirt, craters, runs and sags on every painted surface with deflectometry, a striped light pattern reflected off the paint."
       },
       {
         "id": "car-quality-hold",
         "title": "Work held for quality",
-        "narration": "A repair inside a paint booth can bring dirt in with it. So Hana opens the paint booth, and holds its work for quality, with a reason: dirt on two bodies since the valve change. The booth keeps its last body, and paints no more, until it's tested. The hold raises a priority three alarm, and the quality tab now offers to test and release the work.",
+        "narration": "A repair inside a paint booth can bring dirt in with it. So Hana opens the paint booth and holds its work for quality, giving the reason, dirt on two bodies since the valve change. The booth keeps its last body, and paints no more, until it's tested. The hold raises a priority three alarm, and the quality tab now offers to test and release the work.",
         "expected": "On the Paint booth's panel Hana types Dirt on two bodies since the valve change and presses Hold the work for quality; the status reads Hana Sato held the work at Paint booth, the booth reads held for quality with alarm priority 3, medium, A-0004 at 06:55 reads Paint booth: work held by Hana Sato with the reason, and the Quality tab reads Paint booth holds its last body until quality has tested it, with Test and release."
       },
       {
         "id": "car-quality-roles",
         "title": "Who may release it",
-        "narration": "Nadia sees the hold and acknowledges its alarm, but has no button to release the work. The administrator, Alex Morgan, sees even less: no alarms, no figures, only the floor map and the people on shift. The table of who may do what shows why. Only a quality inspector may release held work, and only the plant engineer may start a drill. And the administrator runs no machine at all, so a mistake in an account can't start one.",
+        "narration": "Nadia sees the hold and acknowledges its alarm, but has no button to release the work. The administrator, Alex Morgan, sees even less, with no alarms or figures, only the floor map and the people on shift. The table of who may do what shows why. Only a quality inspector may release held work, and only the plant engineer may start a drill. And the administrator runs no machine at all, so a mistake in an account can't start one.",
         "expected": "Acting as Nadia Haddad, the Quality tab shows the hold with no Test and release, and Nadia acknowledges A-0004; acting as Alex Morgan, administrator, there is no alarm list and no Shift so far, the only tab is People, Who may do what names only the quality inspector for Release held work and only the plant engineer for Start a drill, and says Administrator may do none of these, and Alex's own line reads Manages people and settings. Runs no machine, so a mistake in an account cannot start one."
       },
       {
@@ -659,13 +659,13 @@
       {
         "id": "car-shift-end",
         "title": "The rest of the shift",
-        "narration": "Ken has no step to take, so Run until something needs you plays the rest of the shift, to two in the afternoon. The simulated crew answered every alarm on the way. The shift log's quality entries show the checks at work: each reject, and the rework that put it right. But three cars in these entries left the plant with a defect the checks missed, the last at nineteen past one, with dirt in a fascia's paint. The others had a connector not latched, and a pillar not fully hardened.",
+        "narration": "Ken has no step to take, so Run until something needs you plays the rest of the shift, to two in the afternoon. The simulated crew answered every alarm on the way. The shift log's quality entries show the checks at work, with each reject and the rework that put it right. But three cars left the plant with a defect the checks missed, the last at nineteen past one, with dirt in a fascia's paint. The others had a connector not latched, and a pillar not fully hardened.",
         "expected": "Acting as Ken Ito, the run ends the shift at 14:00; the Shift log's Quality entries are open, newest first, and the cars that left the plant in them are 13:19 Car 0419 with Dirt in a fascia's paint, 12:16 Car 0360 with Pillar not fully hardened and 11:44 Car 0326 with Electrical connector not latched."
       },
       {
         "id": "car-handover",
         "title": "Handed over, with a lock still on",
-        "narration": "Dana Brooks, the shift supervisor, reads the whole shift on one page, the overview. Four hundred and fifty six cars made, twenty four behind the plan, at an OEE of seventy seven percent. One thing is left open for the next shift: Sam Ortiz's lock on the underbody cell, where Sam is repairing twelve spot welding robots until seven past two. Dana writes that in a note, and hands the shift over. The handover goes into the shift log, with the figures and the open lock, for whoever takes the next shift.",
+        "narration": "Dana Brooks, the shift supervisor, reads the whole shift on one page, the overview. Four hundred and fifty six cars made, twenty four behind the plan, at an OEE of seventy seven percent. One thing is left open, Sam Ortiz's lock on the underbody cell, while Sam repairs twelve spot welding robots until seven past two. Dana writes that in a note, and hands the shift over. The handover goes into the shift log, with the figures and the open lock, for whoever takes the next shift.",
         "expected": "Acting as Dana Brooks, shift supervisor, the Overview reads 456 cars made of 480 planned by now, 24 cars behind the plan, and 77% OEE; Left open lists Underbody cell is locked out by Sam Ortiz and Open work orders lists WO-0016 · Underbody cell, Sam Ortiz is repairing the 12 spot welding robots, done at 14:07; after the note and Hand the shift over, the card reads Handed over at 14:00 by Dana Brooks and the newest log entry reads Dana Brooks handed the shift over: 456 cars made of 480 planned, OEE 77%; 1 work order open and 1 alarm on the list; 1 thing left open: Underbody cell is locked out by Sam Ortiz, with the note."
       }
     ]
