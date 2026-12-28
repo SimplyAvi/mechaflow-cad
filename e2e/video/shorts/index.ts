@@ -3,6 +3,7 @@ import type { Actions } from '../film';
 import { armStandard } from './arm-standard';
 import { carLabDrag } from './car-lab-drag';
 import { carLabEngine } from './car-lab-engine';
+import { carLabFuel } from './car-lab-fuel';
 import { carLabParts } from './car-lab-parts';
 import { carPlantCells } from './car-plant-cells';
 import { carPlantFault } from './car-plant-fault';
@@ -21,7 +22,7 @@ export const shorts: Record<string, Actions> = {
   'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist,
   'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells, 'car-plant-fault': carPlantFault, 'car-plant-wear-jam': carPlantWearJam,
   'soap-machines': soapMachines, 'soap-maintenance': soapMaintenance, 'soap-people': soapPeople, 'soap-overview': soapOverview,
-  'car-lab-parts': carLabParts, 'car-lab-engine': carLabEngine, 'car-lab-drag': carLabDrag,
+  'car-lab-parts': carLabParts, 'car-lab-engine': carLabEngine, 'car-lab-drag': carLabDrag, 'car-lab-fuel': carLabFuel,
 };
 
 /** Which shorts to film: all of them, or the comma-separated slugs in VIDEO_SHORTS. */

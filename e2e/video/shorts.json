@@ -969,5 +969,34 @@
         "expected": "6th gear ratio reads 0.60 to 1; Top speed and 6th gear reads 211 km/h in 5th, 184 km/h in 6th and 2,501 rpm at 120 km/h in 6th; all three Try this items are ticked and Drag and top speed reads done."
       }
     ]
+  },
+  "car-lab-fuel": {
+    "cover": { "step": "car-fuel-shift", "line": "The car driven over the WLTC and both EPA cycles a second at a time, and a later gear shift that costs fuel." },
+    "steps": [
+      {
+        "id": "car-fuel-open",
+        "title": "The fuel step",
+        "narration": "A new combustion car opens its lab again, and step four drives it over three standard test cycles. Each second, the gear follows the UN rule test drivers use, and the force at the wheels comes from the drag step. The fuel each second takes is read from the engine's map. On the WLTC, the worldwide light vehicle test cycle, the MF-1 takes 5.4 litres per hundred kilometres.",
+        "expected": "Step 4 of 6, Fuel on drive cycles, is open with the cycles simulated; What is going on names the UN rule test drivers use; Fuel on the WLTC class 3b reads 5.4 L/100 km; the status bar reads Try this: 0 of 3 done."
+      },
+      {
+        "id": "car-fuel-read",
+        "title": "One second of the cycle",
+        "narration": "The reading starts at the WLTC's peak, 1,724 seconds in, at 131 kilometres an hour in sixth. There the engine turns 3,146 rpm and burns 8.69 litres an hour. Dragging back along the speed chart reads any other second, and the first item ticks. At 1,200 seconds, in the high phase, the car's doing 86.6 in sixth, and burns 5.04 litres an hour.",
+        "expected": "The second being read moves from 1,724 s, 131 km/h in 6th at 3,146 rpm burning 8.69 L/h, to 1,200 s in the High phase, 86.6 km/h in 6th at 2,075 rpm burning 5.04 L/h; the first Try this item is ticked."
+      },
+      {
+        "id": "car-fuel-epa",
+        "title": "The EPA cycles",
+        "narration": "The WLTC takes 5.4 litres per hundred kilometres, 122 grams of carbon dioxide a kilometre, and 928 kilometres on a full tank. The second item drives the American cycles, EPA city and then EPA highway. City takes 5.3 and highway 4.3, so 4.9 combined, and with all three cycles driven, the step's done.",
+        "expected": "EPA city (UDDS) reads 5.3 L/100 km and EPA highway (HWFET) 4.3 L/100 km beside the WLTC's 5.4; the second Try this item, with 4.9 L/100 km combined, is ticked and Fuel on drive cycles reads done."
+      },
+      {
+        "id": "car-fuel-shift",
+        "title": "A later shift",
+        "narration": "Back on the WLTC, the map shows where the cycle runs the engine, a dot for each second it drives the wheels. The test rule lets the car shift up from 1,438 rpm, and the engine's efficiency over the cycle is 27.4 percent. The last item moves the dashed shift-up line to 2,500 rpm, and the dots move right. Efficiency falls to 24.4 percent, and the WLTC now takes 6.2 litres per hundred kilometres. That's every item of step four, and the next video drives the car.",
+        "expected": "Back on the WLTC class 3b, Shift up from moves from 1,438 rpm and 27.4 % engine efficiency to 2,500 rpm and 24.4 %; Fuel on the WLTC reads 6.2 L/100 km, 140 g/km and 809 km; all three Try this items are ticked."
+      }
+    ]
   }
 }
