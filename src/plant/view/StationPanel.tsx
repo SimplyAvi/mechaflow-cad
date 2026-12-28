@@ -9,7 +9,7 @@ import {
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
 import { StepButtons } from './StepButton';
-import { span, stepsFor } from './words';
+import { lasting, span, stepsFor } from './words';
 
 interface Props {
   sim: Simulation;
@@ -96,7 +96,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
     </header>
     <p>{def.does}</p>
     <p className={`plant-status-line tone-${look.tone}`}>
-      <Icon size={16} aria-hidden="true" /> <strong>{statusNames[run.status][0].toUpperCase() + statusNames[run.status].slice(1)}</strong> for {span(sim.now - run.since)}
+      <Icon size={16} aria-hidden="true" /> <strong>{statusNames[run.status][0].toUpperCase() + statusNames[run.status].slice(1)}</strong> {lasting(sim.now - run.since)}
     </p>
     <dl className="plant-facts">
       <div><dt>Makes</dt><dd>{def.output.unitName}</dd></div>
