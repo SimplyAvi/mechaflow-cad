@@ -1,10 +1,10 @@
 /* The strip across the top of the plant screen: what this view is for, what is going on now, and the next step for the person at the screen, with the button that takes it. The steps that
  * wait for someone else are listed beside the map, each with a way to act as that person. */
-import { CircleAlert, CircleCheck, FastForward, UserRound } from 'lucide-react';
-import { anyOf, personOf, roleNames, sees, stepKey, type ActionId, type Outcome, type Simulation, type Target } from '../sim';
+import { CircleAlert, CircleCheck, FastForward, Square, UserRound } from 'lucide-react';
+import { anyOf, personOf, roleNames, sees, stepKey, type ActionId, type Outcome, type Seconds, type Simulation, type Target } from '../sim';
 import type { Level } from './LevelBar';
 import { StepButtons } from './StepButton';
-import { clockAt, situation, stepsFor } from './words';
+import { clockAt, percent, situation, stepsFor } from './words';
 
 interface Props {
   sim: Simulation;
@@ -13,11 +13,32 @@ interface Props {
   last: Outcome | null;
   onAct: (action: ActionId, target: Target) => void;
   onRunUntilNeeded: () => void;
+  /** Where the clock stood when the run under way started, or null with no run under way. */
+  runFrom?: Seconds | null;
+  onStopRun?: () => void;
   /** The level the person is looking at, which decides what the view is for. */
   level?: Level;
 }
 
-export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level = 'plant' }: Props) {
+/** A run under way: how far the clock has come from the press toward the shift's end, which is as far as a run goes,
+ * where it stops, and a way to stop it there. */
+function RunProgress({ sim, from, who, onStop }: { sim: Simulation; from: Seconds; who: string; onStop?: () => void }) {
+  const end = sim.def.shiftSeconds;
+  const share = end > from ? Math.min(1, (sim.now - from) / (end - from)) : 1;
+  return <div className="plant-run-progress">
+    <div className="plant-run-head">
+      <span>Running from {clockAt(sim, from)} · <strong>{clockAt(sim)}</strong></span>
+      <button type="button" onClick={onStop}><Square size={12} aria-hidden="true" /><span>Stop</span></button>
+    </div>
+    <div className="plant-run-bar" role="progressbar" aria-label="Run until something needs you" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(share * 100)} aria-valuetext={`${clockAt(sim)}, ${percent(share)} of the way from ${clockAt(sim, from)} to the shift's end at ${clockAt(sim, end)}`}>
+      <span style={{ width: percent(share) }} />
+    </div>
+    <p className="plant-muted">It stops when something new needs {who}, or at {clockAt(sim, end)}, when the shift ends.</p>
+  </div>;
+}
+
+export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, runFrom = null, onStopRun, level = 'plant' }: Props) {
   const me = personOf(sim, person);
   const now = situation(sim);
   const { mine, others } = stepsFor(sim, person);
@@ -46,7 +67,7 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
       {now.lines.length > 0 && <ul className="plant-lines">{now.lines.map(line => <li key={line}>{line}</li>)}</ul>}
     </section>
 
-    <section className="plant-strip-part plant-next" aria-label="Your next step">
+    <section className="plant-strip-part plant-next" aria-label="Your next step" aria-busy={runFrom !== null}>
       <h2>Next step · {roleNames[me.role]}{mine.length > 1 ? ` · ${mine.length} waiting` : ''}</h2>
       {mine.length > 0
         ? <ol className="plant-steps">{mine.map(step => <li key={stepKey(step)}><StepButtons sim={sim} person={person} step={step} onAct={onAct} /></li>)}</ol>
@@ -55,9 +76,11 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
           : others.length
             ? `Nothing waits for you. ${others.length === 1 ? 'One step waits' : `${others.length} steps wait`} for someone else, beside the map.`
             : crew ? 'Nothing needs you now. The crew takes every step that is not yours.' : 'Nothing needs anyone now.'}</p>}
-      {now.tone !== 'over' && <button type="button" className="plant-run-until" onClick={onRunUntilNeeded}>
-        <FastForward size={16} aria-hidden="true" /><span>Run until something {mine.length || others.length ? 'new ' : ''}needs {crew ? 'you' : 'someone'}</span>
-      </button>}
+      {runFrom !== null
+        ? <RunProgress sim={sim} from={runFrom} who={crew ? 'you' : 'someone'} onStop={onStopRun} />
+        : now.tone !== 'over' && <button type="button" className="plant-run-until" onClick={onRunUntilNeeded}>
+          <FastForward size={16} aria-hidden="true" /><span>Run until something {mine.length || others.length ? 'new ' : ''}needs {crew ? 'you' : 'someone'}</span>
+        </button>}
       {last && <p className={last.ok ? 'plant-outcome is-done' : 'plant-outcome is-refused'} role={last.ok ? 'status' : 'alert'}>
         {last.ok ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
         <span>{last.ok ? last.text : `Not done: ${last.reason[0].toUpperCase()}${last.reason.slice(1)}`}</span>

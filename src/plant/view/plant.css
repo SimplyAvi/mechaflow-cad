@@ -191,6 +191,13 @@
 .plant-step-choice { display: flex; flex-direction: column; gap: 4px; }
 .plant-step-caption { margin: 0; font-size: 12px; color: var(--plant-muted); }
 .plant-run-until { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+/* A run under way takes the run button's place: the clock it has reached with Stop beside it, then the bar from the
+   press to the shift's end. */
+.plant-run-progress { display: flex; flex-direction: column; gap: 4px; }
+.plant-run-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.plant-run-head button { display: inline-flex; align-items: center; gap: 4px; }
+.plant-run-bar { height: 8px; border-radius: 4px; background: var(--plant-surface); box-shadow: inset 0 0 0 1px var(--plant-line); overflow: hidden; }
+.plant-run-bar > span { display: block; height: 100%; background: var(--plant-blue); }
 .plant-others li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--plant-line); }
 .plant-others li > span { flex: 1 1 100%; }
 .plant-others button { display: inline-flex; align-items: center; gap: 4px; }

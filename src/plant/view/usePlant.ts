@@ -2,14 +2,17 @@
  * to redraw; the clock advances it in small steps while it plays. The person at the screen plays
  * their own role; with the crew on, the simulation plays every other role, and with it off every step waits for
  * whoever the screen acts as. */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  advance, createSimulation, pendingSteps, perform, ROLES, runUntil, setSimulated, stepKey, waitsForPerson,
-  type ActionId, type Outcome, type PlantDefinition, type RoleId, type Simulation, type Target,
+  advance, createSimulation, pendingSteps, perform, ROLES, runPart, setSimulated, stepKey, waitsForPerson,
+  type ActionId, type Outcome, type PlantDefinition, type RoleId, type Seconds, type Simulation, type Target,
 } from '../sim';
 
 /** Real milliseconds between clock steps while the plant plays. */
 const TICK_MS = 200;
+/** Real milliseconds a run to the next step computes before the page draws it and takes the person's input. The rest
+ * of a 12-hour shift is several seconds of computing, so a run is taken in parts of this length. */
+export const RUN_PART_MS = 40;
 export const SPEEDS = [1, 10, 60, 300] as const;
 export type Speed = typeof SPEEDS[number];
 
@@ -25,8 +28,12 @@ export interface PlantControls {
   setPlaying: (on: boolean) => void;
   speed: Speed;
   setSpeed: (speed: Speed) => void;
-  /** Runs until a new step waits for a person, or the shift ends; says what stopped it. */
-  runUntilNeeded: () => 'needed' | 'shift-over';
+  /** Starts a run until a new step waits for a person, or the shift ends. */
+  runUntilNeeded: () => void;
+  /** Where the clock stood when the run under way started, or null with no run under way. */
+  runFrom: Seconds | null;
+  /** Ends the run under way where it has reached. */
+  stopRun: () => void;
   act: (action: ActionId, target: Target) => Outcome;
   /** The last thing the person at the screen did or was refused, in words. */
   last: Outcome | null;
@@ -52,68 +59,110 @@ export function usePlant(def: PlantDefinition, firstSeed = 7): PlantControls {
   const [seed, setSeed] = useState(firstSeed);
   const [person, setPersonState] = useState(() => firstPerson(def));
   const [crew, setCrewState] = useState(true);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlayingState] = useState(false);
   const [speed, setSpeed] = useState<Speed>(60);
   const [version, setVersion] = useState(0);
   const [last, setLast] = useState<Outcome | null>(null);
+  const [runFrom, setRunFrom] = useState<Seconds | null>(null);
   // One simulation per shift, changed in place by the clock and by people; `version` redraws after each change.
   const [sim, setSim] = useState(() => createSimulation(def, { seed, simulated: simulatedFor(def, firstPerson(def), true) }));
+  // The run under way: its next part's timer. Only the run that holds this goes on, so a stopped run's part does nothing.
+  const run = useRef<{ timer: number } | null>(null);
   const bump = useCallback(() => setVersion(value => value + 1), []);
   const shiftOver = sim.now >= def.shiftSeconds;
+
+  // Everything else that changes the shift stops a run first, so it acts at the moment the run reached and the run's
+  // later parts never take up from a shift changed under them.
+  const stopRun = useCallback(() => {
+    if (!run.current) return;
+    window.clearTimeout(run.current.timer);
+    run.current = null;
+    setRunFrom(null);
+  }, []);
+  useEffect(() => stopRun, [stopRun]);
+
+  const setPlaying = useCallback((on: boolean) => {
+    stopRun();
+    setPlayingState(on);
+  }, [stopRun]);
 
   const replay = useCallback((nextPerson: string, nextCrew: boolean) => {
     setSimulated(sim, simulatedFor(def, nextPerson, nextCrew));
   }, [def, sim]);
 
   const setPerson = useCallback((id: string) => {
+    stopRun();
     setPersonState(id);
     replay(id, crew);
     setLast(null);
     bump();
-  }, [bump, crew, replay]);
+  }, [bump, crew, replay, stopRun]);
 
   const setCrew = useCallback((on: boolean) => {
+    stopRun();
     setCrewState(on);
     replay(person, on);
     bump();
-  }, [bump, person, replay]);
+  }, [bump, person, replay, stopRun]);
 
   useEffect(() => {
     if (!playing) return undefined;
     const timer = window.setInterval(() => {
+      // A run pauses Play, but this timer stops only once the screen draws that; until then the run alone moves the clock.
+      if (run.current) return;
       const until = Math.min(def.shiftSeconds, sim.now + (TICK_MS / 1000) * speed);
       advance(sim, until);
-      if (until >= def.shiftSeconds) setPlaying(false);
+      if (until >= def.shiftSeconds) setPlayingState(false);
       bump();
     }, TICK_MS);
     return () => window.clearInterval(timer);
   }, [bump, def.shiftSeconds, playing, sim, speed]);
 
+  // The first part runs in the press itself, so a short run ends before the screen draws again, as it did when a run
+  // was taken in one go; a long one draws after each part, with the clock where it has reached.
   const runUntilNeeded = useCallback(() => {
-    setPlaying(false);
+    if (run.current) return;
+    setPlayingState(false);
     // Steps already waiting are the person's to take or leave; the run stops at the next one that was not.
     const waiting = new Set(waitingKeys(sim));
-    const held = runUntil(sim, current => waitingKeys(current).some(stepKey => !waiting.has(stepKey)), def.shiftSeconds);
-    bump();
-    return held ? 'needed' : 'shift-over';
+    const needed = (current: Simulation) => waitingKeys(current).some(key => !waiting.has(key));
+    const mine = { timer: 0 };
+    run.current = mine;
+    setRunFrom(sim.now);
+    const part = () => {
+      if (run.current !== mine) return;
+      const ends = performance.now() + RUN_PART_MS;
+      const end = runPart(sim, needed, def.shiftSeconds, () => performance.now() < ends);
+      bump();
+      if (end === 'paused') {
+        mine.timer = window.setTimeout(part, 0);
+        return;
+      }
+      run.current = null;
+      setRunFrom(null);
+    };
+    part();
   }, [bump, def.shiftSeconds, sim]);
 
   const act = useCallback((action: ActionId, target: Target) => {
+    stopRun();
     const outcome = perform(sim, person, action, target);
     setLast(outcome);
     bump();
     return outcome;
-  }, [bump, person, sim]);
+  }, [bump, person, sim, stopRun]);
 
   const restart = useCallback((next: number = seed) => {
-    setPlaying(false);
+    stopRun();
+    setPlayingState(false);
     setSeed(next);
     setSim(createSimulation(def, { seed: next, simulated: simulatedFor(def, person, crew) }));
     setLast(null);
     bump();
-  }, [bump, crew, def, person, seed]);
+  }, [bump, crew, def, person, seed, stopRun]);
 
   return useMemo(() => ({
-    sim, version, person, setPerson, crew, setCrew, playing, setPlaying, speed, setSpeed, runUntilNeeded, act, last, seed, restart, shiftOver,
-  }), [act, crew, last, person, playing, restart, runUntilNeeded, seed, setCrew, setPerson, shiftOver, sim, speed, version]);
+    sim, version, person, setPerson, crew, setCrew, playing, setPlaying, speed, setSpeed, runUntilNeeded, runFrom, stopRun, act, last, seed, restart,
+    shiftOver,
+  }), [act, crew, last, person, playing, restart, runFrom, runUntilNeeded, seed, setCrew, setPerson, setPlaying, shiftOver, sim, speed, stopRun, version]);
 }

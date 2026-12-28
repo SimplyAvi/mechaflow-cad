@@ -4,6 +4,7 @@
  * acting as that person, so each step is taken by a role allowed to take it. On the way it shows what the plant engineer
  * and the administrator see of the same cell, and at the end the stop on the shift timeline and in the figures. */
 import type { Locator, Page } from '@playwright/test';
+import { runEnded } from '../../journeys/plant';
 import { said, sentence, type Actions } from '../film';
 import { bring, cell, clock, drawing, figure, figures, going, key, level, levels, nextStep, openCell, openPlant, say, station } from './car-plant';
 
@@ -76,6 +77,7 @@ export const carPlantFault: Actions = {
       await runOn(page).hover();
       await say(page, 1);
       await runOn(page).click();
+      await runEnded(page);
       await going(page).hover();
       await say(page, 2);
       await bring(page, station(page, framing));
@@ -201,6 +203,7 @@ export const carPlantFault: Actions = {
     actions: async ({ page, expect }) => {
       await sentence(page, 0, 0);
       await runOn(page).click();
+      await runEnded(page);
       await bring(page, waiting(page, /^Lock out Framing station/));
       await expect(waiting(page, /^Lock out Framing station/)).toContainText('Lock out Framing station: a job for Sam Ortiz.');
       await say(page, 1);
@@ -232,6 +235,7 @@ export const carPlantFault: Actions = {
       await step(page, 'Repaired').hover();
       await say(page, 2);
       await runOn(page).click();
+      await runEnded(page);
       await clock(page).hover();
       await say(page, 3);
       await going(page).hover();

@@ -168,7 +168,8 @@ export default function PlantView({ search = window.location.search }: { search?
 
     {drawing === 'map' && <LevelBar sim={sim} level={at} station={selected} repair={repairOrder && repairLevelName(repairOrder)} onLevel={setLevel} />}
 
-    <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} level={at} />
+    <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded}
+      runFrom={plant.runFrom} onStopRun={plant.stopRun} level={at} />
 
     <main className="plant-main">
       <div className="plant-floor-area" ref={floorArea}>
