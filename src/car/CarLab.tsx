@@ -1,18 +1,21 @@
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
 import { Check } from 'lucide-react';
 import { saveFile } from '../print/saveFile';
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
 import { display, fixed, midSentence, percent, rpmText, whole } from './charts';
 import {
-  byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, spoilerPitch, valveEvents,
+  byAssembly, engineGeometry, massKg, pieces, raisedBy, spoilerPitch, valveEvents,
   type CarDesign, type CarPart, type CarWarning, type EngineSpec,
 } from './design';
 import { CurvesView, CycleView, energyShares } from './EngineViews';
 import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from './engineSim';
 import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
+import { ModelView } from './ModelView';
 import { partsCsv, partsFileName, partsJson } from './partsFile';
+import { PartsViews, startingPartsList, type PartsList } from './PartsViews';
+import { partLines, search } from './partsView';
 import { CyclesView, LATER_SHIFT_RPM, cycleText, cyclesSummary } from './CycleViews';
 import { HOT_LIMIT_C, HOT_TORQUE_SHARE, MISFIRE_WINDOW_REVS, RED_HOT_C, fault } from './driveSim';
 import { DriveView, driveGoing, gearWord, type DriveSession } from './DriveViews';
@@ -51,6 +54,9 @@ const liters = (units: Units, value: number): string => units.text('volume', val
 const squareMeters = (units: Units, value: number): string => units.text('area', value * 1e6, { unit: units.system === 'us' ? 'ft²' : 'm²' });
 
 interface Guide { hint: string; going?: string; tryThis: string[]; doneWhen?: string }
+
+/** The word the first step suggests searching for: it is in part names and in materials. */
+const TRY_SEARCH = 'aluminum';
 
 /** What the Engine step says for the view that is open, with the figures its simulation gives. The cycles and the map it
  * names are simulated only for the view that shows them. */
@@ -188,7 +194,9 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
   const spare = car.massBudgetKg - massKg(design.parts);
   const geometry = engineGeometry(engine);
   const displacement = units.text('volume', geometry.displacementCc * 1000, { digits: 4 });
-  const engineLines = design.parts.filter(part => part.system === 'engine').length;
+  const lines = partLines(design);
+  const engineSystem = design.systems.find(system => system.id === 'engine')!;
+  const heaviest = lines.reduce((most, line) => line.lineKg > most.lineKg ? line : most);
   return {
     car: {
       hint: `${design.parts.length} lines, ${mass}`,
@@ -196,10 +204,12 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
       tryThis: [
         `Read the curb mass: ${mass}, ${spare >= 0 ? `${units.text('mass', spare)} under` : `${units.text('mass', -spare)} over`} the ${units.text('mass', car.massBudgetKg, { digits: 4 })} budget.`,
         'Open a design decision to read why it was made and what else was weighed.',
-        `Press Engine under Systems by mass to jump to its ${engineLines} lines.`,
+        `Open ${engineSystem.name} in the parts list and press one of its ${lines.filter(line => line.system.id === engineSystem.id).length} lines: the model under the steps lights where the engine sits.`,
+        `Switch to Flattened and press ${units.label('Line', 'mass')}: the heaviest line, ${midSentence(heaviest.part.name)} at ${units.text('mass', heaviest.lineKg)}, comes first.`,
+        `Type ${TRY_SEARCH} in Find a part, number or material: ${search(lines, TRY_SEARCH).length} lines are left.`,
         `Download the list as CSV or JSON: ${design.parts.length} rows, the same as the screen.`,
       ],
-      doneWhen: 'you have downloaded the parts list.',
+      doneWhen: 'you have opened a system and picked a part.',
     },
     engine: {
       hint: `${engine.code}, ${displacement}`,
@@ -213,20 +223,12 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
   };
 }
 
-const tags = (part: CarPart, design: CarDesign): string[] => [
-  ...part.control === 'driver' ? ['Driver control'] : part.control === 'service' ? ['Service point'] : [],
-  ...part.feeds?.length ? [`Can turn on: ${part.feeds.map(id => design.warnings.find(item => item.id === id)!.name).join(', ')}`] : [],
-];
-
-function CarStep({ design, onDownload }: { design: CarDesign; onDownload: (extension: 'csv' | 'json') => void }) {
+function CarStep({ design, list, onList, onDownload }: {
+  design: CarDesign; list: PartsList; onList: Dispatch<SetStateAction<PartsList>>; onDownload: (extension: 'csv' | 'json') => void;
+}) {
   const units = useUnits();
-  const ids = useId();
   const { car, drivetrain, engine } = design;
   const geometry = engineGeometry(engine);
-  const systems = bySystem(design);
-  const heaviest = Math.max(...systems.map(item => item.massKg));
-  const name = (list: readonly { id: string; name: string }[], id: string) => list.find(item => item.id === id)!.name;
-  const massLabel = (label: string) => units.label(label, 'mass');
   return <>
     <p className="car-lab-lead">{design.summary}</p>
     <dl className="car-lab-figures" aria-label="Key figures">
@@ -253,59 +255,7 @@ function CarStep({ design, onDownload }: { design: CarDesign; onDownload: (exten
       </li>)}
     </ol>
 
-    <h3>Parts list</h3>
-    <dl className="car-lab-figures is-totals" aria-label="Parts list totals">
-      <Figure label="Lines" value={String(design.parts.length)} />
-      <Figure label="Pieces" value={String(pieces(design.parts))} />
-      <Figure label="Curb mass" value={units.text('mass', massKg(design.parts), { digits: 4 })} />
-    </dl>
-    <p className="car-lab-quiet">Screws, clips and small fasteners are grouped in kits.</p>
-    <div className="car-lab-actions">
-      <button type="button" onClick={() => onDownload('csv')}>Download CSV</button>
-      <button type="button" onClick={() => onDownload('json')}>Download JSON</button>
-      <span className="car-lab-quiet">A spreadsheet to read, and the same list with its ids for a tool to build from.</span>
-    </div>
-
-    <nav className="car-lab-systems" aria-label="Systems by mass">
-      {systems.map(({ group, massKg: mass }) => <button key={group.id} type="button"
-        onClick={() => window.document.getElementById(`${ids}-${group.id}`)?.scrollIntoView({ block: 'start' })}>
-        <span>{group.name}</span><span>{units.text('mass', mass)}</span>
-        <span className="car-lab-mass" aria-hidden="true"><span style={{ width: `${mass / heaviest * 100}%` }} /></span>
-      </button>)}
-    </nav>
-
-    {systems.map(({ group: system, lines, pieces: count, massKg: mass }) => <section key={system.id} id={`${ids}-${system.id}`} className="car-lab-system"
-      aria-labelledby={`${ids}-${system.id}-name`}>
-      <header>
-        <h4 id={`${ids}-${system.id}-name`}>{system.name}</h4>
-        <span className="car-lab-quiet">{lines} lines, {count} pieces, {units.text('mass', mass)}</span>
-      </header>
-      <p className="car-lab-quiet">{system.role}</p>
-      <div className="car-lab-table">
-        <table aria-label={`Parts of ${system.name}`}>
-          <thead><tr>
-            <th scope="col">Number</th><th scope="col">Part</th><th scope="col">Quantity</th>
-            <th scope="col">{massLabel('Each')}</th><th scope="col">{massLabel('Line')}</th>
-            <th scope="col">Material</th><th scope="col">How it is made</th><th scope="col">Make or buy</th>
-          </tr></thead>
-          {byAssembly(design, system.id).map(({ group: assembly, parts }) => <tbody key={assembly.id}>
-            <tr className="car-lab-assembly"><th scope="rowgroup" colSpan={8}>{assembly.name}</th></tr>
-            {parts.map(part => <tr key={part.id}>
-              <td className="car-lab-number">{part.number}</td>
-              <th scope="row">{part.name}<span>{part.role}</span>
-                {tags(part, design).map(tag => <span key={tag} className="car-lab-tag">{tag}</span>)}
-              </th>
-              <td>{part.quantity}</td>
-              <td>{units.figure('mass', part.unitMassKg)}</td>
-              <td>{units.figure('mass', lineMassKg(part))}</td>
-              <td>{name(design.materials, part.material)}</td>
-              <td>{part.process.map((id, index) => index ? midSentence(name(design.processes, id)) : name(design.processes, id)).join(', then ')}</td>
-              <td>{part.source === 'make' ? 'Make' : 'Buy'}</td>
-            </tr>)}
-          </tbody>)}
-        </table>
-      </div>
-    </section>)}
+    <PartsViews design={design} list={list} onList={onList} onDownload={onDownload} />
   </>;
 }
 
@@ -503,6 +453,9 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const progress = useEngineMap(design.engine, step !== 'car');
   // The drive is kept here, so Drive it and Service read the one drive, which waits where it was while any other step is open.
   const [drive, setDrive] = useState<DriveSession | null>(null);
+  // The parts list is kept here, so the part picked stays picked, and its system lit in the model, on every step.
+  const [list, setList] = useState<PartsList>(startingPartsList);
+  const picked = useMemo(() => design.parts.find(part => part.id === list.picked) ?? null, [design, list.picked]);
   const [finished, setFinished] = useState<ReadonlySet<StepId>>(new Set());
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
@@ -515,7 +468,7 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const finish = useCallback((id: StepId) => setFinished(now => now.has(id) ? now : new Set(now).add(id)), []);
   // Drive it and Service are done by what happens in the drive, which goes on while either is open and keeps what the
   // driver and the technician have done through a reset.
-  const done: ReadonlySet<StepId> = new Set([...finished,
+  const done: ReadonlySet<StepId> = new Set([...finished, ...list.openedOne && list.pickedOne ? ['car' as const] : [],
     ...drive?.state.tookOver && drive.state.sawWarning ? ['drive' as const] : [], ...drive?.state.serviced ? ['service' as const] : []]);
   // Back and Next move the focus to the new step's heading so a screen reader starts there; a press in the rail leaves it in the rail.
   const go = (next: StepId, focusHeading = false, view?: EngineView) => {
@@ -539,14 +492,13 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
       const text = extension === 'csv' ? partsCsv(design) : partsJson(design);
       const saved = await saveFile(partsFileName(design, extension), new TextEncoder().encode(text), extension === 'csv' ? 'text/csv' : 'application/json');
       setStatus(saved ?? '');
-      if (saved) finish('car');
     } catch (cause) {
       setProblem(cause instanceof Error ? cause.message : String(cause));
     }
   };
 
   const bodies: Record<StepId, ReactNode> = {
-    car: <CarStep design={design} onDownload={extension => void download(extension)} />,
+    car: <CarStep design={design} list={list} onList={setList} onDownload={extension => void download(extension)} />,
     engine: <div role="tabpanel" id={`${ids}-view`} aria-labelledby={`${ids}-view-${engineView}`}>
       <EngineStep design={design} view={engineView} progress={progress} onFound={() => finish('engine')} />
     </div>,
@@ -578,19 +530,22 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
       <button type="button" className="car-lab-close" onClick={onClose}>Close car lab</button>
     </header>
     <div className="car-lab-body">
-      <nav className="car-lab-rail" aria-label="Car lab steps">
-        <p className="car-lab-kicker">{steps.length} steps</p>
-        <ol>
-          {steps.map((item, position) => <li key={item.id}>
-            <button type="button" aria-current={item.id === step ? 'step' : undefined} className={done.has(item.id) ? 'is-done' : undefined}
-              onClick={() => go(item.id)}>
-              <span className="car-lab-step-number" aria-hidden="true">{done.has(item.id) ? <Check size={14} strokeWidth={3} /> : position + 1}</span>
-              <span className="car-lab-step-name">{item.name}{done.has(item.id) && <span className="sr-only">, done</span>}</span>
-              <span className="car-lab-step-hint">{guide[item.id].hint}</span>
-            </button>
-          </li>)}
-        </ol>
-      </nav>
+      <div className={`car-lab-rail${step === 'car' ? ' is-linked' : ''}`}>
+        <nav aria-label="Car lab steps">
+          <p className="car-lab-kicker">{steps.length} steps</p>
+          <ol>
+            {steps.map((item, position) => <li key={item.id}>
+              <button type="button" aria-current={item.id === step ? 'step' : undefined} className={done.has(item.id) ? 'is-done' : undefined}
+                onClick={() => go(item.id)}>
+                <span className="car-lab-step-number" aria-hidden="true">{done.has(item.id) ? <Check size={14} strokeWidth={3} /> : position + 1}</span>
+                <span className="car-lab-step-name">{item.name}{done.has(item.id) && <span className="sr-only">, done</span>}</span>
+                <span className="car-lab-step-hint">{guide[item.id].hint}</span>
+              </button>
+            </li>)}
+          </ol>
+        </nav>
+        <ModelView design={design} picked={picked} />
+      </div>
       <div ref={page} className="car-lab-page">
         <p className="car-lab-note">A simulated design. Nothing here has been made, bought or tested, and every figure is a design figure or an estimate.</p>
         <p className="car-lab-status" role="status">{status}</p>

@@ -328,27 +328,45 @@ const simulated = async ({ expect }: StepContext, card: Locator): Promise<void> 
 
 interface ScreenLine { system: string; number: string; name: string; quantity: number; lineKg: number; material: string; process: string; source: string }
 
-/** Every line of the parts list as it reads on screen, system by system. */
-const screenLines = async (lab: Locator): Promise<ScreenLine[]> => {
-  const lines: ScreenLine[] = [];
-  for (const system of carSystems) {
-    const rows = await lab.getByRole('table', { name: `Parts of ${system}`, exact: true }).locator('tbody tr').evaluateAll(found =>
-      found.map(row => [...row.children].map(cell => (cell as HTMLElement).innerText.trim())));
-    // A row of one cell names the assembly the rows under it belong to.
-    for (const cells of rows.filter(row => row.length > 1)) {
-      lines.push({ system, number: cells[0], name: cells[1].split('\n')[0], quantity: Number(cells[2]), lineKg: Number(cells[4].replace(/,/g, '')),
-        material: cells[5], process: cells[6], source: cells[7] });
-    }
-  }
-  return lines;
+type TableView = 'Structured' | 'Flattened';
+const tableView = (lab: Locator, view: TableView): Locator => lab.getByRole('group', { name: 'Table view' }).getByRole('button', { name: view, exact: true });
+/** The search of the parts list. Its description is the line under it that says how many lines are left and in what order. */
+const partSearch = (lab: Locator): Locator => lab.getByRole('searchbox', { name: 'Find a part, number or material' });
+const allParts = (lab: Locator): Locator => lab.getByRole('table', { name: 'All parts', exact: true });
+const partsOf = (lab: Locator, system: string): Locator => lab.getByRole('table', { name: `Parts of ${system}`, exact: true });
+/** The rows of a parts table that are lines: each has cells, where the header row and an assembly's heading have none. */
+const lineRows = (table: Locator): Locator => table.getByRole('row').filter({ has: table.page().getByRole('cell') });
+
+/** The lines of the Flattened view as they read on screen, in the order shown. */
+const flattenedLines = async (lab: Locator): Promise<ScreenLine[]> => {
+  const rows = await allParts(lab).locator('tbody tr').evaluateAll(found => found.map(row => [...row.children].map(cell => (cell as HTMLElement).innerText.trim())));
+  return rows.map(cells => ({ number: cells[0], name: cells[1].split('\n')[0], system: cells[2], quantity: Number(cells[3]), lineKg: Number(cells[5].replace(/,/g, '')),
+    material: cells[6], process: cells[7], source: cells[8] }));
 };
+
+/** Every line of the parts list as it reads on screen: the Flattened view, which shows them all in the order of the files. */
+const screenLines = async (lab: Locator): Promise<ScreenLine[]> => {
+  await tableView(lab, 'Flattened').click();
+  return flattenedLines(lab);
+};
+
+interface SystemRow { name: string; lines: number; pieces: number; massKg: number }
+const systemRows = (lab: Locator): Locator => lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: false })
+  .or(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true }));
+const systemRow = (lab: Locator, system: string): Locator => systemRows(lab).filter({ hasText: new RegExp(`^${system}`) });
+/** The systems of the Structured view as their rows read with no search typed: a name, its lines and pieces, and its mass. */
+const structuredSystems = (lab: Locator): Promise<SystemRow[]> => systemRows(lab).evaluateAll(found => found.map((row) => {
+  const [name, counts, mass] = (row as HTMLElement).innerText.split('\n').map(text => text.trim()).filter(Boolean);
+  const [lines, pieces] = counts.match(/\d+/g)!.map(Number);
+  return { name, lines, pieces, massKg: Number(mass.replace(/,/g, '').replace(/ kg$/, '')) };
+}));
 // A list of terms has no role of its own to find it by.
 const partTotals = (lab: Locator): Locator => lab.locator('dl[aria-label="Parts list totals"]');
 const kilograms = (shown: string): number => Number(shown.replace(/,/g, '').replace(/ kg$/, ''));
 
 const partsList: Step = {
   id: 'car.parts-list',
-  title: 'The car lab’s first step lists every part of the MF-1 car by system, with totals that add up and its design decisions; later steps list its controls, warning lights and service points',
+  title: 'The car lab’s first step lists every part of the MF-1 car, with totals that add up and its design decisions; later steps list its controls, warning lights and service points',
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
@@ -394,7 +412,7 @@ const partsList: Step = {
 
 const partsDownload: Step = {
   id: 'car.parts-download',
-  title: 'The parts list downloads as CSV and JSON holding the same lines as the screen, with the design name and version, which finishes the first step',
+  title: 'The parts list downloads as CSV and JSON holding the same lines as the screen in the same order, with the design name and version; a download alone does not finish the first step',
   run: async (context) => {
     const { page, expect, outputPath } = context;
     await startCar(context);
@@ -439,8 +457,294 @@ const partsDownload: Step = {
     expect(json.totals.pieces).toBe(shown.reduce((sum, line) => sum + line.quantity, 0));
     const totals = await figuresIn(partTotals(lab));
     expect(Math.round(json.totals.massKg)).toBe(kilograms(totals['Curb mass']));
-    // Downloading the list is what finishes the first step.
-    await expect(carLabStep(lab, 'The car and its parts')).toHaveAccessibleName(/, done/);
+    // The step asks for a system opened and a part picked, which a download is neither of.
+    await expect(carLabStep(lab, 'The car and its parts')).not.toHaveAccessibleName(/, done/);
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const partsViews: Step = {
+  id: 'car.parts-views',
+  title: 'The parts list opens Structured, its thirteen systems closed, with lines, pieces and masses that add up to the totals; a system opens to its own lines under its assemblies; Flattened shows every line in one table, which a press on a column’s name sorts as numbers, turns around and lets go',
+  run: async (context) => {
+    const { expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await expect(tableView(lab, 'Structured')).toHaveAttribute('aria-pressed', 'true');
+    await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: false })).toHaveCount(carSystems.length);
+    await expect(lab.getByRole('table')).toHaveCount(0);
+    const systems = await structuredSystems(lab);
+    expect(systems.map(system => system.name)).toEqual(carSystems);
+    const totals = await figuresIn(partTotals(lab));
+    const total = Number(totals.Lines);
+    expect(systems.reduce((sum, system) => sum + system.lines, 0)).toBe(total);
+    expect(systems.reduce((sum, system) => sum + system.pieces, 0)).toBe(Number(totals.Pieces));
+    // Each system's mass is shown to three figures: within half a kilogram for the three over 100 kg and 0.05 kg for the other ten.
+    expect(Math.abs(systems.reduce((sum, system) => sum + system.massKg, 0) - kilograms(totals['Curb mass']))).toBeLessThan(3 * 0.5 + 10 * 0.05 + 0.5);
+    await expect(partSearch(lab)).toHaveAccessibleDescription(`${total} lines in ${carSystems.length} systems.`);
+
+    // The MF16 engine: 76 lines under ten assemblies, the first its block and crankshaft.
+    const engine = systemRow(lab, 'Engine');
+    await engine.click();
+    await expect(engine).toHaveAttribute('aria-expanded', 'true');
+    await expect(lab.getByRole('table')).toHaveCount(1);
+    const engineLines = lineRows(partsOf(lab, 'Engine'));
+    await expect(engineLines).toHaveCount(76);
+    expect(systems.find(system => system.name === 'Engine')!.lines).toBe(76);
+    const engineNumbers = await engineLines.evaluateAll(rows => rows.map(row => (row.firstElementChild as HTMLElement).innerText.trim()));
+    expect(engineNumbers).toHaveLength(76);
+    for (const number of engineNumbers) expect(number).toMatch(/^MF1-ENG-\d{3}$/);
+    // An assembly's heading is a row that is all header: the lines under it have cells, and the table's own header names columns.
+    const assemblies = partsOf(lab, 'Engine').getByRole('row').filter({ has: lab.page().getByRole('rowheader') }).filter({ hasNot: lab.page().getByRole('cell') });
+    await expect(assemblies).toHaveCount(10);
+    await expect(assemblies.first()).toHaveText('Block and crankshaft');
+    await expect(assemblies.first().getByRole('rowheader', { name: 'Block and crankshaft' })).toBeVisible();
+    await engine.click();
+    await expect(engine).toHaveAttribute('aria-expanded', 'false');
+    await expect(lab.getByRole('table')).toHaveCount(0);
+
+    const shown = await screenLines(lab);
+    await expect(tableView(lab, 'Flattened')).toHaveAttribute('aria-pressed', 'true');
+    expect(shown).toHaveLength(total);
+    // In the order of the files: system by system, in the order Structured lists them.
+    expect(shown.map(line => line.system).filter((system, index, all) => system !== all[index - 1])).toEqual(carSystems);
+    await expect(partSearch(lab)).toHaveAccessibleDescription(`${total} lines, in the order of the downloaded files.`);
+    const header = allParts(lab).getByRole('columnheader', { name: /^Line/ });
+    const sameLines = (lines: ScreenLine[]): void => expect(lines.map(line => line.number).sort()).toEqual(shown.map(line => line.number).sort());
+    const heaviest = Math.max(...shown.map(line => line.lineKg));
+
+    await header.getByRole('button').click();
+    await expect(header).toHaveAttribute('aria-sort', 'descending');
+    await expect(partSearch(lab)).toHaveAccessibleDescription(`${total} lines, sorted by line mass, largest first.`);
+    const down = await flattenedLines(lab);
+    sameLines(down);
+    expect(down[0].lineKg).toBe(heaviest);
+    // Read as text, 9.6 would come before 56; as numbers no line outweighs the one before it.
+    down.forEach((line, index) => { if (index) expect(line.lineKg, line.number).toBeLessThanOrEqual(down[index - 1].lineKg); });
+
+    await header.getByRole('button').click();
+    await expect(header).toHaveAttribute('aria-sort', 'ascending');
+    await expect(partSearch(lab)).toHaveAccessibleDescription(`${total} lines, sorted by line mass, smallest first.`);
+    const up = await flattenedLines(lab);
+    sameLines(up);
+    expect(up.at(-1)!.lineKg).toBe(heaviest);
+    up.forEach((line, index) => { if (index) expect(line.lineKg, line.number).toBeGreaterThanOrEqual(up[index - 1].lineKg); });
+
+    await header.getByRole('button').click();
+    await expect(header).not.toHaveAttribute('aria-sort');
+    expect((await flattenedLines(lab)).map(line => line.number)).toEqual(shown.map(line => line.number));
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const partsSearch: Step = {
+  id: 'car.parts-search',
+  title: 'The search of the parts list finds lines by name in any letter case, by part number and by material in both views, says how many match, lists in Structured only the systems with a match, each opened; a part picked in a system the search opened finishes the first step, and a part picked in Flattened opens its system again; the search says so when nothing matches, and its button brings every line back and puts the keyboard in the search',
+  run: async (context) => {
+    const { expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    const total = Number((await figuresIn(partTotals(lab))).Lines);
+    const brakes = (await structuredSystems(lab)).find(system => system.name === 'Brakes')!;
+    const search = partSearch(lab);
+
+    // A name, in capitals it is not written in: the one spark plug line, in the engine.
+    await search.fill('SPARK plug');
+    await expect(search).toHaveAccessibleDescription(`1 of ${total} lines matches “SPARK plug”, in 1 system.`);
+    await expect(systemRows(lab)).toHaveCount(1);
+    await expect(systemRow(lab, 'Engine')).toHaveAttribute('aria-expanded', 'true');
+    await expect(systemRow(lab, 'Engine')).toContainText('1 of 76 lines');
+    await expect(lineRows(partsOf(lab, 'Engine')).getByRole('rowheader').getByRole('button')).toHaveText(['Iridium spark plug']);
+    // The search opened the engine, so a part picked in it is a system opened and a part picked: the step is done.
+    const first = carLabStep(lab, 'The car and its parts');
+    await expect(first).not.toHaveAccessibleName(/, done/);
+    await lineRows(partsOf(lab, 'Engine')).getByRole('rowheader').getByRole('button').click();
+    await expect(first).toHaveAccessibleName(/, done/);
+    // A system a search opened closes and opens again.
+    await systemRow(lab, 'Engine').click();
+    await expect(lab.getByRole('table')).toHaveCount(0);
+    await systemRow(lab, 'Engine').click();
+    await expect(lineRows(partsOf(lab, 'Engine'))).toHaveCount(1);
+
+    // A part number's start, in lower case: every brake line and no other.
+    await tableView(lab, 'Flattened').click();
+    await search.fill('mf1-brk');
+    await expect(search).toHaveAccessibleDescription(`${brakes.lines} of ${total} lines match “mf1-brk”, in the order of the downloaded files.`);
+    const byNumber = await flattenedLines(lab);
+    expect(byNumber).toHaveLength(brakes.lines);
+    for (const line of byNumber) expect([line.number.slice(0, 8), line.system]).toEqual(['MF1-BRK-', 'Brakes']);
+
+    // A material that no part's name or number holds: in data/cars/mf1.json the front and rear brake discs and the
+    // engine's cylinder liners are of gray cast iron, and nothing else is.
+    await search.fill('Gray cast iron');
+    const byMaterial = await flattenedLines(lab);
+    expect(byMaterial.map(line => [line.number, line.system, line.material])).toEqual([['MF1-BRK-001', 'Brakes', 'Gray cast iron'],
+      ['MF1-BRK-004', 'Brakes', 'Gray cast iron'], ['MF1-ENG-002', 'Engine', 'Gray cast iron']]);
+    await expect(search).toHaveAccessibleDescription(`3 of ${total} lines match “Gray cast iron”, in the order of the downloaded files.`);
+    for (const line of byMaterial) expect(`${line.number} ${line.name}`.toLowerCase(), line.number).not.toContain('gray');
+    // Structured lists the two systems those lines are in, and only those, each opened to them.
+    await tableView(lab, 'Structured').click();
+    await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true })).toHaveText([/^Brakes/, /^Engine/]);
+    await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: false })).toHaveCount(0);
+    await expect(lineRows(partsOf(lab, 'Brakes'))).toHaveCount(2);
+    await expect(lineRows(partsOf(lab, 'Engine'))).toHaveCount(1);
+    await expect(search).toHaveAccessibleDescription(`3 of ${total} lines match “Gray cast iron”, in 2 systems.`);
+    // A system closed during the search opens again for a part picked in it in the other view, so the pick is in sight.
+    await systemRow(lab, 'Engine').click();
+    await expect(systemRow(lab, 'Engine')).toHaveAttribute('aria-expanded', 'false');
+    await tableView(lab, 'Flattened').click();
+    await allParts(lab).getByRole('button', { name: 'Cylinder liner, cast in', exact: true }).click();
+    await tableView(lab, 'Structured').click();
+    await expect(systemRow(lab, 'Engine')).toHaveAttribute('aria-expanded', 'true');
+    await expect(partsOf(lab, 'Engine').getByRole('button', { pressed: true })).toHaveText(['Cylinder liner, cast in']);
+
+    // Words no line has, in either view: a sentence and a way back, not an empty list or table.
+    for (const view of ['Structured', 'Flattened'] as const) {
+      await tableView(lab, view).click();
+      await search.fill('zzz');
+      await expect(search).toHaveAccessibleDescription('No line matches “zzz”.');
+      await expect(lab.getByRole('table')).toHaveCount(0);
+      await expect(lab.getByRole('list', { name: 'Systems' })).toHaveCount(0);
+      await expect(lab.getByText('The search reads part names, part numbers and materials.')).toBeVisible();
+      await lab.getByRole('button', { name: `Show all ${total} lines` }).click();
+      await expect(search).toHaveValue('');
+      // The button is gone with the empty result, and the keyboard is in the search rather than nowhere.
+      await expect(search).toBeFocused();
+    }
+    await expect(lineRows(allParts(lab))).toHaveCount(total);
+    // Every system is listed again, closed but for the engine, which stays open on the part picked in it.
+    await tableView(lab, 'Structured').click();
+    await expect(systemRows(lab)).toHaveCount(carSystems.length);
+    await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true })).toHaveText([/^Engine/]);
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const carModel = (lab: Locator): Locator => lab.getByRole('region', { name: 'Model', exact: true });
+/** The blues the model draws the lit system's faces in: its top, its side and its end (carLab.css). */
+const LIT_FILLS = ['rgb(106, 171, 241)', 'rgb(34, 95, 159)', 'rgb(23, 79, 138)'];
+/** The system the model draws lit, with how many of its faces are in a lit blue and how many faces of anything else are.
+ * Two systems lit at once would read as both names. */
+const litInModel = (lab: Locator): Promise<{ system: string | null; lit: number; faces: number; elsewhere: number }> =>
+  carModel(lab).getByRole('img').evaluate((drawing, fills) => {
+    const groups = [...drawing.querySelectorAll('g.is-lit[data-system]')];
+    const blue = (face: Element): boolean => fills.includes(getComputedStyle(face).fill);
+    const faces = groups.flatMap(group => [...group.querySelectorAll('polygon')]);
+    return { system: groups.length ? [...new Set(groups.map(group => group.getAttribute('data-system')))].join(' and ') : null,
+      lit: faces.filter(blue).length, faces: faces.length,
+      elsewhere: [...drawing.querySelectorAll('polygon')].filter(face => !faces.includes(face) && blue(face)).length };
+  }, LIT_FILLS);
+/** Where the model's faces are drawn, which a turn changes. */
+const modelFaces = (lab: Locator): Promise<string> => carModel(lab).getByRole('img').evaluate(drawing => [...drawing.querySelectorAll('polygon')].map(face => face.getAttribute('points')).join(' '));
+
+const partsModel: Step = {
+  id: 'car.parts-model',
+  title: 'A part picked by pointer or keyboard is marked, and the model under the steps names its system, the part, its pieces and their mass and draws that system lit; words selected in a line by a drag do not let it go; another pick moves the light; a body part lights the body’s skin; the pick stays through a change of view; the model turns by a drag and, 15° a press, by its slider; opening a system and picking a part finishes the first step',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    const model = carModel(lab), drawing = model.getByRole('img');
+    const first = carLabStep(lab, 'The car and its parts');
+    await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch');
+    await expect(model).toContainText('Pick a part in the parts list of step 1 to light its system here.');
+    expect(await litInModel(lab)).toEqual({ system: null, lit: 0, faces: 0, elsewhere: 0 });
+
+    // A system opened is half of what the step asks for.
+    await systemRow(lab, 'Engine').click();
+    await expect(first).not.toHaveAccessibleName(/, done/);
+    // By pointer, anywhere on the line: here its part number.
+    const plug = lineRows(partsOf(lab, 'Engine')).filter({ hasText: 'Iridium spark plug' });
+    await plug.getByRole('cell', { name: 'MF1-ENG-062' }).click();
+    await expect(plug.getByRole('button', { name: 'Iridium spark plug' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(first).toHaveAccessibleName(/, done/);
+    await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch, with Engine lit');
+    await expect(model.getByText('Engine', { exact: true })).toBeVisible();
+    // Four plugs of 0.04 kg each (data/cars/mf1.json): the mass is the line's, and says so.
+    await expect(model.getByText('Iridium spark plug, 4 pieces, 160 g in all', { exact: true })).toBeVisible();
+    const engine = await litInModel(lab);
+    expect([engine.system, engine.elsewhere]).toEqual(['engine', 0]);
+    // The engine is two blocks, its block and its head, and each shows three faces from where the model starts.
+    expect(engine.faces).toBe(2 * 3);
+    expect(engine.lit).toBe(engine.faces);
+
+    // A drag over a line's words selects them to copy. The click that ends it is not a second press, so the line stays picked.
+    const words = (await plug.getByText('Lights the mixture. Changed at its service interval.').boundingBox())!;
+    await page.mouse.move(words.x + 2, words.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(words.x + words.width - 2, words.y + 4, { steps: 4 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection()))).toContain('Lights the mixture');
+    await expect(plug.getByRole('button', { name: 'Iridium spark plug' })).toHaveAttribute('aria-pressed', 'true');
+
+    // The pick stays in the other view, where the keyboard picks a brake line.
+    await tableView(lab, 'Flattened').click();
+    await expect(allParts(lab).getByRole('button', { pressed: true })).toHaveText(['Iridium spark plug']);
+    const disc = allParts(lab).getByRole('button', { name: /^Front brake disc/ });
+    await disc.focus();
+    await page.keyboard.press('Enter');
+    await expect(allParts(lab).getByRole('button', { pressed: true })).toHaveText([/^Front brake disc/]);
+    await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch, with Brakes lit');
+    await expect(model.getByText('Brakes', { exact: true })).toBeVisible();
+    // Two discs of 6.2 kg each.
+    await expect(model.getByText('Front brake disc, 280 by 25 mm, ventilated, 2 pieces, 12.4 kg in all', { exact: true })).toBeVisible();
+    await expect(model).not.toContainText('Iridium spark plug');
+    const brakes = await litInModel(lab);
+    expect([brakes.system, brakes.elsewhere]).toEqual(['brakes', 0]);
+    expect(brakes.lit).toBeGreaterThan(0);
+    // Back in Structured the brake line's system is open with the line marked, and the engine's line is not.
+    await tableView(lab, 'Structured').click();
+    await expect(partsOf(lab, 'Brakes').getByRole('button', { pressed: true })).toHaveText([/^Front brake disc/]);
+    await expect(partsOf(lab, 'Engine').getByRole('button', { pressed: true })).toHaveCount(0);
+
+    // A drag to the right turns the model, and the same drag back turns it to where it was.
+    const slider = model.getByRole('slider', { name: 'Turn the model' });
+    // The model starts 40° round from side on.
+    await expect(slider).toHaveAttribute('aria-valuetext', '40°');
+    const start = { turn: '40°', faces: await modelFaces(lab) };
+    const box = (await drawing.boundingBox())!;
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const drag = async (from: number, to: number): Promise<void> => {
+      await page.mouse.move(middle.x + from, middle.y);
+      await page.mouse.down();
+      await page.mouse.move(middle.x + to, middle.y, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(0, 60);
+    await expect(slider).not.toHaveAttribute('aria-valuetext', start.turn);
+    expect(await modelFaces(lab)).not.toBe(start.faces);
+    await drag(60, 0);
+    await expect(slider).toHaveAttribute('aria-valuetext', start.turn);
+    expect(await modelFaces(lab)).toBe(start.faces);
+    // The slider turns it from the keyboard, 15° a press from wherever it stands, and the lit system stays lit through the turn.
+    await slider.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(slider).toHaveAttribute('aria-valuetext', '55°');
+    await expect(slider).toHaveValue('55');
+    expect(await modelFaces(lab)).not.toBe(start.faces);
+    expect((await litInModel(lab)).system).toBe('brakes');
+
+    // The pick and its light are still there on another step and back.
+    await goToStep(context, lab, 'Engine');
+    await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch, with Brakes lit');
+    await goToStep(context, lab, 'The car and its parts');
+    await expect(partsOf(lab, 'Brakes').getByRole('button', { pressed: true })).toHaveText([/^Front brake disc/]);
+    // Pressed again, the line is let go and nothing is lit; the step stays done.
+    await partsOf(lab, 'Brakes').getByRole('button', { pressed: true }).click();
+    await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch');
+    expect((await litInModel(lab)).system).toBeNull();
+    await expect(first).toHaveAccessibleName(/, done/);
+
+    // The body has no block of its own in the model: a body part lights the skin, and no block.
+    await systemRow(lab, 'Body and closures').click();
+    await partsOf(lab, 'Body and closures').getByRole('button', { name: 'Windshield', exact: true }).click();
+    await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch, with Body and closures lit');
+    // One windshield of 13.5 kg.
+    await expect(model.getByText('Windshield, 13.5 kg', { exact: true })).toBeVisible();
+    const body = await litInModel(lab);
+    expect([body.system, body.elsewhere]).toEqual(['body', 0]);
+    expect(body.lit).toBeGreaterThan(0);
+    expect(body.lit).toBe(body.faces);
     await lab.getByRole('button', { name: 'Close car lab' }).click();
   },
 };
@@ -561,6 +865,72 @@ const engineSheetNarrow: Step = {
     const assemblies = lab.getByRole('table', { name: 'Engine assemblies' });
     await context.expect(assemblies.getByRole('columnheader')).toHaveText(['Assembly', 'Lines', 'Pieces', /^Mass/]);
     await expectWholeInWindow(context, assemblies, assemblies.getByRole('row'), 4);
+  }),
+};
+
+const partColumns = ['Number', 'Quantity', 'Each (kg)', 'Line (kg)', 'Material', 'How it is made', 'Make or buy'];
+/** A parts table in a window too narrow for its columns: each of these lines shows its cells whole in the window, the
+ * part's name first and every other cell under its column's name. */
+const expectLinesStacked = async (context: StepContext, table: Locator, lines: Locator, columns: string[]): Promise<void> => {
+  await context.expect(lines).not.toHaveCount(0);
+  await expectWholeInWindow(context, table, lines, columns.length + 1);
+  for (const line of await lines.all()) {
+    await context.expect(line.getByRole('cell')).toHaveText(columns.map(column => new RegExp(`^${column.replace(/[()]/g, '\\$&')}\\n\\S`, 'i')), { useInnerText: true });
+  }
+};
+
+const partsNarrow: Step = {
+  id: 'car.parts-narrow',
+  title: 'In a window 390 px wide, the parts list’s view buttons, search and sort buttons sit whole in the window, each line shows every cell under its column’s name, and the model stays in sight with the steps while the list scrolls and gives its room to the page on every other step; in no window from 390 px up does either view hide anything behind a sideways scroll',
+  run: (context) => inWindow(context, phone, 'The car and its parts', async (lab) => {
+    const { page, expect } = context;
+    const whole = async (control: Locator): Promise<void> => {
+      await control.evaluate(found => found.scrollIntoView({ block: 'center' }));
+      await expect(control).toBeInViewport({ ratio: 1 });
+    };
+    for (const control of [tableView(lab, 'Structured'), tableView(lab, 'Flattened'), partSearch(lab)]) await whole(control);
+    // Three lines in two systems, so every line here is looked at.
+    await partSearch(lab).fill('coil');
+    for (const system of ['Suspension and steering', 'Engine']) {
+      await whole(systemRow(lab, system));
+      await expectLinesStacked(context, partsOf(lab, system), lineRows(partsOf(lab, system)), partColumns);
+    }
+    // The model keeps its place under the steps while the page behind it has scrolled down to the engine's line.
+    const model = carModel(lab);
+    await lineRows(partsOf(lab, 'Engine')).click();
+    await expect(model.getByRole('img')).toHaveAccessibleName('The MF-1 as a see-through sketch, with Engine lit');
+    for (const part of [model.getByRole('img'), model.getByRole('slider', { name: 'Turn the model' }), model.getByText('Pencil ignition coil')]) await expect(part).toBeInViewport({ ratio: 1 });
+    // On another step the model answers to nothing on the page, and a phone has no room to spare for it.
+    await goToStep(context, lab, 'Engine');
+    await expect(model).toBeHidden();
+    await goToStep(context, lab, 'The car and its parts');
+    await expect(model.getByRole('img')).toBeVisible();
+
+    await tableView(lab, 'Flattened').click();
+    const sorts = allParts(lab).getByRole('columnheader').getByRole('button');
+    await expect(sorts).toHaveCount(partColumns.length + 2);
+    for (const sort of await sorts.all()) await whole(sort);
+    await allParts(lab).getByRole('columnheader', { name: /^Line/ }).getByRole('button').click();
+    await expect(allParts(lab).getByRole('columnheader', { name: /^Line/ })).toHaveAttribute('aria-sort', 'descending');
+    await expectLinesStacked(context, allParts(lab), lineRows(allParts(lab)), ['Number', 'System', ...partColumns.slice(1)]);
+
+    // Every line again, in each view, with the engine's 76 lines open in Structured. From 1,464 px the page is as wide
+    // as its 1,180 px column, so a wider window gives the list no more room.
+    await partSearch(lab).fill('');
+    const widths = [390, 600, 760, 800, 834, 1024, 1280];
+    for (let width = 761; width <= 1464; width += 37) widths.push(width);
+    for (const view of ['Flattened', 'Structured'] as const) {
+      await page.setViewportSize(phone);
+      await whole(tableView(lab, view));
+      await tableView(lab, view).click();
+      const table = view === 'Flattened' ? allParts(lab) : partsOf(lab, 'Engine');
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await sidewaysScroll(table), `${view} in a window ${width} px wide`).toEqual([]);
+        expect(await sidewaysScroll(tableView(lab, view)), `the view buttons in a window ${width} px wide`).toEqual([]);
+      }
+    }
+    await page.setViewportSize(phone);
   }),
 };
 
@@ -2215,6 +2585,14 @@ export const carLab: Journey = {
   id: 'car-lab',
   title: 'MF-1 car in the car lab: parts list, download, engine, drag, top speed and fuel on drive cycles',
   steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, warningLightsTablet, engineSimulation, engineCycle, dragBuildUp, topSpeed, fuelCycles, fuelMap, fuelTablesNarrow],
+};
+
+/** The parts list's views, its search and the model that answers a pick, a job of its own beside the car lab's so each
+ * keeps its room. */
+export const carParts: Journey = {
+  id: 'car-parts',
+  title: 'MF-1 car in the car lab: the parts list as Structured and Flattened, its search, and the model that lights the system of a picked part',
+  steps: [partsViews, partsSearch, partsModel, partsNarrow],
 };
 
 /** Driving the MF-1 from the car lab's Drive it step, a job of its own beside the car lab's so each keeps its room. */

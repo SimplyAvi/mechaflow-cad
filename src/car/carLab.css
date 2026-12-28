@@ -70,16 +70,34 @@
 .car-lab-topic { display: block; color: #596a7c; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
 
 .car-lab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
-.car-lab-systems { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin-top: 16px; }
-.car-lab .car-lab-systems button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 10px; text-align: left; }
-.car-lab-systems button > span:nth-child(2) { color: #596a7c; font-size: 12px; }
-.car-lab-mass { display: block; grid-column: 1 / -1; height: 4px; border-radius: 2px; background: #e6ebf0; }
-.car-lab-mass > span { display: block; height: 100%; border-radius: 2px; background: #225f9f; }
 
-.car-lab-system { scroll-margin-top: 8px; }
-.car-lab-system > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-top: 24px; padding-bottom: 5px; border-bottom: 2px solid #263444; }
-.car-lab-system > header h4 { font-size: 14px; }
-.car-lab-system > p { margin-top: 4px; }
+/* The parts list. Structured lists the systems, each a row that opens to its lines; Flattened is one table of every
+   line, sorted by a press on a column's name. A line is picked by a press anywhere on it; the picked line is tinted
+   the orange of every point a person moves, behind a bar of a darker orange that stands out from the tint by more
+   than 3 to 1, and the model under the steps lights its system in the series blue. */
+.car-lab-parts-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 20px; margin-top: 16px; }
+.car-lab-parts-bar + p { margin-top: 8px; }
+.car-lab-segments { display: inline-flex; }
+.car-lab .car-lab-segments button { margin-left: -1px; padding: 4px 14px; border-radius: 0; }
+.car-lab .car-lab-segments button:first-child { margin-left: 0; border-radius: 5px 0 0 5px; }
+.car-lab .car-lab-segments button:last-child { border-radius: 0 5px 5px 0; }
+/* Raised over its neighbour, the pressed view keeps the whole of its blue border. */
+.car-lab .car-lab-segments button[aria-pressed="true"] { position: relative; border-color: #225f9f; background: #dce8f4; font-weight: 600; }
+.car-lab-search { display: grid; flex: 1 1 260px; gap: 2px; max-width: 420px; font-weight: 600; }
+.car-lab-search input { box-sizing: border-box; width: 100%; min-height: 32px; padding: 4px 10px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: inherit; font: inherit; }
+.car-lab-parts-count { margin-top: 2px; font-weight: 600; }
+.car-lab-parts-none { display: grid; justify-items: start; gap: 8px; margin-top: 10px; padding: 14px 16px; border: 1px dashed #b9c5d2; border-radius: 6px; background: white; }
+
+.car-lab-tree { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.car-lab .car-lab-tree-row { display: grid; grid-template-columns: 14px minmax(0, 15em) minmax(0, 11em) minmax(60px, 1fr) 5.5em; align-items: center; gap: 2px 12px; width: 100%; padding: 6px 12px; text-align: left; }
+.car-lab .car-lab-tree-row[aria-expanded="true"] { border-color: #b9cde3; background: #f3f7fb; }
+.car-lab-tree-arrow { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 7px solid #596a7c; transition: transform 90ms ease-out; }
+.car-lab-tree-row[aria-expanded="true"] .car-lab-tree-arrow { transform: rotate(90deg); }
+.car-lab-tree-name { font-weight: 600; }
+.car-lab-tree-mass { text-align: right; }
+.car-lab-mass { display: block; height: 4px; border-radius: 2px; background: #e6ebf0; }
+.car-lab-mass > span { display: block; height: 100%; border-radius: 2px; background: #225f9f; }
+.car-lab-tree-lines { margin: 6px 0 14px 26px; }
 
 .car-lab-table { max-width: 100%; margin-top: 10px; overflow-x: auto; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
 .car-lab-table table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -91,6 +109,21 @@
 .car-lab-table tfoot th, .car-lab-table tfoot td { border-top: 2px solid #d4dce4; border-bottom: 0; font-weight: 600; }
 .car-lab-assembly th { background: #f8f9fb; color: #596a7c; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
 .car-lab-number { color: #596a7c; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; white-space: nowrap; }
+.car-lab-table.is-parts thead th { white-space: normal; }
+.car-lab-table.is-parts tbody th { min-width: 180px; }
+.car-lab-table.is-parts tbody tr:not(.car-lab-assembly) { cursor: pointer; }
+.car-lab-table.is-parts tbody tr:not(.car-lab-assembly):hover { background: #f3f7fb; }
+.car-lab-table.is-parts tbody tr.is-picked, .car-lab-table.is-parts tbody tr.is-picked:hover { background: #fdeee5; }
+/* The bar is the first cell's, where every browser draws an inset shadow; on a table row some draw none. */
+.car-lab-table.is-parts tbody tr.is-picked > td:first-child { box-shadow: inset 3px 0 0 #c2500f; }
+/* A part's name and a column's name are buttons that read as plain words, underlined under the pointer. */
+.car-lab .car-lab-pick, .car-lab .car-lab-table.is-parts thead button { min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; font-weight: 600; text-align: left; }
+.car-lab .car-lab-pick { display: block; }
+.car-lab .car-lab-pick:hover, .car-lab .car-lab-table.is-parts thead button:hover { background: none; text-decoration: underline; }
+/* The arrow follows the last word of a name that wraps. */
+.car-lab .car-lab-table.is-parts thead button { display: inline; }
+.car-lab-table.is-parts thead button > svg { margin-left: 4px; color: #9aa7b5; vertical-align: -1px; }
+.car-lab .car-lab-table.is-parts thead button.is-sorted, .car-lab-table.is-parts thead button.is-sorted > svg { color: #174f8a; }
 
 .car-lab-sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 0 24px; }
 .car-lab-sheet dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 10px; }
@@ -222,14 +255,15 @@
 .car-lab-scale li > .is-second { box-sizing: border-box; width: 6px; height: 6px; border-radius: 50%; background: #f47230; opacity: 0.7; vertical-align: middle; }
 .car-lab-scale li > .is-line.is-dashed { background: repeating-linear-gradient(90deg, #596a7c 0 5px, transparent 5px 8px); }
 /* A heading over the step's own simulated figures carries the badge a card's header does. */
-.car-lab-cycles > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 12px; padding-bottom: 5px; border-bottom: 2px solid #263444; }
-.car-lab-cycles > header h3 { margin: 0; padding: 0; border: 0; }
+.car-lab-cycles > header, .car-lab-parts > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 12px; padding-bottom: 5px; border-bottom: 2px solid #263444; }
+.car-lab-cycles > header h3, .car-lab-parts > header h3 { margin: 0; padding: 0; border: 0; }
+.car-lab-parts > header { margin-top: 24px; }
 .car-lab-table tfoot th > span { display: block; color: #596a7c; font-size: 11px; font-weight: 400; }
 /* A figure keeps its unit beside it rather than break "589 s" in two; a sentence in a row wraps. */
 .car-lab-cycles .car-lab-table td:not(.car-lab-quiet) { white-space: nowrap; }
 .car-lab-cycles .car-lab-chart > svg + .car-lab-chart-title { margin-top: 10px; }
 
-/* A few short columns fit a phone's width, so these tables wrap where the parts table scrolls. */
+/* A few short columns fit a phone's width, so these tables wrap rather than keep the 720 px a plain table has there. */
 .car-lab-table.is-short table { min-width: 0; }
 .car-lab-table.is-short tbody th { min-width: 0; white-space: nowrap; }
 .car-lab-table.is-short thead th { white-space: normal; }
@@ -247,6 +281,11 @@
   .car-lab-rail .car-lab-kicker { display: none; }
   .car-lab-rail ol { display: flex; gap: 4px; overflow-x: auto; }
   .car-lab .car-lab-rail button { width: 180px; }
+  .car-lab-tree-lines { margin-left: 0; }
+  .car-lab .car-lab-tree-row { grid-template-columns: 14px minmax(0, 1fr) auto; }
+  .car-lab-tree-row > .car-lab-quiet { grid-area: 2 / 2; }
+  .car-lab-tree-row > .car-lab-mass { grid-area: 2 / 3; width: 72px; }
+  .car-lab-tree-row > .car-lab-tree-mass { grid-area: 1 / 3; }
   .car-lab-page { padding: 12px 12px 40px; }
   .car-lab-step-head { grid-template-columns: minmax(0, 1fr); }
   .car-lab-sheet { grid-template-columns: minmax(0, 1fr); }
@@ -270,6 +309,68 @@
   .car-lab-table.is-stacked :is(tbody, tfoot) :is(th, td) { min-width: 0; padding: 0; border: 0; }
   .car-lab-table.is-stacked :is(tbody, tfoot) th { font-size: 13px; }
   .car-lab-table.is-stacked .car-lab-cell-label { display: block; color: #596a7c; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+}
+
+/* Nine columns, two of them sentences, cannot be narrower than 805 px and are cramped under about 900 px, which a
+   window narrower than about 1,190 px does not leave beside the step rail. With less, each line of the parts list
+   becomes a block: the part's name, then its other cells side by side, each under its column's name. The header row
+   stays for screen readers, out of sight, except in Flattened, where its buttons sort the lines and so stay in sight
+   as a row of buttons. */
+.car-lab-table.is-parts { container: car-lab-parts / inline-size; }
+
+@container car-lab-parts (max-width: 899px) {
+  .car-lab-table.is-parts :is(table, tbody) { display: block; min-width: 0; }
+  .car-lab-table.is-parts thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .car-lab-table.is-parts tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px 12px; padding: 10px 12px; border-bottom: 1px solid #e6ebf0; }
+  .car-lab-table.is-parts tbody :is(th, td) { min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .car-lab-table.is-parts tbody th[scope="row"] { grid-column: 1 / -1; order: -1; font-size: 13px; }
+  .car-lab-table.is-parts tbody td.is-wide { grid-column: span 2; }
+  /* Stacked, a line is a block whose first cell is no longer at its left edge, so the bar is the line's own. */
+  .car-lab-table.is-parts tbody tr.is-picked { box-shadow: inset 3px 0 0 #c2500f; }
+  .car-lab-table.is-parts tbody tr.is-picked > td:first-child { box-shadow: none; }
+  .car-lab-table.is-parts tbody tr.car-lab-assembly { padding: 6px 12px; background: #f8f9fb; }
+  .car-lab-table.is-parts .car-lab-assembly th { grid-column: 1 / -1; background: none; }
+  .car-lab-table.is-parts .car-lab-cell-label { display: block; color: #596a7c; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  /* The part number's cell is set in fixed-width letters; the column's name over it is not. */
+  .car-lab-table.is-parts .car-lab-number .car-lab-cell-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .car-lab-table.is-flat thead { position: static; display: block; width: auto; height: auto; padding: 8px 12px; overflow: visible; clip-path: none; border-bottom: 1px solid #d4dce4; background: #f3f5f8; white-space: normal; }
+  .car-lab-table.is-flat thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .car-lab-table.is-flat thead tr::before { content: "Sort by"; color: #596a7c; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .car-lab-table.is-flat thead th { display: block; padding: 0; border: 0; background: none; }
+  .car-lab .car-lab-table.is-flat thead button { min-height: 28px; padding: 2px 10px; border: 1px solid #d4dce4; border-radius: 14px; background: white; }
+  .car-lab .car-lab-table.is-flat thead button:hover { background: #e7edf3; text-decoration: none; }
+}
+
+/* The model under the steps. Its body is see-through, so the blocks of every system show through it; the system of the
+   part picked is the series blue, drawn over the rest. */
+.car-lab-model { display: grid; gap: 6px; margin-top: 14px; padding: 12px 8px 0; border-top: 1px solid #d4dce4; }
+.car-lab-rail .car-lab-model .car-lab-kicker { padding: 0; }
+.car-lab-model svg { display: block; width: 100%; height: auto; border: 1px solid #d4dce4; border-radius: 6px; background: white; cursor: grab; touch-action: pan-y; user-select: none; }
+.car-lab-model svg:active { cursor: grabbing; }
+.car-lab-model-shell polygon { fill: #7a8a9b; fill-opacity: 0.05; stroke: #7a8a9b; stroke-opacity: 0.3; stroke-width: 0.5; stroke-linejoin: round; }
+.car-lab-model-shell.is-near polygon { fill-opacity: 0.08; }
+.car-lab-model-shell.is-lit polygon { fill: #225f9f; fill-opacity: 0.2; stroke: #225f9f; stroke-opacity: 0.7; }
+.car-lab-model-solids polygon { stroke: white; stroke-width: 0.4; stroke-linejoin: round; }
+.car-lab-model-solids .is-top { fill: #dde3ea; }
+.car-lab-model-solids .is-side { fill: #c2ccd6; }
+.car-lab-model-solids .is-end { fill: #aab6c3; }
+.car-lab-model-solids .is-wheel .is-top { fill: #596a7c; }
+.car-lab-model-solids .is-wheel .is-side { fill: #3a4b60; }
+.car-lab-model-solids .is-wheel .is-end { fill: #263444; }
+.car-lab-model-solids.is-lit .is-top { fill: #6aabf1; }
+.car-lab-model-solids.is-lit .is-side { fill: #225f9f; }
+.car-lab-model-solids.is-lit .is-end { fill: #174f8a; }
+/* Room for a system's name and the three lines the longest part's name, pieces and mass take, so the slider under
+   them stays where it is from pick to pick. */
+.car-lab-model-lit { display: grid; align-content: start; min-height: 5.7em; }
+.car-lab-model-lit strong { color: #174f8a; }
+.car-lab-model-lit span { color: #596a7c; font-size: 12px; }
+/* With the steps above the page, the model stays with them only on the step whose parts list it answers to; on the
+   others the page keeps the room. */
+@media (max-width: 760px) {
+  .car-lab-rail:not(.is-linked) .car-lab-model, .car-lab-model > .car-lab-quiet { display: none; }
+  .car-lab-rail.is-linked .car-lab-model { grid-template-columns: 150px minmax(0, 1fr); align-content: start; gap: 2px 10px; margin-top: 6px; padding: 6px 0 0; }
+  .car-lab-rail.is-linked .car-lab-model svg { grid-row: span 2; }
 }
 
 /* The Drive it step. The cluster is dark, as a car's is at night, so its lights read as lights; the needles are the orange
