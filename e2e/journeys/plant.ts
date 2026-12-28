@@ -121,7 +121,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.in-view',
-      title: 'With the map scrolled to its last station, the overview, the alarm, OEE and output stay in view beside it, the rest of the figures scroll in their own column, and in a window 1,000 px wide the next step is whole',
+      title: 'With the map scrolled to its last station, the overview, the alarm, OEE and output stay in view beside it, the rest of the figures scroll in their own column, and in a window 1,000 px wide the next step is whole and what the view is for has nothing to scroll',
       run: async ({ page, expect }) => {
         const last = station(page, 'Final inspection');
         await last.scrollIntoViewIfNeeded();
@@ -147,6 +147,9 @@ export const plant: Journey = {
         await page.setViewportSize({ width: 1000, height: 800 });
         await expect(nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' })).toBeInViewport({ ratio: 1 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'page width past the window').toBe(0);
+        // The sentence on what the view is for wraps onto more rows in this window than in the wide one. Its part is as
+        // tall as they are, so none of it is left to scroll to.
+        await expect.poll(() => purpose(page).evaluate(part => part.scrollHeight - part.clientHeight), { message: 'What this view is for, left to scroll' }).toBe(0);
         await page.setViewportSize(size);
       },
     },
