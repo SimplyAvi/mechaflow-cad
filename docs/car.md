@@ -253,7 +253,7 @@ With the brake and the accelerator held together for 1 s, the controller cuts th
 
 ### The automatic run
 
-**Run WLTC automatically** stands the car in neutral with the engine idling, then drives the WLTC class 3b in the gear the fuel step chose for each second. A gear change holds the clutch down for 0.3 s of its 0.5 s, moves the lever halfway through and lets the clutch out over the rest; pulling away, the clutch slips while the engine gives what the speed wanted takes. It closes a gap to the cycle's speed over 1 s, at no more than 3 m/s². Standing, it holds the brake 30 % down. Any pedal, the lever, a cruise control button or Start hands the car to the driver, and the controller's log says how far into the cycle and at what speed.
+**Run WLTC automatically** stands the car in neutral with the engine idling, then drives the WLTC class 3b in the gear the fuel step chose for each second. A gear change holds the clutch down for 0.3 s of its 0.5 s, moves the lever halfway through and lets the clutch out over the rest; pulling away, the clutch slips while the engine gives what the speed wanted takes. It closes a gap to the cycle's speed over 1 s, at no more than 3 m/s². Standing, it holds the brake 30 % down. Any pedal, the lever, a cruise control button or Start, once the engine has stopped, hands the car to the driver, and the controller's log says how far into the cycle and at what speed.
 
 Driven to its end, the run falls at most 3 km/h behind the cycle, never stalls and takes 5.56 L/100 km: 3.1 % more than the fuel step's 5.39. The fuel step drives each second exactly, with no clutch slip pulling away, no time on gear changes and no lag behind the cycle's speed.
 
