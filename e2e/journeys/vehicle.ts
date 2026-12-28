@@ -646,7 +646,8 @@ const partsModel: Step = {
     await expect(model).toContainText('Iridium spark plug');
     const engine = await litInModel(lab);
     expect([engine.system, engine.elsewhere]).toEqual(['engine', 0]);
-    expect(engine.lit).toBeGreaterThan(0);
+    // The engine is two blocks, its block and its head, and each shows three faces from where the model starts.
+    expect(engine.faces).toBe(2 * 3);
     expect(engine.lit).toBe(engine.faces);
 
     // The pick stays in the other view, where the keyboard picks a brake line.
