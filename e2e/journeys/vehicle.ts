@@ -310,10 +310,10 @@ export const openCarLab = async ({ page, expect }: StepContext): Promise<Locator
 export const figuresIn = (scope: Locator): Promise<Record<string, string>> => scope.locator('dt').evaluateAll(terms => Object.fromEntries(terms.map(term =>
   [term.textContent!.trim(), term.nextElementSibling!.firstChild!.textContent!.trim()])));
 /** The numbers in a figure, in the order they read: "154 N·m at 4,750 rpm" is 154 and 4750. */
-export const numbersIn = (shown: string): number[] => shown.replace(/,/g, '').match(/\d+(\.\d+)?/g)!.map(Number);
-export const numberIn = (shown: string): number => numbersIn(shown)[0];
+const numbersIn = (shown: string): number[] => shown.replace(/,/g, '').match(/\d+(\.\d+)?/g)!.map(Number);
+const numberIn = (shown: string): number => numbersIn(shown)[0];
 
-export type EngineView = 'Design sheet' | 'Cycle' | 'Curves and efficiency map';
+type EngineView = 'Design sheet' | 'Cycle' | 'Curves and efficiency map';
 export const engineView = (lab: Locator, view: EngineView): Locator => lab.getByRole('tablist', { name: 'Engine views' }).getByRole('tab', { name: view, exact: true });
 /** A new car in the car lab, at the Engine step, on one of its views. */
 const openEngineView = async (context: StepContext, view: EngineView): Promise<Locator> => {
@@ -333,7 +333,7 @@ const simulated = async ({ expect }: StepContext, card: Locator): Promise<void> 
 
 interface ScreenLine { system: string; number: string; name: string; quantity: number; lineKg: number; material: string; process: string; source: string }
 
-export type TableView = 'Structured' | 'Flattened';
+type TableView = 'Structured' | 'Flattened';
 export const tableView = (lab: Locator, view: TableView): Locator => lab.getByRole('group', { name: 'Table view' }).getByRole('button', { name: view, exact: true });
 /** The search of the parts list. Its description is the line under it that says how many lines are left and in what order. */
 export const partSearch = (lab: Locator): Locator => lab.getByRole('searchbox', { name: 'Find a part, number or material' });
@@ -1483,7 +1483,7 @@ const topSpeed: Step = {
 
 /* Fuel on drive cycles. */
 
-export type CycleName = 'WLTC class 3b' | 'EPA city (UDDS)' | 'EPA highway (HWFET)';
+type CycleName = 'WLTC class 3b' | 'EPA city (UDDS)' | 'EPA highway (HWFET)';
 export const cycleButton = (lab: Locator, name: CycleName): Locator =>
   lab.getByRole('group', { name: 'Drive cycle' }).getByRole('button', { name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`) });
 export const traceCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Speed and fuel over the cycle', exact: true });
@@ -1882,7 +1882,7 @@ export const vehicle: Journey = {
 
 export const cluster = (lab: Locator): Locator => lab.getByRole('region', { name: 'Instrument cluster' });
 /** The cluster's readout by its terms: speed, cruise control, gear, engine speed, fuel use now and coolant. */
-export const readout = (lab: Locator): Promise<Record<string, string>> => lab.locator('dl[aria-label="Cluster readout"] > div').evaluateAll(items =>
+const readout = (lab: Locator): Promise<Record<string, string>> => lab.locator('dl[aria-label="Cluster readout"] > div').evaluateAll(items =>
   Object.fromEntries(items.map(item => [item.querySelector('dt')!.textContent!.trim(), item.querySelector('dd')!.textContent!.trim()])));
 export const reading = async (lab: Locator, term: string): Promise<string> => (await readout(lab))[term]!;
 /** The speed the cluster reads, in its own unit. */
@@ -1899,7 +1899,7 @@ export const controllerLog = (lab: Locator): Locator => lab.getByRole('log', { n
 export const storedCodes = (lab: Locator): Locator => lab.getByRole('list', { name: 'Stored trouble codes' }).getByRole('listitem');
 /** What a refused move says beside the controls. */
 const controlsNotice = (lab: Locator): Locator => lab.getByRole('region', { name: 'Controls' }).getByRole('status');
-const going = (lab: Locator): Locator => lab.locator('.car-lab-going');
+export const going = (lab: Locator): Locator => lab.locator('.car-lab-going');
 /** How long a drive's clock is given to reach a state, in ms: seconds of simulated driving at 60 times real time, or a few at 10 times. */
 export const DRIVE_WAIT_MS = 15_000;
 
@@ -2251,7 +2251,7 @@ const driveNarrow: Step = {
 
 /* Servicing the car from the Service step, which reads the drive of the Drive it step. */
 
-export const troubleCodes = (lab: Locator): Locator => lab.getByRole('region', { name: 'Trouble codes', exact: true });
+const troubleCodes = (lab: Locator): Locator => lab.getByRole('region', { name: 'Trouble codes', exact: true });
 export const codesRead = (lab: Locator): Locator => lab.getByRole('list', { name: 'Trouble codes read' }).getByRole('listitem');
 const controllerStatus = (lab: Locator): Promise<Record<string, string>> => figuresIn(lab.locator('dl[aria-label="Engine controller status"]'));
 export const freezeFrame = (lab: Locator): Locator => lab.locator('dl[aria-label="Freeze frame"]');

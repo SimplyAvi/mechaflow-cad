@@ -13,9 +13,8 @@ import { beat, cut, type } from '../film';
  * in one place. */
 export {
   allParts, carLabStep, carModel, clearCodes, clearedNote, clockButton, cluster, codesRead, controllerLog, cruiseButton, cycleButton, cycleMapCard,
-  DRIVE_WAIT_MS, dragCard, engineView, expectTicked, faultButton, figuresIn, freezeFrame, fuelFigures, gearCard, goToStep, labLine, labTab,
-  lineRows, litLights, MAP_WAIT_MS, nextVisit, odometer, partSearch, partsOf, pedal, reading, schedule, storedCodes, systemRow, tableView,
-  traceCard, tryItems, tryList,
+  DRIVE_WAIT_MS, dragCard, engineView, expectTicked, faultButton, figuresIn, flattenedLines, freezeFrame, fuelFigures, gearCard, going, labLine,
+  lineRows, litLights, nextVisit, odometer, partSearch, partsOf, pedal, reading, storedCodes, systemRow, tableView, traceCard, tryList,
 } from '../../journeys/vehicle';
 
 /* Bringing a control into view smoothly and pacing a press to its sentence are the car-plant series' helpers, kept there. */
@@ -77,10 +76,10 @@ export const whenSimulated = ({ expect }: StepContext, card: Locator): Promise<v
 
 /**
  * Moves a slider a key press at a time, so the film shows it travel, until it reads `to`: its value, or the words it reads
- * out. It is spread over about `seconds`; a test run presses without pausing. After 400 presses the step fails, so a
+ * out, which it presses up toward. It is spread over about `seconds`; a test run presses without pausing. After 400 presses the step fails, so a
  * target the slider cannot reach is not pressed toward forever.
  */
-export async function slide(page: Page, slider: Locator, to: number | string, { seconds = 1.5, key }: { seconds?: number; key?: 'ArrowRight' | 'ArrowLeft' } = {}): Promise<void> {
+export async function slide(page: Page, slider: Locator, to: number | string, { seconds = 1.5 } = {}): Promise<void> {
   const read = (): Promise<{ value: number; text: string }> => slider.evaluate((element) => ({
     value: Number((element as HTMLInputElement).value ?? element.getAttribute('aria-valuenow')),
     text: element.getAttribute('aria-valuetext') ?? (element as HTMLInputElement).value,
@@ -92,7 +91,7 @@ export async function slide(page: Page, slider: Locator, to: number | string, { 
   await slider.hover();
   await slider.focus();
   const start = await read();
-  const toward = key ?? (typeof to === 'number' && to < start.value ? 'ArrowLeft' : 'ArrowRight');
+  const toward = typeof to === 'number' && to < start.value ? 'ArrowLeft' : 'ArrowRight';
   let presses = 0;
   const pause = (count: number): number => Math.max(25, seconds * 1000 / Math.max(count, 1));
   const expected = typeof to === 'number' ? Math.abs(to - start.value) / Number(await slider.evaluate((element) => (element as HTMLInputElement).step || '1')) : 12;

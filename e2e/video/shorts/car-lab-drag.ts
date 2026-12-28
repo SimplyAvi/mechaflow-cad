@@ -55,6 +55,7 @@ export const carLabDrag: Actions = {
       expect([feature.Feature, feature['Its drag coefficient'], feature['Front wheels'], feature['Rear wheels']])
         .toEqual(['Wheels and arches', '0.0897', 'Fender doesn\'t cover side', 'Fender doesn\'t cover side']);
       await expect(picked(lab(page))).toContainText('30 % of the car’s');
+      await expect(picked(lab(page)).getByText('adds 0.0449', { exact: true })).toHaveCount(2);
       await say(page, 3);
       await bring(page, beside(lab(page)));
     },

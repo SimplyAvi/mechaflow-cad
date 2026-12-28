@@ -4,7 +4,7 @@
 import type { Locator } from '@playwright/test';
 import { sentence, type Actions } from '../film';
 import {
-  bring, carLabStep, clockButton, cluster, controllerLog, cruiseButton, DRIVE_WAIT_MS, expectStatus, expectTicked, faultButton, lab,
+  bring, carLabStep, clockButton, cluster, controllerLog, cruiseButton, DRIVE_WAIT_MS, expectStatus, expectTicked, faultButton, going, lab,
   labLine, litLights, openLab, openStep, pedal, pointAtStep, reading, say, whenSimulated,
 } from './car-lab';
 
@@ -32,7 +32,7 @@ export const carLabDrive: Actions = {
     check: async (context) => {
       const { page, expect } = context;
       await expect(carLabStep(lab(page), 'Drive it')).toHaveAttribute('aria-current', 'step');
-      await expect(lab(page).locator('.car-lab-going')).toContainText('cruise control is holding 100 km/h in 6th at about 2,400 rpm');
+      await expect(going(lab(page))).toContainText('cruise control is holding 100 km/h in 6th at about 2,400 rpm');
       expect([await reading(lab(page), 'Speed'), await reading(lab(page), 'Cruise control'), await reading(lab(page), 'Gear')]).toEqual(['100 km/h', 'Cruise 100', '6']);
       await expect(clockButton(lab(page), 'Real time')).toHaveAttribute('aria-pressed', 'true');
       await expectStatus(context, 'step 5 of 6: Drive it', 0, 3);

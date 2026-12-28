@@ -5,8 +5,8 @@
 import type { Locator } from '@playwright/test';
 import { sentence, type Actions } from '../film';
 import {
-  bring, carLabStep, engineView, expectStatus, expectTicked, figuresIn, lab, labLine, openLab, openStep, pointAtStep, say, slide, tryList,
-  whenSimulated,
+  bring, carLabStep, engineView, expectStatus, expectTicked, figuresIn, going, lab, labLine, openLab, openStep, pointAtStep, say, slide,
+  tryList, whenSimulated,
 } from './car-lab';
 
 const timing = (scope: Locator): Locator => scope.getByRole('figure', { name: /Intake open/ });
@@ -20,6 +20,7 @@ const map = (scope: Locator): Locator => scope.getByRole('region', { name: 'Effi
 const mapSlider = (scope: Locator, name: 'Engine speed' | 'Torque'): Locator => map(scope).getByRole('slider', { name: new RegExp(`^${name}`) });
 const operatingPoint = (scope: Locator): Locator => map(scope).locator('dl[aria-label="The engine at the operating point"]');
 const peaks = (scope: Locator): Locator => curves(scope).locator('dl[aria-label="Peaks beside their targets"]');
+const bestPoint = (scope: Locator): Locator => map(scope).locator('dl[aria-label="Best point beside its target"]');
 
 export const carLabEngine: Actions = {
   'car-engine-open': {
@@ -31,7 +32,7 @@ export const carLabEngine: Actions = {
       await say(page, 1);
       await bring(page, lab(page).getByRole('region', { name: 'Cylinders and crank', exact: true }));
       await say(page, 2);
-      await bring(page, lab(page).locator('.car-lab-going'));
+      await bring(page, going(lab(page)));
       await say(page, 3);
       await bring(page, lab(page).getByRole('tablist', { name: 'Engine views' }));
       await bring(page, tryList(lab(page)));
@@ -40,7 +41,7 @@ export const carLabEngine: Actions = {
       const { page, expect } = context;
       await expect(carLabStep(lab(page), 'Engine')).toHaveAttribute('aria-current', 'step');
       await expect(engineView(lab(page), 'Design sheet')).toHaveAttribute('aria-selected', 'true');
-      await expect(lab(page).locator('.car-lab-going')).toContainText('4 cylinders of 79 mm bore and 81.5 mm stroke make 1,598 cm³');
+      await expect(going(lab(page))).toContainText('4 cylinders of 79 mm bore and 81.5 mm stroke make 1,598 cm³');
       await expectStatus(context, 'step 2 of 6: Engine', 0, 2);
     },
   },
@@ -162,7 +163,7 @@ export const carLabEngine: Actions = {
       const { page, expect } = context;
       const point = await figuresIn(operatingPoint(lab(page)));
       expect([point['Engine speed'], point.Torque, point['Brake efficiency']]).toEqual(['2,500 rpm', '135 N·m', '35.1 %']);
-      await expect(map(lab(page)).locator('dl[aria-label="Best point beside its target"]')).toContainText('The target was 36 %.');
+      await expect(bestPoint(lab(page))).toContainText('The target was 36 %.');
       await expectTicked(context, lab(page), [true, true, false]);
       await expect(carLabStep(lab(page), 'Engine')).toHaveAccessibleName(/, done/);
       await expect(labLine(page).filter({ hasText: /steps done$/ })).toHaveText('1 of 6 steps done');
@@ -184,6 +185,7 @@ export const carLabEngine: Actions = {
       const { page, expect } = context;
       const point = await figuresIn(operatingPoint(lab(page)));
       expect([point['Engine speed'], point.Torque, point['Brake efficiency'], point['Fuel for each kWh']]).toEqual(['2,000 rpm', '50 N·m', '28.2 %', '309 g/kWh']);
+      await expect(bestPoint(lab(page))).toContainText('248 g/kWh');
       await expectTicked(context, lab(page), [true, true, true]);
       await expectStatus(context, 'step 2 of 6: Engine', 3, 3);
     },

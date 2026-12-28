@@ -3,7 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { beat, sentence, type Actions } from '../film';
 import {
-  bring, carLabStep, cycleButton, cycleMapCard, expectStatus, expectTicked, figuresIn, fuelFigures, lab, labLine, openLab, openStep,
+  bring, carLabStep, cycleButton, cycleMapCard, expectStatus, expectTicked, figuresIn, fuelFigures, going, lab, labLine, openLab, openStep,
   pointAtStep, say, slide, traceCard, tryList, whenSimulated,
 } from './car-lab';
 
@@ -44,14 +44,14 @@ export const carLabFuel: Actions = {
       await openStep(lab(page), 'Fuel on drive cycles');
       await whenSimulated(context, cycleMapCard(lab(page)));
       await say(page, 1);
-      await bring(page, lab(page).locator('.car-lab-going'));
+      await bring(page, going(lab(page)));
       await say(page, 3);
       await bring(page, fuelFigures(lab(page), 'WLTC class 3b'));
     },
     check: async (context) => {
       const { page, expect } = context;
       await expect(carLabStep(lab(page), 'Fuel on drive cycles')).toHaveAttribute('aria-current', 'step');
-      await expect(lab(page).locator('.car-lab-going')).toContainText('The gear for each second follows the UN rule test drivers use');
+      await expect(going(lab(page))).toContainText('The gear for each second follows the UN rule test drivers use');
       expect((await figuresIn(fuelFigures(lab(page), 'WLTC class 3b')))['Fuel use']).toBe('5.4 L/100 km');
       await expectStatus(context, 'step 4 of 6: Fuel on drive cycles', 0, 3);
     },

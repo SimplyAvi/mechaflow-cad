@@ -8,8 +8,8 @@ import { parseCsv } from '../../../src/csv';
 import { documentCommand } from '../../journeys/shared';
 import { sentence, type, type Actions } from '../film';
 import {
-  allParts, bring, carLabStep, carModel, expectInOwnTab, expectStatus, expectTicked, lab, labLine, lineRows, openLab, partSearch, partsOf,
-  pointAtItem, pointAtStep, say, systemRow, tableView, tryList,
+  allParts, bring, carLabStep, carModel, expectInOwnTab, expectStatus, expectTicked, flattenedLines, going, lab, labLine, lineRows, openLab,
+  partSearch, partsOf, pointAtItem, pointAtStep, say, systemRow, tableView, tryList,
 } from './car-lab';
 
 const decision = (scope: Locator, topic: string): Locator =>
@@ -39,15 +39,15 @@ export const carLabParts: Actions = {
   'car-parts-guide': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await lab(page).locator('.car-lab-going').hover();
+      await going(lab(page)).hover();
       await say(page, 2);
       await tryList(lab(page)).hover();
       await say(page, 3);
       await labLine(page).filter({ hasText: /^Try this: / }).hover();
     },
     check: async ({ page, expect }) => {
-      await expect(lab(page).locator('.car-lab-going')).toContainText('the parts list adds up 251 lines, 517 pieces, to a 1,171 kg curb mass');
-      await expect(lab(page).locator('.car-lab-going')).toContainText('79.2 kg under the 1,250 kg budget');
+      await expect(going(lab(page))).toContainText('the parts list adds up 251 lines, 517 pieces, to a 1,171 kg curb mass');
+      await expect(going(lab(page))).toContainText('79.2 kg under the 1,250 kg budget');
       await expect(tryList(lab(page)).getByText(/^\d+ of \d+ done$/)).toHaveText('0 of 5 done');
     },
   },
@@ -109,9 +109,8 @@ export const carLabParts: Actions = {
     check: async (context) => {
       const { page, expect } = context;
       await expect(lineSort(lab(page))).toHaveAttribute('aria-sort', 'descending');
-      const first = lineRows(allParts(lab(page))).first();
-      await expect(first).toContainText('Body side outer panel');
-      await expect(first).toContainText('56');
+      const [heaviest] = await flattenedLines(lab(page));
+      expect([heaviest.name, heaviest.lineKg]).toEqual(['Body side outer panel', 56]);
       await expectTicked(context, lab(page), [true, true, true, false, false]);
     },
   },
