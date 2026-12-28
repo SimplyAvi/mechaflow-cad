@@ -122,9 +122,11 @@ export const soapMaintenance: Actions = {
       const planned = panel(page).getByRole('region', { name: 'Planned maintenance' });
       const store = panel(page).getByRole('region', { name: 'Spare parts' });
       await sentence(page, 0, 0);
-      await bring(page, planned.getByRole('heading', { name: 'Planned maintenance' }));
+      // Scrolled to the label heads' row, near the table's end, so the tasks above it are in view while the words
+      // describe them; scrolled to the heading, the table came into view only as the sentence ended.
+      await bring(page, planned.getByRole('row').filter({ hasText: 'Calibrate the sensors' }), (row) => row.getByRole('cell').first().hover());
       await say(page, 1);
-      await bring(page, planned.getByRole('row').filter({ hasText: 'Calibrate the sensors' }));
+      await planned.getByRole('row').filter({ hasText: 'Calibrate the sensors' }).hover();
       await say(page, 2);
       await planned.getByText(/^Each task falls due/).hover();
       await say(page, 3);
