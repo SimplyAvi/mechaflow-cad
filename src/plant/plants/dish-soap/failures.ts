@@ -1,7 +1,8 @@
 /* How the dish soap plant's machines fail. Every failure mode and every planned task comes from the machine's data
- * sheet (sheets/), so the sheet a person reads and the failure the engine runs are one list: a mode whose sheet gives
- * a condition reading with numbers becomes a reading that trends toward its warning, alarm and trip; a jam becomes a
- * stop an operator clears; every other mode happens at random, at a mean time between failures set by its kind.
+ * sheet (sheets/), so the sheet a person reads and the failure the engine runs are one list: a mode of a kind that
+ * wears (`cause: 'trend'` below) whose sheet gives a condition reading with numbers becomes a reading that trends toward
+ * its warning, alarm and trip; a jam becomes a stop an operator clears; every other mode happens at random, at a mean
+ * time between failures set by its kind, and the levels its sheet gives are shown there but not trended.
  * What a sheet does not give (how long a part lasts, how long a repair takes, which spare it uses) is an estimate
  * set by the kind of failure, and says so. See docs/dish-soap-plant.md, "Failures, signals and repairs". */
 import type {
