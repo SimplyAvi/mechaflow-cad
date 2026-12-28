@@ -14,11 +14,11 @@ export const DEFAULT_UNIT_SYSTEM: UnitSystem = 'metric';
 
 export const isUnitSystem = (value: unknown): value is UnitSystem => value === 'metric' || value === 'us';
 
-export type Quantity = 'length' | 'area' | 'volume' | 'mass' | 'density' | 'force' | 'torque' | 'stress' | 'temperature' | 'temperatureRise' | 'current' | 'voltage' | 'power' | 'acceleration' | 'distance';
+export type Quantity = 'length' | 'area' | 'volume' | 'mass' | 'density' | 'force' | 'torque' | 'stress' | 'stiffness' | 'temperature' | 'temperatureRise' | 'current' | 'voltage' | 'power' | 'acceleration' | 'distance';
 
 /** What a value of each quantity is stored in. */
 export const stored: Readonly<Record<Quantity, string>> = {
-  length: 'mm', area: 'mm²', volume: 'mm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', temperatureRise: '°C', current: 'A', voltage: 'V', power: 'W', acceleration: 'm/s²', distance: 'km',
+  length: 'mm', area: 'mm²', volume: 'mm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', stiffness: 'N/m', temperature: '°C', temperatureRise: '°C', current: 'A', voltage: 'V', power: 'W', acceleration: 'm/s²', distance: 'km',
 };
 
 interface Unit {
@@ -96,6 +96,10 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
     psi: unit('psi', PSI, ['lbf/in2', 'lb/in2', 'poundspersquareinch']),
     ksi: unit('ksi', PSI * 1000, ['kpsi']),
   },
+  stiffness: {
+    'N/m': unit('N/m', 1, ['newtonpermeter', 'newtonspermeter', 'newtonpermetre', 'newtonspermetre']),
+    'lbf/in': unit('lbf/in', POUND_FORCE / (INCH / 1000), ['lb/in', 'lbs/in', 'poundsperinch']),
+  },
   temperature: {
     '°C': unit('°C', 1, ['c', 'degc', 'celsius', 'centigrade', '℃']),
     '°F': unit('°F', 5 / 9, ['f', 'degf', 'fahrenheit', '℉'], -32 * 5 / 9),
@@ -134,8 +138,8 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
 
 /** The unit a figure is read in when nothing says otherwise: the one on a field's label. */
 const base: Readonly<Record<UnitSystem, Readonly<Record<Quantity, string>>>> = {
-  metric: { length: 'mm', area: 'mm²', volume: 'cm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', temperatureRise: '°C', current: 'A', voltage: 'V', power: 'W', acceleration: 'm/s²', distance: 'km' },
-  us: { length: 'in', area: 'in²', volume: 'in³', mass: 'lb', density: 'lb/in³', force: 'lbf', torque: 'lbf·in', stress: 'psi', temperature: '°F', temperatureRise: '°F', current: 'A', voltage: 'V', power: 'W', acceleration: 'ft/s²', distance: 'mi' },
+  metric: { length: 'mm', area: 'mm²', volume: 'cm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', stiffness: 'N/m', temperature: '°C', temperatureRise: '°C', current: 'A', voltage: 'V', power: 'W', acceleration: 'm/s²', distance: 'km' },
+  us: { length: 'in', area: 'in²', volume: 'in³', mass: 'lb', density: 'lb/in³', force: 'lbf', torque: 'lbf·in', stress: 'psi', stiffness: 'lbf/in', temperature: '°F', temperatureRise: '°F', current: 'A', voltage: 'V', power: 'W', acceleration: 'ft/s²', distance: 'mi' },
 };
 
 /** The units a value is shown in as it grows: each is used from its `from`, in stored units. */
@@ -149,6 +153,7 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     force: [['N', 0], ['kN', 10_000]],
     torque: [['N·m', 0]],
     stress: [['MPa', 0], ['GPa', 1000]],
+    stiffness: [['N/m', 0]],
     temperature: [['°C', -Infinity]],
     temperatureRise: [['°C', 0]],
     current: [['mA', 0], ['A', 0.1]],
@@ -166,6 +171,7 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     force: [['lbf', 0]],
     torque: [['lbf·in', 0], ['lbf·ft', 100 * LBF_IN]],
     stress: [['psi', 0]],
+    stiffness: [['lbf/in', 0]],
     temperature: [['°F', -Infinity]],
     temperatureRise: [['°F', 0]],
     current: [['mA', 0], ['A', 0.1]],
@@ -403,7 +409,7 @@ export const US_CUSTOMARY: Units = unitsFor('us');
 const proseUnits: ReadonlyArray<readonly [string, Quantity, string?]> = [
   ['kg/m³', 'density'], ['g/cm³', 'density'], ['m/s²', 'acceleration'], ['N·m', 'torque'], ['N·mm', 'torque'], ['Nm', 'torque'],
   ['km', 'distance'], ['mm²', 'area'], ['cm²', 'area'], ['m²', 'area'], ['mm³', 'volume'], ['cm³', 'volume'],
-  ['MPa', 'stress'], ['GPa', 'stress'], ['kPa', 'stress'], ['N/mm²', 'stress', 'MPa'], ['kN', 'force'], ['N', 'force'],
+  ['MPa', 'stress'], ['GPa', 'stress'], ['kPa', 'stress'], ['N/mm²', 'stress', 'MPa'], ['N/m', 'stiffness'], ['kN', 'force'], ['N', 'force'],
   ['kg', 'mass'], ['g', 'mass'], ['°C', 'temperature'], ['mm', 'length'], ['cm', 'length'], ['m', 'length'],
 ];
 const proseQuantity = new Map(proseUnits.map(([symbol, quantity, as]) => [symbol, { quantity, as: as ?? symbol }]));
