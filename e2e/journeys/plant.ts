@@ -592,7 +592,7 @@ export const plant: Journey = {
         // Each tests their own repair. Sam tests first, and the cap order then waits for Grace's test: nobody is offered
         // the approval until both are tested, and one approval restarts the station and closes both work orders.
         await takeAs(context, /^Test Respot line after the repair: a job for Sam Ortiz/, 'Sam Ortiz', 'Test Respot line after the repair');
-        const testWait = `Tested; waiting for Grace Kim to test ${servoId} before a team leader or supervisor approves the restart.`;
+        const testWait = `Tested; waiting for Grace Kim to test ${servoId} before the restart is approved.`;
         await expect(caps).toContainText(testWait);
         await expect(stage(caps, 'Restart approved')).toHaveAttribute('aria-current', 'step');
         await expect(guidance(page)).toContainText(testWait);

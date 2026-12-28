@@ -96,7 +96,7 @@ export function orderProgress(sim: Simulation, order: WorkOrder): string {
     case 'verified': {
       const waits = approvalWaits(sim, order);
       return waits.length
-        ? `Tested; waiting for ${listWords(waits)} before a team leader or supervisor approves the restart.`
+        ? `Tested; waiting for ${listWords(waits)} before the restart is approved.`
         : 'Tested; waiting for a team leader or supervisor to approve the restart.';
     }
     case 'closed': return `Closed at ${clockAt(sim, order.closedAt ?? sim.now)}.`;

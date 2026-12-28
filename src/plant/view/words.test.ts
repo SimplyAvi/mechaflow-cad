@@ -118,7 +118,7 @@ describe('where a repair has got to', () => {
     expect(perform(sim, 'grace', 'unlock', at(servo)).ok).toBe(true);
     expect(perform(sim, 'sam', 'verify', at(caps)).ok).toBe(true);
 
-    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0002 before a team leader or supervisor approves the restart.');
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0002 before the restart is approved.');
     expect(steps(sim, caps).underWay).toEqual(['Restart approved']);
     expect(stepsAt(sim, [caps, servo])).toEqual(['verify WO-0002 by grace']);
 
@@ -145,7 +145,7 @@ describe('where a repair has got to', () => {
     advance(sim, sim.now + 240);
     expect(perform(sim, 'grace', 'lock', at(servo)).ok).toBe(true);
 
-    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0002 before a team leader or supervisor approves the restart.');
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0002 before the restart is approved.');
     expect(stepsAt(sim, [caps, servo])).toEqual(['repair WO-0002 by grace']);
   });
 
@@ -178,7 +178,7 @@ describe('where a repair has got to', () => {
     for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
     expect(perform(sim, 'grace', 'lock', at(second)).ok).toBe(true);
 
-    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0003 before a team leader or supervisor approves the restart.');
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0003 before the restart is approved.');
   });
 
   // Intent: a tested work order whose cell's guard is open names the guard it waits for, not a team leader or supervisor
@@ -195,7 +195,7 @@ describe('where a repair has got to', () => {
     for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'sam', action, target).ok).toBe(true);
     expect(perform(sim, 'priya', 'open-guard', target).ok).toBe(true);
 
-    expect(orderProgress(sim, order)).toBe('Tested; waiting for the guard to be shut before a team leader or supervisor approves the restart.');
+    expect(orderProgress(sim, order)).toBe('Tested; waiting for the guard to be shut before the restart is approved.');
     expect(pendingSteps(sim).filter(step => step.target.station === 'framing' && step.action !== 'acknowledge').map(step => step.action)).toEqual(['close-guard']);
 
     expect(perform(sim, 'priya', 'close-guard', target).ok).toBe(true);
