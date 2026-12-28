@@ -594,7 +594,7 @@
       {
         "id": "soap-called",
         "title": "A sign a person notices",
-        "narration": "Not every sign comes from a sensor. Back as the operator, open the mixer's station and ask for help. Pick what looks wrong, and say what you saw. Here, it's a knocking noise from the gearbox. Call maintenance, and it becomes a work order. Now switch to Marta, the technician. She sees it on her list, called by the operator. It names the agitator gearbox the operator picked.",
+        "narration": "Not every sign comes from a sensor. Back as the operator, open the mixer's station and ask for help. Pick what looks wrong, and say what you saw. Here, it's a knocking noise from the agitator. Call maintenance, and it becomes a work order. Now switch to Marta, the technician. She sees it on her list, called by the operator. It names the agitator gearbox the operator picked.",
         "expected": "Inés Duarte called maintenance to A-321 agitator at M-321 main mixer with A knocking noise, and Marta Lindqvist's Work orders tab lists it as Called by Inés Duarte."
       }
     ]
