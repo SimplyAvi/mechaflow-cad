@@ -86,10 +86,17 @@ describe('sorting the flattened parts list', () => {
     }
   });
 
-  it('sorts names without regard to letter case and reads the numbers in them as numbers', () => {
+  it('sorts names from A to Z, the one that starts with a number first', () => {
     const byName = sorted(lines, { key: 'name', descending: false });
     expect(byName[0]!.part.name).toBe('12 V battery, 60 Ah, AGM for stop-start');
     expect(byName.at(-1)!.part.name).toBe('Windshield');
+  });
+
+  it('reads a number in a word as a number: nylon 6 comes before nylon 12', () => {
+    const materials = sorted(lines, { key: 'material', descending: false }).map(line => line.material);
+    // Read one character at a time, "Nylon 12" and "Nylon 46" would come before "Nylon 6".
+    expect([...new Set(materials)].filter(material => material.startsWith('Nylon')))
+      .toEqual(['Nylon 6, 30 percent glass fiber', 'Nylon 12', 'Nylon 46', 'Nylon 66, 35 percent glass fiber']);
   });
 
   it('leaves lines that tie in the order of the downloaded files', () => {
