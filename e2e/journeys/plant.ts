@@ -11,8 +11,9 @@ import type { Journey, StepContext } from '../gate/types';
  * role in a repair of their own, take another from its repair level step by step, look back over the shift on its
  * timeline, open a robot cell's guard, read the quality checks and figures, repair one station as two technicians in
  * turn and read whose repair, lock or test each work order waits for, in the list of work orders and on the repair
- * level, and which work order the overview's sentence is about, see what an administrator may not do, and come to the
- * screen as a technician just before the crew sends one, keeping the job until they hand back.
+ * level, and which work order the overview's sentence is about, see what an administrator may not do, come to the
+ * screen as a technician just before the crew sends one, keeping the job until they hand back, and acknowledge an alarm
+ * as the shift supervisor, reading the outcome whole under the technicians to send.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -713,6 +714,34 @@ export const plant: Journey = {
         await shift.getByRole('button', { name: 'Play' }).click();
         await expect(stage).not.toHaveText('Technician sent');
         await shift.getByRole('button', { name: 'Pause' }).click();
+      },
+    },
+    {
+      id: 'plant.next-step-whole',
+      title: 'A shift supervisor who acknowledges the framing alarm sees its outcome, every technician to send and the run button whole in the next step, in a 1,440 px and a 1,000 px window',
+      run: async ({ page, expect }) => {
+        // The supervisor's next step then holds a button per technician, the run button and the outcome at once, the
+        // tallest next step of the shift's first fault, with the outcome last.
+        await actAs(page, 'Dana Brooks, shift supervisor');
+        const shift = page.getByRole('toolbar', { name: 'Shift' });
+        await shift.getByRole('button', { name: 'Restart the shift' }).click();
+        await runUntilNeeded(page);
+        await nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' }).click();
+        const outcome = nextStep(page).getByRole('status');
+        await expect(outcome).toHaveText('Dana Brooks acknowledged A-0001: Framing station stopped: Framing gate, clamp cylinder failure.');
+        const send = nextStep(page).getByRole('group', { name: 'Send a technician to Framing station (WO-0001)' });
+        const whole = [
+          ...['Sam Ortiz', 'Grace Kim', 'Ravi Menon', 'Eva Lindqvist'].map(name => send.getByRole('button', { name: `Send ${name}` })),
+          nextStep(page).getByRole('button', { name: 'Run until something new needs you' }),
+          outcome,
+        ];
+        // Half of a 1,920 px screen as well, where the narrower part wraps the outcome onto more lines.
+        const size = page.viewportSize()!;
+        for (const viewport of [size, { width: 1000, height: 800 }]) {
+          await page.setViewportSize(viewport);
+          for (const part of whole) await expect(part, `${viewport.width} px window`).toBeInViewport({ ratio: 1 });
+        }
+        await page.setViewportSize(size);
       },
     },
   ],
