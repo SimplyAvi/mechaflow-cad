@@ -49,6 +49,19 @@ const otherLocks = (sim: Simulation, order: WorkOrder): string[] =>
     return `${personOf(sim, lock.person).name}'s lock${job ? ` (${job.id})` : ''}`;
   });
 
+/** What the restart approval of a tested work order still waits for, as pendingSteps offers it: every other repair at
+ * the station tested, and the guard shut. A lock still on the station is always the lock of another repair there that
+ * is not tested yet, since a technician locks out only for their own work order and the approval needs every lock off. */
+const approvalWaits = (sim: Simulation, order: WorkOrder): string[] => {
+  const run = sim.stations[order.station];
+  const untested = sim.workOrders.filter(other => other !== order && other.station === order.station && other.kind !== 'jam'
+    && (other.state === 'repaired' || run.locks.some(lock => lock.person === other.assignee)));
+  return [
+    ...untested.map(other => `${other.assignee ? personOf(sim, other.assignee).name : 'a technician'} to test ${other.id}`),
+    ...(run.guardOpen ? ['the guard to be shut'] : []),
+  ];
+};
+
 /** Where a work order has got to and who has it, in one sentence. */
 export function orderProgress(sim: Simulation, order: WorkOrder): string {
   const who = order.assignee ? personOf(sim, order.assignee).name : null;
@@ -79,7 +92,12 @@ export function orderProgress(sim: Simulation, order: WorkOrder): string {
       const held = otherLocks(sim, order);
       return held.length ? `Repaired; waiting for ${listWords(held)} to come off before ${who} tests it.` : `Repaired and unlocked; ${who} tests it next.`;
     }
-    case 'verified': return 'Tested; waiting for a team leader or supervisor to approve the restart.';
+    case 'verified': {
+      const waits = approvalWaits(sim, order);
+      return waits.length
+        ? `Tested; waiting for ${listWords(waits)} before a team leader or supervisor approves the restart.`
+        : 'Tested; waiting for a team leader or supervisor to approve the restart.';
+    }
     case 'closed': return `Closed at ${clockAt(sim, order.closedAt ?? sim.now)}.`;
   }
 }

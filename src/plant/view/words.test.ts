@@ -105,6 +105,50 @@ describe('where a repair has got to', () => {
     expect(stepsAt(sim, [servo])).toEqual(['repair WO-0002 by grace']);
   });
 
+  // Intent: with two repairs at one station, a tested work order whose restart approval nobody is offered yet names the
+  // other repair's test it waits for; once both are tested, a team leader or supervisor is offered the approval.
+  it('says a tested work order waits for the other repair\'s test', () => {
+    const { sim, caps, servo } = twoRepairs();
+    const at = (order: WorkOrder) => ({ station: 'respot', workOrder: order.id });
+    expect(perform(sim, 'sam', 'repair', at(caps)).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+    expect(perform(sim, 'sam', 'unlock', at(caps)).ok).toBe(true);
+    expect(perform(sim, 'grace', 'repair', at(servo)).ok).toBe(true);
+    advance(sim, sim.now + 35 * 60);
+    expect(perform(sim, 'grace', 'unlock', at(servo)).ok).toBe(true);
+    expect(perform(sim, 'sam', 'verify', at(caps)).ok).toBe(true);
+
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0002 before a team leader or supervisor approves the restart.');
+    expect(steps(sim, caps).underWay).toEqual(['Restart approved']);
+    expect(stepsAt(sim, [caps, servo])).toEqual(['verify WO-0002 by grace']);
+
+    expect(perform(sim, 'grace', 'verify', at(servo)).ok).toBe(true);
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for a team leader or supervisor to approve the restart.');
+    expect(stepsAt(sim, [caps, servo])).toEqual(['approve-restart WO-0001', 'approve-restart WO-0002']);
+  });
+
+  // Intent: a tested work order whose cell's guard is open names the guard it waits for, not a team leader or supervisor
+  // who is offered no approval while it is open.
+  it('says a tested work order waits for an open guard to be shut', () => {
+    const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
+    advance(sim, 12 * 60 + 1);
+    const order = sim.workOrders.find(candidate => candidate.station === 'framing')!;
+    const target = { station: 'framing' };
+    expect(perform(sim, 'priya', 'dispatch', { ...target, technician: 'sam' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'repair'] as const) expect(perform(sim, 'sam', action, target).ok).toBe(true);
+    advance(sim, sim.now + 25 * 60);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'sam', action, target).ok).toBe(true);
+    expect(perform(sim, 'priya', 'open-guard', target).ok).toBe(true);
+
+    expect(orderProgress(sim, order)).toBe('Tested; waiting for the guard to be shut before a team leader or supervisor approves the restart.');
+    expect(pendingSteps(sim).filter(step => step.target.station === 'framing' && step.action !== 'acknowledge').map(step => step.action)).toEqual(['close-guard']);
+
+    expect(perform(sim, 'priya', 'close-guard', target).ok).toBe(true);
+    expect(orderProgress(sim, order)).toBe('Tested; waiting for a team leader or supervisor to approve the restart.');
+    expect(stepsAt(sim, [order])).toEqual([`approve-restart ${order.id}`]);
+  });
+
   // Intent: a repair by one technician waits at Lock off until their lock is off, then at Tested. The framing clamp
   // fails 720 s into the shift, at 06:12; sent a second later, 240 s on the way and 25 min repairing, the restart is
   // approved 2461 s in, at 06:41.
