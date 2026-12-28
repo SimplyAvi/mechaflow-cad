@@ -94,6 +94,7 @@ The captain asked for this work to go on without waiting for approval, so these 
 - Rise does not catch a knee giving way; Steady does. One band cannot be both loose for walking and tight enough to catch.
 - A wearer who stops part way up sits back with the cords on. Letting go part way up would ask more than their strength, so the tabs are for a cord doing harm.
 - Sitting down is taught with a small lean first, so the monitor can tell sitting down from a knee giving way.
+- A knee giving way is called only while the other knee is bent past 8° too, so a heel lifting to take a step raises no alert. That gives up the call for one knee buckling beside a straight leg. Standing up and sitting down bend both knees together, so every call made there is kept.
 - The interface follows the arm and hand standards' panels; no separate preview was made first.
 - The stairs show each leg's moments a kilogram beside the older adults' measured on the same stair, not a share of strength. The model's moments there run higher than people's, and even the older adults' knee moment going up is more than these wearers' knee strength, so a share of strength would read as failing where people manage.
 - The weaker knee is shown standing up and on the stairs with this fitting, unchanged. It does not stand up by itself, and fitting each cord to its own leg is left for later.
