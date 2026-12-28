@@ -248,4 +248,5 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
   - one station repaired by two technicians in turn, with the first repair's work order waiting for the other technician's lock once its own is off, in the list of work orders and on its repair level;
-  - what an administrator may not do.
+  - what an administrator may not do;
+  - a technician who comes to the screen just before the crew sends one, and keeps the job until they hand back.
