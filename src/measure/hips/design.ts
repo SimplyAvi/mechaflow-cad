@@ -329,9 +329,9 @@ function wearing(body: SideBody, parts: readonly Part[], behindHip: number): Sid
   return { ...body, segments };
 }
 
-/** The most a joint's moment reaches in a movement, N·m: the low back's, or a leg's at either side. */
 /** A sample's deeper bend of the two legs at a joint. */
 const deepestOf = (s: MoveSample, key: 'hip' | 'knee') => Math.max(s.legs[0][key], s.legs[1][key]);
+/** The most a joint's moment reaches in a movement, N·m: the low back's, or a leg's at either side. */
 const peak = (move: Move, key: 'kneeMoment' | 'hipMoment' | 'lumbarMoment') => Math.max(...move.samples.map(s => key === 'lumbarMoment' ? s.lumbarMoment : Math.max(s.legs[0][key], s.legs[1][key])));
 /** The most of each leg's own strength a movement asks of its knee and its hip without the suit, at whichever leg works hardest. */
 const bareShare = (move: Move, strength: Strength) => ({

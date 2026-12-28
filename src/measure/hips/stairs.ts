@@ -81,14 +81,6 @@ export function ankleOn(body: SideBody, plan: StairPlan, step: number): P2 {
   return [x, heightOf(plan.stair, plan.way, step) + body.ankle[1]];
 }
 
-/** The part of a level sole a step holds up, from behind to in front, m along the stair: going up a long heel may hang
- * over the nosing behind, going down long toes over the nosing ahead. */
-export function heldOn(body: SideBody, plan: StairPlan, step: number): [number, number] {
-  const ankle = ankleOn(body, plan, step)[0], { going, rises } = plan.stair;
-  const back = step === 0 ? -Infinity : (step - 1) * going, front = step === rises ? Infinity : step * going;
-  return [Math.max(back, ankle + body.foot.heel - body.ankle[0]), Math.min(front, ankle + body.foot.toe - body.ankle[0])];
-}
-
 /** Each foot's swings in turn, the legs taking turns, timed from the plan's pace. */
 export function swingsOf(plan: StairPlan): Swing[] {
   const { cycle, stance } = PACE[plan.way], swing = (1 - stance) * cycle, both = (stance - 0.5) * cycle;
