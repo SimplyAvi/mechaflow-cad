@@ -122,7 +122,7 @@ export const carPlantCells: Actions = {
       await sentence(page, 0, 0);
       await openCell(page, 'Framing station');
       await say(page, 1);
-      await key(page, 'Framing station').first().hover();
+      await bring(page, machine(page, '8 spot welding robots'));
       await say(page, 2);
       await bring(page, machine(page, '8 spot welding robots').getByRole('term').filter({ hasText: /^Welds per body$/ }));
       await say(page, 3);
@@ -158,17 +158,21 @@ export const carPlantCells: Actions = {
       await sentence(page, 0, 0);
       await openCell(page, 'Paint booth');
       await say(page, 1);
-      await key(page, 'Paint booth').first().hover();
-      await said(page, 0.42);
-      await key(page, 'Paint booth').nth(1).hover();
+      await bring(page, fact(page, 'Robots'));
       await say(page, 2);
+      await bring(page, machine(page, '8 exterior painting robots'));
+      await say(page, 3);
+      await bring(page, machine(page, '4 interior painting robots'));
+      await say(page, 4);
       await bring(page, section(page, 'Quality'));
     },
     check: async ({ page, expect }) => {
       await expect(fact(page, 'Robots')).toHaveText('12');
       await expect(key(page, 'Paint booth')).toHaveText([/^A8 exterior painting robots around the line/, /^B4 interior painting robots around the line/]);
       await expect(machine(page, '8 exterior painting robots').getByText(/^Model: /)).toHaveText(/^Model: ABB IRB 5500-22 FlexPainter, from /);
+      await expect(machine(page, '8 exterior painting robots')).toContainText('Spray the outside of the body with high-speed rotary bells');
       await expect(machine(page, '4 interior painting robots').getByText(/^Model: /)).toHaveText(/^Model: Dürr EcoRP E043i, from /);
+      await expect(machine(page, '4 interior painting robots')).toContainText('Paint inside the door openings, hood and tailgate');
       await expect(section(page, 'Quality')).toContainText('About 6% come out with: dirt or crater in the paint.');
     },
   },

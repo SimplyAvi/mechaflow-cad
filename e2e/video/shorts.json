@@ -452,8 +452,8 @@
       {
         "id": "car-cells-paint",
         "title": "The paint booth",
-        "narration": "The paint booth has twelve robots. Eight ABB FlexPainters spray the outside with rotary bells, and four Dürr robots paint inside the openings. About six bodies in a hundred come out with dirt or a crater in the paint.",
-        "expected": "The Paint booth's cell shows 8 exterior and 4 interior painting robots; Machines names the ABB IRB 5500-22 FlexPainter and the Dürr EcoRP E043i; Quality reads about 6% with dirt or crater in the paint."
+        "narration": "In the paint shop, the paint booth gives each body its colour. It has twelve robots around the line. Eight ABB FlexPainters spray the outside with rotary bells. Four Dürr robots paint inside the door openings, the hood and the tailgate. About six bodies in a hundred come out with dirt or a crater in the paint.",
+        "expected": "The Paint booth's cell shows 8 exterior and 4 interior painting robots; Machines names the ABB IRB 5500-22 FlexPainter, spraying the outside with rotary bells, and the Dürr EcoRP E043i, painting inside the door openings, hood and tailgate; Quality reads about 6% with dirt or crater in the paint."
       },
       {
         "id": "car-cells-engine",
