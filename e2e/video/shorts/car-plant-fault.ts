@@ -302,7 +302,10 @@ export const carPlantFault: Actions = {
       await lane(page, 'Body shop').getByRole('button', { name: /^Framing station stopped by a fault/ }).hover();
       await say(page, 1);
       await lane(page, 'Repairs').getByRole('button', { name: /^WO-0001 at Framing station/ }).hover();
-      await said(page, 0.42);
+      // The alarm is named in the last words of the sentence about the repairs lane, so the pointer goes to it 1.4 s before
+      // the next sentence begins. Timed from a sentence rather than a share of the step's whole narration, it stays with
+      // those words when another sentence of this step is rewritten.
+      await sentence(page, 2, 1.4);
       await lane(page, 'Alarms').getByRole('button', { name: /^A-0001 at 06:12/ }).hover();
       await say(page, 2);
       await bring(page, figure(page, 'Mean repair').first());
