@@ -35,8 +35,10 @@ const journeys = [
     await page.evaluate(() => { setTimeout(() => { for (;;); }, 0); });
   }),
   brokenBy('crashed', 'A step fails on a page whose renderer has crashed', async (page) => {
-    // Chromium's own crash page ends the renderer, so the navigation to it is refused.
-    await expect(page.goto('chrome://crash')).rejects.toThrow('Page crashed');
+    const crash = page.waitForEvent('crash');
+    // Chromium's own crash page ends the renderer, and the navigation to it is refused.
+    await expect(page.goto('chrome://crash')).rejects.toThrow();
+    await crash;
   }),
 ];
 
