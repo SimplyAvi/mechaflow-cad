@@ -361,4 +361,5 @@
 .car-lab-log li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid #e6ebf0; }
 .car-lab-log li > span:last-child > span { display: block; color: #596a7c; font-size: 12px; }
 .car-lab-log-time { color: #596a7c; font-size: 12px; }
+.car-lab-card > h5.car-lab-kicker { margin: 6px 0 -4px; }
 .car-lab-codes { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
