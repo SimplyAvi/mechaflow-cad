@@ -34,7 +34,10 @@ export async function actAs(page: Page, person: string): Promise<void> {
 }
 
 export async function runUntilNeeded(page: Page): Promise<void> {
-  await nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ }).click();
+  // One press computes every event up to the next step on the page's own thread, and the click returns only when that
+  // run ends: the rest of a 12-hour dish soap shift takes about 4 s on a fast desktop and over 10 s on a CI runner,
+  // past the 10 s a click otherwise waits.
+  await nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ }).click({ timeout: 60_000 });
 }
 
 /** Runs on until this shows: other steps may come up first, and the person leaves those for this one. */
