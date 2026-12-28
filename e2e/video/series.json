@@ -48,5 +48,11 @@
       { "slug": "soap-people", "title": "The repair, the quality hold and the safety stop", "summary": "People in the loop: a repair under lockout handed back through the operator and the supervisor, a batch held, failed, reworked and released, a guard stop that needs a person to restart, and a bypass only the supervisor signs." },
       { "slug": "soap-overview", "title": "The overview and the shift handover", "summary": "What each role is offered, then the supervisor's shift on one page: bottles against plan, OEE and its parts, downtime by cause, the store, energy and water, and the handover into the shift log." }
     ]
+  },
+  "car-lab": {
+    "title": "The MF-1 car lab, in simulation",
+    "videos": [
+      { "slug": "car-lab-parts", "title": "The car and its parts", "summary": "The car lab opened in a tab of its own from a new combustion car, and step one's five Try this items done in turn: a design decision opened, an engine line lit in the model, the heaviest line found, a search and the parts list downloaded." }
+    ]
   }
 }

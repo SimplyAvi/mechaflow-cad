@@ -840,5 +840,52 @@
         "expected": "The Shift log tab is open with Owen Clarke handed the shift over at the top, Owen Clarke approved the restart of P-361 feed to the filler further down, and the seed field beside Same seed, same shift."
       }
     ]
+  },
+  "car-lab-parts": {
+    "cover": { "step": "car-parts-engine", "line": "The car lab opens in a tab of its own, and step one's five Try this items each tick themselves as they're done." },
+    "steps": [
+      {
+        "id": "car-parts-open",
+        "title": "The car lab, in its own tab",
+        "narration": "This series walks the MF-1 car lab, a step a video, doing each of its Try this items in turn. Every figure in it comes from a simulation, and nothing's been built or measured. A new design starts from one sentence, a road car that reaches 240 kilometres an hour, and it's a combustion car. Car lab, on the Analyze tab, opens the lab in a document tab of its own, beside the design's. The rail on the left lists six steps, and this video takes the first, the car and its parts.",
+        "expected": "Car lab opens from a new combustion car's Analyze tab in a document tab of its own beside the design's, with the Car lab ribbon tab alone, at step 1 of 6, The car and its parts, with six steps on the rail and Try this: 0 of 5 done in the status bar."
+      },
+      {
+        "id": "car-parts-guide",
+        "title": "What the lab says",
+        "narration": "Each step says what's going on in one line, with the figures the design gives. Here, the parts list adds up 251 lines and 517 pieces to a curb mass of 1,171 kilograms, 79.2 under budget. Beside it, the Try this list asks for five things, and each one ticks itself once the lab sees it done. The status bar counts them too, none of five so far.",
+        "expected": "What is going on reads the parts list adds up 251 lines, 517 pieces, to a 1,171 kg curb mass, 79.2 kg under the 1,250 kg budget; the Try this list reads 0 of 5 done."
+      },
+      {
+        "id": "car-parts-decision",
+        "title": "A design decision",
+        "narration": "The first item asks to open a design decision. Under the parts list, each decision says what was chosen and why, and what else was weighed. The engine's a 1.6 litre four cylinder, naturally aspirated, with port fuel injection. It was picked because a cycle simulation of it can be checked honestly, without a turbocharger map or a fuel spray model. Opened, the first item ticks itself, one of five.",
+        "expected": "Engine type, opened under Design decisions, reads A 1.6 liter naturally aspirated four-cylinder with port fuel injection, why a cycle simulation of it can be checked honestly without a turbocharger map or a fuel spray model, and also weighed 1.0 liter turbocharged three-cylinder, 1.5 liter turbocharged direct injection and Gasoline-electric hybrid; the first Try this item is ticked."
+      },
+      {
+        "id": "car-parts-engine",
+        "title": "A line of the engine",
+        "narration": "The second item asks for a line of the Engine system. Engine opens to its 76 lines, each a part with its number, its material and how it's made. Picking one lights the engine in the model, a see-through sketch of the car. That's two items ticked, and step one counts as done, on the rail and in the status bar.",
+        "expected": "Engine is expanded with 76 lines; a line of it picked lights Engine in the model, named The MF-1 as a see-through sketch, with Engine lit; two Try this items are ticked, step 1 reads done on the rail and the status bar reads 1 of 6 steps done."
+      },
+      {
+        "id": "car-parts-heaviest",
+        "title": "The heaviest line",
+        "narration": "The third item asks for the heaviest line. Flattened shows every line in one table, without the systems. Sorted by line mass, the body side outer panel comes first, at 56 kilograms, and the third item ticks.",
+        "expected": "Flattened sorted by Line (kg), descending, lists Body side outer panel first at 56 kg; three Try this items are ticked."
+      },
+      {
+        "id": "car-parts-search",
+        "title": "A search",
+        "narration": "The fourth item asks for a search, and aluminum's in part names and materials alike. Typed whole, it leaves 19 lines, and the fourth item ticks.",
+        "expected": "The search aluminum leaves 19 lines; four Try this items are ticked."
+      },
+      {
+        "id": "car-parts-download",
+        "title": "The list as a file",
+        "narration": "The last item asks for the list as a file, and Download CSV saves all 251 lines. Parts CSV on the Car lab ribbon tab saves the very same file, and there's JSON too. That's five of five, and the next video moves on to the engine.",
+        "expected": "Download CSV saves mf-1-v1-parts.csv with 251 lines; all five Try this items are ticked and the status bar reads Try this: 5 of 5 done."
+      }
+    ]
   }
 }
