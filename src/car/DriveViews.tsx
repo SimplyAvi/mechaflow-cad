@@ -441,7 +441,9 @@ export function DriveView({ design, progress, session, onSession }: DriveViewPro
           <GearGate gear={state.gear} gears={car.road.gearRatios.length} onMove={to => drive((now, seat) => moveLever(now, seat, to))} />
           <div className="car-lab-drive-buttons">
             <p className="car-lab-kicker">Engine</p>
-            <div><button type="button" disabled={state.running} onClick={() => drive(pressStart)}>{state.running ? 'Engine running' : 'Start engine'}</button></div>
+            {/* Start engine and Run WLTC automatically are aria-disabled, not disabled, once pressed: a disabled button
+                drops the focus its press gave it to the page, and the keyboard and a screen reader lose their place. */}
+            <div><button type="button" aria-disabled={state.running} onClick={() => drive(pressStart)}>{state.running ? 'Engine running' : 'Start engine'}</button></div>
             <p className="car-lab-kicker">Cruise control</p>
             <div className="car-lab-drive-row" role="group" aria-label="Cruise control">
               {cruiseButtons.map(button => <button key={button.id} type="button" aria-pressed={button.id === 'cruise' ? state.cruise.mode !== 'off' : undefined}
@@ -450,7 +452,8 @@ export function DriveView({ design, progress, session, onSession }: DriveViewPro
             </div>
             <p className="car-lab-kicker">Automatic run</p>
             <div className="car-lab-drive-row">
-              <button type="button" disabled={state.auto !== null} onClick={() => drive(startAutomatic)}>Run WLTC automatically</button>
+              {/* Pressed again during the run, startAutomatic would start it over from standing. */}
+              <button type="button" aria-disabled={state.auto !== null} onClick={() => drive((now, seat) => now.auto ? now : startAutomatic(now, seat))}>Run WLTC automatically</button>
               <button type="button" onClick={() => drive(resetDrive)}>Stop and reset</button>
             </div>
             {state.auto && <p className="car-lab-quiet">{whole(state.auto.t)} of {whole(cycleSeconds)} s of the WLTC, at most {fixed(state.auto.furthestKmh, 1)} km/h off its speed so far.</p>}
