@@ -1708,9 +1708,13 @@ const driveFaults: Step = {
     const message = cluster(lab).getByRole('status');
 
     // Overheating: the thermostat stuck shut, the coolant climbs past the torque limit and then the red light.
+    // Power reduced shows for the 48 s from 112 °C to 120 °C, and the repair is the log's newest line for about 15 s:
+    // under a second each at 60 times, so the clock slows to 10 times at 105 °C, read a tenth of a second apart.
     await faultButton(lab, /^Overheating P0217$/).click();
     await expect(faultButton(lab, /^Overheating/)).toHaveAttribute('aria-pressed', 'true');
     await expect(controllerLog(lab).first()).toContainText('Fault set off: OverheatingThe thermostat sticks shut');
+    await expect.poll(async () => numberIn(await reading(lab, 'Coolant')), { timeout: DRIVE_WAIT_MS, intervals: [100] }).toBeGreaterThanOrEqual(105);
+    await clockButton(lab, '10×').click();
     await expect(controllerLog(lab).filter({ hasText: 'Fan on full, torque limited to 50 %' })).toContainText(/coolant 112 °C, over the 112 °C limit; code P0217 stored/, { timeout: DRIVE_WAIT_MS });
     await expect(message).toHaveText('Engine hot: power reduced');
     await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).toEqual(expect.arrayContaining(['Check engine, on', 'Engine temperature, on']));
