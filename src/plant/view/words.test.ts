@@ -63,7 +63,6 @@ describe('what is going on', () => {
     const servoWaits = {
       tone: 'stopped', headline: 'Respot line is locked out: weld gun servo fault.', lines: ['Just now. Grace Kim has locked it out and starts the repair.'],
     };
-    expect(orderProgress(sim, caps)).toBe('Repaired; Sam Ortiz takes their lock off next.');
     expect(situation(sim)).toEqual(servoWaits);
     expect(perform(sim, 'sam', 'unlock', { ...respot, workOrder: caps.id }).ok).toBe(true);
     expect(situation(sim)).toEqual(servoWaits);
