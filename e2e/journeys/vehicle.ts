@@ -2869,8 +2869,8 @@ const labStatus: Step = {
   },
 };
 
-/** Chromium takes the focus from a button that turns disabled when it next draws the page, not at once, so the focus
- * is read after two frames: read sooner, it is still on a button that is about to drop it. */
+/** Chromium takes the focus from a button that turns disabled only after its next style update, not at once, so the
+ * focus is read two frames on: read sooner, it is still on a button that is about to drop it. */
 const afterTwoFrames = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 
 const labFocus: Step = {
