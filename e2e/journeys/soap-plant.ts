@@ -552,7 +552,7 @@ export const soapPlantShift: Journey = {
     },
     {
       id: 'soap-plant.flood-and-downtime',
-      title: 'The engineer drills a voltage dip: 17 stations trip to red, the alarm list says it is a flood, keeps ten alarms and holds eight back; the operator tabs past a shelve form and back up it, each control coming clear of the alarm\'s pinned words; the crew restarts the line, and the shift ends with its downtime counted by cause, the flood over and the planned work done with parts from the store',
+      title: 'The engineer drills a voltage dip: 17 stations trip to red, the alarm list says it is a flood, keeps ten alarms and holds eight back; the operator tabs past a shelve form and back up it, each control coming clear of the alarm\'s pinned words; the run to the end of the shift shows how far it has come while the page answers, and stops where it reached when asked; the crew restarts the line, and the shift ends with its downtime counted by cause, the flood over and the planned work done with parts from the store',
       run: async ({ page, expect }) => {
         await actAs(page, 'Inés Duarte, operator');
         await restartShift(page);
@@ -598,8 +598,31 @@ export const soapPlantShift: Journey = {
         await shelve.getByRole('button', { name: 'Cancel' }).click();
         await actAs(page, 'Lucía Ferrer, plant engineer');
 
+        // The rest of the shift is about 236,000 events, which one press once computed in a single task that froze the
+        // page for 4 s on a fast desktop and over 10 s on a CI runner. It now runs in parts the page draws between: the
+        // bar shows how far it has come, a tab opens while it runs, no task holds the page for a second, and Stop ends
+        // it where it reached. The next press runs on from there to the shift's end.
+        await page.evaluate(() => {
+          const page = window as Window & { longestTask?: number };
+          page.longestTask = 0;
+          new PerformanceObserver(list => {
+            for (const task of list.getEntries()) page.longestTask = Math.max(page.longestTask ?? 0, task.duration);
+          }).observe({ type: 'longtask' });
+        });
+        await nextStep(page).getByRole('button', { name: /^Run until something (new )?needs you$/ }).click();
+        const bar = nextStep(page).getByRole('progressbar', { name: 'Run until something needs you' });
+        await expect(bar).toHaveAttribute('aria-valuetext', /^\d\d:\d\d, \d+% of the way from 06:19 to the shift's end at 18:00$/);
+        await expect(nextStep(page)).toContainText('It stops when something new needs you, or at 18:00, when the shift ends.');
+        await tab(page, 'Shift log').click();
+        await expect(tab(page, 'Shift log')).toHaveAttribute('aria-selected', 'true');
+        await expect(bar).toBeVisible();
+        await nextStep(page).getByRole('button', { name: 'Stop' }).click();
+        await expect(bar).toHaveCount(0);
+        const stopped = await clock(page).textContent() ?? '';
+        expect(stopped > '06:19' && stopped < '18:00', `stopped at ${stopped}`).toBe(true);
         await runUntilNeeded(page);
         await expect(clock(page)).toHaveText('18:00');
+        expect(await page.evaluate(() => (window as Window & { longestTask?: number }).longestTask)).toBeLessThan(1000);
         // What this seed's shift made after the dip, against the plan's 44 pallets.
         await expect(heading(page)).toHaveText('The shift is over: 32 pallets made of 44 planned.');
         const downtime = page.getByRole('group', { name: 'Downtime by cause' });
