@@ -509,7 +509,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.two-repairs',
-      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, the overview gives the progress of the work order for the fault it names there, with every line whole while a second stop leads it and the station\'s own line saying just now for a state under a minute old, and names its work order once that fault is repaired, and one approval restarts the station after both tests',
+      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, the overview gives the progress of the work order for the fault it names there, with every line whole while a second stop leads it and the station\'s own line and its panel saying just now for a state under a minute old, and names its work order once that fault is repaired, and one approval restarts the station after both tests',
       run: async (context) => {
         const { page, expect } = context;
         await page.getByRole('button', { name: 'Simulated crew on' }).click();
@@ -559,6 +559,8 @@ export const plant: Journey = {
         }
         await page.setViewportSize(size);
         await station(page, 'Respot line').click();
+        // The station's own panel words that age as its line in the overview does.
+        await expect(panel(page).getByRole('paragraph').filter({ hasText: /^\s*In repair / })).toHaveText('In repair just now');
         await levels(page).getByRole('button', { name: `Repair ${servoId}` }).click();
         await expect(page.getByRole('region', { name: `Repair ${servoId} at Respot line` }).getByRole('paragraph').first()).toHaveText(repairWait);
         await levels(page).getByRole('button', { name: 'Plant' }).click();
