@@ -4,6 +4,18 @@ import { carPlant } from '../plants/car';
 import { advance, createSimulation, pendingSteps, perform, runUntil, type Simulation, type WorkOrder } from '../sim';
 import { orderProgress, situation, stagesOf, stepsFor } from './words';
 
+/** A shift with no crew, run to the Respot line's cap wear warning and then stopped by a drilled weld gun servo
+ * fault: two work orders open at one station, the planned cap change the older. */
+function twoOrdersAtRespot(): { sim: Simulation; caps: WorkOrder; servo: WorkOrder } {
+  const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+  expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+  expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+  const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+  const servo = sim.workOrders.find(order => order.mode === 'gun-servo')!;
+  expect([caps.id, servo.id]).toEqual(['WO-0001', 'WO-0002']);
+  return { sim, caps, servo };
+}
+
 describe('what is going on', () => {
   // Intent: the overview never calls a plant running when nothing in it works, as when every station waits on another.
   it('says no station is working when no deliveries come and every station waits', () => {
@@ -28,6 +40,67 @@ describe('what is going on', () => {
     const admin = stepsFor(sim, 'alex');
     expect([...admin.mine, ...admin.others.map(({ step }) => step)].map(step => step.action)).not.toContain('acknowledge');
   });
+
+  // Intent: at a station with two open work orders, the sentence under the headline is the progress of the work order
+  // for the fault the headline names; once that fault is repaired and the headline names none, the sentence says which
+  // work order it is about.
+  it('gives the progress of the work order for the fault its headline names, and names the work order once no fault is named', () => {
+    const { sim, caps, servo } = twoOrdersAtRespot();
+    const respot = { station: 'respot' };
+    expect(situation(sim)).toEqual({
+      tone: 'stopped', headline: 'Respot line is stopped by a fault: weld gun servo fault.', lines: ['Just now. Waiting for a technician to be sent.'],
+    });
+
+    expect(perform(sim, 'priya', 'dispatch', { ...respot, workOrder: caps.id, technician: 'sam' }).ok).toBe(true);
+    expect(perform(sim, 'priya', 'dispatch', { ...respot, workOrder: servo.id, technician: 'grace' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    expect(perform(sim, 'sam', 'lock', { ...respot, workOrder: caps.id }).ok).toBe(true);
+    expect(perform(sim, 'grace', 'lock', { ...respot, workOrder: servo.id }).ok).toBe(true);
+    expect(perform(sim, 'sam', 'repair', { ...respot, workOrder: caps.id }).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+
+    // The caps are changed and the servo fault is not started: the servo order's sentence, with Sam's lock on or off.
+    const servoWaits = {
+      tone: 'stopped', headline: 'Respot line is locked out: weld gun servo fault.', lines: ['Just now. Grace Kim has locked it out and starts the repair.'],
+    };
+    expect(situation(sim)).toEqual(servoWaits);
+    expect(perform(sim, 'sam', 'unlock', { ...respot, workOrder: caps.id }).ok).toBe(true);
+    expect(situation(sim)).toEqual(servoWaits);
+
+    // The servo fault is repaired, so the headline names none; both work orders are open, and the sentence names the older.
+    expect(perform(sim, 'grace', 'repair', { ...respot, workOrder: servo.id }).ok).toBe(true);
+    advance(sim, sim.now + 35 * 60);
+    expect(situation(sim)).toEqual({
+      tone: 'stopped',
+      headline: 'Respot line is locked out.',
+      lines: ['Just now. WO-0001: Repaired; waiting for Grace Kim\'s lock (WO-0002) to come off before Sam Ortiz tests it.'],
+    });
+    expect(perform(sim, 'grace', 'unlock', { ...respot, workOrder: servo.id }).ok).toBe(true);
+    expect(situation(sim)).toEqual({
+      tone: 'stopped',
+      headline: 'Respot line is waiting for restart approval.',
+      lines: ['Just now. WO-0001: Repaired and unlocked; Sam Ortiz tests it next.'],
+    });
+  });
+
+  // Intent: a station with one open work order has no other its sentence could be about, so the sentence names none,
+  // under a headline that names its fault and under one that names none.
+  it('names no work order at a station with one open', () => {
+    const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
+    advance(sim, 12 * 60 + 1);
+    const target = { station: 'framing' };
+    expect(situation(sim)).toEqual({
+      tone: 'stopped', headline: 'Framing station is stopped by a fault: clamp cylinder failure.', lines: ['Just now. Waiting for a technician to be sent.'],
+    });
+    expect(perform(sim, 'priya', 'dispatch', { ...target, technician: 'sam' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    expect(perform(sim, 'sam', 'lock', target).ok).toBe(true);
+    expect(perform(sim, 'sam', 'repair', target).ok).toBe(true);
+    advance(sim, sim.now + 25 * 60);
+    expect(situation(sim)).toEqual({
+      tone: 'stopped', headline: 'Framing station is locked out.', lines: ['Just now. Repaired; Sam Ortiz takes their lock off next.'],
+    });
+  });
 });
 
 describe('where a repair has got to', () => {
@@ -42,12 +115,7 @@ describe('where a repair has got to', () => {
   /** The Respot line with two repairs open, each locked out with its own technician's lock: the cap change its wear
    * warning asks for, sent to Sam Ortiz, and a drilled servo fault, sent to Grace Kim. */
   const twoRepairs = () => {
-    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
-    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
-    expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
-    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
-    const servo = sim.workOrders.find(order => order.mode === 'gun-servo')!;
-    expect([caps.id, servo.id]).toEqual(['WO-0001', 'WO-0002']);
+    const { sim, caps, servo } = twoOrdersAtRespot();
     expect(perform(sim, 'priya', 'dispatch', { station: 'respot', workOrder: caps.id, technician: 'sam' }).ok).toBe(true);
     expect(perform(sim, 'priya', 'dispatch', { station: 'respot', workOrder: servo.id, technician: 'grace' }).ok).toBe(true);
     advance(sim, sim.now + 240);

@@ -5,7 +5,7 @@ import {
   anyOf, inOneSentence, modeDef, pendingSteps, personOf, ROLES, rolesFor, type JamStage, type PendingStep, type PersonDef, type RepairStage,
   type RoleId, type Simulation, type WorkOrder, type WorkOrderState, type ActionId,
 } from '../sim';
-import { orderProgress, stagesOf, type Stage } from './words';
+import { openOrderAt, orderProgress, stagesOf, type Stage } from './words';
 
 /** The plant itself is the first lane: its station reports a stop before any person acts. */
 export type Lane = 'plant' | RoleId;
@@ -50,11 +50,11 @@ export interface Relay {
   progress: string;
 }
 
-/** The work order a station's repair level shows: the one that stopped it, else its oldest open one, else its latest. */
+/** The work order a station's repair level shows: the open one its stop is about, as the overview's sentence is, else
+ * its latest. */
 export function repairOrderAt(sim: Simulation, station: string): WorkOrder | undefined {
   const here = sim.workOrders.filter(order => order.station === station);
-  const stopping = sim.stations[station].fault?.workOrder;
-  return here.find(order => order.id === stopping) ?? here.find(order => order.state !== 'closed') ?? here[here.length - 1];
+  return openOrderAt(sim, station) ?? here[here.length - 1];
 }
 
 /** The states in which someone is at work on the step under way with no button to press: walking to the station,

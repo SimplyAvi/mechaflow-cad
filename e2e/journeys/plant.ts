@@ -11,8 +11,8 @@ import type { Journey, StepContext } from '../gate/types';
  * role in a repair of their own, take another from its repair level step by step, look back over the shift on its
  * timeline, open a robot cell's guard, read the quality checks and figures, repair one station as two technicians in
  * turn and read whose repair, lock or test each work order waits for, in the list of work orders and on the repair
- * level, see what an administrator may not do, and come to the screen as a technician just before the crew sends one,
- * keeping the job until they hand back.
+ * level, and which work order the overview's sentence is about, see what an administrator may not do, and come to the
+ * screen as a technician just before the crew sends one, keeping the job until they hand back.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -506,7 +506,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.two-repairs',
-      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, and one approval restarts the station after both tests',
+      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, the overview gives the progress of the work order for the fault it names there and names its work order once that fault is repaired, and one approval restarts the station after both tests',
       run: async (context) => {
         const { page, expect } = context;
         await page.getByRole('button', { name: 'Simulated crew on' }).click();
@@ -553,6 +553,11 @@ export const plant: Journey = {
         await page.getByRole('tab', { name: 'Work orders' }).click();
         await expect(caps).toContainText('Repaired; Sam Ortiz takes their lock off next.');
         await expect(stage(caps, 'Lock off')).toHaveAttribute('aria-current', 'step');
+        // The Closures cell's drilled fault leads the overview, so the Respot line has a line of its own there. It names
+        // the servo fault, which nobody has started, so the sentence after it is the servo order's.
+        const respotLine = guidance(page).getByRole('listitem').filter({ hasText: /^Respot line is / });
+        const servoWaits = /^Respot line is locked out: weld gun servo fault, for [^.]+\. Grace Kim has locked it out and starts the repair\.$/;
+        await expect(respotLine).toHaveText(servoWaits);
 
         // Sam's lock off and Grace's still on: the cap order waits for Grace's lock before its test, and Sam is offered no step there.
         await unlock.click();
@@ -560,7 +565,7 @@ export const plant: Journey = {
         const waiting = `Repaired; waiting for Grace Kim's lock (${servoId}) to come off before Sam Ortiz tests it.`;
         await expect(caps).toContainText(waiting);
         await expect(stage(caps, 'Tested')).toHaveAttribute('aria-current', 'step');
-        await expect(guidance(page)).toContainText(waiting);
+        await expect(respotLine).toHaveText(servoWaits);
         await expect(nextStep(page).getByRole('button', { name: /Respot line/ })).toHaveCount(0);
 
         await takeAs(context, /^Repair 16 spot welding robots: a job for Grace Kim/, 'Grace Kim', /^Repair 16 spot welding robots/);
@@ -568,6 +573,10 @@ export const plant: Journey = {
         const graceUnlock = nextStep(page).getByRole('button', { name: 'Take the lock off Respot line' });
         await runUntilShown(page, graceUnlock);
         await expect(servo).toContainText('Repaired; Grace Kim takes their lock off next.');
+        // With the servo fault repaired the line names no fault, and both work orders are open, so its sentence names the
+        // one it is about.
+        await expect(respotLine).toHaveText(/^Respot line is locked out, for [^.]+\. /);
+        await expect(respotLine).toContainText(`. ${capsId}: ${waiting}`);
 
         // With the fault's own repair done, the station's repair level is the cap order's: Sam took its lock off, and
         // its test is the step lit, waiting for Grace's lock and offered to nobody.

@@ -103,6 +103,15 @@ export function orderProgress(sim: Simulation, order: WorkOrder): string {
   }
 }
 
+const openOrders = (sim: Simulation, station: string): WorkOrder[] =>
+  sim.workOrders.filter(order => order.station === station && order.state !== 'closed');
+
+/** The open work order a station's stop is about: the one for the fault that stopped it, else its oldest open one. */
+export function openOrderAt(sim: Simulation, station: string): WorkOrder | undefined {
+  const open = openOrders(sim, station);
+  return open.find(order => order.id === sim.stations[station].fault?.workOrder) ?? open[0];
+}
+
 /** What is going on in the plant now, the worst first. */
 export function situation(sim: Simulation): Situation {
   const def = sim.def;
@@ -131,9 +140,14 @@ export function situation(sim: Simulation): Situation {
   }
   const cause = (station: string, run: typeof stopped[number]['run']): string =>
     run.fault ? `: ${modeDef(sim, station, run.fault.equipment, run.fault.mode).name.toLowerCase()}` : '';
+  // A stopped station's sentence is its fault's work order's, so it goes with the fault named before it. Once no fault
+  // is named and more than one work order is open there, the sentence says which one it is about.
   const progress = (station: string): string => {
-    const order = sim.workOrders.find(candidate => candidate.station === station && candidate.state !== 'closed');
-    return order ? ` ${orderProgress(sim, order)}` : '';
+    const order = openOrderAt(sim, station);
+    if (!order) return '';
+    const named = !sim.stations[station].fault && openOrders(sim, station).length > 1;
+    const about = named ? `${order.id}: ` : '';
+    return ` ${about}${orderProgress(sim, order)}`;
   };
   const [first, ...rest] = stopped;
   return {
