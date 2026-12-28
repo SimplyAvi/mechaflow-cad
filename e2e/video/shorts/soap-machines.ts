@@ -16,6 +16,8 @@ const pointAlong = async (page: Page, names: string[]): Promise<void> => {
   for (const name of names.slice(1)) await point(machine(page, name));
 };
 const sheet = (page: Page, heading: string) => panel(page).getByRole('heading', { name: heading, exact: true });
+/** One of the three case machines, which share a data sheet. */
+const CASES = (tag: string): string => `${tag} (Case erector, case packer and case sealer)`;
 
 export const soapMachines: Actions = {
   'soap-open': {
@@ -75,10 +77,12 @@ export const soapMachines: Actions = {
       await sentence(page, 1);
       await pointAlong(page, ['U-101 Tanker unloading station', 'TK-111 SLES bulk tank', 'TK-112 LABSA bulk tank', 'TK-113 Caustic soda bulk tank', 'TK-114 CAPB bulk tank']);
       await sentence(page, 2);
-      await pointAlong(page, ['TK-121 fragrance (Day tanks)', 'TK-122 dye (Day tanks)', 'TK-123 preserv. (Day tanks)', 'TK-124 citric (Day tanks)']);
+      await pointAlong(page, ['U-115 Drum and IBC station', 'TK-121 fragrance (Day tanks)', 'TK-122 dye (Day tanks)', 'TK-123 preserv. (Day tanks)', 'TK-124 citric (Day tanks)']);
       await sentence(page, 3);
-      await pointAlong(page, ['F-201 Multimedia filter', 'SF-202 Softener', 'RO-203 Reverse osmosis unit', 'UV-204 Ultraviolet unit']);
+      await point(machine(page, 'TK-131 Brine dissolver'));
       await sentence(page, 4);
+      await pointAlong(page, ['F-201 Multimedia filter', 'SF-202 Softener', 'RO-203 Reverse osmosis unit', 'UV-204 Ultraviolet unit']);
+      await sentence(page, 5);
       await pointAlong(page, ['TK-205 purified water (Purified water tank and loop)', 'P-206 loop (Purified water tank and loop)']);
     },
     check: async ({ page, expect }) => {
@@ -91,12 +95,14 @@ export const soapMachines: Actions = {
   'soap-reactor': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await bring(page, machine(page, REACTOR), point);
+      await bring(page, machine(page, 'WD-301 Weigh and dosing skid'), point);
       await sentence(page, 1);
-      await point(machine(page, MIXER));
+      await pointAlong(page, [REACTOR, 'P-312 (Transfer pumps)']);
       await sentence(page, 2);
-      await machine(page, MIXER).click();
+      await point(machine(page, MIXER));
       await sentence(page, 3);
+      await machine(page, MIXER).click();
+      await sentence(page, 4);
       await panel(page).getByText(/^About 2\.5 hours a batch\./).hover();
     },
     check: async ({ page, expect }) => {
@@ -156,12 +162,18 @@ export const soapMachines: Actions = {
       await sentence(page, 1);
       await pointAlong(page, ['UN-401 Bottle unscrambler', 'AR-402 Air rinser', FILLER, 'CP-404 Capper']);
       await sentence(page, 2);
+      await pointAlong(page, ['CV-409 Conveyor to the rinser', 'CV-409 Accumulation table before the filler', 'CV-409 Accumulation table before the labeller']);
+      await sentence(page, 3);
       await machine(page, FILLER).click();
       await panel(page).getByText(/^Rotary net-weight filler, 24 heads, 120 bottles a minute/).hover();
-      await sentence(page, 3);
-      await pointAlong(page, [LABELLER, 'CD-406 Lot and date coder', 'CW-407 Checkweigher with reject', 'VI-408 Vision inspection']);
       await sentence(page, 4);
-      await pointAlong(page, ['PK-411 case packer (Case erector, case packer and case sealer)', 'PZ-413 Palletiser', 'SW-414 wrapper (Stretch wrapper and pallet labeller)', 'PL-415 pallet labels (Stretch wrapper and pallet labeller)']);
+      await pointAlong(page, [LABELLER, 'CD-406 Lot and date coder', 'CW-407 Checkweigher with reject', 'VI-408 Vision inspection']);
+      await sentence(page, 5);
+      await pointAlong(page, ['Rework bench (Rework tank)', 'TK-363 Rework tank']);
+      await sentence(page, 6);
+      await pointAlong(page, [CASES('CE-410 case erector'), CASES('PK-411 case packer'), CASES('CS-412 case sealer')]);
+      await sentence(page, 7);
+      await pointAlong(page, ['PZ-413 Palletiser', 'SW-414 wrapper (Stretch wrapper and pallet labeller)', 'PL-415 pallet labels (Stretch wrapper and pallet labeller)']);
     },
     check: async ({ page, expect }) => {
       await expect(sheet(page, FILLER)).toBeVisible();

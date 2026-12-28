@@ -499,14 +499,14 @@
       {
         "id": "soap-receiving",
         "title": "Raw materials and purified water",
-        "narration": "The drawing puts every machine in the order the product meets it. Tankers unload into four bulk tanks of surfactants, acid and caustic soda. Smaller day tanks hold the fragrance, dye, preservative and citric acid. Water is filtered, softened, and sent through reverse osmosis and ultraviolet light. Then it's kept moving round a loop, ready for each batch.",
-        "expected": "The receiving and storage area and the purified water train are pointed at in the order the product meets them: the tanker bay, the four bulk tanks, the four day tanks, then the filter, softener, reverse osmosis, ultraviolet unit, purified water tank and loop pump."
+        "narration": "The drawing puts every machine in the order the product meets it. Tankers unload into four bulk tanks of surfactants, acid and caustic soda. Drums are emptied into smaller day tanks, for the fragrance, dye, preservative and citric acid. Next to them, bagged salt is dissolved into brine. Water is filtered, softened, and sent through reverse osmosis and ultraviolet light. Then it's kept moving round a loop, ready for each batch.",
+        "expected": "The receiving and storage area and the purified water train are pointed at in the order the product meets them: the tanker bay, the four bulk tanks, the drum station, the four day tanks, the brine dissolver, then the filter, softener, reverse osmosis, ultraviolet unit, purified water tank and loop pump."
       },
       {
         "id": "soap-reactor",
         "title": "The premix reactor and the main mixer",
-        "narration": "In processing, the premix reactor neutralises the acid with caustic soda, under cooling. The main mixer then makes each batch in ten phases, and names the one it's in. Click a machine, and its data sheet opens beside the drawing. The mixer holds twelve cubic metres, and takes about two and a half hours a batch.",
-        "expected": "M-321 main mixer's data sheet is open on the Machine tab, its capacity reading 12 m³ and about 2.5 hours a batch, after the reactor and the mixer's batch and phase note were pointed at."
+        "narration": "In processing, a skid weighs every bulk material into the reactor and the mixer. The premix reactor neutralises the acid with caustic soda, under cooling, and a pump sends it on to the main mixer. The mixer makes each batch in ten phases, and names the one it's in. Click a machine, and its data sheet opens beside the drawing. The mixer holds twelve cubic metres, and takes about two and a half hours a batch.",
+        "expected": "M-321 main mixer's data sheet is open on the Machine tab, its capacity reading 12 m³ and about 2.5 hours a batch, after the dosing skid, the reactor, its pump to the mixer and the mixer's batch and phase note were pointed at."
       },
       {
         "id": "soap-sheet",
@@ -523,8 +523,8 @@
       {
         "id": "soap-line",
         "title": "The packaging line",
-        "narration": "A feed pump sends the soap on to the packaging line. Empty bottles are stood up and blown clean with air, then filled and capped. The filler sets the line's pace, at a hundred and twenty bottles a minute. Each bottle is labelled, printed with its lot and date, weighed and checked by a camera. Good ones are packed twelve to a case, stacked on pallets, wrapped and labelled.",
-        "expected": "FL-403 filler's data sheet reads Rotary net-weight filler, 24 heads, 120 bottles a minute, and the packaging line's machines from the unscrambler to the pallet labeller are pointed at in order."
+        "narration": "A feed pump sends the soap on to the packaging line. Empty bottles are stood up and blown clean with air, then filled and capped. Conveyors carry them between the machines, with wider tables where bottles gather. The filler sets the line's pace, at a hundred and twenty bottles a minute. Each bottle is labelled, printed with its lot and date, weighed and checked by a camera. Rejected bottles go to a rework bench, and are emptied into the rework tank. A case erector folds each case, good bottles are packed twelve to a case, and the case is sealed. Then the cases are stacked on pallets, wrapped and labelled.",
+        "expected": "FL-403 filler's data sheet reads Rotary net-weight filler, 24 heads, 120 bottles a minute, and the packaging line's machines from the unscrambler to the pallet labeller are pointed at in order, with the conveyors and their accumulation tables, the rework bench and the case erector and sealer."
       },
       {
         "id": "soap-services",
