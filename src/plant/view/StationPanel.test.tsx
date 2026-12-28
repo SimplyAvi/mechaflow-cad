@@ -1,9 +1,10 @@
-/* What a station's panel says about its work and its inputs, at the start of the car plant's shift and of the dish soap plant's. */
+/* What a station's panel says about its work, its inputs and how long it has been in its state, on a car plant shift and at
+ * the start of the dish soap plant's. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
 import { dishSoapPlant } from '../plants/dish-soap';
-import { createSimulation } from '../sim';
+import { advance, createSimulation, perform } from '../sim';
 import { StationPanel } from './StationPanel';
 
 /** The panel's facts, name against value. */
@@ -35,6 +36,30 @@ describe('a station panel', () => {
     expect(factsAt('rework')).toMatchObject({ 'Run by': '1 person' });
     expect(factsAt('engine-test')).toMatchObject({ 'Run by': 'Machines' });
     expect(factsAt('engine-test')).not.toHaveProperty('Robots');
+  });
+});
+
+describe('a station panel\'s state line', () => {
+  // Intent: a station's own panel says how long it has been in its state in the words the overview uses, so one age
+  // never reads two ways on the screen: just now under a minute, never a count of seconds, then for 1 min. Fault this
+  // fixes: a stop that had just begun read "Stopped by a fault for 0 s" in the panel beside "Just now." in the overview.
+  it('says a state under a minute old as just now, then for 1 min', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    advance(sim, 10 * 60);
+    expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+    const stopped = sim.now;
+    const panel = () => <StationPanel sim={sim} station="respot" person="jamal" onAct={() => undefined} onClose={() => undefined} />;
+    const { container, rerender, unmount } = render(panel());
+    const stateLineAt = (secondsStopped: number): string => {
+      advance(sim, stopped + secondsStopped);
+      rerender(panel());
+      return container.querySelector('.plant-status-line')!.textContent.replace(/\s+/g, ' ').trim();
+    };
+
+    expect(stateLineAt(0)).toBe('Stopped by a fault just now');
+    expect(stateLineAt(59)).toBe('Stopped by a fault just now');
+    expect(stateLineAt(60)).toBe('Stopped by a fault for 1 min');
+    unmount();
   });
 });
 

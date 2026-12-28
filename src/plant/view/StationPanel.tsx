@@ -10,7 +10,7 @@ import {
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
 import { StepButtons } from './StepButton';
-import { heldOf, inSentence, span, stepsFor } from './words';
+import { heldOf, inSentence, lasting, span, stepsFor } from './words';
 
 interface Props {
   sim: Simulation;
