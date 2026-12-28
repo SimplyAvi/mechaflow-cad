@@ -5,6 +5,9 @@
  * kilograms or kilowatt-hours.
  * See docs/plant-simulation.md. */
 
+import type { AssuranceDef, CodingDef, HazardDef, ReadingDef } from './assurance';
+import type { FlowsheetDef } from './flowsheet';
+
 /** Every time in the simulation is in seconds from the start of the shift. */
 export type Seconds = number;
 
@@ -42,6 +45,9 @@ export interface BufferDef {
   area?: string;
   /** What it holds when the shift starts. */
   initial?: number;
+  /** A station that waits only for this buffer is down for this reason and not starved: the token a cleaning hands
+   * back, which the vessel waits for while it is cleaned. */
+  waitIs?: 'cleaning';
   /** Kilograms per litre of what it holds, for a tank measured in kilograms, so its volume can be shown too. */
   density?: number;
 }
@@ -67,10 +73,20 @@ export interface SignalDef {
   initial?: number;
   /** Past this the machine asks for maintenance. */
   warn: number;
+  /** Between the warning and the limit: past this the reading is in alarm, and the work it asked for is due now. */
+  alarm?: number;
   /** At this the failure mode that reads it happens. */
   limit: number;
+  /** The rates once a repair has returned the reading to its start value, where they differ: a new part wears at its
+   * life's pace, while the one the shift began with may be at its end. */
+  renewed?: { risePerCycle?: number; risePerHour?: number };
+  /** A reading that falls toward trouble, such as a flow or a vacuum: its warning lies below its healthy value, its
+   * alarm below that and its limit lowest, and what it "rises" by each cycle or hour is how much it falls. */
+  falls?: boolean;
   /** How much it rises each cycle. */
   risePerCycle: number;
+  /** How much it rises each running hour, for wear that follows time under load and not the count of units. */
+  risePerHour?: number;
   /** Spread of each rise, as a fraction of it, so two machines of one kind do not wear in step. */
   noise?: number;
   basis: Basis;
@@ -87,8 +103,13 @@ export interface RepairDef {
   steps: string[];
   /** A spare the repair uses, if any. */
   spare?: string;
+  /** The stocked spare part it uses, by its id in the plant's `spares`: one is taken from stock when the repair
+   * starts, and the repair waits while there is none. */
+  part?: string;
   /** Signals the repair returns to their start value. */
   resets?: string[];
+  /** What the work is when it is not a repair: a calibration or a cleaning, whose stopped time is counted as that. */
+  kind?: TaskKind;
   /** Whether the machine must be locked out first. A jam cleared through an interlocked guard is not. */
   lockout: boolean;
 }
@@ -117,7 +138,89 @@ export interface FailureModeDef {
   defect?: string;
   priority: AlarmPriority;
   repair: RepairDef;
+  /** Its ISO 14224 failure mode code, such as VIB or ELP, where one fits. */
+  code?: string;
+  /** What the technician finds when looking for the cause, in a sentence. */
+  finding?: string;
   basis?: Basis;
+}
+
+/** Why a planned task stops the station, for the downtime figures. */
+export type TaskKind = 'maintenance' | 'calibration' | 'cleaning';
+
+/**
+ * Planned maintenance on a piece of equipment, due by a counter and not by a reading: every so many running hours
+ * or cycles, whichever comes first. When it falls due the plant raises a planned work order, and the station stops
+ * for it once a technician is there.
+ */
+export interface PlannedTaskDef {
+  id: string;
+  name: string;
+  kind?: TaskKind;
+  every: { hours?: number; cycles?: number };
+  /** What its counters read when the shift starts, on a machine that has run since the task was last done. */
+  done?: { hours?: number; cycles?: number };
+  minutes: number;
+  steps: string[];
+  lockout: boolean;
+  part?: string;
+  /** Signals the task returns to their start value. */
+  resets?: string[];
+  basis: Basis;
+}
+
+/** A spare part kept in the plant's store. */
+export interface SpareDef {
+  id: string;
+  name: string;
+  /** How many are on the shelf when the shift starts. */
+  stock: number;
+  /** At or under this many, more are ordered. */
+  reorderAt: number;
+  /** How many one order brings. */
+  orderQuantity: number;
+  /** Minutes from the order to the part on the shelf. */
+  leadMinutes: number;
+  basis?: Basis;
+}
+
+/** Something from outside that stops several stations at once, such as a dip in the supply voltage that trips their
+ * drives. Each stopped station needs a person to restart it; nothing is broken. */
+export interface DisturbanceDef {
+  id: string;
+  name: string;
+  /** Mean hours of the shift's clock between two of them. */
+  everyHours: number;
+  /** The stations it stops. */
+  stations: string[];
+  priority: AlarmPriority;
+  /** What each stopped station's alarm says happened, such as "its drive tripped on a voltage dip". */
+  says: string;
+  basis: Basis;
+}
+
+/** How a plant handles its alarms, after ISA-18.2. */
+export interface AlarmRules {
+  /** More than this many new alarms inside the window is a flood; ISA-18.2 gives ten in ten minutes for one operator. */
+  floodCount: number;
+  floodSeconds: Seconds;
+  /** The flood is over once the window holds fewer than this many. */
+  floodEndCount: number;
+  /** The longest an alarm may be shelved, in minutes. */
+  shelveMaxMinutes: number;
+  /** Priorities that may not be shelved. */
+  neverShelve: AlarmPriority[];
+  basis: Basis;
+}
+
+/** The extra steps a plant asks of a repair before the machine runs again. Each is a step someone takes and signs. */
+export interface RepairChecks {
+  /** After the lock goes on, the technician tries to start the machine and releases stored energy before touching it. */
+  zeroEnergy?: boolean;
+  /** The technician finds and records the cause before repairing. */
+  findCause?: boolean;
+  /** An operator signs the tested machine off before its restart can be approved. */
+  signOff?: boolean;
 }
 
 /** Something the machine does on its own every so many cycles that keeps wear down: tip dressing, a nozzle wipe, a rinse. */
@@ -147,6 +250,7 @@ export interface EquipmentDef {
   signals?: SignalDef[];
   failureModes: FailureModeDef[];
   routines?: RoutineDef[];
+  tasks?: PlannedTaskDef[];
 }
 
 /** How a station's working space keeps people safe while its machines move. */
@@ -177,6 +281,39 @@ export interface StationInput {
   take: number;
 }
 
+/** What a phase of a batch does, in the words of ISA-88's equipment phases. The engine runs every kind the same way. */
+export type PhaseKind = 'charge' | 'dose' | 'transfer' | 'react' | 'mix' | 'heat' | 'cool' | 'hold' | 'sample' | 'rinse' | 'wash';
+
+/**
+ * One phase of a station's cycle, in the ISA-88 sense: a batch vessel charges, doses, mixes, holds and is sampled in
+ * turn, and each phase takes its own material when it starts. A phase waits, with the batch in the vessel, until that
+ * material is there.
+ */
+export interface PhaseDef {
+  id: string;
+  name: string;
+  kind: PhaseKind;
+  /** What it does and why, in one sentence. */
+  does: string;
+  seconds: Seconds;
+  /** What it takes from buffers. Over a station's phases these add up to its `inputs`. */
+  takes?: StationInput[];
+  /** Split into this many equal steps, each taking its share when it starts and lasting its share of the time, for a
+   * dose that goes in a little at a time against a reading or a cooling duty. One step when not given. */
+  steps?: number;
+  basis?: Basis;
+}
+
+/** Something a cycle sends out besides its product, down a route of its own: a sample to the laboratory, hold-up in a
+ * filter, a reject stream to drain. It leaves when the cycle ends and waits, like the product, for room where it goes. */
+export interface SideOutput {
+  /** What the route is, in a few words, such as "Quality control sample". */
+  name: string;
+  buffer: string;
+  quantity: number;
+  unitName: string;
+}
+
 export interface StationDef {
   id: string;
   name: string;
@@ -189,13 +326,41 @@ export interface StationDef {
   processes?: string[];
   /** One cycle takes `take` from every input: two inputs make an assembly. */
   inputs: StationInput[];
-  output: { buffer: string; make: number; unitName: string };
+  /** `contents: true` makes a measured output as large as what the cycle took in, less its side outputs, instead of
+   * the fixed `make`: emptying a rejected bottle gives back what that bottle held. */
+  output: {
+    buffer: string;
+    make: number;
+    unitName: string;
+    contents?: boolean;
+    /** The output is the first input carried on, as a pump, a filter or a transfer line does: it keeps that unit's name
+     * and lot, so what is later made from it names the delivery or batch it came from. */
+    moves?: boolean;
+  };
   /** Where an inspection sends a unit it finds bad. */
   reject?: string;
   cycleSeconds: number;
+  /** The cycle as phases in order; their seconds add up to `cycleSeconds` and their takes to `inputs`. */
+  phases?: PhaseDef[];
+  /** What else each cycle sends out, and where. */
+  also?: SideOutput[];
+  /** A vessel that makes its batch in place: the output buffer is the vessel itself, so the next cycle starts only
+   * once that buffer has been emptied. */
+  emptyFirst?: boolean;
+  /** Starts a cycle only when its output buffer has room for what the cycle makes: a tanker is unloaded only into
+   * a tank that can take its whole load. */
+  roomFirst?: boolean;
+  /** What its drives draw from the electrical supply while it works, for the energy figures. */
+  power?: { kW: number; basis: Basis };
   equipment: EquipmentDef[];
   cell?: SafetyCellDef;
   quality?: QualityDef;
+  /** What the material here can do to a person, and what anyone who works here wears. */
+  hazards?: HazardDef[];
+  /** Readings of the process that alarm and trip the station. */
+  readings?: ReadingDef[];
+  /** Marks each unit it makes with its lot and dates. */
+  codes?: CodingDef;
 }
 
 /** One statement on a data sheet. A statement that holds a figure says what the figure rests on. */
@@ -279,6 +444,15 @@ export interface DataSheet {
   hazards: Fact[];
 }
 
+/** A meter on a supply: it reads what the stations have taken from a buffer or, for a ledger nothing draws from such
+ * as water sent to the sewer, what the buffer holds. */
+export interface MeterDef {
+  id: string;
+  name: string;
+  buffer: string;
+  reads?: 'taken' | 'held';
+}
+
 /** One step in making a part: the station that does it and the process it does there, by its id on the product's
  * list of processes. */
 export interface PartStep {
@@ -331,6 +505,9 @@ export interface CrewTimes {
   approve: Seconds;
   reset: Seconds;
   release: Seconds;
+  /** How long work that can wait (asked for by a warning, or due by a counter) is left before a technician is sent,
+   * so it can be done in a gap; `dispatch` when not given. Work a reading's alarm level calls for is sent at once. */
+  planned?: Seconds;
 }
 
 /** A failure the plant is told to have at a set time, for a drill, a test or a film, instead of waiting for chance. */
@@ -346,7 +523,13 @@ export interface PlantDefinition {
   name: string;
   /** What the plant makes, in one sentence for someone who has never seen it. */
   summary: string;
-  product: { name: string; unit: string; units: string; measure: Measure };
+  /** `piece` names the unit people buy when the plant ships it packed, such as a bottle on a pallet: the station
+   * whose output is one piece. Every packed unit then carries how many pieces it holds; `perUnit` is how many a
+   * finished unit holds, which turns the plan into pieces. */
+  product: { name: string; unit: string; units: string; measure: Measure; piece?: { station: string; unit: string; units: string; perUnit: number } };
+  /** The measure the plant's material is balanced in. When set, a counted unit carries how much of that material it
+   * was made from (a bottle its fill), so the balance follows material through counted units to the end of the line. */
+  balance?: 'litre' | 'kilogram';
   /** The target time between finished units at the end of the line: the plan. */
   taktSeconds: Seconds;
   /** The fastest the line can finish one unit with nothing stopped, its slowest station's cycle: OEE's ideal time. */
@@ -364,8 +547,21 @@ export interface PlantDefinition {
   crew?: Partial<CrewTimes>;
   /** Failures set for this plant's training run. */
   scenario?: ScenarioFault[];
+  /** The spare parts in the store. */
+  spares?: SpareDef[];
+  disturbances?: DisturbanceDef[];
+  /** Alarm shelving and flood handling; without it alarms are neither shelved nor held back. */
+  alarmRules?: AlarmRules;
+  repairChecks?: RepairChecks;
   /** Every machine's data sheet. */
   machines?: DataSheet[];
+  /** The plant as a process flow drawing, for a plant that is read by its tanks and pipes. */
+  flowsheet?: FlowsheetDef;
+  /** Its tests, charts, emergency stops, spills and permits. */
+  assurance?: AssuranceDef;
   /** How each part of the product is made or delivered, and where it is fitted. */
   parts?: PartRoute[];
+  /** What the plant meters of its water, fuel and other supplies, for the overview. Electricity is metered from the
+   * stations' drives without one. */
+  meters?: MeterDef[];
 }

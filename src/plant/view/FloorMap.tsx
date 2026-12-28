@@ -63,7 +63,7 @@ export function FloorMap({ sim, role, selected, onSelect, area }: Props) {
     return feeder.area === taker.area && to.band === from.band + 1 && to.column === 0 && from.column === BAND_COLUMNS - 1 ? 'wrap' : 'far';
   };
   const feedersOf = (buffer: string): StationDef[] =>
-    def.stations.filter(station => station.output.buffer === buffer || station.reject === buffer);
+    def.stations.filter(station => station.output.buffer === buffer || station.reject === buffer || station.also?.some(side => side.buffer === buffer));
   const links = def.stations.flatMap(taker => taker.inputs.map(input => {
     const feeders = feedersOf(input.buffer);
     const drawn = feeders.filter(feeder => feeder !== taker && reach(feeder, taker) !== 'far');

@@ -3,7 +3,9 @@
  * repair level shows. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, perform, runUntil, type Simulation } from '../sim';
+import { dishSoapPlant } from '../plants/dish-soap';
+import { advance, createSimulation, perform, ROLES, runUntil, type Simulation } from '../sim';
+import { upkeepShift } from '../../test/lemonadeUpkeep';
 import { relayOf, repairOrderAt, signOffsOf, stopOf } from './relay';
 
 const FRAMING = { station: 'framing' };
@@ -72,6 +74,69 @@ describe('a repair as a relay between roles', () => {
     expect(met().every(([, value]) => value)).toBe(true);
     expect(perform(sim, 'priya', 'open-guard', FRAMING).ok).toBe(true);
     expect(met()).toContainEqual(['Guard closed', false]);
+  });
+
+  // Intent: a plant whose repairs ask for zero energy to be proved, the cause found and the operator's sign-off (as the
+  // dish soap plant's do) shows those steps at its repair level too, the sign-off in the operator's lane,
+  // and holds the restart until the operator has signed off. The lemonade plant with upkeep asks for all three.
+  it('adds the checked steps of a plant that asks for them, with the sign-off in the operator\'s lane', () => {
+    const sim = upkeepShift([]);
+    advance(sim, 100);
+    expect(perform(sim, 'eli', 'inject-fault', { station: 'filler', equipment: 'valve', mode: 'stuck' }).ok).toBe(true);
+    const order = sim.workOrders.find(candidate => candidate.mode === 'stuck')!;
+    const filler = { station: 'filler', workOrder: order.id };
+    expect(perform(sim, 'cal', 'dispatch', filler).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'try-start', 'find-cause', 'repair'] as const) expect(perform(sim, 'cal', action, filler).ok).toBe(true);
+    advance(sim, sim.now + 20 * 60);
+    expect(perform(sim, 'cal', 'unlock', filler).ok).toBe(true);
+    expect(perform(sim, 'cal', 'verify', filler).ok).toBe(true);
+    const tested = relayOf(sim, order);
+    expect(tested.steps.filter(step => step.state === 'current').map(step => [step.id, step.lane, step.owner])).toEqual([['signed-off', 'operator', 'an operator or team leader']]);
+    expect(signOffsOf(sim, order).filter(signOff => !signOff.met).map(signOff => signOff.label)).toEqual(['Operator signed off']);
+
+    expect(perform(sim, 'ana', 'sign-off', filler).ok).toBe(true);
+    expect(perform(sim, 'dee', 'approve-restart', filler).ok).toBe(true);
+    const closed = relayOf(sim, order);
+    expect(closed.lanes).toEqual(['plant', 'operator', 'maintenance', 'supervisor']);
+    expect(closed.steps.map(step => [step.id, step.state, step.lane, step.owner])).toEqual([
+      ['reported', 'done', 'plant', 'The station'],
+      ['sent', 'done', 'maintenance', 'Cal Reyes'],
+      ['on-site', 'done', 'maintenance', 'Cal Reyes'],
+      ['locked-out', 'done', 'maintenance', 'Cal Reyes'],
+      ['zero-energy', 'done', 'maintenance', 'Cal Reyes'],
+      ['diagnosed', 'done', 'maintenance', 'Cal Reyes'],
+      ['repaired', 'done', 'maintenance', 'Cal Reyes'],
+      ['lock-off', 'done', 'maintenance', 'Cal Reyes'],
+      ['tested', 'done', 'maintenance', 'Cal Reyes'],
+      ['signed-off', 'done', 'operator', 'Ana Ruiz'],
+      ['approved', 'done', 'supervisor', 'Dee Ward'],
+    ]);
+  });
+
+  // Intent: the list before the restart says what the approval checks; on the dish soap plant the approval also waits
+  // for the confined space permit of a repair inside the reactor to be closed (safety.test.ts).
+  it('holds the restart for an open work permit on a plant that has permits', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: ROLES.filter(role => !['operator', 'engineer', 'supervisor', 'maintenance'].includes(role)) });
+    advance(sim, 1000);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'reactor', equipment: 'a-311', mode: 'agitator-motor-overload' }).ok).toBe(true);
+    const reactor = { station: 'reactor', workOrder: 'WO-0001' };
+    expect(perform(sim, 'owen', 'dispatch', { ...reactor, technician: 'marta' }).ok).toBe(true);
+    advance(sim, sim.now + 1800);
+    expect(perform(sim, 'marta', 'wear-ppe', { station: 'reactor' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'request-permit', reactor).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    for (const action of ['lock', 'try-start', 'find-cause'] as const) expect(perform(sim, 'marta', action, reactor).ok).toBe(true);
+    advance(sim, sim.now + 600);
+    expect(perform(sim, 'marta', 'repair', reactor).ok).toBe(true);
+    advance(sim, sim.now + 3600);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'marta', action, reactor).ok).toBe(true);
+    expect(perform(sim, 'ines', 'sign-off', reactor).ok).toBe(true);
+    const order = sim.workOrders.find(candidate => candidate.id === 'WO-0001')!;
+    const unmet = () => signOffsOf(sim, order).filter(signOff => !signOff.met).map(signOff => signOff.label);
+    expect(unmet()).toEqual(['Every work permit here closed']);
+    expect(perform(sim, 'marta', 'close-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    expect(unmet()).toEqual([]);
   });
 
   // Intent: the repair level says what the stop has cost. The clamp cylinder fails at 06:12 (720 s into the shift),

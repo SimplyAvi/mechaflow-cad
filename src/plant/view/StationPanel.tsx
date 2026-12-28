@@ -1,15 +1,16 @@
 /* One station up close: what it does, its state and counts, the parts of the product it makes and fits, the controls
  * at its cell that the person's role may use, each machine with its make and model, its wear signals and the ways it
  * fails, its safety cell and its quality checks. */
+import { useState } from 'react';
 import { DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
 import {
-  can, level, measureUnits, partsAt, personOf, sees, statusNames, type ActionId, type Basis, type BufferDef, type EquipmentDef, type FailureModeDef,
+  can, hazardsOf, kitFor, level, partsAt, personOf, sees, spareDef, statusNames, type ActionId, type Basis, type EquipmentDef, type FailureModeDef,
   type PartRoute, type Simulation, type Target,
 } from '../sim';
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
 import { StepButtons } from './StepButton';
-import { lasting, span, stepsFor } from './words';
+import { heldOf, inSentence, lasting, span, stepsFor } from './words';
 
 interface Props {
   sim: Simulation;
@@ -28,16 +29,55 @@ const STOP_CATEGORY = {
 function causeWords(equipment: EquipmentDef, mode: FailureModeDef): string {
   if (mode.cause === 'wear') {
     const signal = equipment.signals?.find(candidate => candidate.id === mode.signal);
-    return `Wears out: follows its ${signal?.name.toLowerCase() ?? 'signal'}, which warns at ${signal?.warn} ${signal?.unit}`;
+    return `Wears out: follows its ${signal ? inSentence(signal.name) : 'signal'}, which warns at ${signal?.warn}${signal?.alarm === undefined ? '' : `, alarms at ${signal.alarm}`} ${signal?.unit}`;
   }
   const hours = (mode.mtbfHours ?? 0) / (equipment.count ?? 1);
   const every = hours >= 100 ? `${Math.round(hours).toLocaleString('en')} h` : `${Math.round(hours * 10) / 10} h`;
   return `${mode.cause === 'jam' ? 'Jams' : 'Fails without warning'} about once every ${every} of running${equipment.count && equipment.count > 1 ? ` across all ${equipment.count}` : ''}`;
 }
 
-/** What a buffer holds of what it can: 3 of 6 for a queue, 9,960 of 20,700 kg for a tank. */
-const held = (buffer: BufferDef, value: number): string =>
-  `${Math.round(value).toLocaleString('en')} of ${buffer.capacity.toLocaleString('en')}${buffer.measure === 'count' ? '' : ` ${measureUnits[buffer.measure]}`}`;
+/** What a person at the machine may ask for with a reason: a technician to look at something they saw, or the work
+ * in the station held for quality. Each shows only to the roles that may ask. */
+function AskFor({ sim, station, person, onAct }: Omit<Props, 'onClose'>) {
+  const def = sim.def.stations.find(candidate => candidate.id === station)!;
+  const run = sim.stations[station];
+  const me = personOf(sim, person);
+  const [what, setWhat] = useState('');
+  const [saw, setSaw] = useState('');
+  const [why, setWhy] = useState('');
+  const modes = def.equipment.flatMap(equipment => equipment.failureModes.filter(mode => mode.cause !== 'jam').map(mode => ({
+    value: `${equipment.id}|${mode.id}`, label: `${equipment.name}: ${inSentence(mode.name)}`,
+  })));
+  const mayCall = can(me.role, 'call-maintenance') && modes.length > 0;
+  const mayHold = can(me.role, 'hold-work') && !run.held;
+  if (!mayCall && !mayHold) return null;
+  return <section className="plant-subsection plant-ask" aria-label="Ask for help">
+    <h3>Ask for help</h3>
+    {mayCall && <form aria-label="Call maintenance" onSubmit={event => {
+      event.preventDefault();
+      const [equipment, mode] = what.split('|');
+      onAct('call-maintenance', { station, equipment, mode, reason: saw });
+      setSaw('');
+    }}>
+      <label>What looks wrong
+        <select value={what} onChange={event => setWhat(event.target.value)}>
+          <option value="">Choose</option>
+          {modes.map(mode => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
+        </select>
+      </label>
+      <label>What you saw<input type="text" value={saw} onChange={event => setSaw(event.target.value)} placeholder="A noise, a leak, a smell" /></label>
+      <button type="submit" disabled={!what}>Call maintenance</button>
+    </form>}
+    {mayHold && <form aria-label="Hold work" onSubmit={event => {
+      event.preventDefault();
+      onAct('hold-work', { station, reason: why });
+      setWhy('');
+    }}>
+      <label>Why the work is held<input type="text" value={why} onChange={event => setWhy(event.target.value)} placeholder="What looks wrong with it" /></label>
+      <button type="submit">Hold the work for quality</button>
+    </form>}
+  </section>;
+}
 
 const words = (id: string): string => id.replace(/-/g, ' ');
 
@@ -108,8 +148,25 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       <div><dt>Made bad</dt><dd>{run.madeBad}</dd></div>
       {def.reject && <div><dt>Rejected</dt><dd>{run.rejected}</dd></div>}
       {def.quality?.rework && <div><dt>Reworked</dt><dd>{run.reworked}</dd></div>}
-      {inputs.map(buffer => <div key={buffer.id}><dt>{buffer.name}</dt><dd>{held(buffer, level(sim, buffer.id))}</dd></div>)}
+      {inputs.map(buffer => <div key={buffer.id}><dt>{buffer.name}</dt><dd>{heldOf(buffer, level(sim, buffer.id))}</dd></div>)}
     </dl>
+
+    {hazardsOf(sim, station).length > 0 && <section className="plant-subsection" aria-label="Hazards and protective equipment">
+      <h3>Hazards</h3>
+      <ul>{hazardsOf(sim, station).map(hazard => <li key={hazard.id}><strong>{hazard.name}</strong>: wear {hazard.ppe.join(', ')}. {hazard.response}</li>)}</ul>
+      {can(me.role, 'wear-ppe') && (sim.safety.ppe[person] === station
+        ? <p className="plant-muted">You are wearing {kitFor(sim, station).join(', ')}.</p>
+        : <button type="button" onClick={() => onAct('wear-ppe', { station })}>Put on protective equipment</button>)}
+    </section>}
+
+    {sim.def.assurance?.estops?.some(zone => zone.stations.includes(station)) && can(me.role, 'emergency-stop') && <section className="plant-subsection" aria-label="Emergency stop">
+      {(() => {
+        const zone = sim.def.assurance!.estops!.find(candidate => candidate.stations.includes(station))!;
+        return sim.safety.pressed[zone.id]
+          ? <p className="plant-muted">{zone.name} is stopped. It needs a reset, then a restart of each station.</p>
+          : <button type="button" onClick={() => onAct('emergency-stop', { station })}>Emergency stop: {zone.name}</button>;
+      })()}
+    </section>}
 
     {(mine.length > 0 || usable.length > 0) && <div className="plant-controls" role="group" aria-label={`What you can do at ${def.name}`}>
       {mine.map(step => <StepButtons key={`${step.action}-${step.target.workOrder ?? step.target.alarm ?? ''}`} sim={sim} person={person} step={step} onAct={onAct} />)}
@@ -125,6 +182,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       <PartList title="Made here" routes={parts.made} says={madeHere} />
       <PartList title="Fitted here" routes={parts.fitted} says={route => `${words(route.join)}${route.source === 'buy' ? ', bought in' : ''}`} />
     </section>}
+    <AskFor sim={sim} station={station} person={person} onAct={onAct} />
 
     {def.cell && <section className="plant-subsection" aria-label="Safety cell">
       <h3>Safety cell</h3>
@@ -134,7 +192,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
 
     {def.quality && <section className="plant-subsection" aria-label="Quality">
       <h3>Quality</h3>
-      {def.quality.inspects && <p>Checks {def.quality.inspects.checks.toLowerCase()} with {def.quality.inspects.method.toLowerCase()}; finds {Math.round(def.quality.inspects.detection * 100)}% of what is wrong, and sends it for rework.</p>}
+      {def.quality.inspects && <p>Checks {inSentence(def.quality.inspects.checks)} with {inSentence(def.quality.inspects.method)}; finds {Math.round(def.quality.inspects.detection * 100)}% of what is wrong, and sends it for rework.</p>}
       {def.quality.defectRate !== undefined && <p>About {Math.round(def.quality.defectRate * 1000) / 10}% come out with: {def.quality.defect?.toLowerCase()}.</p>}
       {def.quality.rework && <p>Puts right what the inspection found, then sends it back to be checked again.</p>}
       {def.quality.hold && <p>Holds each batch until {def.quality.hold.reason}; a quality inspector releases it.</p>}
@@ -156,7 +214,9 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
             <strong>{mode.name}</strong>: {causeWords(equipment, mode)}.{' '}
             {mode.effect === 'defects' ? 'Past its warning level it makes bad parts. ' : 'It stops the station. '}
             Put right by {mode.repair.by === 'operator' ? 'an operator' : 'a maintenance technician'} in {mode.repair.minutes} min{mode.repair.lockout ? ', locked out' : ''}: {mode.repair.steps.join('; ').toLowerCase()}.
-            {mode.repair.spare ? ` Spare: ${mode.repair.spare.toLowerCase()}.` : ''}
+            {mode.repair.spare ? ` Spare: ${inSentence(mode.repair.spare)}.` : ''}
+            {mode.repair.part ? ` Spare part: ${inSentence(spareDef(sim, mode.repair.part).name)}.` : ''}
+            {mode.basis ? ` ${mode.basis.text}` : ''}
           </li>)}</ul>
         </details>}
         {equipment.routines?.map(routine => <p key={routine.id} className="plant-muted">{routine.name} every {routine.everyCycles} cycles, {span(routine.seconds)}.</p>)}

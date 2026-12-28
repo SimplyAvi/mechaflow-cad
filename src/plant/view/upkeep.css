@@ -1,0 +1,42 @@
+/* Alarm states and shelving, condition readings with an alarm level, planned tasks, the spare parts store, the shift
+ * log and the forms that ask for help. Scoped to .plant-app; the colours are plant.css's. */
+.plant-app input[type="text"], .plant-app input[type="number"] {
+  min-height: 30px; padding: 3px 8px; border: 1px solid var(--plant-line); border-radius: 5px; background: white; color: inherit; font: inherit; min-width: 0;
+}
+.plant-app label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--plant-muted); }
+.plant-app label > select, .plant-app label > input { color: var(--plant-ink); }
+
+.plant-alarm-state { font-weight: 600; color: var(--plant-ink); }
+.plant-alarm-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.plant-shelve, .plant-ask form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: end; width: 100%; }
+.plant-shelve { padding: 8px; background: #f6f8fa; border-radius: 6px; }
+.plant-ask form { padding: 8px 0; border-top: 1px solid var(--plant-line); }
+.plant-ask form > button { justify-self: start; }
+.plant-flood { display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; border-radius: 6px; background: var(--plant-amber-dim); color: var(--plant-amber); font-weight: 600; }
+.plant-panel h3 { font-size: 13px; }
+
+.zone-alarm .plant-meter-track { fill: #f6e2bd; }
+.zone-alarm .plant-meter-fill { fill: #b85c00; }
+.zone-alarm .plant-signal-zone { color: var(--plant-amber); font-weight: 700; }
+.plant-meter-mark.is-alarm { stroke: var(--plant-amber); stroke-dasharray: none; }
+.plant-meter-mark.is-limit { stroke: var(--plant-red); stroke-dasharray: none; }
+.plant-spark-warn.is-alarm { stroke: var(--plant-amber); }
+.plant-signal-levels { font-size: 11px; color: var(--plant-muted); font-variant-numeric: tabular-nums; }
+
+.plant-readings { display: flex; flex-direction: column; gap: 8px; }
+.plant-readings li { display: flex; flex-direction: column; gap: 2px; }
+.plant-app button.plant-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--plant-blue); text-align: left; font-weight: 600; }
+.plant-app button.plant-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+
+.plant-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.plant-table th, .plant-table td { padding: 4px 6px 4px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--plant-line); font-weight: 400; }
+.plant-table thead th { border-top: 0; color: var(--plant-muted); font-size: 11.5px; }
+.plant-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plant-table tr.is-due th, .plant-table tr.is-due td { color: var(--plant-amber); }
+
+.plant-log { display: flex; flex-direction: column; }
+.plant-log li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; padding: 4px 0; border-top: 1px solid var(--plant-line); }
+.plant-log time { color: var(--plant-muted); font-variant-numeric: tabular-nums; }
+.plant-log li.is-refused { color: var(--plant-amber); }
+.zone-alarm .plant-band-now { fill: #b85c00; }
+.zone-alarm .plant-reading-zone { color: var(--plant-amber); font-weight: 700; }

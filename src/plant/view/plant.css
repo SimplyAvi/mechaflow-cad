@@ -57,6 +57,9 @@
 .plant-title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 260px; }
 .plant-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plant-acting { display: flex; align-items: center; gap: 6px; }
+.plant-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.plant-picker { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.plant-picker a[aria-current="page"] { color: var(--plant-ink); font-weight: 700; text-decoration: none; }
 
 .plant-ribbon { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 6px 16px; background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
 .plant-tool { display: inline-flex; align-items: center; gap: 6px; }
@@ -64,6 +67,16 @@
 .plant-speed button { border-radius: 0; margin-left: -1px; }
 .plant-speed button:first-child { border-radius: 5px 0 0 5px; }
 .plant-speed button:last-child { border-radius: 0 5px 5px 0; }
+.plant-seed, .plant-seed label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.plant-seed { position: relative; }
+/* Out of the toolbar's flow, so the toolbar keeps its rows while a person types. Narrow enough to stay on the screen
+ * wherever the field stands on the first row. */
+.plant-seed-below { position: absolute; top: 100%; left: 0; z-index: 3; width: max-content; max-width: 280px; margin-top: 5px; padding: 6px 8px; background: white; border: 1px solid var(--plant-line); border-radius: 6px; box-shadow: 0 6px 16px rgba(23, 37, 52, 0.16); }
+.plant-seed input { width: 8ch; min-height: 32px; padding: 4px 8px; border: 1px solid var(--plant-line); border-radius: 5px; background: white; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.plant-seed-refused { color: var(--plant-red); }
+/* Between these widths the hint alone would push the clock onto a row of its own (measured with the longest clock,
+ * 17:59); it still describes the field to a screen reader. Narrower, the clock has wrapped and the hint has room. */
+@media (min-width: 1160px) and (max-width: 1319px) { .plant-seed-hint { display: none; } }
 .plant-clock { margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
 .plant-clock strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 
@@ -84,6 +97,21 @@
 .plant-going.tone-stopped { box-shadow: inset 4px 0 0 var(--plant-red); }
 .plant-app .plant-headline { font-size: 14px; line-height: 1.35; text-transform: none; letter-spacing: 0; color: var(--plant-ink); }
 .plant-strip .plant-next { background: var(--plant-blue-dim); }
+/* Only the list of steps scrolls, so the heading and the run button stay in view however many steps wait.
+   A step cut at the list's edge showed as a few pixels of blue against the heading or the run button, which read as a
+   stray line. The list reaches 8 px under the heading and 10 px under the run button; the mask hides those strips and
+   fades in over the 6 px beside them, so a cut step fades away and the heading's count says how many wait. The padding
+   and scroll padding keep a step and its focus ring clear of the fades, at either end and when focus scrolls to it.
+   The mask makes the list a stacking context, which paints over in-flow siblings, so the run button is lifted above it
+   to keep its clicks. */
+.plant-strip .plant-next { overflow: hidden; }
+.plant-next > * { flex: none; }
+.plant-next > .plant-steps {
+  flex: 0 1 auto; min-height: 0; overflow: auto;
+  padding: 10px 2px 18px; margin: -8px -2px -10px; scroll-padding: 10px 0 18px;
+  mask-image: linear-gradient(to bottom, transparent 4px, #000 10px, #000 calc(100% - 16px), transparent calc(100% - 10px));
+}
+.plant-next > .plant-steps + * { position: relative; z-index: 1; }
 .plant-badge { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--plant-line); border-radius: 999px; font-size: 11.5px; font-weight: 400; color: var(--plant-muted); }
 /* Below 900 px the page scrolls as one column, so the parts stack with no cap. */
 @media (max-width: 900px) {
@@ -198,6 +226,7 @@
 
 .plant-signal { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: #f6f8fa; border-radius: 6px; }
 .plant-signal-head { display: flex; justify-content: space-between; gap: 8px; }
+.plant-signal-head strong { white-space: nowrap; }
 .plant-signal-zone { font-size: 11.5px; color: var(--plant-muted); }
 .plant-meter-track { fill: #dfe5eb; }
 .plant-meter-fill { fill: #7b8b9b; }
@@ -255,10 +284,10 @@
 .plant-tile-value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .plant-tile-note { color: var(--plant-muted); font-size: 11.5px; }
 .plant-lost { display: flex; flex-direction: column; gap: 4px; }
-.plant-lost li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(40px, 1fr) 52px; gap: 8px; align-items: center; font-size: 12px; }
+.plant-lost li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(40px, 1fr) 72px; gap: 8px; align-items: center; font-size: 12px; }
 .plant-lost-bar { width: 100%; height: 10px; }
 .plant-lost-bar rect { fill: #7b8b9b; }
-.plant-lost-value { text-align: right; font-variant-numeric: tabular-nums; }
+.plant-lost-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* The levels under the plant, as tabs between the shift's toolbar and the strip: the open one underlined. */
 .plant-levels { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 0 16px; background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }

@@ -38,5 +38,14 @@
       { "slug": "car-plant-cells", "title": "Each part and the robots that make it", "summary": "Down from the floor map into the cells: the parts each station makes and fits, its robots and machines by their real models and figures, how each fails and who puts it right, its guard and its quality, from the press line to final inspection." },
       { "slug": "car-plant-fault", "title": "A fault answered by people", "summary": "With the simulated crew off, the framing station's clamp cylinder failure is taken from its alarm to an approved restart by an operator, a team leader, a technician and a supervisor in turn, each seeing what their role allows, then found on the shift timeline and in the figures." }
     ]
+  },
+  "soap-plant": {
+    "title": "The dish soap plant, in simulation",
+    "videos": [
+      { "slug": "soap-machines", "title": "The plant, machine by machine", "summary": "Every machine a dish soap plant needs, from the tanker bay to the pallet labeller, in the order the soap meets it, each with its data sheet and its station, and the shift played." },
+      { "slug": "soap-maintenance", "title": "When a machine needs maintenance", "summary": "A pump's bearing wears past its warning: the amber light, the alarm that names the reading, shelving or acknowledging it, the readings and planned tasks maintenance sees, the work order, and a sign a person reports." },
+      { "slug": "soap-people", "title": "The repair, the quality hold and the safety stop", "summary": "People in the loop: a repair under lockout handed back through the operator and the supervisor, a batch held, failed, reworked and released, a guard stop that needs a person to restart, and a bypass only the supervisor signs." },
+      { "slug": "soap-overview", "title": "The overview and the shift handover", "summary": "What each role is offered, then the supervisor's shift on one page: bottles against plan, OEE and its parts, downtime by cause, the store, energy and water, and the handover into the shift log." }
+    ]
   }
 }

@@ -1,7 +1,7 @@
 /* How each station state looks, following high-performance HMI practice: grey while normal, colour only for what is
  * abnormal, and never colour alone, so each state also has its own icon and its words. */
 import {
-  CircleDot, Circle, CircleArrowRight, TriangleAlert, OctagonX, Lock, Wrench, BadgeCheck, CirclePause, Clock,
+  CircleDot, Circle, CircleArrowRight, TriangleAlert, OctagonX, Lock, Wrench, BadgeCheck, CirclePause, Clock, ZapOff,
   type LucideIcon,
 } from 'lucide-react';
 import type { Alarm, StationStatus } from '../sim';
@@ -13,6 +13,7 @@ export const STATUS_LOOK: Readonly<Record<StationStatus, { icon: LucideIcon; ton
   starved: { icon: Circle, tone: 'waiting', label: 'Starved' },
   blocked: { icon: CircleArrowRight, tone: 'waiting', label: 'Blocked' },
   faulted: { icon: TriangleAlert, tone: 'fault', label: 'Fault' },
+  tripped: { icon: ZapOff, tone: 'fault', label: 'Tripped' },
   'safety-stop': { icon: OctagonX, tone: 'safety', label: 'Safety stop' },
   'locked-out': { icon: Lock, tone: 'maintenance', label: 'Locked out' },
   'in-repair': { icon: Wrench, tone: 'maintenance', label: 'In repair' },

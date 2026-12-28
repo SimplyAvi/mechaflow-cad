@@ -16,25 +16,28 @@ import type { Journey, StepContext } from '../gate/types';
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
-const overview = (page: Page): Locator => page.getByRole('region', { name: 'Overview' });
-const guidance = (page: Page): Locator => page.getByRole('region', { name: 'What is going on' });
-const nextStep = (page: Page): Locator => page.getByRole('region', { name: 'Your next step' });
+const guide = (page: Page): Locator => page.getByRole('region', { name: 'Guide' });
+export const guidance = (page: Page): Locator => page.getByRole('region', { name: 'What is going on' });
+export const nextStep = (page: Page): Locator => page.getByRole('region', { name: 'Your next step' });
 const others = (page: Page): Locator => page.getByRole('region', { name: 'Waiting for someone else' });
 const floor = (page: Page): Locator => page.getByRole('group', { name: 'Car plant floor map' });
 const station = (page: Page, name: string): Locator => floor(page).getByRole('button', { name: new RegExp(`^${name}:`) });
-const panel = (page: Page): Locator => page.getByRole('tabpanel');
-const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
+export const panel = (page: Page): Locator => page.getByRole('tabpanel');
+export const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
 const figures = (page: Page): Locator => page.getByRole('region', { name: 'Shift so far' });
-const headline = (page: Page): Locator => guidance(page).getByRole('heading', { level: 3 });
+export const headline = (page: Page): Locator => guidance(page).getByRole('heading', { level: 3 });
 const levels = (page: Page): Locator => page.getByRole('navigation', { name: 'Plant levels' });
-const purpose = (page: Page): Locator => overview(page).getByRole('region', { name: 'What this view is for' });
+const purpose = (page: Page): Locator => guide(page).getByRole('region', { name: 'What this view is for' });
 
-async function actAs(page: Page, person: string): Promise<void> {
+export async function actAs(page: Page, person: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Acting as' }).selectOption({ label: person });
 }
 
-async function runUntilNeeded(page: Page): Promise<void> {
-  await nextStep(page).getByRole('button', { name: /^Run until something needs/ }).click();
+export async function runUntilNeeded(page: Page): Promise<void> {
+  // One press computes every event up to the next step on the page's own thread, and the click returns only when that
+  // run ends: the rest of a 12-hour dish soap shift takes about 4 s on a fast desktop and over 10 s on a CI runner,
+  // past the 10 s a click otherwise waits.
+  await nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ }).click({ timeout: 60_000 });
 }
 
 /** Runs on until this shows: other steps may come up first, and the person leaves those for this one. */
@@ -63,12 +66,12 @@ export const plant: Journey = {
         await page.getByRole('link', { name: 'Plant simulation' }).click();
         await expect(page.getByRole('heading', { name: 'MechaFlow Plant simulation' })).toBeVisible();
         await expect(page.getByRole('banner')).toContainText('Simulation only');
-        await expect(overview(page).getByRole('region', { name: 'What this view is for' })).toContainText(
+        await expect(guide(page).getByRole('region', { name: 'What this view is for' })).toContainText(
           'Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour, '
           + 'and colour is a stop that needs people. A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.',
         );
-        await expect(overview(page).getByRole('region', { name: 'What is going on' })).toBeVisible();
-        await expect(overview(page).getByRole('region', { name: 'Your next step' })).toBeVisible();
+        await expect(guide(page).getByRole('region', { name: 'What is going on' })).toBeVisible();
+        await expect(guide(page).getByRole('region', { name: 'Your next step' })).toBeVisible();
         const map = page.getByRole('region', { name: 'Plant floor' });
         await expect(map.getByRole('list', { name: 'Station states' }).getByRole('listitem')).toHaveText([
           'Working', 'Starved', 'Blocked', 'Fault', 'Safety stop', 'Locked out', 'In repair', 'Needs approval', 'Quality hold', 'Routine', 'Paused', 'Planned stop',
@@ -126,7 +129,7 @@ export const plant: Journey = {
         const last = station(page, 'Final inspection');
         await last.scrollIntoViewIfNeeded();
         await expect(last).toBeInViewport();
-        await expect(overview(page)).toBeInViewport();
+        await expect(guide(page)).toBeInViewport();
         await expect(nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' })).toBeInViewport();
         await expect(alarms(page).getByRole('listitem').filter({ hasText: 'A-0001' })).toBeInViewport();
         await expect(figures(page).getByText('OEE', { exact: true })).toBeInViewport();
@@ -139,7 +142,7 @@ export const plant: Journey = {
         await expect(lost).toBeInViewport();
         await expect(figures(page).getByRole('listitem', { name: /^End of line: / })).toBeInViewport();
         await expect(last).toBeInViewport();
-        await expect(overview(page)).toBeInViewport();
+        await expect(guide(page)).toBeInViewport();
         expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'page height past the window').toBe(0);
         // Half of a 1,920 px screen: the screen keeps to the window's width, so the person's next step is not cut off at
         // its right edge.
@@ -327,7 +330,7 @@ export const plant: Journey = {
         await runUntilShown(page, others(page).getByRole('listitem').filter({ hasText: /^Lock out Underbody cell/ }));
         await takeAs(context, /^Lock out Underbody cell: a job for Sam Ortiz/, 'Sam Ortiz', 'Lock out Underbody cell');
         await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: locked out, alarm priority 2, high');
-        await nextStep(page).getByRole('button', { name: /^Repair Underbody fixture/ }).click();
+        await nextStep(page).getByRole('button', { name: /^Repair underbody fixture/ }).click();
         await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: in repair, alarm priority 2, high');
         const unlock = nextStep(page).getByRole('button', { name: 'Take the lock off Underbody cell' });
         await runUntilShown(page, unlock);

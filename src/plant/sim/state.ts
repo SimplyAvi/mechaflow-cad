@@ -2,8 +2,10 @@
  * work orders people act on, and the log of everything that happened. The engine (engine.ts) changes it; actions
  * (actions.ts) change it on a person's behalf; nothing else writes to it. */
 import type { AlarmPriority, CrewTimes, PlantDefinition, RoleId, Seconds } from './model';
+import type { DowntimeCause } from './upkeep';
 import type { Random } from './random';
 import type { ActionId } from './roles';
+import type { QualityState, SafetyState } from './assurance';
 
 export interface Defect {
   name: string;
@@ -23,6 +25,16 @@ export interface Unit {
   defects: Defect[];
   reworked: number;
   startedAt: Seconds;
+  /** For a counted unit in a plant that balances its material: how much of that material it was made from. */
+  content?: number;
+  /** How many of the plant's sold pieces it is or holds: one for a bottle, twelve for a case of them. */
+  pieces?: number;
+  /** For a pack of sold pieces, such as a case of bottles: how many of the pieces packed into it had a defect or a rework. */
+  badPieces?: number;
+  /** For a unit that holds sold pieces: how many of them each batch lot made. */
+  lots?: Record<string, number>;
+  /** The lot and dates printed on it, where a station codes what it makes. */
+  code?: string;
 }
 
 export interface BufferRun {
@@ -36,6 +48,7 @@ export type StationStatus =
   | 'locked-out'
   | 'safety-stop'
   | 'faulted'
+  | 'tripped'
   | 'awaiting-restart'
   | 'held'
   | 'routine'
@@ -47,13 +60,13 @@ export type StationStatus =
 
 /** The statuses in which a station is stopped for a reason of its own, as against waiting on its neighbours. */
 export const STOPPED: ReadonlySet<StationStatus> = new Set([
-  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'awaiting-restart', 'held', 'routine', 'planned-stop', 'paused',
+  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'tripped', 'awaiting-restart', 'held', 'routine', 'planned-stop', 'paused',
 ]);
 
 /** The stops that count against the line's availability. A routine such as tip dressing is part of running, so it
  * counts as lost speed instead. */
 export const DOWN: ReadonlySet<StationStatus> = new Set([
-  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'awaiting-restart', 'held', 'planned-stop', 'paused',
+  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'tripped', 'awaiting-restart', 'held', 'planned-stop', 'paused',
 ]);
 
 export interface Lock {
@@ -78,15 +91,35 @@ export interface StationRun {
   frozenLeft: Seconds | null;
   /** Bumped whenever a scheduled cycle end no longer stands, so a stale one is ignored. */
   cycleToken: number;
-  /** Finished units waiting for room in a buffer, or for a quality release. */
-  out: Array<{ unit: Unit; to: string }>;
+  /** The step of its phases under way or waiting for material, counted through every phase's steps; null between
+   * cycles and for a station without phases. */
+  step: number | null;
+  /** Since when the step has waited for material it lacks; null while it works. */
+  waitingSince: Seconds | null;
+  /** The batch record its phases are written to. */
+  batch: string | null;
+  /** Balanced material in the cycle under way. */
+  material: number;
+  /** All it has taken so far, by buffer, in that buffer's measure. */
+  taken: Record<string, number>;
+  /** Finished units waiting for room in a buffer, or for a quality release. `side` marks what the cycle sent down a
+   * route of its own, which a quality hold does not keep back. */
+  out: Array<{ unit: Unit; to: string; side?: boolean }>;
   held: boolean;
   fault: ActiveFault | null;
   guardOpen: boolean;
   /** Set when a guard opens; only a reset at the cell, with the guard shut, clears it. */
   safetyLatched: boolean;
+  /** The emergency stop zone that stopped it, until a person restarts it. */
+  estop: string | null;
+  /** A supervisor's bypass of its interlocks, until it ends. */
+  bypass: { by: string; until: Seconds; permit: string } | null;
   /** Set by a reset or a cleared jam: the station waits for a person to press restart. */
   needsRestart: boolean;
+  /** The disturbance that stopped it, by id, until a person restarts it. */
+  tripped: string | null;
+  /** Whether the role a tripped reading names has approved the restart. */
+  tripApproved: boolean;
   locks: Lock[];
   repair: { endsAt: Seconds; person: string; workOrder: string } | null;
   awaitingApproval: boolean;
@@ -105,12 +138,27 @@ export interface StationRun {
   signals: Record<string, number>;
   /** Signals past warn that have already raised their maintenance warning. */
   warned: string[];
+  /** Signals past their alarm level that have already raised their alarm. */
+  alarmed: string[];
+  /** Signals a repair has returned to their start value since the shift began. */
+  renewed: string[];
+  /** Running seconds at which the signals that rise by the hour were last read. */
+  readAt: Seconds;
+  /** Running seconds and cycles at which each planned task was last done, by `equipment/task`. */
+  tasksDone: Record<string, { seconds: Seconds; cycles: number }>;
+  /** Why it is not working now, since when, and the seconds each reason has cost so far. */
+  cause: DowntimeCause | null;
+  causeSince: Seconds;
+  causeTime: Partial<Record<DowntimeCause, Seconds>>;
   /** Cycles since each routine last ran, by `equipment/routine`. */
   sinceRoutine: Record<string, number>;
   status: StationStatus;
   since: Seconds;
   /** Every status the station has been in this shift and when it began, oldest first, for the shift's timeline. */
   statuses: Array<{ status: StationStatus; at: Seconds }>;
+  /** Since when it has done nothing but wait after a cycle or a step of its phases ended: the pause between two
+   * units. Null while it works, before it has worked, and once anything else has stopped it. */
+  gapSince: Seconds | null;
   /** Seconds spent in each status. */
   time: Record<StationStatus, Seconds>;
   made: number;
@@ -125,7 +173,7 @@ export interface Alarm {
   station: string;
   equipment?: string;
   priority: AlarmPriority;
-  kind: 'fault' | 'warning' | 'safety' | 'hold';
+  kind: 'fault' | 'warning' | 'safety' | 'hold' | 'trip';
   text: string;
   /** What to do about it, in plain words, for whoever reads it first. */
   next: string;
@@ -133,6 +181,10 @@ export interface Alarm {
   acknowledged: { person: string; at: Seconds } | null;
   clearedAt: Seconds | null;
   workOrder?: string;
+  /** Set aside by a person for a while, with their reason; it comes back when the time is up. */
+  shelved: { person: string; at: Seconds; until: Seconds; reason: string } | null;
+  /** Held back because it was raised during an alarm flood. */
+  heldBack: boolean;
 }
 
 export type WorkOrderState =
@@ -140,13 +192,19 @@ export type WorkOrderState =
   | 'assigned'
   | 'on-site'
   | 'locked-out'
+  | 'zero-energy'
+  | 'diagnosed'
   | 'in-repair'
   | 'repaired'
   | 'verified'
+  | 'signed-off'
   | 'closed';
 
-/** The step of a repair a history entry finishes, in the order a repair takes them. */
-export type RepairStage = 'reported' | 'sent' | 'on-site' | 'locked-out' | 'repaired' | 'lock-off' | 'tested' | 'approved';
+/** The step of a repair a history entry finishes, in the order a repair takes them. A plant with repair checks
+ * (`repairChecks`) adds proving zero energy and finding the cause after the lockout, and the operator's sign-off
+ * before the approval. */
+export type RepairStage = 'reported' | 'sent' | 'on-site' | 'locked-out' | 'zero-energy' | 'diagnosed' | 'repaired' | 'lock-off' | 'tested'
+  | 'signed-off' | 'approved';
 /** The step of a jam a history entry finishes, in the order an operator takes them. */
 export type JamStage = 'stopped' | 'guard-open' | 'cleared' | 'guard-shut' | 'reset' | 'restarted';
 
@@ -160,10 +218,15 @@ export interface WorkOrderEntry {
 
 export interface WorkOrder {
   id: string;
-  kind: 'corrective' | 'predictive' | 'jam';
+  /** Set when a reading passes its alarm level: work that could wait for a gap is now due at once. */
+  urgent?: boolean;
+  /** `planned` is a task due by its counter; its `mode` is the task's id. */
+  kind: 'corrective' | 'predictive' | 'jam' | 'planned';
   station: string;
   equipment: string;
   mode: string;
+  /** The spare part taken from stock for it, by id. */
+  partUsed?: string;
   createdAt: Seconds;
   state: WorkOrderState;
   assignee: string | null;
@@ -187,7 +250,10 @@ export type LogKind =
   | 'rework'
   | 'finished'
   | 'escaped'
-  | 'drill';
+  | 'drill'
+  | 'stock'
+  | 'flood'
+  | 'handover';
 
 export interface LogEntry {
   at: Seconds;
@@ -197,7 +263,7 @@ export interface LogEntry {
   text: string;
 }
 
-export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario';
+export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario' | 'unshelve' | 'restock' | 'disturbance' | 'flood-check' | 'readings' | 'chart' | 'bypass-end' | 'lab';
 
 export interface SimEvent {
   at: Seconds;
@@ -209,6 +275,11 @@ export interface SimEvent {
   equipment?: string;
   mode?: string;
   workOrder?: string;
+  alarm?: string;
+  /** For a restock: the spare part and how many arrive. For a disturbance: its id. */
+  part?: string;
+  quantity?: number;
+  disturbance?: string;
   /** For a crew step: what the simulated person does. */
   crew?: CrewStep;
 }
@@ -221,6 +292,32 @@ export interface CrewStep {
   alarm?: string;
   workOrder?: string;
   technician?: string;
+}
+
+/** One phase of one batch: when it ran, how long it waited for material, and what it took. */
+export interface BatchPhase {
+  id: string;
+  name: string;
+  startedAt: Seconds | null;
+  endedAt: Seconds | null;
+  /** Seconds its steps waited for material before they could start. */
+  waited: Seconds;
+  /** What it took, by buffer. */
+  took: Record<string, number>;
+}
+
+/** One run of a station's phases from the first charge to the finished batch. */
+export interface BatchRecord {
+  id: string;
+  station: string;
+  number: number;
+  startedAt: Seconds;
+  endedAt: Seconds | null;
+  /** The name of the unit it made, once made. */
+  made: string | null;
+  /** What it took, by the name of each delivery or batch, in the buffer's measure: what a trace follows back. */
+  lots: Record<string, number>;
+  phases: BatchPhase[];
 }
 
 export interface Simulation {
@@ -238,6 +335,12 @@ export interface Simulation {
   /** Each signal's readings, by `station/equipment/signal`, one per cycle. */
   trends: Record<string, Array<[Seconds, number]>>;
   finished: Array<{ at: Seconds; unit: Unit; good: boolean }>;
+  /** Every batch a station with phases has started, oldest first. */
+  batches: BatchRecord[];
+  /** What sources and opening stock have put into each buffer, in that buffer's measure. */
+  supplied: Record<string, number>;
+  /** Balanced material that has left the plant in finished units. */
+  shipped: number;
   counters: Record<string, number>;
   /** The number sequence each unit name draws from, by the name that leads it. Names a station turns into one another
    * one for one share a sequence, so a unit keeps its number through every rename and no two units share a name. */
@@ -249,6 +352,13 @@ export interface Simulation {
   planned: Set<string>;
   /** Time during which at least one station was down, and since when it has been, for the line's availability. */
   lineDown: { seconds: Seconds; since: Seconds | null };
+  /** Spare parts on the shelf, by id, and the orders on their way. */
+  stock: Record<string, number>;
+  onOrder: Array<{ part: string; quantity: number; arrivesAt: Seconds }>;
+  /** Alarm flood: when the one under way began, when each recent alarm was raised, and the shift's totals. */
+  flood: { since: Seconds | null; recent: Seconds[]; floods: number; heldBack: number };
+  quality: QualityState;
+  safety: SafetyState;
   /** The same for each shop or area, by its id, for each shop's availability. */
   areaDown: Record<string, { seconds: Seconds; since: Seconds | null }>;
 }

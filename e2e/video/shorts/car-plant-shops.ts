@@ -25,7 +25,8 @@ export const carPlantShops: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('heading', { name: 'MechaFlow Plant simulation' })).toBeVisible();
-      await expect(page.getByRole('banner')).toContainText('Car plantSimulation only');
+      await expect(page.getByRole('navigation', { name: 'Plants' }).getByRole('link', { name: 'Car plant' })).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('banner')).toContainText('Simulation only');
       await expect(page.getByRole('banner')).toContainText('Builds the MF-1 car: presses and welds its body, paints it');
       await expect(clock(page)).toHaveText('06:00');
     },

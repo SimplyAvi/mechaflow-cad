@@ -12,7 +12,7 @@ const others = (page: Page): Locator => page.getByRole('region', { name: 'Waitin
 const waiting = (page: Page, job: RegExp): Locator => others(page).getByRole('listitem').filter({ hasText: job });
 const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
 const actingAs = (page: Page): Locator => page.getByRole('combobox', { name: 'Acting as' });
-const runOn = (page: Page): Locator => nextStep(page).getByRole('button', { name: /^Run until something needs/ });
+const runOn = (page: Page): Locator => nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ });
 const crew = (page: Page, state: 'on' | 'off'): Locator => page.getByRole('button', { name: `Simulated crew ${state}` });
 
 const response = (page: Page): Locator => cell(page, framing).getByRole('region', { name: 'Alarm response' });
@@ -38,7 +38,8 @@ const status = (page: Page, text: string): Locator => page.getByRole('status').f
 
 const timeline = (page: Page): Locator => page.getByRole('region', { name: 'Shift timeline' });
 const lane = (page: Page, name: string): Locator => timeline(page).getByRole('group', { name, exact: true });
-const timeWent = (page: Page): Locator => figures(page).locator('.plant-lost');
+const timeWent = (page: Page): Locator =>
+  figures(page).locator('.plant-lost').filter({ has: page.getByRole('heading', { name: 'Where the time went', exact: true }) });
 
 /** Switches who the screen acts as from the list at the top, the way a person picks a name there. */
 async function actAs(page: Page, person: string): Promise<void> {
@@ -88,7 +89,7 @@ export const carPlantFault: Actions = {
       const alarm = alarms(page).getByRole('listitem').filter({ hasText: 'A-0001 · 06:12' });
       await expect(alarm).toContainText('A-0001 · 06:12 · Framing station');
       await expect(alarm).toContainText('Framing station stopped: Framing gate, clamp cylinder failure.');
-      await expect(alarm).toContainText('Not acknowledged. Response: Send a maintenance technician to repair it.');
+      await expect(alarm).toContainText('Unacknowledged. Response: Send a maintenance technician to repair it.');
     },
   },
 
@@ -225,8 +226,8 @@ export const carPlantFault: Actions = {
   'car-fault-repair': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await bring(page, step(page, 'Repaired').getByRole('button', { name: /^Repair Framing gate/ }));
-      await step(page, 'Repaired').getByRole('button', { name: /^Repair Framing gate/ }).click();
+      await bring(page, step(page, 'Repaired').getByRole('button', { name: /^Repair framing gate/ }));
+      await step(page, 'Repaired').getByRole('button', { name: /^Repair framing gate/ }).click();
       await say(page, 1);
       await step(page, 'Repaired').hover();
       await say(page, 2);

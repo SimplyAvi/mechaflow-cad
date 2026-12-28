@@ -1,0 +1,36 @@
+/* The plant overview: cards in a grid, grey at rest. */
+.plant-overview { display: flex; flex-direction: column; gap: 12px; }
+.plant-overview-head { display: flex; flex-direction: column; gap: 4px; background: var(--plant-surface); border: 1px solid var(--plant-line); border-radius: 8px; padding: 12px 14px; }
+.plant-overview-head h2 { font-size: 17px; }
+.plant-overview-needs { font-weight: 600; }
+.plant-overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; align-items: start; }
+.plant-card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; background: var(--plant-surface); border: 1px solid var(--plant-line); border-radius: 8px; padding: 12px 14px; }
+.plant-card > * { max-width: 100%; }
+.plant-card > table, .plant-card > ul, .plant-card > ol, .plant-card > dl, .plant-card > svg { align-self: stretch; }
+.plant-card-wide { grid-column: 1 / -1; }
+.plant-card h3 { font-size: 13px; font-weight: 600; color: var(--plant-muted); text-transform: none; }
+.plant-card-hero { font-size: 14px; }
+.plant-card-hero strong { font-size: 30px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.plant-card-hero span { margin-left: 6px; font-size: 12.5px; }
+.plant-card-hero.is-open strong { color: var(--plant-red); }
+.plant-card-note.is-behind { color: var(--plant-amber); font-weight: 600; }
+.plant-card-facts { display: flex; flex-direction: column; }
+.plant-card-facts > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; padding: 4px 0; border-top: 1px solid var(--plant-line); }
+.plant-card-facts dt { color: var(--plant-muted); }
+.plant-card-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.plant-card-list { display: flex; flex-direction: column; }
+.plant-card-list li { padding: 4px 0; border-top: 1px solid var(--plant-line); }
+.plant-plan-bar { width: 100%; height: 14px; }
+.plant-plan-track { fill: #e3e8ee; }
+.plant-plan-made { fill: #7b8b9b; }
+.plant-plan-mark { fill: var(--plant-ink); }
+.plant-bars { display: flex; flex-direction: column; gap: 4px; }
+.plant-bars li { display: grid; grid-template-columns: minmax(120px, 2fr) minmax(60px, 3fr) 76px; gap: 10px; align-items: center; }
+.plant-bars svg { width: 100%; height: 10px; }
+.plant-bars rect { fill: #7b8b9b; }
+.plant-bars-value { text-align: right; font-variant-numeric: tabular-nums; }
+.plant-table td.plant-table-words { white-space: normal; }
+/* The supervisor's handover: a note and the button on one row, the note taking the room. */
+.plant-card > .plant-handover { align-self: stretch; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.plant-handover label { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; color: var(--plant-muted); }
+.plant-handover input { min-height: 32px; padding: 4px 8px; border: 1px solid var(--plant-line); border-radius: 5px; background: white; color: var(--plant-ink); font: inherit; }

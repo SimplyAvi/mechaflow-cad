@@ -3,7 +3,7 @@
  * readings the most urgent first, and what an alarm there means. Plain functions of the simulation, so they can be
  * tested without the screen. */
 import {
-  equipmentDef, modeDef, reaches, statusNames, STOPPED,
+  equipmentDef, modeDef, past, reaches, statusNames, STOPPED,
   type Alarm, type EquipmentDef, type PlantDefinition, type SignalDef, type Simulation, type StationDef, type StationRun,
 } from '../sim';
 import { listWords, span } from './words';
@@ -105,14 +105,18 @@ export function cellGroups(sim: Simulation, station: string): CellGroup[] {
 
 /** A reading past its warning level now, or since it was last put right: the engine keeps the warning until then. */
 const warnedOf = (run: StationRun, equipment: string, signal: SignalDef): boolean =>
-  run.signals[`${equipment}/${signal.id}`] >= signal.warn || run.warned.includes(`${equipment}/${signal.id}`);
+  past(signal, run.signals[`${equipment}/${signal.id}`], signal.warn) || run.warned.includes(`${equipment}/${signal.id}`);
 
-export type Zone = 'normal' | 'warning' | 'limit';
+export type Zone = 'normal' | 'warning' | 'alarm' | 'limit';
 
+/** The zone a reading is in, for one that rises toward trouble or one that falls toward it, with an alarm level
+ * between its warning level and its limit where it has one. */
 export const zoneOf = (signal: SignalDef, value: number): Zone =>
-  value >= signal.limit ? 'limit' : value >= signal.warn ? 'warning' : 'normal';
+  past(signal, value, signal.limit) ? 'limit' : signal.alarm !== undefined && past(signal, value, signal.alarm) ? 'alarm' : past(signal, value, signal.warn) ? 'warning' : 'normal';
 
-export const ZONE_WORDS: Readonly<Record<Zone, string>> = { normal: 'Normal', warning: 'Past its warning level', limit: 'At its limit' };
+export const ZONE_WORDS: Readonly<Record<Zone, string>> = {
+  normal: 'Normal', warning: 'Past its warning level', alarm: 'Past its alarm level', limit: 'At its limit',
+};
 
 export interface Reading {
   equipment: EquipmentDef;
@@ -124,10 +128,10 @@ export interface Reading {
   warned: boolean;
 }
 
-const urgency = (reading: Reading): number => (reading.zone === 'limit' ? 0 : reading.warned ? 1 : 2);
+const urgency = (reading: Reading): number => (reading.zone === 'limit' ? 0 : reading.zone === 'alarm' ? 1 : reading.warned ? 2 : 3);
 
-/** Every wear reading in a station, the most urgent first: at its limit, then past its warning level since it was
- * last put right, then the rest, and within each the one that has come furthest from a fresh machine's value toward
+/** Every wear reading in a station, the most urgent first: at its limit, then past its alarm level, then past its
+ * warning level since it was last put right, then the rest, and within each the one that has come furthest from a fresh machine's value toward
  * its limit. A tool at 84% of its life is nearer its limit than a probe that drifted to 8 of 12 µm, but the probe has
  * passed its warning level and asked for maintenance, so it leads. */
 export function readingsAt(sim: Simulation, station: string): Reading[] {

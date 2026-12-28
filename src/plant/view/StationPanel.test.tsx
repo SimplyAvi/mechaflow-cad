@@ -1,7 +1,9 @@
-/* What a station's panel says about its work, its inputs and how long it has been in its state, on a car plant shift. */
+/* What a station's panel says about its work, its inputs and how long it has been in its state, on a car plant shift and at
+ * the start of the dish soap plant's. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
+import { dishSoapPlant } from '../plants/dish-soap';
 import { advance, createSimulation, perform } from '../sim';
 import { StationPanel } from './StationPanel';
 
@@ -94,5 +96,34 @@ describe('a station panel\'s parts and machines', () => {
     const link = getAllByText('ABB IRB 6700 data sheet')[0];
     expect(link.closest('p')!.textContent).toBe('Model: ABB IRB 6700-235/2.65, from ABB IRB 6700 data sheet');
     expect(link.getAttribute('href')).toBe('https://library.e.abb.com/public/a2698bc8d34a36a048257d4000330712/IRB_6700_EN.pdf');
+  });
+});
+
+/** The same facts in the dish soap plant. */
+const soapFactsAt = (station: string): Record<string, string> => {
+  const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: [] });
+  const { container, unmount } = render(<StationPanel sim={sim} station={station} person="ines" onAct={() => undefined} onClose={() => undefined} />);
+  const facts = Object.fromEntries([...container.querySelectorAll('.plant-facts > div')].map(fact => [fact.querySelector('dt')!.textContent, fact.querySelector('dd')!.textContent]));
+  unmount();
+  return facts;
+};
+
+describe('a station panel in a plant of tanks and machines', () => {
+  // Intent: the screen explains itself: an amount says what it counts, where a bare 0 of 12420 does not. The
+  // mixer's 12 m3 at 1,035 kg/m3 hold 12,420 kg.
+  it('writes what a tank holds in its unit and what a queue holds as a count', () => {
+    expect(soapFactsAt('transfer')['M-321 finished batch']).toBe('0 of 12,420 kg');
+    const wrapper = soapFactsAt('wrapper');
+    expect(wrapper['Pallet conveyor to the wrapper']).toBe('0 of 2');
+    expect(wrapper['Stretch film']).toBe('20 of 20');
+  });
+
+  // Intent: the panel says who does a station's work. Fault the soap plant showed: a station run by machines read
+  // "Robots: None". The palletiser is one robot; the mixer has none and no person's place, so machines run it.
+  it('says how many robots a cell has, and who runs a station that has none', () => {
+    expect(soapFactsAt('palletiser')).toMatchObject({ Robots: '1' });
+    expect(soapFactsAt('palletiser')).not.toHaveProperty('Run by');
+    expect(soapFactsAt('mixer')).toMatchObject({ 'Run by': 'Machines' });
+    expect(soapFactsAt('mixer')).not.toHaveProperty('Robots');
   });
 });

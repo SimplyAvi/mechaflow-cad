@@ -1,0 +1,72 @@
+/* The process flow drawing, the batches beneath it and a machine's data sheet. Grey while normal: the lit lamp is the
+ * only green on the drawing, and an outline takes colour only for a machine that is stopped, waits for a person or
+ * warns. Sizes inside the drawing are in its own units, about one pixel each on a wide screen. */
+.plant-drawing-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.plant-flowsheet { display: flex; flex-direction: column; gap: 6px; }
+.plant-flow-scroll { overflow-x: auto; }
+/* Below this width the tags stop being readable, so a narrow window scrolls the drawing sideways instead. */
+.plant-flow-scroll svg { min-width: 760px; }
+.plant-flow-section text { font-size: 11.5px; }
+
+.plant-pipe { fill: none; stroke: #8796a6; stroke-width: 1.3; stroke-linejoin: round; }
+.plant-pipe.is-moving { stroke: #45566a; stroke-width: 2; stroke-dasharray: 6 4; }
+.is-playing .plant-pipe.is-moving { animation: plant-pipe-run 0.8s linear infinite; }
+@keyframes plant-pipe-run { to { stroke-dashoffset: -10; } }
+@media (prefers-reduced-motion: reduce) {
+  .is-playing .plant-pipe.is-moving { animation: none; }
+}
+
+.plant-flowsymbol { cursor: pointer; outline: none; }
+.plant-flowsymbol-ring { fill: transparent; stroke: none; }
+.plant-flowsymbol:hover .plant-flowsymbol-ring { fill: rgba(34, 95, 159, 0.08); }
+.plant-flowsymbol:focus-visible .plant-flowsymbol-ring, .plant-flowsymbol.is-selected .plant-flowsymbol-ring { stroke: var(--plant-blue); stroke-width: 2; }
+.plant-shape-body { fill: #f6f8fa; stroke: #7d8c9b; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.plant-shape-detail { fill: none; stroke: #9aa8b6; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plant-shape-detail.is-dashed { stroke-dasharray: 3 2; }
+.plant-shape-level { fill: #c0cad4; }
+.plant-shape-arriving { fill: #e1e6ec; stroke: #9aa8b6; stroke-width: 0.8; stroke-dasharray: 3 2; }
+.plant-shape-gauge { fill: #e1e6ec; }
+.plant-flowsymbol.is-red .plant-shape-body { fill: var(--plant-red-dim); stroke: var(--plant-red); stroke-width: 2.2; }
+.plant-flowsymbol.is-blue .plant-shape-body { fill: var(--plant-blue-dim); stroke: var(--plant-blue); stroke-width: 2.2; }
+.plant-flowsymbol.is-warned .plant-shape-body { fill: var(--plant-amber-dim); stroke: var(--plant-amber); stroke-width: 2; }
+.plant-flowsymbol.is-waiting .plant-shape-body { stroke-dasharray: 4 3; }
+.plant-flowsymbol-tag { fill: var(--plant-ink); font-size: 11.5px; font-weight: 600; }
+.plant-flowsymbol-note { fill: var(--plant-muted); font-size: 10.5px; }
+.plant-flowsymbol-level { fill: var(--plant-ink); font-size: 10.5px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #f6f8fa; stroke-width: 2.5px; stroke-linejoin: round; }
+.plant-flowsymbol-badge circle { fill: white; stroke: currentColor; stroke-width: 1.2; }
+.plant-flowsymbol.is-red .plant-flowsymbol-badge { color: var(--plant-red); }
+.plant-flowsymbol.is-blue .plant-flowsymbol-badge { color: var(--plant-blue); }
+.plant-outlet-count { fill: var(--plant-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.plant-lamp rect { fill: #e9edf1; stroke: #8796a6; stroke-width: 0.6; }
+.plant-lamp rect.is-lit { stroke: var(--plant-ink); stroke-width: 0.9; }
+.plant-lamp rect.lamp-red, .plant-legend-dot.lamp-red { fill: #d92d20; background: #d92d20; }
+.plant-lamp rect.lamp-blue, .plant-legend-dot.lamp-blue { fill: #2f6fb7; background: #2f6fb7; }
+.plant-lamp rect.lamp-amber, .plant-legend-dot.lamp-amber { fill: #f5a700; background: #f5a700; }
+.plant-lamp rect.lamp-green, .plant-legend-dot.lamp-green { fill: #2e9a52; background: #2e9a52; }
+
+.plant-legend { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 0 4px; font-size: 12px; color: var(--plant-muted); }
+.plant-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.plant-legend strong { color: var(--plant-ink); }
+.plant-legend-dot { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border: 1px solid var(--plant-ink); }
+.plant-legend-swatch { display: inline-block; width: 16px; height: 10px; border: 1px solid #9aa8b6; }
+.plant-legend-swatch.is-waiting { background: #f6f8fa; border: 1px dashed #7d8c9b; border-radius: 3px; }
+.plant-legend-swatch.is-level { background: #c0cad4; }
+.plant-legend-swatch.is-arriving { background: #e1e6ec; border-style: dashed; }
+.plant-legend-line { display: inline-block; width: 22px; border-top: 2px dashed #45566a; }
+
+.plant-batches { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.plant-batch { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 12px; background: var(--plant-surface); border: 1px solid var(--plant-line); border-radius: 8px; }
+.plant-batch-station { font-size: 12px; color: var(--plant-muted); }
+.plant-batch strong { font-size: 14px; }
+.plant-batch-bar { display: block; height: 6px; margin-top: 4px; background: #dfe5eb; border-radius: 3px; overflow: hidden; }
+.plant-batch-bar span { display: block; height: 100%; background: #7b8b9b; }
+.plant-batch-waits { display: inline-flex; align-items: center; gap: 4px; color: var(--plant-amber); }
+
+.plant-sheet-drawing { display: block; width: 100%; max-width: 330px; background: #f3f5f8; border: 1px solid var(--plant-line); border-radius: 6px; }
+.plant-sheet-lamp { fill: var(--plant-muted); font-size: 11px; dominant-baseline: central; }
+.plant-sheet-lamp.is-lit { fill: var(--plant-ink); font-weight: 700; }
+.plant-sheet-stations { display: flex; flex-wrap: wrap; gap: 6px; }
+.plant-sheet-part ul { display: flex; flex-direction: column; gap: 6px; }
+.plant-sheet-part li { padding-left: 10px; border-left: 2px solid var(--plant-line); }
+.plant-sheet-part .plant-basis { display: block; }

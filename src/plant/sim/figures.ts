@@ -7,9 +7,10 @@
  * no defect and no rework. The plan, takt, is a separate figure: target.
  * A shop's availability follows the line's rule on its own stations and exits. A shop gets no performance, quality or
  * count against plan: its exits make different parts at different rates, so no one count of a shop is set by takt. */
-import { stationDef } from './engine';
+import { badPieces, stationDef } from './engine';
 import type { Seconds } from './model';
 import { DOWN, STOPPED, type Simulation, type StationStatus } from './state';
+import { bookCause, type DowntimeCause } from './upkeep';
 
 export interface ShopFigures {
   area: string;
@@ -38,6 +39,10 @@ export interface PlantFigures {
   escaped: number;
   /** Finished units that never needed rework. */
   firstPass: number;
+  /** For a plant that sells pieces packed, such as bottles on a pallet: the pieces in the finished units, and those
+   * of them right first time. Zero for a plant whose finished unit is what it sells. */
+  pieces: number;
+  firstPassPieces: number;
   availability: number;
   performance: number;
   quality: number;
@@ -47,7 +52,8 @@ export interface PlantFigures {
   downSeconds: Seconds;
   /** Down time by station and cause, longest first. */
   downtime: Downtime[];
-  /** Mean minutes from a failure to its station running again, over closed repairs. */
+  /** Mean minutes from a failure to its station running again, over closed repairs; work that was planned or done
+   * on a warning is no repair. */
   meanRepairMinutes: number | null;
   repairs: number;
   openAlarms: number;
@@ -70,7 +76,10 @@ export function plantFigures(sim: Simulation): PlantFigures {
   const availability = elapsed > 0 ? running / elapsed : 1;
   const performance = running > 0 ? (finished * sim.def.idealCycleSeconds) / running : 0;
   const firstPass = sim.finished.filter(item => item.good && item.unit.reworked === 0).length;
-  const quality = finished > 0 ? firstPass / finished : 0;
+  // A plant that sells pieces packed counts its quality in pieces: one faulty bottle spoils one bottle, not its pallet.
+  const pieces = sim.def.product.piece ? sim.finished.reduce((sum, item) => sum + (item.unit.pieces ?? 0), 0) : 0;
+  const firstPassPieces = pieces - sim.finished.reduce((sum, item) => sum + badPieces(item.unit), 0);
+  const quality = pieces > 0 ? firstPassPieces / pieces : finished > 0 ? firstPass / finished : 0;
   const downtime: Downtime[] = [];
   for (const def of sim.def.stations) {
     const time = timeIn(sim, def.id);
@@ -79,7 +88,7 @@ export function plantFigures(sim: Simulation): PlantFigures {
     }
   }
   downtime.sort((a, b) => b.seconds - a.seconds);
-  const closed = sim.workOrders.filter(order => order.closedAt !== null && order.kind !== 'predictive' && order.stoppedAt !== null);
+  const closed = sim.workOrders.filter(order => order.closedAt !== null && order.kind !== 'predictive' && order.kind !== 'planned' && order.stoppedAt !== null);
   return {
     elapsed,
     target: Math.floor(elapsed / takt),
@@ -87,6 +96,8 @@ export function plantFigures(sim: Simulation): PlantFigures {
     good,
     escaped: finished - good,
     firstPass,
+    pieces,
+    firstPassPieces: pieces > 0 ? firstPassPieces : 0,
     availability,
     performance,
     quality,
@@ -149,4 +160,36 @@ export function stationFigures(sim: Simulation, station: string): StationFigures
     blocked: time.blocked / elapsed,
     cycleSeconds: stationDef(sim, station).cycleSeconds,
   };
+}
+
+export interface CauseTime {
+  cause: DowntimeCause;
+  seconds: Seconds;
+  /** The stations it cost time at, the longest first. */
+  stations: Array<{ station: string; name: string; seconds: Seconds }>;
+}
+
+/** Seconds each station has not worked, by the reason, counting the reason it has now. */
+export function causeTime(sim: Simulation, station: string): Partial<Record<DowntimeCause, Seconds>> {
+  const run = sim.stations[station];
+  const time = { ...run.causeTime };
+  if (run.cause) bookCause(time, run.cause, sim.now - run.causeSince);
+  return time;
+}
+
+/** Where the plant's time went, by cause, the largest first: every station's seconds of not working added up under
+ * the reason it had. Stations stop at the same time, so the causes add up to station-time, not to the shift. */
+export function downtimeByCause(sim: Simulation): CauseTime[] {
+  const causes = new Map<DowntimeCause, CauseTime>();
+  for (const def of sim.def.stations) {
+    for (const [cause, seconds] of Object.entries(causeTime(sim, def.id)) as Array<[DowntimeCause, Seconds]>) {
+      if (!(seconds > 0)) continue;
+      const entry = causes.get(cause) ?? { cause, seconds: 0, stations: [] };
+      entry.seconds += seconds;
+      entry.stations.push({ station: def.id, name: def.name, seconds });
+      causes.set(cause, entry);
+    }
+  }
+  for (const entry of causes.values()) entry.stations.sort((a, b) => b.seconds - a.seconds);
+  return [...causes.values()].sort((a, b) => b.seconds - a.seconds);
 }
