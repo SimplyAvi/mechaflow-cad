@@ -252,6 +252,21 @@
 /* The side column is narrow: an Acknowledge button beside the text squeezed the alarm's words into a third of it. */
 .plant-alarms li { display: grid; grid-template-columns: auto 1fr; }
 .plant-alarms li > button { grid-column: 2; justify-self: start; }
+/* An alarm with its shelve form open is taller than the list, so the list scrolls to reach the form. Its tag and message
+   stay pinned at the list's top, beside the priority, so the operator still sees which alarm they shelve. */
+.plant-alarms li:has(.plant-shelve) > .plant-priority, .plant-alarms li:has(.plant-shelve) .plant-alarm-head {
+  position: sticky; top: 0; z-index: 1; background: var(--plant-surface);
+}
+/* A control the keyboard moves to scrolls clear of the pinned words and the rule under them: ShelveForm keeps their
+   height on the row. */
+.plant-alarms li:has(.plant-shelve) :is(button, input) { scroll-margin-top: calc(var(--plant-alarm-head, 0px) + 6px); }
+/* Once pinned, a band and a rule under the words mark where the rest of the alarm passes beneath them. They are a
+   shadow because a border added only while pinned would change the head's height and move what lies under it.
+   Browsers without scroll-state queries pin the words without the rule. */
+.plant-alarms li:has(.plant-shelve) .plant-alarm-head { container-type: scroll-state; }
+@container scroll-state(stuck: top) {
+  .plant-alarm-head > :last-child { box-shadow: 0 4px 0 var(--plant-surface), 0 5px 0 var(--plant-line); }
+}
 .plant-stages { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .plant-stages li { padding: 1px 7px; border-radius: 999px; border: 1px solid var(--plant-line); font-size: 11.5px; color: var(--plant-muted); }
 .plant-stages li.is-done { background: #eef1f4; color: var(--plant-ink); }

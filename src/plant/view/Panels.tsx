@@ -1,7 +1,7 @@
 /* The lists beside the floor: alarms with their priority and what comes next, work orders with each step from report
  * to restart, the people on shift and what each role may do, held work, and drills. Each shows only to the roles
  * that see it (roles.ts). */
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Siren } from 'lucide-react';
 import {
   alarmFigures, alarmList, alarmState, alarmStateNames, can, heldBatch, jobOf, personOf, PRIORITIES, ROLES, roleDuties, roleNames, rolesFor, spareDef, stationDef, workOf,
@@ -25,8 +25,19 @@ function ShelveForm({ alarm, max, onShelve }: { alarm: Alarm; max: number; onShe
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [minutes, setMinutes] = useState(String(Math.min(30, max)));
+  const form = useRef<HTMLFormElement>(null);
+  // While the form is open the alarm's tag and message are pinned over the top of the list (plant.css). The row carries
+  // their height, so a control the keyboard moves to scrolls clear of them instead of stopping underneath.
+  useLayoutEffect(() => {
+    const row = form.current?.closest('li');
+    const head = row?.querySelector<HTMLElement>('.plant-alarm-head');
+    if (!row || !head || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => row.style.setProperty('--plant-alarm-head', `${head.offsetHeight}px`));
+    watch.observe(head);
+    return () => { watch.disconnect(); row.style.removeProperty('--plant-alarm-head'); };
+  }, [open]);
   if (!open) return <button type="button" onClick={() => setOpen(true)}>Shelve</button>;
-  return <form className="plant-shelve" aria-label={`Shelve ${alarm.id}`} onSubmit={event => {
+  return <form ref={form} className="plant-shelve" aria-label={`Shelve ${alarm.id}`} onSubmit={event => {
     event.preventDefault();
     onShelve(reason, Number(minutes));
     setOpen(false);
@@ -54,8 +65,10 @@ export function AlarmList({ sim, person, onAct }: ActProps) {
   const row = (alarm: Alarm, extra?: React.ReactNode) => <li key={alarm.id} className={`priority-${alarm.priority}${alarm.acknowledged ? ' is-acknowledged' : ''}`}>
     <span className="plant-priority"><PriorityMark priority={alarm.priority} /> {PRIORITY_LOOK[alarm.priority].label}</span>
     <div>
-      <p><strong>{alarm.id}</strong> · {clockAt(sim, alarm.at)} · {stationDef(sim, alarm.station).name}</p>
-      <p>{alarm.text}</p>
+      <div className="plant-alarm-head">
+        <p><strong>{alarm.id}</strong> · {clockAt(sim, alarm.at)} · {stationDef(sim, alarm.station).name}</p>
+        <p>{alarm.text}</p>
+      </div>
       <p className="plant-muted"><span className="plant-alarm-state">{stateOf(alarm)}</span> {alarm.active ? `Response: ${alarm.next}` : 'The condition has cleared.'}</p>
       {extra}
     </div>
