@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useRef, useState, type PointerEvent } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import { convert, type Units } from '../units/units';
 import { Card, Reading, clamp, fixed, midSentence, percent, roundStep, rpmText, ticks, useWidth, whole } from './charts';
@@ -227,16 +227,12 @@ interface ServiceViewProps {
   progress: MapProgress;
   session: DriveSession | null;
   onSession: SessionSetter;
-  /** Called once a code has been cleared with its fault repaired. */
-  onServiced: () => void;
 }
 
-export function ServiceView({ design, progress, session, onSession, onServiced }: ServiceViewProps) {
+export function ServiceView({ design, progress, session, onSession }: ServiceViewProps) {
   const units = useUnits();
   const w = words(units);
   useDriveSession(design, progress.map, session, onSession);
-  const serviced = session?.state.serviced ?? false;
-  useEffect(() => { if (serviced) onServiced(); }, [serviced, onServiced]);
 
   return <div className="car-lab-service">
     {session ? <div className="car-lab-service-grid">

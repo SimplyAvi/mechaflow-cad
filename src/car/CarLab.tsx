@@ -50,7 +50,6 @@ const liters = (units: Units, value: number): string => units.text('volume', val
 // A drag area under a square meter would otherwise drop to mm², a unit no one reads a car's frontal area in.
 const squareMeters = (units: Units, value: number): string => units.text('area', value * 1e6, { unit: units.system === 'us' ? 'ft²' : 'm²' });
 
-
 interface Guide { hint: string; going?: string; tryThis: string[]; doneWhen?: string }
 
 /** What the Engine step says for the view that is open, with the figures its simulation gives. The cycles and the map it
@@ -501,9 +500,9 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   // Every step but the first reads the engine's map, the Service step through the drive, so whichever is opened first
   // starts its simulation, and the map is usually there by the time the next one asks for it.
   const progress = useEngineMap(design.engine, step !== 'car');
-  // The drive is kept here, so it waits where it was while another step is open, and Drive it and Service read the one drive.
+  // The drive is kept here, so Drive it and Service read the one drive, which waits where it was while any other step is open.
   const [drive, setDrive] = useState<DriveSession | null>(null);
-  const [done, setDone] = useState<ReadonlySet<StepId>>(new Set());
+  const [finished, setFinished] = useState<ReadonlySet<StepId>>(new Set());
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
   useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
@@ -512,9 +511,11 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const guide = useMemo(() => guides(design, units, step === 'engine' ? engineView : 'sheet', progress.map), [design, units, step, engineView, progress.map]);
   const index = steps.findIndex(item => item.id === step);
   const current = steps[index];
-  const finish = useCallback((id: StepId) => setDone(finished => finished.has(id) ? finished : new Set(finished).add(id)), []);
-  const driven = useCallback(() => finish('drive'), [finish]);
-  const serviced = useCallback(() => finish('service'), [finish]);
+  const finish = useCallback((id: StepId) => setFinished(now => now.has(id) ? now : new Set(now).add(id)), []);
+  // Drive it and Service are done by what happens in the drive, which goes on while either is open and keeps what the
+  // driver and the technician have done through a reset.
+  const done: ReadonlySet<StepId> = new Set([...finished,
+    ...drive?.state.tookOver && drive.state.sawWarning ? ['drive' as const] : [], ...drive?.state.serviced ? ['service' as const] : []]);
   // Back and Next move the focus to the new step's heading so a screen reader starts there; a press in the rail leaves it in the rail.
   const go = (next: StepId, focusHeading = false, view?: EngineView) => {
     setStep(next);
@@ -551,11 +552,11 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
     drag: <DragView design={design} progress={progress} onRegeared={() => finish('drag')} />,
     cycles: <CyclesView design={design} progress={progress} onDriven={() => finish('cycles')} />,
     drive: <>
-      <DriveView design={design} progress={progress} session={drive} onSession={setDrive} onDone={driven} />
+      <DriveView design={design} progress={progress} session={drive} onSession={setDrive} />
       <DriveStep design={design} />
     </>,
     service: <>
-      <ServiceView design={design} progress={progress} session={drive} onSession={setDrive} onServiced={serviced} />
+      <ServiceView design={design} progress={progress} session={drive} onSession={setDrive} />
       <h3>Service points</h3>
       <ServiceStep design={design} />
     </>,

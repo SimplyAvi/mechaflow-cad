@@ -402,16 +402,12 @@ interface DriveViewProps {
   progress: MapProgress;
   session: DriveSession | null;
   onSession: SessionSetter;
-  onDone: () => void;
 }
 
-export function DriveView({ design, progress, session, onSession, onDone }: DriveViewProps) {
+export function DriveView({ design, progress, session, onSession }: DriveViewProps) {
   const units = useUnits();
   const w = words(units);
   useDriveSession(design, progress.map, session, onSession);
-
-  const finished = session !== null && session.state.tookOver && session.state.sawWarning;
-  useEffect(() => { if (finished) onDone(); }, [finished, onDone]);
 
   if (!session) return <Simulating progress={progress} />;
   const { state, car } = session;
