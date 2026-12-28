@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { saveFile } from '../print/saveFile';
 import { useUnits } from '../units/UnitsContext';
@@ -14,8 +14,10 @@ import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
 import { partsCsv, partsFileName, partsJson } from './partsFile';
 import { CyclesView, LATER_SHIFT_RPM, cyclesSummary } from './CycleViews';
+import { HOT_LIMIT_C, HOT_TORQUE_SHARE, RED_HOT_C } from './driveSim';
+import { DriveView, driveGoing, gearWord, type DriveSession } from './DriveViews';
 import { DragView, SIXTH, dragCoefficientText, dragSummary, pitchText, topSpeedText } from './RoadViews';
-import { KMH } from './roadSim';
+import { KMH, dragBuildUp, engineRpmAt, roadCar } from './roadSim';
 import './carLab.css';
 
 type StepId = 'car' | 'engine' | 'drag' | 'cycles' | 'drive' | 'service';
@@ -34,8 +36,7 @@ const steps: readonly { id: StepId; name: string; purpose: string; later?: strin
   { id: 'cycles', name: 'Fuel on drive cycles',
     purpose: 'See how much fuel the car uses over standard test drives, and the carbon dioxide and range that follow.' },
   { id: 'drive', name: 'Drive it',
-    purpose: 'Sit in the driver’s seat: the pedals, the gear lever, cruise control, and the warning lights that tell the driver something is wrong.',
-    later: 'Driving the car, taking over from cruise control and setting off faults come in a later version. For now this step lists the controls and the lights.' },
+    purpose: 'Sit in the driver’s seat. Drive with the pedals and gear lever, let cruise control or an automatic run drive, take over, and inject faults to see the warnings.' },
   { id: 'service', name: 'Service',
     purpose: 'Look after the car: where a technician fills it, checks it and connects a scan tool.',
     later: 'Trouble codes, live data and maintenance intervals come in a later version. For now this step lists the service points.' },
@@ -140,6 +141,29 @@ function cyclesGuide(design: CarDesign, units: Units, map: EngineMap | null): Gu
   };
 }
 
+/** What the Drive it step says, with the figures the design gives. A drive under way puts what it is doing this moment
+ * in the "What is going on" line instead. */
+function driveGuide(design: CarDesign, units: Units): Guide {
+  const shown = display(units);
+  const road = roadCar(design, dragBuildUp(design.car).cd);
+  const top = design.drivetrain.gearRatios.length;
+  const cruising = `${whole(shown.speed.number(100))} ${shown.speed.unit} in ${gearWord(top)} at about ${rpmText(Math.round(engineRpmAt(road, top, 100 / KMH) / 100) * 100)}`;
+  // A figure and its unit kept on one line.
+  const celsius = (value: number): string => shown.temperature(value + 273.15).replace(' ', '\u00a0');
+  const hot = design.warnings.find(warning => warning.id === 'coolant-temperature')!;
+  return {
+    hint: 'Cruise control, take over, faults',
+    going: `cruise control is holding ${cruising}. Press the brake or clutch to cancel it; press RES + to resume.`,
+    tryThis: [
+      `Read the cluster: cruise control holds ${cruising}.`,
+      'Press the brake: cruise cancels and the car slows. Let the brake go and press RES + to speed back up.',
+      'Run WLTC automatically, then take over with the accelerator.',
+      `Inject Overheating and watch the coolant: at ${celsius(HOT_LIMIT_C)} the controller limits torque to ${percent(HOT_TORQUE_SHARE, 0)}, and at ${celsius(RED_HOT_C)} the red ${hot.name} light comes on.`,
+    ],
+    doneWhen: 'you have taken over once and seen one warning.',
+  };
+}
+
 /** What the rail, the "What is going on" line and the "Try this" list say for each step, with the figures the design gives. */
 function guides(design: CarDesign, units: Units, engineView: EngineView, map: EngineMap | null): Record<StepId, Guide> {
   const { car, engine } = design;
@@ -148,7 +172,6 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
   const geometry = engineGeometry(engine);
   const displacement = units.text('volume', geometry.displacementCc * 1000, { digits: 4 });
   const engineLines = design.parts.filter(part => part.system === 'engine').length;
-  const red = design.warnings.find(warning => warning.color === 'red')!;
   return {
     car: {
       hint: `${design.parts.length} lines, ${mass}`,
@@ -168,11 +191,7 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
     },
     drag: dragGuide(design, units, map),
     cycles: cyclesGuide(design, units, map),
-    drive: {
-      hint: 'Controls and warning lights',
-      going: `${design.parts.filter(part => part.control === 'driver').length} driver controls and ${design.warnings.length} warning lights, each light with the parts that can turn it on.`,
-      tryThis: [`Find the ${red.name} light: it is red, so the driver stops safely now. The ${midSentence(raisedBy(design, red.id)[0].name)} turns it on.`],
-    },
+    drive: driveGuide(design, units),
     service: {
       hint: 'Service points',
       going: `${design.parts.filter(part => part.control === 'service').length} service points, where a technician fills, checks or connects to the car.`,
@@ -422,7 +441,8 @@ const lightColumns: readonly (readonly [string, (design: CarDesign, warning: Car
   ['Turned on by', (design, warning) => raisedBy(design, warning.id).map(part => part.name).join(', ')],
 ];
 
-function DriveStep({ design }: { design: CarDesign }) {
+/** The controls and lights as listed in the design. The drive above them redraws every frame; these stay as they are. */
+const DriveStep = memo(function DriveStep({ design }: { design: CarDesign }) {
   return <>
     <h3>Driver controls</h3>
     <ControlList label="Driver controls" parts={design.parts.filter(part => part.control === 'driver')} design={design} />
@@ -448,7 +468,7 @@ function DriveStep({ design }: { design: CarDesign }) {
       </table>
     </div>
   </>;
-}
+});
 
 function ServiceStep({ design }: { design: CarDesign }) {
   return <ControlList label="Service points" parts={design.parts.filter(part => part.control === 'service')} design={design} />;
@@ -464,18 +484,23 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const [step, setStep] = useState<StepId>('car');
   const [engineView, setEngineView] = useState<EngineView>('sheet');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  // The Engine step, the Drag and top speed step and the Fuel on drive cycles step all read the engine's map, so whichever
-  // is opened first starts its simulation, and the map is usually there by the time the next one asks for it.
-  const progress = useEngineMap(design.engine, step === 'engine' || step === 'drag' || step === 'cycles');
+  // The Engine step, the Drag and top speed step, the Fuel on drive cycles step and the Drive it step all read the
+  // engine's map, so whichever is opened first starts its simulation, and the map is usually there by the time the next
+  // one asks for it.
+  const progress = useEngineMap(design.engine, step === 'engine' || step === 'drag' || step === 'cycles' || step === 'drive');
+  // The drive is kept here, so it waits where it was while another step is open.
+  const [drive, setDrive] = useState<DriveSession | null>(null);
   const [done, setDone] = useState<ReadonlySet<StepId>>(new Set());
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
   useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
 
-  const guide = guides(design, units, step === 'engine' ? engineView : 'sheet', progress.map);
+  // A drive under way redraws the lab every frame, and the guides work out top speeds and drive cycles.
+  const guide = useMemo(() => guides(design, units, step === 'engine' ? engineView : 'sheet', progress.map), [design, units, step, engineView, progress.map]);
   const index = steps.findIndex(item => item.id === step);
   const current = steps[index];
-  const finish = (id: StepId) => setDone(finished => finished.has(id) ? finished : new Set(finished).add(id));
+  const finish = useCallback((id: StepId) => setDone(finished => finished.has(id) ? finished : new Set(finished).add(id)), []);
+  const driven = useCallback(() => finish('drive'), [finish]);
   // Back and Next move the focus to the new step's heading so a screen reader starts there; a press in the rail leaves it in the rail.
   const go = (next: StepId, focusHeading = false, view?: EngineView) => {
     setStep(next);
@@ -511,10 +536,14 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
     </div>,
     drag: <DragView design={design} progress={progress} onRegeared={() => finish('drag')} />,
     cycles: <CyclesView design={design} progress={progress} onDriven={() => finish('cycles')} />,
-    drive: <DriveStep design={design} />,
+    drive: <>
+      <DriveView design={design} progress={progress} session={drive} onSession={setDrive} onDone={driven} />
+      <DriveStep design={design} />
+    </>,
     service: <ServiceStep design={design} />,
   };
-  const { going, tryThis, doneWhen } = guide[step];
+  const { tryThis, doneWhen } = guide[step];
+  const going = step === 'drive' && drive ? driveGoing(drive, units) : guide[step].going;
   const previous = steps[index - 1];
   const next = steps[index + 1];
   // Inside the Engine step, Back and Next walk its views before they leave it.

@@ -272,3 +272,96 @@
   .car-lab-table.is-stacked :is(tbody, tfoot) th { font-size: 13px; }
   .car-lab-table.is-stacked .car-lab-cell-label { display: block; color: #596a7c; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 }
+
+/* The Drive it step. The cluster is dark, as a car's is at night, so its lights read as lights; the needles are the orange
+   of everything a person moves. Below 880 px the faults and the log go under the cluster and the controls. */
+.car-lab-drive { container: car-lab-drive / inline-size; }
+.car-lab-drive-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); align-items: start; gap: 14px; }
+.car-lab-drive-main, .car-lab-drive-side { display: grid; gap: 12px; min-width: 0; }
+.car-lab-drive + h3 { margin-top: 28px; }
+@container car-lab-drive (max-width: 880px) {
+  .car-lab-drive-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.car-lab-cluster { container: car-lab-cluster / inline-size; display: grid; gap: 10px; padding: 14px; border-radius: 10px; background: #11161d; color: #e6ebf0; }
+.car-lab-gauges { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 1.15fr) minmax(0, 1fr); align-items: center; gap: 12px; }
+.car-lab-gauge { display: block; width: 100%; max-width: 230px; justify-self: center; }
+.car-lab-gauge-face { fill: #1a212b; stroke: #2a3440; stroke-width: 2; }
+.car-lab-gauge-red { fill: none; stroke: #d92d20; stroke-width: 7; }
+.car-lab-gauge-tick { stroke: #c9d2dc; stroke-width: 2; }
+.car-lab-gauge text { fill: #e6ebf0; font-size: 15px; }
+.car-lab-gauge .car-lab-gauge-caption { fill: #9aa8b7; font-size: 12px; }
+.car-lab-gauge-needle { stroke: #f47230; stroke-width: 4; stroke-linecap: round; }
+.car-lab-gauge-hub { fill: #3a4656; }
+.car-lab-readout { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #2a3440; border-radius: 8px; background: #1a212b; }
+.car-lab-readout dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; }
+.car-lab-readout dl > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.car-lab-readout dt { color: #9aa8b7; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.car-lab-readout .is-speed dd { font-size: 16px; font-weight: 700; }
+.car-lab-readout .is-cruise { justify-content: flex-end; }
+.car-lab-readout .is-cruise dd { color: #5b6878; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.car-lab-readout .is-cruise.is-ready dd { color: #e6ebf0; }
+.car-lab-readout .is-cruise.is-holding dd { color: #3ecf8e; }
+.car-lab-readout .is-gear { grid-column: 1 / -1; flex-direction: column-reverse; align-items: center; gap: 0; }
+.car-lab-readout .is-gear dd { font-size: 44px; font-weight: 700; line-height: 1.05; }
+.car-lab-readout .is-rpm { grid-column: 1 / -1; justify-content: center; color: #c9d2dc; }
+/* Their figures change length as the car drives; a row each keeps a long one, such as 14.4 L/100 km, on one line. */
+.car-lab-readout :is(.is-now, .is-coolant) { grid-column: 1 / -1; }
+.car-lab-readout .is-bar { gap: 6px; color: #9aa8b7; font-size: 11px; }
+.car-lab-readout .is-bar dd { display: flex; flex: 1; align-items: center; gap: 6px; }
+.car-lab-level { flex: 1; height: 6px; border-radius: 3px; background: #2a3440; }
+.car-lab-level > span { display: block; height: 100%; border-radius: 3px; background: #9dc8f7; }
+.car-lab-level > span.is-red { background: #d92d20; }
+.car-lab-level > span.is-amber { background: #f79009; }
+.car-lab-cluster-message { min-height: 1.5em; color: #f79009; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-align: center; text-transform: uppercase; }
+.car-lab-cluster-message.is-red { color: #ff6b5e; }
+.car-lab-tells { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 0; padding: 0; list-style: none; color: #5b6878; font-size: 12px; }
+.car-lab-tells li { display: inline-flex; align-items: center; gap: 6px; }
+.car-lab-tell { width: 10px; height: 10px; border: 1px solid #3a4656; border-radius: 50%; }
+.car-lab-tells li.is-lit { color: #e6ebf0; font-weight: 600; }
+.car-lab-tells li.is-lit.is-amber .car-lab-tell { border-color: #f79009; background: #f79009; }
+.car-lab-tells li.is-lit.is-red .car-lab-tell { border-color: #ff4d3d; background: #ff4d3d; }
+.car-lab-tells li.is-lit.is-green .car-lab-tell { border-color: #3ecf8e; background: #3ecf8e; }
+/* A misfire bad enough to harm the catalyst flashes the check engine light, about once a second. */
+.car-lab-tells li.is-flashing .car-lab-tell { animation: car-lab-flash 1s steps(1, end) infinite; }
+@keyframes car-lab-flash { 50% { opacity: 0.15; } }
+@container car-lab-cluster (max-width: 560px) {
+  .car-lab-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .car-lab-readout { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Held still, a flashing light keeps a ring to tell it from one that is only on. */
+  .car-lab-tells li.is-flashing .car-lab-tell { animation: none; outline: 2px solid #f79009; outline-offset: 2px; }
+}
+
+.car-lab-drive-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 24px; }
+.car-lab-pedals { display: flex; gap: 10px; }
+.car-lab-pedal { display: grid; justify-items: center; gap: 2px; width: 72px; }
+.car-lab-pedal-track { position: relative; box-sizing: border-box; width: 60px; height: 150px; border: 1px solid #d4dce4; border-radius: 6px; background: #f3f5f8; cursor: ns-resize; touch-action: none; }
+.car-lab-pedal-pad { position: absolute; left: 5px; right: 5px; height: 36px; border-radius: 4px; background: repeating-linear-gradient(180deg, #263444 0 5px, #3a4b60 5px 8px); }
+.car-lab-pedal-name { font-weight: 600; }
+.car-lab-gate { position: relative; flex: none; }
+.car-lab-gate > svg { display: block; touch-action: none; cursor: grab; }
+.car-lab-gate-plate { fill: #f3f5f8; stroke: #d4dce4; }
+.car-lab-gate-slot { fill: none; stroke: #c2ccd6; stroke-width: 12; stroke-linecap: round; }
+.car-lab-gate-knob { fill: #263444; stroke: white; stroke-width: 2; }
+.car-lab-card svg text.car-lab-gate-mark { fill: white; font-size: 14px; font-weight: 700; pointer-events: none; }
+.car-lab .car-lab-gate-gear { position: absolute; min-width: 26px; min-height: 22px; padding: 0 4px; border-color: transparent; background: transparent; font-weight: 600; line-height: 20px; transform: translate(-50%, -50%); }
+.car-lab .car-lab-gate-gear[aria-pressed="true"] { color: #225f9f; }
+.car-lab-drive-buttons { display: grid; flex: 1 1 220px; align-content: start; gap: 6px; min-width: 0; }
+.car-lab-drive-buttons .car-lab-kicker { margin-top: 4px; color: #596a7c; }
+.car-lab-drive-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.car-lab .car-lab-drive-buttons button { min-height: 30px; padding: 3px 10px; font-weight: 600; }
+.car-lab .car-lab-drive-buttons button.is-on { border-color: #1f7a4d; background: #e3f4ea; color: #155c39; }
+.car-lab .car-lab-drive-buttons button:disabled { cursor: default; opacity: 0.6; }
+.car-lab-drive-notice:not(:empty) { padding: 6px 10px; border-left: 3px solid #a65d09; background: #fdf4e7; color: #5b3a0c; }
+.car-lab-faults { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.car-lab .car-lab-faults button { display: grid; align-content: start; gap: 2px; min-height: 52px; padding: 6px 10px; text-align: left; }
+.car-lab .car-lab-faults button[aria-pressed="true"] { border-color: #b54708; background: #fdf0dc; font-weight: 600; }
+.car-lab-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.car-lab-codes .car-lab-code { margin-right: 8px; font-weight: 600; }
+.car-lab-log { display: grid; margin: 0; padding: 0; list-style: none; }
+.car-lab-log li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid #e6ebf0; }
+.car-lab-log li > span:last-child > span { display: block; color: #596a7c; font-size: 12px; }
+.car-lab-log-time { color: #596a7c; font-size: 12px; }
+.car-lab-card > h5.car-lab-kicker { margin: 6px 0 -4px; }
+.car-lab-codes { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
