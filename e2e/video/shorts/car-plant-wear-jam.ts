@@ -19,6 +19,10 @@ const workOrder = (page: Page, id: string): Locator => panel(page).getByRole('li
 /** A button on the open station's panel, by the start of its name: one of the guard's controls (Open the guard, Close the guard,
  * Reset the safety stop, Restart) or Clear the jam. */
 const control = (page: Page, name: RegExp): Locator => panel(page).getByRole('button', { name });
+/** The run button by its whole label, for a press the words name. The label gains "new" while any step already waits, so a
+ * pattern that takes either label would let the words name the wrong one. */
+const run = (page: Page, name: 'Run until something needs you' | 'Run until something new needs you'): Locator =>
+  nextStep(page).getByRole('button', { name, exact: true });
 /** A refusal shows in the next step beside its reason, where the acting person looks for what to do. */
 const refused = (page: Page, reason: string): Locator => nextStep(page).getByText(`Not done: ${reason}`);
 
@@ -31,9 +35,9 @@ export const carPlantWearJam: Actions = {
       await crew(page, 'on').hover();
       await say(page, 1);
       await actingAs(page).hover();
-      await runOn(page).hover();
+      await run(page, 'Run until something needs you').hover();
       await say(page, 2);
-      await runOn(page).click();
+      await run(page, 'Run until something needs you').click();
       await bring(page, station(page, 'Framing station'));
       await say(page, 3);
       await nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' }).click();
@@ -53,7 +57,7 @@ export const carPlantWearJam: Actions = {
   'car-wear-warning': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await runOn(page).click();
+      await run(page, 'Run until something needs you').click();
       await clock(page).hover();
       await say(page, 1);
       await going(page).hover();
@@ -131,7 +135,7 @@ export const carPlantWearJam: Actions = {
   'car-jam-stop': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await runOn(page).click();
+      await run(page, 'Run until something needs you').click();
       await level(page, 'Plant').click();
       await clock(page).hover();
       await say(page, 1);
@@ -203,7 +207,7 @@ export const carPlantWearJam: Actions = {
   'car-jam-restart': {
     actions: async ({ page, expect }) => {
       await sentence(page, 0, 0);
-      await runOn(page).click();
+      await run(page, 'Run until something new needs you').click();
       await expect(going(page)).toContainText('Press line A is stopped by a fault: double blank or misfeed.');
       await going(page).hover();
       await say(page, 1);

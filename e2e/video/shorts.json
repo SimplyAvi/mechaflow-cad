@@ -600,8 +600,8 @@
       {
         "id": "car-jam-restart",
         "title": "Closed, reset and restarted",
-        "narration": "Run until something needs you stops again at once, because press line A misfeeds in the same minute. Luis runs on, and three minutes later the jam's cleared. Now the guard closes and the reset holds, but the cell waits for a restart, and won't start by itself. So Luis presses Restart on the station's panel, and the fascias run again.",
-        "expected": "Run until something needs you stops at 07:52 on Press line A's misfeed, then at 07:55 with the jam cleared and the guard still open; Close the guard, Reset the safety stop, which waits for a restart and does not start by itself, and Restart each succeed, and Luis Romero restarted Bumper moulding cell."
+        "narration": "Run until something new needs you stops again at once, because press line A misfeeds in the same minute. Luis runs on, and three minutes later the jam's cleared. Now the guard closes and the reset holds, but the cell waits for a restart, and won't start by itself. So Luis presses Restart on the station's panel, and the fascias run again.",
+        "expected": "Run until something new needs you stops at 07:52 on Press line A's misfeed, then at 07:55 with the jam cleared and the guard still open; Close the guard, Reset the safety stop, which waits for a restart and does not start by itself, and Restart each succeed, and Luis Romero restarted Bumper moulding cell."
       },
       {
         "id": "car-jam-timeline",
