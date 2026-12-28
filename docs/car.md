@@ -343,6 +343,8 @@ Sixteen warning lights are listed with their color, what each means and what the
 
 `data/cars/mf1.json` is read strictly by `parseCarDesign` in `src/car/design.ts`: an unknown field, a part that names a system, assembly, material, process or warning the file does not list, a part filed under another system's assembly, two parts with one id or number, a quantity that is not a whole number above zero or a mass that is not positive all stop it from loading, as does a group or warning nothing uses. So do a body zone left out or rated with anything but a whole number from 0 to 9, a roof spoiler pitched outside 0° to 15°, a tire size that does not read like 205/55 R16, and a front overhang and wheelbase that leave no rear overhang within the length.
 
+In `maintenance`, a line that names a part the file does not list or no part at all, an action other than replace or inspect, a line with two tasks of one action, two lines with one id, a distance or a number of months that is not a whole number above zero, and a first time in months with no months between stop it from loading too.
+
 | Field | What it holds |
 | --- | --- |
 | `id`, `name`, `title`, `version` | Which design and which revision of it. A change to a part raises `version`. |
@@ -353,6 +355,7 @@ Sixteen warning lights are listed with their color, what each means and what the
 | `materials`, `processes` | The materials and processes parts may name, each with its `name`; a process also has its `kind`: casting, forming, machining, heat-treatment, molding, joining, finishing or assembly. |
 | `warnings` | Each warning light's `id`, `name`, `color` (red, amber or white), `meaning` and `driverAction`. |
 | `parts` | One line each, below. |
+| `maintenance` | The service schedule: the maker's schedule it was taken from in `basis`, and in `items` each line's `id`, `name`, the `parts` ids it services and its `tasks`, none for a line with no scheduled service. A task has its `action`, replace or inspect, `everyKm` between visits and, where the maker gives them, `everyMonths` between visits and `firstKm` and `firstMonths` to the first one. |
 
 A part line:
 
