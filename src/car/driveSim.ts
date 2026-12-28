@@ -36,19 +36,23 @@ export interface Fault {
   cause: string;
   /** The part whose signal finds it: each light the fault turns on is one this part's `feeds` names. */
   foundBy: string;
+  /** The part a technician replaces to repair it. */
+  repair: string;
 }
 
 export const faults: readonly Fault[] = [
   { id: 'overheating', name: 'Overheating', code: 'P0217', codeTitle: 'Engine coolant over temperature',
-    cause: 'The thermostat sticks shut, so no coolant reaches the radiator.', foundBy: 'engine.coolant-temp-sensor' },
+    cause: 'The thermostat sticks shut, so no coolant reaches the radiator.', foundBy: 'engine.coolant-temp-sensor', repair: 'engine.thermostat' },
   { id: 'oil-pressure', name: 'Low oil pressure', code: 'P0524', codeTitle: 'Engine oil pressure too low',
-    cause: 'The oil pump is worn and gives a tenth of its pressure.', foundBy: 'engine.oil-pressure-switch' },
+    cause: 'The oil pump is worn and gives a tenth of its pressure.', foundBy: 'engine.oil-pressure-switch', repair: 'engine.oil-pump' },
   { id: 'misfire', name: 'Misfire, cylinder 3', code: 'P0303', codeTitle: 'Cylinder 3 misfire detected',
-    cause: 'The ignition coil of cylinder 3 has failed, so that cylinder does not fire.', foundBy: 'engine.crank-sensor' },
+    cause: 'The ignition coil of cylinder 3 has failed, so that cylinder does not fire.', foundBy: 'engine.crank-sensor', repair: 'engine.ignition-coil' },
   { id: 'pedal-sensor', name: 'Failed pedal sensor', code: 'P2138', codeTitle: 'Throttle/pedal position sensor D/E voltage correlation',
-    cause: 'The accelerator pedal’s second sensor reads half what it should.', foundBy: 'controls.accelerator-pedal' },
+    cause: 'The accelerator pedal’s second sensor reads half what it should.', foundBy: 'controls.accelerator-pedal', repair: 'controls.accelerator-pedal' },
 ];
 export const fault = (id: FaultId): Fault => faults.find(item => item.id === id)!;
+/** The fault that stores this trouble code. */
+export const faultOfCode = (code: string): Fault | undefined => faults.find(item => item.code === code);
 /** The codes that turn the check engine light on while they are stored. Low oil pressure has its own red light. */
 const CHECK_ENGINE_CODES = new Set(['P0217', 'P0303', 'P2138']);
 
@@ -138,7 +142,7 @@ const WORN_PUMP_SHARE = 0.1;
 /** The oil pressure switch lights the red light under this, in bar. An assumption. */
 export const OIL_SWITCH_BAR = 0.5;
 /** The controller stores the low oil pressure code once the pressure has been low this long with the engine running. An assumption. */
-const OIL_CODE_S = 2;
+export const OIL_CODE_S = 2;
 
 /** The misfire monitor's window, in crankshaft revolutions: a misfire bad enough to harm the catalyst over one window
  * flashes the check engine light and stores the code. */
@@ -292,11 +296,24 @@ export type DriveEvent =
   | { kind: 'oil-low'; bar: number; rpm: number }
   | { kind: 'misfire-counted' } | { kind: 'cylinder-cut' } | { kind: 'cylinder-restored' }
   | { kind: 'pedal-disagree'; sensor1V: number; sensor2V: number } | { kind: 'pedal-agree' }
+  | { kind: 'codes-cleared'; cleared: string[] }
   | { kind: 'reset' };
 /** A line of the log: what happened, and when, in seconds since the drive started. */
 export type LogLine = DriveEvent & { t: number };
 
 export interface StoredCode { code: string; t: number }
+
+/** What the engine controller keeps of the moment a code was stored, for a scan tool to read: the signals 13 CCR
+ * 1968.2(g)(4.3.1)(B) asks a freeze frame for that the simulation has, and the drive's clock. */
+export interface FreezeFrame {
+  /** The code it was stored with. */
+  code: string;
+  t: number;
+  rpm: number;
+  speedMs: number;
+  coolantC: number;
+  calculatedLoad: number;
+}
 
 /** What the engine controller keeps track of between steps. */
 interface Controller {
@@ -338,6 +355,10 @@ export interface DriveState {
   /** At the flywheel over the last step; negative while the wheels turn the engine. */
   torqueNm: number;
   fuelKgS: number;
+  /** The engine controller's calculated load: the air the engine draws as a share of what it draws flat out at this
+   * speed. The simulated engine burns its fuel at the stoichiometric ratio, so this is the fuel for the torque asked of
+   * it over the fuel for full load, read before a misfire's cut, as a dead cylinder still draws its air. */
+  calculatedLoad: number;
   cruise: { mode: CruiseMode; setMs: number | null; correctionN: number };
   coolantC: number;
   fan: boolean;
@@ -346,6 +367,8 @@ export interface DriveState {
   faults: Record<FaultId, boolean>;
   controller: Controller;
   codes: StoredCode[];
+  /** One freeze frame, the first stored code's, which only a misfire's may replace (13 CCR 1968.2(d)(2.2.7)). */
+  freezeFrame: FreezeFrame | null;
   log: LogLine[];
   /** How many lines the drive has logged, those dropped off the front of the log among them. */
   logged: number;
@@ -355,6 +378,9 @@ export interface DriveState {
    * a newcomer. Kept through a reset. */
   tookOver: boolean;
   sawWarning: boolean;
+  /** A trouble code has been cleared for good with its fault repaired: what the Service step asks of a newcomer. Kept
+   * through a reset. */
+  serviced: boolean;
 }
 
 const noFaults = (): Record<FaultId, boolean> => ({ overheating: false, 'oil-pressure': false, misfire: false, 'pedal-sensor': false });
@@ -372,11 +398,11 @@ export function startDrive(car: DriveCar): DriveState {
   const state: DriveState = {
     t: 0, carryS: 0, speedMs, rpm, running: true, gear, locked: true,
     pedals: { clutch: 0, brake: 0, accelerator: 0 },
-    torqueNm: 0, fuelKgS: 0,
+    torqueNm: 0, fuelKgS: 0, calculatedLoad: 0,
     cruise: { mode: 'holding', setMs: speedMs, correctionN: 0 },
     coolantC: WARM_C, fan: false, oilBar: oilFor(car, rpm, false), tankL: car.tankL,
-    faults: noFaults(), controller: freshController(), codes: [], log: [{ t: 0, kind: 'cruise-set', setMs: speedMs }], logged: 1,
-    auto: null, tookOver: false, sawWarning: false,
+    faults: noFaults(), controller: freshController(), codes: [], freezeFrame: null, log: [{ t: 0, kind: 'cruise-set', setMs: speedMs }], logged: 1,
+    auto: null, tookOver: false, sawWarning: false, serviced: false,
   };
   // A step of no time works out the torque and fuel the cluster shows before the first step is taken.
   step(state, car, 0);
@@ -393,9 +419,23 @@ const note = (state: DriveState, event: DriveEvent): void => {
   if (state.log.length > LOG_KEPT) state.log.splice(0, state.log.length - LOG_KEPT);
 };
 const store = (state: DriveState, code: string): void => {
-  if (!state.codes.some(item => item.code === code)) state.codes.push({ code, t: state.t });
+  if (state.codes.some(item => item.code === code)) return;
+  state.codes.push({ code, t: state.t });
+  const misfire = fault('misfire').code;
+  if (!state.freezeFrame || (code === misfire && state.freezeFrame.code !== misfire)) {
+    state.freezeFrame = { code, t: state.t, rpm: state.rpm, speedMs: state.speedMs, coolantC: state.coolantC, calculatedLoad: state.calculatedLoad };
+  }
 };
 const forward = (gear: Gear): gear is number => typeof gear === 'number';
+
+/** What the accelerator pedal's two sensors read, in volts. */
+export function pedalVolts(state: DriveState): [number, number] {
+  const share = state.pedals.accelerator;
+  return [
+    PEDAL_1_V[0] + (PEDAL_1_V[1] - PEDAL_1_V[0]) * share,
+    (PEDAL_2_V[0] + (PEDAL_2_V[1] - PEDAL_2_V[0]) * share) * (state.faults['pedal-sensor'] ? FAILED_SENSOR_SHARE : 1),
+  ];
+}
 
 /* The lights and the message on the cluster. */
 
@@ -539,6 +579,26 @@ export function toggleFault(state: DriveState, id: FaultId): DriveState {
   return next;
 }
 
+/** The part of a fault replaced, which repairs it; a fault already repaired stays as it is. */
+export function repairFault(state: DriveState, id: FaultId): DriveState {
+  return state.faults[id] ? toggleFault(state, id) : state;
+}
+
+/** A scan tool's Clear trouble codes (SAE J1979 service $04): every stored code and the freeze frame are erased, which
+ * turns the check engine light off, and the controller's monitors start again from nothing, so a fault still there is
+ * found again as its monitor first sees it: an engine over its limit or pedal sensors that disagree at once, low oil
+ * pressure after `OIL_CODE_S`, a misfire after another `MISFIRE_WINDOW_REVS`. */
+export function clearCodes(state: DriveState): DriveState {
+  const next = copy(state);
+  const cleared = next.codes.map(item => item.code);
+  next.codes = [];
+  next.freezeFrame = null;
+  Object.assign(next.controller, { hotLimit: false, oilLowS: 0, misfireRevs: 0, misfireCounted: false, cylinderCut: false, pedalFault: false });
+  note(next, { kind: 'codes-cleared', cleared });
+  if (cleared.some(code => !next.faults[faultOfCode(code)!.id])) next.serviced = true;
+  return next;
+}
+
 /** The car standing with its engine idling in neutral, and the automatic run of the WLTC about to drive it. Faults,
  * stored codes and the coolant's temperature stay as they are. */
 export function startAutomatic(state: DriveState, car: DriveCar): DriveState {
@@ -554,10 +614,13 @@ export function startAutomatic(state: DriveState, car: DriveCar): DriveState {
   return next;
 }
 
-/** A new drive, with what the driver has done so far kept. */
+/** A new drive, with what the driver and the technician have done so far kept. */
 export function resetDrive(state: DriveState, car: DriveCar): DriveState {
   const fresh = startDrive(car);
-  return { ...fresh, tookOver: state.tookOver, sawWarning: state.sawWarning, log: [{ t: 0, kind: 'reset' }, ...fresh.log], logged: fresh.logged + 1 };
+  return {
+    ...fresh, tookOver: state.tookOver, sawWarning: state.sawWarning, serviced: state.serviced,
+    log: [{ t: 0, kind: 'reset' }, ...fresh.log], logged: fresh.logged + 1,
+  };
 }
 
 /* The automatic run: a driver that follows the fuel step's run of the WLTC, its gear each second included. */
@@ -646,8 +709,7 @@ function step(state: DriveState, car: DriveCar, dt: number): void {
   const r = road.wheelRadiusM, eta = model.drivelineEfficiency;
 
   // The accelerator's two sensors, and the controller's check that they agree.
-  const sensor1V = PEDAL_1_V[0] + (PEDAL_1_V[1] - PEDAL_1_V[0]) * pedals.accelerator;
-  const sensor2V = (PEDAL_2_V[0] + (PEDAL_2_V[1] - PEDAL_2_V[0]) * pedals.accelerator) * (state.faults['pedal-sensor'] ? FAILED_SENSOR_SHARE : 1);
+  const [sensor1V, sensor2V] = pedalVolts(state);
   const agree = Math.abs(sensor1V - 2 * sensor2V) < PEDAL_PLAUSIBLE_V;
   if (!agree && !c.pedalFault) {
     c.pedalFault = true;
@@ -703,6 +765,7 @@ function step(state: DriveState, car: DriveCar, dt: number): void {
   if (!state.running) {
     torqueNm = rpm > 0 ? motoring(car, rpm) : 0;
     fuelKgS = 0;
+    state.calculatedLoad = 0;
   } else {
     const full = fullLoad(car, rpm), motor = motoring(car, rpm);
     let asked = motor + demand * (full - motor);
@@ -711,6 +774,7 @@ function step(state: DriveState, car: DriveCar, dt: number): void {
     asked = Math.min(asked, limit * full);
     if (rpm >= engine.fuelCutRpm) asked = motor;
     fuelKgS = fuelFor(car, rpm, asked);
+    state.calculatedLoad = rpm > 0 ? fuelKgS / fuelFor(car, rpm, full) : 0;
     torqueNm = asked;
     if (state.faults.misfire) {
       // The cylinder that does not fire gives none of its share of the work but still turns against its friction and

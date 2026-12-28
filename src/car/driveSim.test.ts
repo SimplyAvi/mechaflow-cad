@@ -3,8 +3,8 @@ import { mf1 } from './design';
 import { cycleDistanceKm, cycleFigures, driveCycle } from './cycleSim';
 import { fullLoadTorque, mapFuelKgS, simulateMap } from './engineSim';
 import {
-  STEP_S, advance, driveCar, fault, faults, lightsOf, messageOf, moveLever, pressCruise, pressStart, resetDrive, setPedal, startAutomatic,
-  startDrive, toggleFault, type DriveState, type FaultId, type Gear, type LogLine,
+  STEP_S, advance, clearCodes, driveCar, fault, faults, lightsOf, messageOf, moveLever, pedalVolts, pressCruise, pressStart, repairFault, resetDrive,
+  setPedal, startAutomatic, startDrive, toggleFault, type DriveState, type FaultId, type Gear, type LogLine,
 } from './driveSim';
 
 /* The ask is a driver's seat for the MF-1: "the control aspects as well for a human intervening", which the car lab's
@@ -241,11 +241,97 @@ describe('the faults and what the engine controller does', () => {
     expect([repaired.controller.pedalFault, lit(repaired)]).toEqual([false, ['check-engine']]);
   });
 
-  it('names a code and a detecting part for every fault', () => {
+  it('names a code, a detecting part and a part to replace for every fault', () => {
     expect(faults.map(item => [item.name, item.code])).toEqual([
       ['Overheating', 'P0217'], ['Low oil pressure', 'P0524'], ['Misfire, cylinder 3', 'P0303'], ['Failed pedal sensor', 'P2138'],
     ]);
     for (const item of faults) expect(feedsOf(item.id).length, item.foundBy).toBeGreaterThan(0);
+    expect(faults.map(item => mf1.parts.find(part => part.id === item.repair)?.name)).toEqual([
+      'Map-controlled thermostat with housing', 'Variable-displacement oil pump', 'Pencil ignition coil', 'Accelerator pedal with two position sensors',
+    ]);
+  });
+});
+
+/* The Service step's scan tool: "service: diagnostic trouble codes, live data and maintenance intervals", as the car
+ * lab's step 6 was planned. The freeze frame and the clear follow 13 CCR 1968.2 and SAE J1979 service $04, as
+ * docs/car-figures.md gives them. */
+describe('what a scan tool reads and clears', () => {
+  const codes = (state: DriveState): string[] => state.codes.map(item => item.code);
+
+  it('reads calculated load as the air drawn over the most the engine draws at that speed, and none with the fuel cut or the engine stopped', () => {
+    // The engine burns its fuel at the stoichiometric ratio, so the air's share is the fuel's: the map's fuel for the
+    // cruising torque over its fuel at full load, at the same speed.
+    const cruising = over(startDrive(car), 60);
+    const expected = mapFuelKgS(map, cruising.rpm, cruising.torqueNm)!.fuelKgS / mapFuelKgS(map, cruising.rpm, fullLoadTorque(map, cruising.rpm))!.fuelKgS;
+    expect(cruising.calculatedLoad).toBeCloseTo(expected, 3);
+    expect(cruising.calculatedLoad).toBeGreaterThan(0.1);
+    expect(cruising.calculatedLoad).toBeLessThan(0.5);
+    expect(advance(press(cruising, 'accelerator', 1), car, STEP_S).calculatedLoad).toBeCloseTo(1, 6);
+    // Off the accelerator in gear at 100 km/h the engine is turned by the wheels on no fuel.
+    const coasting = advance(pressCruise(cruising, 'cancel', KMH_STEP), car, 1);
+    expect([coasting.fuelKgS, coasting.calculatedLoad]).toEqual([0, 0]);
+    // Idling draws the air idle takes; the clutch let up at once in 1st with the brake held stalls the engine, which draws none.
+    const idling = standing();
+    expect(idling.calculatedLoad).toBeGreaterThan(0);
+    const stalled = over(press(press(moveLever(press(idling, 'clutch', 1), car, 1), 'brake', 1), 'clutch', 0), 3);
+    expect([stalled.running, stalled.calculatedLoad]).toEqual([false, 0]);
+  });
+
+  it('keeps one freeze frame, of the first code stored, which only a misfire’s replaces', () => {
+    // Low oil pressure is stored once it has been low 2 s: at 100 km/h on cruise control, 2,397 rpm.
+    let state = advance(toggleFault(startDrive(car), 'oil-pressure'), car, 2.5);
+    expect(codes(state)).toEqual(['P0524']);
+    const oil = state.freezeFrame!;
+    expect(oil.code).toBe('P0524');
+    expect(oil.t).toBeCloseTo(2, 1);
+    expect(oil.rpm).toBeCloseTo(2397, 0);
+    expect(oil.speedMs * 3.6).toBeCloseTo(100, 1);
+    expect(oil.coolantC).toBeCloseTo(90, 0);
+    expect(oil.calculatedLoad).toBeGreaterThan(0.1);
+    state = advance(press(toggleFault(state, 'pedal-sensor'), 'accelerator', 0.2), car, 0.5);
+    expect([codes(state), state.freezeFrame]).toEqual([['P0524', 'P2138'], oil]);
+    // At 2,397 rpm the misfire monitor's 200 revolutions take 5.0 s.
+    state = advance(toggleFault(press(state, 'accelerator', 0), 'misfire'), car, 6);
+    expect(codes(state)).toEqual(['P0524', 'P2138', 'P0303']);
+    expect(state.freezeFrame!.code).toBe('P0303');
+    expect(state.freezeFrame!.t).toBeGreaterThan(oil.t);
+  });
+
+  it('clears every code and the freeze frame, turning check engine off, and the monitor finds a fault still there again', () => {
+    let state = advance(toggleFault(startDrive(car), 'misfire'), car, 6);
+    expect([codes(state), lit(state)]).toEqual([['P0303'], ['check-engine']]);
+    state = clearCodes(state);
+    expect([codes(state), state.freezeFrame, lit(state), state.serviced]).toEqual([[], null, [], false]);
+    expect(last(state)).toMatchObject({ kind: 'codes-cleared', cleared: ['P0303'] });
+    // The misfire monitor counts its 200 revolutions afresh, 5.0 s at 2,397 rpm, and flashes the light again.
+    state = advance(state, car, 4.9);
+    expect(codes(state)).toEqual([]);
+    state = advance(state, car, 0.2);
+    expect([codes(state), lightsOf(state)['check-engine'], state.freezeFrame?.code]).toEqual([['P0303'], 'flashing', 'P0303']);
+    // A code stays stored after its part is replaced, until it is cleared, and then stays away.
+    state = advance(repairFault(state, 'misfire'), car, 5);
+    expect([codes(state), lit(state)]).toEqual([['P0303'], ['check-engine']]);
+    state = advance(clearCodes(state), car, 20);
+    expect([codes(state), lit(state), state.serviced]).toEqual([[], [], true]);
+    expect([resetDrive(state, car).serviced, repairFault(state, 'misfire')]).toEqual([true, state]);
+  });
+
+  it('finds disagreeing pedal sensors again at once after a clear, and low oil pressure after another 2 s', () => {
+    let state = advance(press(toggleFault(startDrive(car), 'pedal-sensor'), 'accelerator', 0.5), car, 1);
+    // Half pressed, sensor 1 reads 0.5 + 4 × 0.5 = 2.5 V and the failed sensor 2 half of 0.25 + 2 × 0.5, 0.625 V.
+    expect(pedalVolts(state)).toEqual([2.5, 0.625]);
+    expect(codes(state)).toEqual(['P2138']);
+    state = clearCodes(state);
+    expect(state.controller.pedalFault).toBe(false);
+    state = advance(state, car, STEP_S);
+    expect([codes(state), state.controller.pedalFault, state.serviced]).toEqual([['P2138'], true, false]);
+
+    state = advance(toggleFault(startDrive(car), 'oil-pressure'), car, 3);
+    state = clearCodes(state);
+    state = advance(state, car, 1.9);
+    expect(codes(state)).toEqual([]);
+    state = advance(state, car, 0.2);
+    expect(codes(state)).toEqual(['P0524']);
   });
 });
 
