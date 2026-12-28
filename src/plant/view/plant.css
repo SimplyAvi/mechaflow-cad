@@ -218,6 +218,7 @@
 
 .plant-signal { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: #f6f8fa; border-radius: 6px; }
 .plant-signal-head { display: flex; justify-content: space-between; gap: 8px; }
+.plant-signal-head strong { white-space: nowrap; }
 .plant-signal-zone { font-size: 11.5px; color: var(--plant-muted); }
 .plant-meter-track { fill: #dfe5eb; }
 .plant-meter-fill { fill: #7b8b9b; }
@@ -275,10 +276,10 @@
 .plant-tile-value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .plant-tile-note { color: var(--plant-muted); font-size: 11.5px; }
 .plant-lost { display: flex; flex-direction: column; gap: 4px; }
-.plant-lost li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(40px, 1fr) 52px; gap: 8px; align-items: center; font-size: 12px; }
+.plant-lost li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(40px, 1fr) 72px; gap: 8px; align-items: center; font-size: 12px; }
 .plant-lost-bar { width: 100%; height: 10px; }
 .plant-lost-bar rect { fill: #7b8b9b; }
-.plant-lost-value { text-align: right; font-variant-numeric: tabular-nums; }
+.plant-lost-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* The levels under the plant, as tabs between the shift's toolbar and the strip: the open one underlined. */
 .plant-levels { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 0 16px; background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
