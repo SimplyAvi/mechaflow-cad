@@ -45,7 +45,7 @@ The screen has an overview strip across the top, the floor map on the left, and 
   - **Alarms**, for a role that sees alarms: each alarm at its time, with its priority mark.
   - Marks that overlap in time take rows of their own. Picking a stop or an alarm picks its station, as a click on the map does. Picking a work order opens it at the repair level, an earlier one at a station that has had another since included.
 - **Overview strip.** Three parts across the top, in view while the map scrolls:
-  - **What this view is for**: what the open level shows and how to start.
+  - **What this view is for**: what the open level shows and how to start. The part is as tall as its sentence, which a narrower window wraps onto more rows, so it shows whole with nothing to scroll.
   - **What is going on**: the time, one headline sentence on the state of the plant, then the details as sentences. A stopped station's sentence gives the progress of the work order for the fault named with it. Once that fault is repaired and more than one work order is open there, the sentence starts with the work order it is about, as in **WO-0002:**. The part grows to show every line whole, up to half the window's height, so the map is shorter while several stations are stopped.
   - **Your next step**: the steps your role may take now, with **Run until something needs you**, which plays the shift until a new step appears. A dispatch step offers one button per technician.
 - **Floor map.** Its heading names the shops, and its key shows how each station state looks and, for a role that sees alarms, each alarm priority.
@@ -236,7 +236,7 @@ The crew takes a step only while it is still open and still the crew's. If you s
 
   Run them with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
-  - the overview strip, the map's key, and the alarm, OEE and output staying in view while the map scrolls, with the rest of the figures scrolling in their own column, and the screen keeping to a window 1,000 px wide with the next step whole;
+  - the overview strip, the map's key, and the alarm, OEE and output staying in view while the map scrolls, with the rest of the figures scrolling in their own column, and the screen keeping to a window 1,000 px wide with the next step whole and nothing to scroll under What this view is for;
   - the framing fault answered with the crew, while the cells before it block and the line after it starves, with its priority on the map and its shop's stopped station written under the shop's bar;
   - a welding robot's wear warning, with its alarm, planned work order and signal;
   - a station from every shop on the floor map;
