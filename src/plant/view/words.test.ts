@@ -83,6 +83,39 @@ describe('what is going on', () => {
     });
   });
 
+  // Intent: with two stations stopped, the later station's sentence says how long its stop has lasted in the words the
+  // headline's sentence uses: just now under a minute, never a count of seconds, then for 1 min. Each turns once its
+  // own stop is 60 s old.
+  it('says a second stopped station\'s stop under a minute old as just now, as the headline\'s sentence does', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    advance(sim, 10 * 60);
+    const waiting = 'Waiting for a technician to be sent.';
+    const lines = () => {
+      const now = situation(sim);
+      expect(now.headline).toBe('Respot line is stopped by a fault: weld gun servo fault.');
+      return now.lines;
+    };
+
+    expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+    advance(sim, sim.now + 59);
+    expect(perform(sim, 'ken', 'inject-fault', { station: 'closures', equipment: 'hemmers', mode: 'roller' }).ok).toBe(true);
+    const closures = 'Closures cell is stopped by a fault: hemming roller bearing seized';
+    // The Respot line's stop is 59 s old and the Closures cell's 0 s.
+    expect(lines()).toEqual([`Just now. ${waiting}`, `${closures}, just now. ${waiting}`]);
+
+    // 60 s and 1 s.
+    advance(sim, sim.now + 1);
+    expect(lines()).toEqual([`For 1 min. ${waiting}`, `${closures}, just now. ${waiting}`]);
+
+    // 118 s and 59 s.
+    advance(sim, sim.now + 58);
+    expect(lines()).toEqual([`For 2 min. ${waiting}`, `${closures}, just now. ${waiting}`]);
+
+    // 119 s and 60 s.
+    advance(sim, sim.now + 1);
+    expect(lines()).toEqual([`For 2 min. ${waiting}`, `${closures}, for 1 min. ${waiting}`]);
+  });
+
   // Intent: a station with one open work order has no other its sentence could be about, so the sentence names none,
   // under a headline that names its fault and under one that names none.
   it('names no work order at a station with one open', () => {

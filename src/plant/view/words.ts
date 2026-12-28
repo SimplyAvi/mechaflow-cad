@@ -24,6 +24,12 @@ export function span(seconds: number): string {
 
 export const percent = (value: number): string => `${Math.round(value * 100)}%`;
 
+/** How long a station has been in its state, as every sentence of the overview says it, so one age never reads two
+ * ways there: just now under a minute, then for 25 min. */
+const lasting = (seconds: number): string => (seconds < 60 ? 'just now' : `for ${span(seconds)}`);
+
+const capital = (words: string): string => `${words[0].toUpperCase()}${words.slice(1)}`;
+
 /** Names in a sentence: Underbody cell, Body side cell and Respot line. */
 export function listWords(names: readonly string[]): string {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -150,12 +156,13 @@ export function situation(sim: Simulation): Situation {
     return ` ${about}${orderProgress(sim, order)}`;
   };
   const [first, ...rest] = stopped;
+  const age = (run: typeof first.run): string => lasting(sim.now - run.since);
   return {
     tone: 'stopped',
     headline: `${first.station.name} is ${statusNames[first.run.status]}${cause(first.station.id, first.run)}.`,
     lines: [
-      `${sim.now - first.run.since < 60 ? 'Just now.' : `For ${span(sim.now - first.run.since)}.`}${progress(first.station.id)}`,
-      ...rest.map(({ station, run }) => `${station.name} is ${statusNames[run.status]}${cause(station.id, run)}, for ${span(sim.now - run.since)}.${progress(station.id)}`),
+      `${capital(age(first.run))}.${progress(first.station.id)}`,
+      ...rest.map(({ station, run }) => `${station.name} is ${statusNames[run.status]}${cause(station.id, run)}, ${age(run)}.${progress(station.id)}`),
     ],
   };
 }
