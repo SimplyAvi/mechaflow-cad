@@ -171,7 +171,7 @@ export const soapMachines: Actions = {
   },
 
   'soap-services': {
-    actions: async ({ page }) => {
+    actions: async ({ page, expect }) => {
       await sentence(page, 0, 0);
       await bring(page, machine(page, 'CIP-501 Clean-in-place skid'), point);
       await sentence(page, 1);
@@ -180,6 +180,8 @@ export const soapMachines: Actions = {
       await pointAlong(page, ['AC-701/AD-702 compressed air (Air compressor and dryer)', 'CH-711 Glycol chiller', 'HW-721/E-722 hot water (Hot water generator and heat exchanger)']);
       await sentence(page, 3);
       await machine(page, 'EL-731 Electrical supply').click();
+      await expect(sheet(page, 'EL-731 Electrical supply')).toBeVisible();
+      await expect(fact(page, 'State')).toHaveText('Not simulated');
       await fact(page, 'State').hover();
       await beat(page, 700);
       await machine(page, CONTROL).click();
@@ -216,6 +218,7 @@ export const soapMachines: Actions = {
     check: async ({ page, expect }) => {
       await expect(floor(page).getByRole('button')).toHaveCount(34);
       await expect(panel(page).getByRole('heading', { name: PUMP, level: 2 })).toBeVisible();
+      await expect(panel(page).getByText(/^Feeds released soap from the holding tanks/)).toContainText('a hundred kilograms at a time');
       await expect(fact(page, 'Makes')).toHaveText('Soap at the filler');
       await expect(fact(page, 'Cycle')).toHaveText('58 s');
       await expect(fact(page, 'TK-361 and TK-362 holding tanks')).toHaveText('7,900 of 31,050 kg');

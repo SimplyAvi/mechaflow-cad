@@ -17,7 +17,7 @@ const NOTE = 'Bearing set on order.';
 export const soapOverview: Actions = {
   'soap-roles': {
     actions: async (context) => {
-      const { page } = context;
+      const { page, expect } = context;
       await cut(async () => {
         await toTheWorkOrder(context);
         await throughTheRepair(context);
@@ -31,12 +31,14 @@ export const soapOverview: Actions = {
       await clock(page).hover();
       await say(page, 1);
       await actAs(page, INES);
+      await expect.poll(() => offered(page)).toEqual(['Alarms', 'Quality', 'Safety']);
       await say(page, 2);
       await bring(page, alarms(page).getByRole('heading', { name: /^Alarms/ }));
       await say(page, 3);
       await bring(page, page.getByRole('tablist', { name: 'Panels' }));
       await say(page, 4);
       await actAs(page, MARTA);
+      await expect.poll(() => offered(page)).toEqual(['Alarms', 'Work orders', 'Maintenance', 'Safety']);
       await bring(page, page.getByRole('tablist', { name: 'Panels' }));
       await say(page, 5);
       await actAs(page, OWEN);

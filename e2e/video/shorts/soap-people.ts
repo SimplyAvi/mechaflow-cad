@@ -145,6 +145,7 @@ export const soapPeople: Actions = {
       await outcome(page, 'outside the limits').hover();
       await say(page, 2);
       await take(page, 'Send Batch 0001 for rework');
+      await expect(outcome(page, 'dye solution')).toContainText('5 kg of 1% dye solution stirred in');
       await outcome(page, 'dye solution').hover();
       await say(page, 3);
       await sample(page).click();
@@ -223,6 +224,7 @@ export const soapPeople: Actions = {
       await tab(page, 'Safety').click();
       await bring(page, permit);
       await expect(permit).toContainText('signed by Owen Clarke');
+      await expect(permit).toContainText('for 10 minutes once signed');
       await say(page, 6);
       await permit.getByRole('button', { name: /^Close P-\d{3}$/ }).click();
       await expect(permit).toHaveCount(0);
