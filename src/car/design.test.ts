@@ -107,6 +107,17 @@ describe('a broken design file is refused', () => {
     expect(() => parseCarDesign(broken(copy => { copy.car.tire.size = '205-55-16'; }))).toThrow('Car design: tire size 205-55-16 must read like 205/55 R16.');
   });
 
+  /* The Service step draws the maintenance schedule against the parts list, so a line that names no part, or a time it
+   * cannot read, is refused rather than drawn. */
+  it('refuses a maintenance line for a part the list does not hold, or with months to its first time and none between', () => {
+    expect(() => parseCarDesign(broken(copy => { copy.maintenance.items[0].parts = ['engine.carburetor']; })))
+      .toThrow('Car design: maintenance item engine-oil names the unknown part engine.carburetor.');
+    expect(() => parseCarDesign(broken(copy => { (copy.maintenance.items[0].tasks as unknown[]) = [{ action: 'replace', everyKm: 15000, firstMonths: 6 }]; })))
+      .toThrow('Car design: maintenance item engine-oil gives a first time in months but no months between.');
+    expect(() => parseCarDesign(broken(copy => { copy.maintenance.items[1].tasks[1].action = 'inspect'; })))
+      .toThrow('Car design: maintenance item air-filter tasks repeats inspect.');
+  });
+
   it('refuses a front overhang and wheelbase longer than the car', () => {
     // The side view stands the wheels where these put them. 1,700 + 2,640 mm is more than the 4,300 mm the car is long.
     expect(() => parseCarDesign(broken(copy => { copy.car.frontOverhangMm = 1700; }))).toThrow(/must leave a rear overhang within lengthMm/);

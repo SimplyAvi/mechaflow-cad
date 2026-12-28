@@ -37,7 +37,7 @@ export const gearWord = (gear: Gear): string => gear === 'R' ? 'reverse' : gear 
 /** What the cluster shows for the gear. */
 const gearMark = (gear: Gear): string => String(gear);
 
-interface Words {
+export interface Words {
   shown: Display;
   units: Units;
   speed: (ms: number) => string;
@@ -45,7 +45,7 @@ interface Words {
   economy: (state: DriveState, car: DriveCar) => string;
 }
 
-function words(units: Units): Words {
+export function words(units: Units): Words {
   const shown = display(units);
   const text = cycleText(units);
   return {
@@ -323,7 +323,7 @@ function logText(line: LogLine, car: DriveCar, w: Words): { action: string; reas
     }
     case 'take-over': return { action: 'Driver took over', reason: `${takenBy[line.by]} ${whole(line.cycleS)} s into the WLTC, at ${w.speed(line.speedMs)}` };
     case 'fault-on': return { action: `Fault set off: ${fault(line.fault).name}`, reason: fault(line.fault).cause };
-    case 'fault-off': return { action: `Fault repaired: ${fault(line.fault).name}`, reason: 'stored codes stay until Stop and reset starts a new drive' };
+    case 'fault-off': return { action: `Fault repaired: ${fault(line.fault).name}`, reason: 'its code stays stored until Clear codes in Service, or Stop and reset, erases it' };
     case 'hot-limit': return { action: `Fan on full, torque limited to ${percent(HOT_TORQUE_SHARE, 0)}`,
       reason: `coolant ${w.temperature(line.coolantC)}, over the ${w.temperature(HOT_LIMIT_C)} limit; code ${fault('overheating').code} stored` };
     case 'hot-red': return { action: 'Engine temperature light on', reason: `coolant ${w.temperature(line.coolantC)}: stop safely and switch the engine off` };
@@ -337,37 +337,32 @@ function logText(line: LogLine, car: DriveCar, w: Words): { action: string; reas
     case 'pedal-disagree': return { action: `Power reduced, code ${fault('pedal-sensor').code} stored`,
       reason: `the pedal’s sensors read ${fixed(line.sensor1V, 2)} V and ${fixed(line.sensor2V, 2)} V, and the second should read half the first; torque held to ${percent(PEDAL_FAULT_TORQUE_SHARE, 0)} and cruise control off` };
     case 'pedal-agree': return { action: 'Full power back', reason: 'the accelerator pedal’s sensors agree again' };
+    case 'codes-cleared': return { action: `Trouble codes cleared: ${line.cleared.join(', ')}`,
+      reason: 'Clear codes pressed in Service: the check engine light goes off and each monitor starts again' };
     case 'reset': return { action: 'Drive reset', reason: 'a new drive: faults repaired and codes cleared' };
     default: return null;
   }
 }
 
 /** The seconds since the drive started, as the log shows them. */
-const clock = (t: number): string => `${whole(Math.floor(t))} s`;
+export const clock = (t: number): string => `${whole(Math.floor(t))} s`;
 /** The log's newest lines shown. */
 const LOG_SHOWN = 10;
 
-/** What the drive step asks for until the engine's map is simulated. */
-function Simulating({ progress }: { progress: MapProgress }) {
+/** What a step that reads the drive shows until the engine's map is simulated. */
+export function Simulating({ progress, why = 'The drive needs the engine’s torque and fuel at every speed and load. The page stays usable meanwhile.' }: { progress: MapProgress; why?: string }) {
   return <div className="car-lab-simulating" aria-live="polite">
     <p><strong>Simulating the engine:</strong> {progress.done} of {progress.of} engine speeds.</p>
     <progress max={Math.max(progress.of, 1)} value={progress.done} aria-label="Engine speeds simulated" />
-    <p className="car-lab-quiet">The drive needs the engine’s torque and fuel at every speed and load. The page stays usable meanwhile.</p>
+    <p className="car-lab-quiet">{why}</p>
   </div>;
 }
 
-interface DriveViewProps {
-  design: CarDesign;
-  progress: MapProgress;
-  session: DriveSession | null;
-  onSession: Dispatch<SetStateAction<DriveSession | null>>;
-  onDone: () => void;
-}
+export type SessionSetter = Dispatch<SetStateAction<DriveSession | null>>;
 
-export function DriveView({ design, progress, session, onSession, onDone }: DriveViewProps) {
-  const units = useUnits();
-  const w = words(units);
-  const map = progress.map;
+/** Starts the drive once the engine's map is in, and runs its clock while the step that calls it is open. The Drive it
+ * and Service steps both read the one drive, and only one of them is open at a time, so only one clock runs. */
+export function useDriveSession(design: CarDesign, map: MapProgress['map'], session: DriveSession | null, onSession: SessionSetter): void {
   const ready = session !== null;
   const rate = session?.rate ?? 0;
 
@@ -377,7 +372,7 @@ export function DriveView({ design, progress, session, onSession, onDone }: Driv
     onSession(current => current ?? { car, state: startDrive(car), rate: 1 });
   }, [design, map, ready, onSession]);
 
-  // The clock: each frame moves the drive on by the frame's time at the chosen rate.
+  // Each frame moves the drive on by the frame's time at the chosen rate.
   useEffect(() => {
     if (!ready || rate === 0) return;
     let last = performance.now();
@@ -389,9 +384,30 @@ export function DriveView({ design, progress, session, onSession, onDone }: Driv
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, rate, onSession]);
+}
 
-  const finished = session !== null && session.state.tookOver && session.state.sawWarning;
-  useEffect(() => { if (finished) onDone(); }, [finished, onDone]);
+/** The drive's clock: how fast it runs, and how long the drive has gone on. */
+export function ClockButtons({ session, onSession }: { session: DriveSession; onSession: SessionSetter }) {
+  return <>
+    <div className="car-lab-drive-row" role="group" aria-label="Clock">
+      {clockRates.map(item => <button key={item.rate} type="button" aria-pressed={item.rate === session.rate} className={item.rate === session.rate ? 'is-on' : undefined}
+        onClick={() => onSession(current => current && { ...current, rate: item.rate })}>{item.name}</button>)}
+    </div>
+    <p className="car-lab-quiet">Drive time {clock(session.state.t)}</p>
+  </>;
+}
+
+interface DriveViewProps {
+  design: CarDesign;
+  progress: MapProgress;
+  session: DriveSession | null;
+  onSession: SessionSetter;
+}
+
+export function DriveView({ design, progress, session, onSession }: DriveViewProps) {
+  const units = useUnits();
+  const w = words(units);
+  useDriveSession(design, progress.map, session, onSession);
 
   if (!session) return <Simulating progress={progress} />;
   const { state, car } = session;
@@ -435,11 +451,7 @@ export function DriveView({ design, progress, session, onSession, onDone }: Driv
             </div>
             {state.auto && <p className="car-lab-quiet">{whole(state.auto.t)} of {whole(cycleSeconds)} s of the WLTC, at most {fixed(state.auto.furthestKmh, 1)} km/h off its speed so far.</p>}
             <p className="car-lab-kicker">Clock</p>
-            <div className="car-lab-drive-row" role="group" aria-label="Clock">
-              {clockRates.map(item => <button key={item.rate} type="button" aria-pressed={item.rate === rate} className={item.rate === rate ? 'is-on' : undefined}
-                onClick={() => onSession(current => current && { ...current, rate: item.rate })}>{item.name}</button>)}
-            </div>
-            <p className="car-lab-quiet">Drive time {clock(state.t)}</p>
+            <ClockButtons session={session} onSession={onSession} />
           </div>
         </div>
         <p className="car-lab-drive-notice" role="status">{notice ?? ''}</p>

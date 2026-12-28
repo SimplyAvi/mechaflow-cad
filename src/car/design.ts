@@ -137,6 +137,26 @@ export interface DrivetrainSpec {
   drivenWheels: string;
 }
 
+export const serviceActions = ['replace', 'inspect'] as const;
+export type ServiceAction = typeof serviceActions[number];
+
+/** When a service task falls due: every so many kilometers or months, whichever comes first, from a first time that may
+ * be later. A task the maker gives by distance alone has no months. */
+export interface ServiceTask {
+  action: ServiceAction;
+  everyKm: number;
+  everyMonths: number | null;
+  firstKm: number | null;
+  firstMonths: number | null;
+}
+
+/** A line of the maintenance schedule: what is serviced, the parts it is done to, and when. No task is the maker's
+ * "no check, no service required". */
+export interface ServiceItem { id: string; name: string; parts: string[]; tasks: ServiceTask[] }
+
+/** The maintenance schedule, and the maker's schedule it was taken from. */
+export interface Maintenance { basis: string; items: ServiceItem[] }
+
 export interface CarDesign {
   id: string;
   name: string;
@@ -153,6 +173,7 @@ export interface CarDesign {
   processes: CarProcess[];
   warnings: CarWarning[];
   parts: CarPart[];
+  maintenance: Maintenance;
 }
 
 type Json = Record<string, unknown>;
@@ -277,9 +298,33 @@ function parseDrivetrain(value: unknown): DrivetrainSpec {
   };
 }
 
+function parseMaintenance(value: unknown, partIds: readonly string[]): Maintenance {
+  const spec = record(value, 'maintenance', ['basis', 'items']);
+  const items = list(spec.items, 'maintenance items').map((raw): ServiceItem => {
+    const item = record(raw, 'maintenance item', ['id', 'name', 'parts', 'tasks']);
+    const at = `maintenance item ${text(item.id, 'maintenance item id')}`;
+    const parts = texts(item.parts, `${at} parts`).map(id => partIds.includes(id) ? id : fail(`${at} names the unknown part ${id}.`));
+    if (!parts.length) fail(`${at} must name the parts it services.`);
+    const tasks = list(item.tasks, `${at} tasks`).map((entry): ServiceTask => {
+      const task = record(entry, `${at} task`, ['action', 'everyKm'], ['everyMonths', 'firstKm', 'firstMonths']);
+      const maybe = (key: string): number | null => task[key] === undefined ? null : whole(task[key], `${at} ${key}`);
+      const parsed: ServiceTask = {
+        action: oneOf(task.action, serviceActions, `${at} action`), everyKm: whole(task.everyKm, `${at} everyKm`),
+        everyMonths: maybe('everyMonths'), firstKm: maybe('firstKm'), firstMonths: maybe('firstMonths'),
+      };
+      if (parsed.firstMonths !== null && parsed.everyMonths === null) fail(`${at} gives a first time in months but no months between.`);
+      return parsed;
+    });
+    distinct(tasks.map(task => task.action), `${at} tasks`);
+    return { id: String(item.id), name: text(item.name, `${at} name`), parts, tasks };
+  });
+  distinct(items.map(item => item.id), 'maintenance items');
+  return { basis: text(spec.basis, 'maintenance basis'), items };
+}
+
 export function parseCarDesign(raw: unknown): CarDesign {
   const root = record(raw, 'the file', ['id', 'name', 'title', 'version', 'summary', 'car', 'engine', 'drivetrain', 'decisions', 'systems', 'assemblies',
-    'materials', 'processes', 'warnings', 'parts']);
+    'materials', 'processes', 'warnings', 'parts', 'maintenance']);
   const named = (value: unknown, where: string, extra: string[] = []): Json[] => {
     const items = list(value, where).map(item => {
       const entry = record(item, where, ['id', ...extra]);
@@ -341,7 +386,7 @@ export function parseCarDesign(raw: unknown): CarDesign {
   return {
     id: text(root.id, 'id'), name: text(root.name, 'name'), title: text(root.title, 'title'), version: whole(root.version, 'version'),
     summary: text(root.summary, 'summary'), car: parseCar(root.car), engine: parseEngine(root.engine), drivetrain: parseDrivetrain(root.drivetrain),
-    decisions, systems, assemblies, materials, processes, warnings, parts,
+    decisions, systems, assemblies, materials, processes, warnings, parts, maintenance: parseMaintenance(root.maintenance, parts.map(part => part.id)),
   };
 }
 

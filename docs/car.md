@@ -32,9 +32,14 @@ Start a combustion car with **New design**, then choose **Analyze**, **Car lab**
    - **What the engine controller did**: the newest ten things the controller did, by the drive's clock, each with why, and the trouble codes it stored.
 
    Under the cards are the driver controls and each warning light with what it means, what the driver does and the parts that turn it on. Wherever the table has less than 736 px, in a phone's window, an iPad's held upright or any window up to about 1,020 px wide, each light is a block of its own with each of those under its column's name, so nothing scrolls sideways; wider windows show the four columns. The cluster waits for the engine's simulation and shows its progress until then. Done when the driver has taken over once and seen a warning light.
-6. **Service**: for now, the service points.
+6. **Service**: the car as a technician sees it. The scan tool reads the drive of the Drive it step, which goes on while this step is open, and the service points are listed under its cards.
+   - **Trouble codes**: whether the check engine light is on, flashing or off and how many codes are stored, then each code with its title, when it was stored, its likely cause and an **Install a new** button for the part that repairs it. **Clear codes** erases every code and the freeze frame and turns the check engine light off, and says whether each code will come back. Under them is the **freeze frame**: the engine speed, vehicle speed, coolant temperature and calculated load the moment the first code was stored.
+   - **Live data**: the drive's clock, and the engine controller's signals as a scan tool reads them: engine speed, vehicle speed, coolant temperature, calculated load, fuel rate and tank level by their SAE J1979 parameter IDs, and the maker's own oil pressure, the volts of the two accelerator pedal sensors, cylinder 3's misfire count and the cooling fan.
+   - **Maintenance schedule**: each line of the schedule in words, with the points it falls due at against the odometer up to 240,000 km, filled where a part is replaced and hollow where it is inspected. Dragging the odometer line across the chart, or moving its slider, reads the next visit, how far off it is, what it replaces and inspects, and the visit after.
 
-Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views, `roadSim.ts` builds up the drag and takes the car down the road, `RoadViews.tsx` draws the Drag and top speed step, `cycleSim.ts` drives the car over the drive cycles in [`data/cars/drive-cycles.json`](../data/cars/drive-cycles.json), `CycleViews.tsx` draws the Fuel on drive cycles step, `driveSim.ts` drives the car from the driver's seat, `DriveViews.tsx` draws the Drive it step, `MapField.tsx` draws the efficiency map both the Engine step and the fuel step stand on, `charts.tsx` holds what the charts share and `CarLab.tsx` is the page.
+   The codes and the live data wait for the engine's simulation and show its progress until then; the schedule is there at once. Done when a broken part has been replaced and its code cleared.
+
+Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views, `roadSim.ts` builds up the drag and takes the car down the road, `RoadViews.tsx` draws the Drag and top speed step, `cycleSim.ts` drives the car over the drive cycles in [`data/cars/drive-cycles.json`](../data/cars/drive-cycles.json), `CycleViews.tsx` draws the Fuel on drive cycles step, `driveSim.ts` drives the car from the driver's seat, `DriveViews.tsx` draws the Drive it step, `maintenance.ts` works out when the schedule calls the car in, `ServiceViews.tsx` draws the Service step, `MapField.tsx` draws the efficiency map both the Engine step and the fuel step stand on, `charts.tsx` holds what the charts share and `CarLab.tsx` is the page.
 
 ## The car
 
@@ -242,7 +247,7 @@ Driven to its end, the run falls at most 3 km/h behind the cycle, never stalls a
 
 ### The faults
 
-Each fault is set off and repaired from **Inject a fault**. The controller stores a code when it finds one. The code stays stored after a repair, and the check engine light stays on with it, until **Stop and reset** starts a new drive.
+Each fault is set off and repaired from **Inject a fault**. The controller stores a code when it finds one. The code stays stored after a repair, and the check engine light stays on with it, until **Clear codes** in the Service step erases it or **Stop and reset** starts a new drive.
 
 | Fault | What breaks | What the controller finds and does |
 | --- | --- | --- |
@@ -268,6 +273,48 @@ Where the preview of this step turned out wrong:
 - **It said cruise control holds 100 km/h in 6th at about 2,300 rpm.** 6th turns the engine at 2397 rpm at 100 km/h, so the step says about 2,400 rpm.
 - **It gave the air as 20 °C.** The drive uses the engine simulation's 25 °C, so the coolant, the engine and the road all stand in the same air.
 - **It showed a brake light on the cluster.** No fault the drive can set off turns the brake warning light on, so the cluster shows the six lights the drive can turn on, and Cruise.
+
+## The car serviced, simulated
+
+The Service step reads the drive of `src/car/driveSim.ts` as a scan tool on the diagnostic connector would, and `src/car/maintenance.ts` works out the visits from the `maintenance` of `data/cars/mf1.json`. Each figure and its source is under [fault warnings and diagnostics](car-figures.md#fault-warnings-and-diagnostics) and [service schedule](car-figures.md#service-schedule) in MF-1 car figures.
+
+**These are simulated figures. No car was serviced.**
+
+### Trouble codes and the freeze frame
+
+The controller keeps one freeze frame, of the first code it stores, and only a misfire's replaces another code's, as 13 CCR 1968.2 has it. It holds what the simulation has of the signals the rule lists: the engine speed, the vehicle speed, the coolant temperature and the calculated load, with the drive's clock.
+
+**Clear codes** erases every stored code and the freeze frame, turns the check engine light off and starts each monitor again, as a scan tool's clear service does. A fault still there is found again the way it was the first time: the failed pedal sensor at once if the pedal is pressed an eighth of the way or more, where the two sensors disagree by 0.5 V, low oil pressure after 2 s and the misfire after 200 revolutions. The overheating code comes back at once while the coolant is over 112 °C, even with a new thermostat, so the step says to let the engine cool before clearing it again. **Install a new** part repairs the fault behind a code, as pressing the fault again in Drive it does; its code stays stored until it is cleared. Only a code cleared that stays away finishes the step.
+
+### Live data
+
+| Signal | Parameter ID | Here |
+| --- | --- | --- |
+| Calculated load | 04 | The air the engine draws as a share of what it draws at full load at that speed. The engine burns its fuel at the stoichiometric ratio, so this is the fuel for the torque asked over the fuel at full load, read before a misfire's cut: a dead cylinder still draws its air. None with the fuel cut or the engine stopped. |
+| Coolant temperature | 05 | The drive's coolant. |
+| Engine speed | 0C | The drive's engine speed. |
+| Vehicle speed | 0D | The drive's speed. |
+| Fuel tank level | 2F | The fuel left as a share of the 50 L tank. |
+| Engine fuel rate | 5E | The fuel the engine burns now. |
+| Oil pressure, pedal sensors, cylinder 3 misfires, cooling fan | the maker's own | The pressure the oil switch reads, each pedal sensor's volts, a misfire for each time cylinder 3 should fire, every second revolution, until its fuel is cut at 200, and whether the fan runs. |
+
+### The maintenance schedule
+
+The MF-1 follows the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-injected engine like MF16. Each line is replaced or inspected every so many km or months, whichever comes first, and some first at a later distance. A visit at which a line is both inspected and replaced replaces it. The chart is drawn by distance, and the months are in words: at the 15,000 km a year the schedule pairs with 12 months they come together for every line but the coolant's first change, due at 120 months, about 150,000 km, before its 210,000 km. Kia's table runs to 120,000 km; past it the step repeats each line's interval.
+
+### What the serviced car leaves out
+
+- **Pending and permanent codes.** A real controller keeps a pending code before it confirms one, and a permanent code no scan tool command erases. Here every code is confirmed when it is stored, and Clear codes erases them all.
+- **Readiness.** After a clear, a real controller reports each monitor as not complete until it has run again. Here each monitor runs all the time.
+- **The rest of the live data.** No manifold pressure, fuel trims, throttle position, spark advance or oxygen sensors: the simulation has no air path or closed-loop fueling to read them from. No distance or time since the codes were cleared.
+- **A calendar.** The car has no age, so the schedule falls due by distance alone, and the odometer is set by hand: the drive's few kilometers do not move it.
+- **The severe schedule.** Kia gives a second schedule for severe operating conditions; the step shows the normal one.
+
+Where the preview of this step turned out wrong:
+
+- **It listed an old P0420 catalyst code.** The drive stores only the codes of its four faults, so a new drive has none.
+- **Its intervals were placeholders.** The schedule is now the Kia Gamma 1.6 MPI's: spark plugs every 60,000 km, not 90,000; the coolant first at 210,000 km or 120 months and then every 30,000 km or 24 months, not 160,000 km or 8 years; the brake fluid every 30,000 km or 24 months; and the timing chain with no scheduled service, where the preview inspected it at 150,000 km.
+- **Its live data had manifold pressure, fuel trim and a misfire test result.** The first two are left out, as above, and cylinder 3's misfires are counted in the maker's own data.
 
 ## Why it is this way
 
@@ -296,6 +343,8 @@ Sixteen warning lights are listed with their color, what each means and what the
 
 `data/cars/mf1.json` is read strictly by `parseCarDesign` in `src/car/design.ts`: an unknown field, a part that names a system, assembly, material, process or warning the file does not list, a part filed under another system's assembly, two parts with one id or number, a quantity that is not a whole number above zero or a mass that is not positive all stop it from loading, as does a group or warning nothing uses. So do a body zone left out or rated with anything but a whole number from 0 to 9, a roof spoiler pitched outside 0° to 15°, a tire size that does not read like 205/55 R16, and a front overhang and wheelbase that leave no rear overhang within the length.
 
+In `maintenance`, a line that names a part the file does not list or no part at all, an action other than replace or inspect, a line with two tasks of one action, two lines with one id, a distance or a number of months that is not a whole number above zero, and a first time in months with no months between stop it from loading too.
+
 | Field | What it holds |
 | --- | --- |
 | `id`, `name`, `title`, `version` | Which design and which revision of it. A change to a part raises `version`. |
@@ -306,6 +355,7 @@ Sixteen warning lights are listed with their color, what each means and what the
 | `materials`, `processes` | The materials and processes parts may name, each with its `name`; a process also has its `kind`: casting, forming, machining, heat-treatment, molding, joining, finishing or assembly. |
 | `warnings` | Each warning light's `id`, `name`, `color` (red, amber or white), `meaning` and `driverAction`. |
 | `parts` | One line each, below. |
+| `maintenance` | The service schedule: the maker's schedule it was taken from in `basis`, and in `items` each line's `id`, `name`, the `parts` ids it services and its `tasks`, none for a line with no scheduled service. A task has its `action`, replace or inspect, `everyKm` between visits and, where the maker gives them, `everyMonths` between visits and `firstKm` and `firstMonths` to the first one. |
 
 A part line:
 

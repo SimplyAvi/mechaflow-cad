@@ -9,6 +9,8 @@ export const fixed = (value: number, digits: number): string => value.toLocaleSt
 export const figures = (value: number, digits = 3): string => value.toLocaleString('en-US', { maximumSignificantDigits: digits });
 export const rpmText = (rpm: number): string => `${whole(rpm)} rpm`;
 export const percent = (share: number, digits = 1): string => `${fixed(share * 100, digits)} %`;
+/** A name as it reads inside a sentence: "Grinding" becomes "grinding", "CNC machining" stays. */
+export const midSentence = (name: string): string => /^[A-Z][a-z]/.test(name) ? name[0]!.toLowerCase() + name.slice(1) : name;
 
 /** One of the model's quantities as these views show it: in one unit whatever its size, so a chart's scale and the
  * figures beside it agree. Each takes the figure in the model's own unit. */
@@ -102,8 +104,9 @@ export function Card({ name, hint, children }: { name: string; hint: string; chi
   </section>;
 }
 
-export function Reading({ label, items }: { label: string; items: readonly (readonly [string, string, string?])[] }) {
-  return <dl className="car-lab-reading" aria-label={label} aria-live="polite">
+/** Figures read out together. `live` tells a screen reader each change; leave it off for figures that change every frame. */
+export function Reading({ label, items, live = true }: { label: string; items: readonly (readonly [string, string, string?])[]; live?: boolean }) {
+  return <dl className="car-lab-reading" aria-label={label} aria-live={live ? 'polite' : undefined}>
     {items.map(([name, value, note]) => <div key={name}>
       <dt>{name}</dt>
       <dd>{value}{note && <span>{note}</span>}</dd>
