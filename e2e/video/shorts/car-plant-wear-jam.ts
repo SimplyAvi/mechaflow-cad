@@ -110,7 +110,7 @@ export const carPlantWearJam: Actions = {
       await workOrder(page, 'WO-0002').hover();
       await expect(workOrder(page, 'WO-0002')).toContainText('WO-0002 · Planned from a warning · Respot line');
       await say(page, 2);
-      await workOrder(page, 'WO-0002').getByText('Asked for by a wear signal; waiting for a technician to be sent.').hover();
+      await workOrder(page, 'WO-0002').getByText('Asked for before a failure; waiting for a technician to be sent.').hover();
       await say(page, 3);
       // Station goes back on before the switch: a person keeps the tab they had only when the next person has it too, and
       // the operator, who is next, has no Work orders tab.
@@ -139,7 +139,7 @@ export const carPlantWearJam: Actions = {
       await say(page, 2);
       await bring(page, alarm(page, 'A-0003 · 07:52'));
       await say(page, 3);
-      await alarm(page, 'A-0003 · 07:52').getByText(/^Not acknowledged\. Response: /).hover();
+      await alarm(page, 'A-0003 · 07:52').getByText(/^Unacknowledged\. Response: /).hover();
     },
     check: async ({ page, expect }) => {
       await expect(clock(page)).toHaveText('07:52');
