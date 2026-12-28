@@ -127,6 +127,28 @@ describe('where a repair has got to', () => {
     expect(stepsAt(sim, [caps, servo])).toEqual(['approve-restart WO-0001', 'approve-restart WO-0002']);
   });
 
+  // Intent: with two repairs at one station, a tested work order whose restart waits for a repair locked out after its
+  // test names that repair's test too, since nobody is offered the approval while a lock is on.
+  it('says a tested work order waits for the test of a repair locked out after it', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+    const servo = sim.workOrders.find(order => order.mode === 'gun-servo')!;
+    const at = (order: WorkOrder) => ({ station: 'respot', workOrder: order.id });
+    expect(perform(sim, 'priya', 'dispatch', { ...at(caps), technician: 'sam' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'repair'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
+    expect(perform(sim, 'priya', 'dispatch', { ...at(servo), technician: 'grace' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    expect(perform(sim, 'grace', 'lock', at(servo)).ok).toBe(true);
+
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0002 before a team leader or supervisor approves the restart.');
+    expect(stepsAt(sim, [caps, servo])).toEqual(['repair WO-0002 by grace']);
+  });
+
   // Intent: a tested work order whose cell's guard is open names the guard it waits for, not a team leader or supervisor
   // who is offered no approval while it is open.
   it('says a tested work order waits for an open guard to be shut', () => {
