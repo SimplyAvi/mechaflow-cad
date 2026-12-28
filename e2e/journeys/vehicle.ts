@@ -1874,6 +1874,299 @@ const driveNarrow: Step = {
   }),
 };
 
+/* Servicing the car from the Service step, which reads the drive of the Drive it step. */
+
+const troubleCodes = (lab: Locator): Locator => lab.getByRole('region', { name: 'Trouble codes', exact: true });
+const codesRead = (lab: Locator): Locator => lab.getByRole('list', { name: 'Trouble codes read' }).getByRole('listitem');
+const controllerStatus = (lab: Locator): Promise<Record<string, string>> => figuresIn(lab.locator('dl[aria-label="Engine controller status"]'));
+const freezeFrame = (lab: Locator): Locator => lab.locator('dl[aria-label="Freeze frame"]');
+const clearCodes = (lab: Locator): Locator => troubleCodes(lab).getByRole('button', { name: 'Clear codes' });
+const clearedNote = (lab: Locator): Locator => troubleCodes(lab).getByRole('status');
+const liveData = (lab: Locator): Locator => lab.getByRole('region', { name: 'Live data', exact: true });
+/** The scan tool's live data by name, the standard and the maker's own together: the figure alone, without its note. */
+const liveFigures = async (lab: Locator): Promise<Record<string, string>> => ({
+  ...await figuresIn(lab.locator('dl[aria-label="Standard live data"]')),
+  ...await figuresIn(lab.locator('dl[aria-label="The maker’s live data"]')),
+});
+const live = async (lab: Locator, name: string): Promise<string> => (await liveFigures(lab))[name]!;
+const schedule = (lab: Locator): Locator => lab.getByRole('region', { name: 'Maintenance schedule', exact: true });
+const odometer = (lab: Locator): Locator => schedule(lab).getByRole('slider', { name: /^Odometer/ });
+/** The next visit's figures by name, each as "45,000 km — in 5,000 km": the figure, then its note when it has one. */
+const nextVisit = (lab: Locator): Promise<Record<string, string>> => lab.locator('dl[aria-label="Next service visit"] > div').evaluateAll(items =>
+  Object.fromEntries(items.map(item => {
+    const figure = item.querySelector('dd')!;
+    const note = figure.querySelector('span')?.textContent?.trim();
+    return [item.querySelector('dt')!.textContent!.trim(), `${figure.firstChild!.textContent!.trim()}${note ? ` — ${note}` : ''}`];
+  })));
+const visitLines = (lab: Locator, heading: string): Promise<string[]> => schedule(lab).getByRole('list', { name: heading }).getByRole('listitem').allTextContents();
+const scheduleRow = (lab: Locator, name: string): Locator => schedule(lab).getByRole('list', { name: 'Maintenance schedule' }).getByRole('listitem')
+  .filter({ has: lab.page().locator('strong', { hasText: new RegExp(`^${name}$`) }) });
+/** The four lines the MF-1's schedule, the Kia Gamma 1.6 MPI's, calls in every 15,000 km for: the oil replaced and the
+ * air filter, the brake fluid and the every-visit checks inspected. */
+const EVERY_VISIT = 'Brakes, tires, steering, suspension, exhaust, battery and air conditioning';
+
+/** A new car's drive with a misfire on cylinder 3 stored, read in the Service step, and the drive time at which Drive
+ * it's controller log says the code was stored. */
+const misfireInService = async (context: StepContext): Promise<{ lab: Locator; loggedAt: string }> => {
+  const { expect } = context;
+  const lab = await openDrive(context);
+  await faultButton(lab, /^Misfire, cylinder 3 P0303$/).click();
+  // The monitor counts 200 revolutions, about 5 s at 2,400 rpm in real time.
+  await expect(storedCodes(lab)).toContainText(['P0303'], { timeout: DRIVE_WAIT_MS });
+  const loggedAt = (await controllerLog(lab).filter({ hasText: 'code P0303 stored' }).locator('.car-lab-log-time').textContent())!;
+  await goToStep(context, lab, 'Service');
+  return { lab, loggedAt };
+};
+
+const serviceCodes: Step = {
+  id: 'car.service-codes',
+  title: 'The Service step reads the code a misfire set off in Drive it stored, its likely cause, the part to replace and the freeze frame kept with it; Clear codes before the repair turns the check engine light off only until the misfire monitor stores the code again, while replacing the ignition coil and then clearing the code keeps it away, empties Drive it’s stored codes and finishes the step',
+  run: async (context) => {
+    const { expect } = context;
+    const { lab, loggedAt } = await misfireInService(context);
+    await expect(carLabStep(lab, 'Service')).not.toHaveAccessibleName(/, done/);
+    for (const card of ['Trouble codes', 'Live data', 'Maintenance schedule']) await simulated(context, lab.getByRole('region', { name: card, exact: true }));
+    await expect(going(lab)).toContainText(/the scan tool is reading the drive from Drive it, at \d+ km\/h in 6th: one code stored, P0303, and the check engine light (flashing|on)\./);
+
+    // The code, what likely caused it and the part a technician replaces, and the light it keeps on.
+    expect((await controllerStatus(lab))['Check engine light']).toMatch(/^(flashing|on)$/);
+    expect((await controllerStatus(lab))['Stored codes']).toBe('1');
+    await expect(codesRead(lab)).toHaveCount(1);
+    const code = codesRead(lab).first();
+    await expect(code).toContainText('P0303 Cylinder 3 misfire detected');
+    await expect(code).toContainText('Likely cause: the ignition coil of cylinder 3 has failed, so that cylinder does not fire.');
+    const storedAt = (await code.textContent())!.match(/Stored ([\d,]+ s) into the drive/)![1];
+    expect(storedAt).toBe(loggedAt);
+
+    // The freeze frame is the engine the moment the code was stored: cruising at 100 km/h in 6th, 2,397 rpm, which the
+    // dead cylinder has pulled down a little, and warm.
+    await expect(troubleCodes(lab)).toContainText(`The engine as it was when P0303 was stored, ${storedAt} into the drive.`);
+    const frame = await figuresIn(freezeFrame(lab));
+    expect(numberIn(frame['Engine speed'])).toBeGreaterThan(2300);
+    expect(numberIn(frame['Engine speed'])).toBeLessThanOrEqual(2397);
+    expect(numberIn(frame['Vehicle speed'])).toBeGreaterThanOrEqual(97);
+    expect(numberIn(frame['Vehicle speed'])).toBeLessThanOrEqual(100);
+    expect(numberIn(frame['Coolant temperature'])).toBeGreaterThanOrEqual(89);
+    expect(numberIn(frame['Coolant temperature'])).toBeLessThanOrEqual(92);
+    expect(frame['Calculated load']).toMatch(/^\d+ %$/);
+
+    // Cleared before the repair: the light goes off, then the monitor finds the misfire again and stores the code.
+    await clearCodes(lab).click();
+    await expect(clearedNote(lab)).toHaveText(/^Cleared P0303, [\d,]+ s into the drive\. P0303 will come back: its fault is still there for the monitor to find\. Replace the part, then clear the code again\.$/);
+    expect(await controllerStatus(lab)).toMatchObject({ 'Check engine light': 'off', 'Stored codes': '0' });
+    await expect(codesRead(lab)).toHaveCount(0);
+    await expect(troubleCodes(lab)).toContainText('None: the controller keeps one with the first code it stores.');
+    // With nothing left to clear the button says so, and keeps the focus its press gave it.
+    await expect(clearCodes(lab)).toBeDisabled();
+    await expect(clearCodes(lab)).toBeFocused();
+    await clockButton(lab, '10×').click();
+    await expect(codesRead(lab)).toHaveCount(1, { timeout: DRIVE_WAIT_MS });
+    await expect(codesRead(lab).first()).toContainText('P0303');
+    expect((await controllerStatus(lab))['Check engine light']).toMatch(/^(flashing|on)$/);
+    await expect(carLabStep(lab, 'Service')).not.toHaveAccessibleName(/, done/);
+
+    // Repaired, the code stays stored until it is cleared, and the focus moves on to Clear codes; cleared, it stays away.
+    await codesRead(lab).first().getByRole('button', { name: 'Install a new pencil ignition coil' }).click();
+    await expect(codesRead(lab).first()).toContainText('Repaired: the pencil ignition coil is new. Clear codes to erase the code.');
+    await expect(clearCodes(lab)).toBeFocused();
+    expect((await controllerStatus(lab))['Check engine light']).toBe('on');
+    await clearCodes(lab).click();
+    await expect(clearedNote(lab)).toHaveText(/^Cleared P0303, [\d,]+ s into the drive\. Its fault is repaired, so it stays cleared\.$/);
+    await expect(carLabStep(lab, 'Service')).toHaveAccessibleName(/, done/);
+    await clockButton(lab, '60×').click();
+    const time = async (): Promise<number> => numberIn((await liveData(lab).getByText(/^Drive time/).textContent())!);
+    const cleared = await time();
+    await expect.poll(time, { timeout: DRIVE_WAIT_MS }).toBeGreaterThanOrEqual(cleared + 60);
+    expect(await controllerStatus(lab)).toMatchObject({ 'Check engine light': 'off', 'Stored codes': '0' });
+
+    // Drive it reads the same drive: no codes stored, no check engine light, and the log says what Service did.
+    await goToStep(context, lab, 'Drive it');
+    await expect(storedCodes(lab)).toHaveCount(0);
+    await expect(lab.getByRole('region', { name: 'What the engine controller did' })).toContainText('None yet.');
+    expect(await litLights(lab)).not.toContainEqual(expect.stringMatching(/^Check engine/));
+    await expect(controllerLog(lab).filter({ hasText: 'Trouble codes cleared: P0303' }).first()).toContainText('Clear codes pressed in Service: the check engine light goes off and each monitor starts again');
+    await expect(controllerLog(lab).filter({ hasText: 'Fault repaired: Misfire, cylinder 3' })).toContainText('its code stays stored until Clear codes in Service, or Stop and reset, erases it');
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const serviceLiveData: Step = {
+  id: 'car.service-live-data',
+  title: 'Opened first, the Service step shows how far the engine’s simulation has come and the maintenance schedule at once, then a new car’s drive with no code stored and the scan tool’s live data: paused, its engine speed, vehicle speed and coolant agree with Drive it’s cluster, overheating raises the coolant and turns the fan on, a new thermostat fitted with the coolant still over 112 °C does not keep its code cleared, a failed pedal sensor reads a quarter of the first sensor’s volts where a healthy one reads half, and a misfire stores no code until its monitor has counted, the count climbing to 200 and stopping',
+  run: async (context) => {
+    const { expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await goToStep(context, lab, 'Service');
+    await expect(lab.getByRole('progressbar', { name: 'Engine speeds simulated' })).toBeVisible();
+    await expect(liveData(lab)).toHaveCount(0);
+    await expect(schedule(lab)).toBeVisible();
+    await expect(liveData(lab)).toBeVisible({ timeout: MAP_WAIT_MS });
+    expect(await controllerStatus(lab)).toMatchObject({ 'Check engine light': 'off', 'Stored codes': '0' });
+    await expect(troubleCodes(lab)).toContainText('No codes stored.');
+
+    // Paused, the scan tool and the cluster read the same moment of the one drive.
+    await clockButton(lab, 'Paused').click();
+    const read = await liveFigures(lab);
+    expect(read).toMatchObject({ 'Vehicle speed': '100 km/h', 'Fuel tank level': '100 %', 'Pedal sensor 1': '0.50 V', 'Pedal sensor 2': '0.25 V', 'Cylinder 3 misfires': '0', 'Cooling fan': 'off' });
+    expect(read['Calculated load']).toMatch(/^\d+ %$/);
+    await goToStep(context, lab, 'Drive it');
+    await expect(clockButton(lab, 'Paused')).toHaveAttribute('aria-pressed', 'true');
+    const cruising = await readout(lab);
+    expect(cruising['Engine speed']).toBe(read['Engine speed']);
+    expect(cruising.Speed).toBe(read['Vehicle speed']);
+    expect(Math.abs(numberIn(cruising.Coolant) - numberIn(read['Coolant temperature']))).toBeLessThanOrEqual(0.5);
+
+    // Overheating: the coolant climbs and the fan comes on, read from Service.
+    await faultButton(lab, /^Overheating P0217$/).click();
+    await goToStep(context, lab, 'Service');
+    await clockButton(lab, '60×').click();
+    await expect.poll(async () => numberIn(await live(lab, 'Coolant temperature')), { timeout: DRIVE_WAIT_MS }).toBeGreaterThanOrEqual(105);
+    await expect.poll(() => live(lab, 'Cooling fan'), { timeout: DRIVE_WAIT_MS }).toBe('on');
+
+    // A new thermostat fitted while the coolant is still over 112 °C, the overheating code comes back as soon as it is
+    // cleared, and the step says to let the engine cool first.
+    await expect(codesRead(lab)).toContainText(['P0217'], { timeout: DRIVE_WAIT_MS });
+    await clockButton(lab, 'Paused').click();
+    expect(numberIn(await live(lab, 'Coolant temperature'))).toBeGreaterThanOrEqual(112);
+    await codesRead(lab).first().getByRole('button', { name: 'Install a new map-controlled thermostat with housing' }).click();
+    await clearCodes(lab).click();
+    await expect(clearedNote(lab)).toHaveText(/^Cleared P0217, [\d,]+ s into the drive\. P0217 will come back: the thermostat is new, but the coolant is still over 112 °C\. Let it cool, then clear the code again\.$/);
+    await clockButton(lab, 'Real time').click();
+    await expect(codesRead(lab)).toContainText(['P0217']);
+    await expect(carLabStep(lab, 'Service')).not.toHaveAccessibleName(/, done/);
+
+    // A quarter pressed, the first sensor reads 0.5 + 4 × 0.25 = 1.50 V; a healthy second reads half that, 0.75 V, and
+    // the failed one half again, 0.375 V, shown to two places.
+    await goToStep(context, lab, 'Drive it');
+    await lab.getByRole('button', { name: 'Stop and reset' }).click();
+    await faultButton(lab, /^Failed pedal sensor P2138$/).click();
+    await pedal(lab, 'Accelerator').press('PageUp');
+    await expect(pedal(lab, 'Accelerator')).toHaveAttribute('aria-valuetext', '25 % pressed');
+    await goToStep(context, lab, 'Service');
+    await clockButton(lab, 'Paused').click();
+    expect(await live(lab, 'Pedal sensor 1')).toBe('1.50 V');
+    expect(await live(lab, 'Pedal sensor 2')).toBe('0.38 V');
+    await expect(codesRead(lab)).toContainText(['P2138']);
+
+    // A misfire: the count climbs one each second revolution until the controller cuts the cylinder's fuel at 400.
+    await goToStep(context, lab, 'Drive it');
+    await lab.getByRole('button', { name: 'Stop and reset' }).click();
+    await faultButton(lab, /^Misfire, cylinder 3 P0303$/).click();
+    await goToStep(context, lab, 'Service');
+    // In real time the monitor's 200 revolutions take about 5 s: the misfires are counted at once, and no code stored yet.
+    await clockButton(lab, 'Real time').click();
+    await expect.poll(async () => numberIn(await live(lab, 'Cylinder 3 misfires')), { timeout: DRIVE_WAIT_MS }).toBeGreaterThan(0);
+    await expect(codesRead(lab)).toHaveCount(0);
+    await clockButton(lab, '10×').click();
+    await expect.poll(() => live(lab, 'Cylinder 3 misfires'), { timeout: DRIVE_WAIT_MS }).toBe('200');
+    await clockButton(lab, '60×').click();
+    const time = async (): Promise<number> => numberIn((await liveData(lab).getByText(/^Drive time/).textContent())!);
+    const cut = await time();
+    await expect.poll(time, { timeout: DRIVE_WAIT_MS }).toBeGreaterThanOrEqual(cut + 30);
+    expect(await live(lab, 'Cylinder 3 misfires')).toBe('200');
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const serviceSchedule: Step = {
+  id: 'car.service-schedule',
+  title: 'The Service step’s maintenance schedule, the Kia Gamma 1.6 MPI’s, calls a new car in at 15,000 km; dragging its odometer line to 40,000 km brings the next visit to 45,000 km, which replaces the oil and the air filter, the slider’s arrow keys move it 1,000 km a press to the 60,000 km visit, which replaces four parts and inspects seven, and in US units it reads miles',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await goToStep(context, lab, 'Service');
+    await simulated(context, schedule(lab));
+
+    // Every line of the schedule, in words, and the two with none.
+    await expect(schedule(lab).getByRole('list', { name: 'Maintenance schedule' }).getByRole('listitem')).toHaveCount(16);
+    await expect(scheduleRow(lab, 'Engine oil and filter')).toContainText('Replace every 15,000 km or 12 months');
+    await expect(scheduleRow(lab, 'Air filter')).toContainText('Inspect every 15,000 km or 12 months; replace every 45,000 km or 36 months');
+    await expect(scheduleRow(lab, 'Coolant')).toContainText('Replace first at 210,000 km or 120 months, then every 30,000 km or 24 months');
+    await expect(scheduleRow(lab, 'Spark plugs')).toContainText('Replace every 60,000 km');
+    await expect(scheduleRow(lab, 'Timing chain')).toContainText('No scheduled service');
+    await expect(schedule(lab)).toContainText('Driven 15,000 km a year, the two come together, but for the coolant’s first change, due at 120 months, about 150,000 km, before its 210,000 km.');
+
+    // A new car's first visit.
+    await expect(odometer(lab)).toHaveAttribute('aria-valuetext', '0 km');
+    expect(await nextVisit(lab)).toEqual({ 'Next visit': '15,000 km — in 15,000 km', 'The visit after': '30,000 km' });
+    expect(await visitLines(lab, 'Replace at 15,000 km')).toEqual(['Engine oil and filter']);
+    expect(await visitLines(lab, 'Inspect at 15,000 km')).toEqual(['Air filter', 'Brake and clutch fluid', EVERY_VISIT]);
+
+    // Dragged along the chart to 40,000 km, a sixth of its 240,000 km.
+    const area = (await schedule(lab).locator('.car-lab-schedule-drag').boundingBox())!;
+    const xAt = (km: number): number => area.x + area.width * km / 240_000;
+    await page.mouse.move(xAt(10_000), area.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(xAt(40_000), area.y + 60, { steps: 6 });
+    await page.mouse.up();
+    await expect(odometer(lab)).toHaveAttribute('aria-valuetext', '40,000 km');
+    await expect(schedule(lab)).toContainText('Odometer, 40,000 km');
+    const line = (await schedule(lab).locator('.car-lab-schedule-odometer').boundingBox())!;
+    expect(Math.abs(line.x + line.width / 2 - xAt(40_000))).toBeLessThanOrEqual(2);
+    expect(await nextVisit(lab)).toEqual({ 'Next visit': '45,000 km — in 5,000 km', 'The visit after': '60,000 km' });
+    expect(await visitLines(lab, 'Replace at 45,000 km')).toEqual(['Engine oil and filter', 'Air filter']);
+    expect(await visitLines(lab, 'Inspect at 45,000 km')).toEqual(['Brake and clutch fluid', EVERY_VISIT]);
+
+    // The slider's keys: five presses to the visit itself, which is due, and one more to the next.
+    for (let press = 0; press < 5; press++) await odometer(lab).press('ArrowRight');
+    expect((await nextVisit(lab))['Next visit']).toBe('45,000 km — due now');
+    await odometer(lab).press('ArrowRight');
+    await expect(odometer(lab)).toHaveAttribute('aria-valuetext', '46,000 km');
+    expect(await nextVisit(lab)).toEqual({ 'Next visit': '60,000 km — in 14,000 km', 'The visit after': '75,000 km' });
+    expect(await visitLines(lab, 'Replace at 60,000 km')).toEqual(['Engine oil and filter', 'Brake and clutch fluid', 'Cabin air filter', 'Spark plugs']);
+    expect(await visitLines(lab, 'Inspect at 60,000 km')).toEqual(['Air filter', 'Radiator, coolant hoses and water pump', 'Crankcase ventilation hoses', 'Drive shafts and their boots',
+      'Parking brake', 'Fuel lines, vapor hoses and filler cap', EVERY_VISIT]);
+    await odometer(lab).press('Home');
+    expect((await nextVisit(lab))['Next visit']).toBe('15,000 km — in 15,000 km');
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+
+    // In US units, in miles: 15,000 km is 9,321 mi, and 25,000 mi is 40,234 km, so the next visit is 45,000 km, 27,962 mi.
+    const system = page.getByRole('combobox', { name: 'Unit system' });
+    await system.selectOption({ label: 'US customary' });
+    const inUs = await openCarLab(context);
+    await goToStep(context, inUs, 'Service');
+    await expect(scheduleRow(inUs, 'Engine oil and filter')).toContainText('Replace every 9,321 mi or 12 months');
+    expect((await nextVisit(inUs))['Next visit']).toBe('9,321 mi — in 9,321 mi');
+    await odometer(inUs).fill('25000');
+    await expect(odometer(inUs)).toHaveAttribute('aria-valuetext', '25,000 mi');
+    expect(await nextVisit(inUs)).toEqual({ 'Next visit': '27,962 mi — in 2,962 mi', 'The visit after': '37,282 mi' });
+    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await system.selectOption({ label: 'Metric' });
+    await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
+  },
+};
+
+const serviceNarrow: Step = {
+  id: 'car.service-narrow',
+  title: 'In a window 390 px wide, every control of the Service step, the part to replace, Clear codes, the clock buttons, the odometer’s slider and each line of the schedule, sits whole in the window, and no window tried from 390 px to 1,464 px wide, an iPad’s 820 px and 834 px among them, hides part of the trouble codes, the live data or the schedule behind a sideways scroll',
+  run: (context) => inWindow(context, phone, 'Drive it', async (lab) => {
+    const { page, expect } = context;
+    await expect(cluster(lab)).toBeVisible({ timeout: MAP_WAIT_MS });
+    await faultButton(lab, /^Misfire, cylinder 3 P0303$/).click();
+    await expect(storedCodes(lab)).toContainText(['P0303'], { timeout: DRIVE_WAIT_MS });
+    await goToStep(context, lab, 'Service');
+    const controls = [
+      codesRead(lab).first().getByRole('button', { name: 'Install a new pencil ignition coil' }), clearCodes(lab),
+      ...(['Paused', 'Real time', '10×', '60×'] as const).map(name => clockButton(lab, name)),
+      odometer(lab),
+      ...await schedule(lab).getByRole('list', { name: 'Maintenance schedule' }).getByRole('listitem').all(),
+    ];
+    for (const control of controls) {
+      await control.evaluate((found) => found.scrollIntoView({ block: 'center' }));
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    const parts = [troubleCodes(lab), liveData(lab), schedule(lab)];
+    const widths = [820, 834];
+    for (let width = 390; width <= 1464; width += 20) widths.push(width);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const part of parts) expect(await sidewaysScroll(part), `a window ${width} px wide`).toEqual([]);
+    }
+  }),
+};
+
 /**
  * The MF-1 car in the car lab, which CI runs as a job of its own so the car journey keeps its room. Every step here
  * starts its own car, so none needs what another journey left behind.
@@ -1889,4 +2182,11 @@ export const carDrive: Journey = {
   id: 'car-drive',
   title: 'MF-1 car in the car lab: driving it with cruise control, the automatic run, a take over and four faults',
   steps: [driveCruise, driveTakeover, driveFaults, driveManual, driveNarrow],
+};
+
+/** Servicing the MF-1 from the car lab's Service step, a job of its own beside the drive's so each keeps its room. */
+export const carService: Journey = {
+  id: 'car-service',
+  title: 'MF-1 car in the car lab: reading and clearing its trouble codes, its live data and its maintenance schedule',
+  steps: [serviceCodes, serviceLiveData, serviceSchedule, serviceNarrow],
 };
