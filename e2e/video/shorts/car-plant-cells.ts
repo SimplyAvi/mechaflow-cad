@@ -192,6 +192,7 @@ export const carPlantCells: Actions = {
       await expect(fact(page, 'Robots')).toHaveText('12');
       await expect(heading(page)).toHaveText(['12 assembly robots', '10 nutrunners', '8 assemblers']);
       await expect(machine(page, '12 assembly robots')).toContainText('Lift the crankshaft, head and flywheel into place');
+      await expect(machine(page, '12 assembly robots').getByText(/^Model: /)).toHaveText('Model: ABB IRB 6700-235/2.65, from ABB IRB 6700 data sheet');
       await expect(machine(page, '10 nutrunners').getByText(/^Model: /)).toHaveText(/^Model: Atlas Copco Tensor STB, from /);
       await expect(parts(page, 'Fitted here').locator('summary')).toHaveText('Fitted here (55)');
       await expect(parts(page, 'Fitted here').getByRole('listitem').first()).toHaveText('Cylinder block, open deck: bolted');

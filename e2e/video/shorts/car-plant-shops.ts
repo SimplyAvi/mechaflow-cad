@@ -9,7 +9,10 @@ import { bring, clock, fact, figures, floor, going, level, machine, nextStep, op
 const picked = (page: Page, name: string) => panel(page).getByRole('heading', { level: 2, name, exact: true });
 /** The panel's first line, which says what the picked station does. */
 const does = (page: Page) => panel(page).locator('.plant-station-panel > p').first();
-const carsMade = (page: Page) => figures(page).getByRole('term').filter({ hasText: /^Cars made$/ }).locator('xpath=following-sibling::dd[1]');
+/** A figure in the shift so far, by its label: the value under it, then its note. */
+const figure = (page: Page, label: string) => figures(page).getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
+const carsMade = (page: Page) => figure(page, 'Cars made').first();
+const oee = (page: Page) => figures(page).locator('.plant-hero');
 
 export const carPlantShops: Actions = {
   'car-shops-open': {
@@ -66,6 +69,7 @@ export const carPlantShops: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('region', { name: 'Plant floor' }).getByRole('heading', { level: 2 })).toContainText('9 shops, material flowing left to right and on into the band below');
+      await expect(floor(page).getByRole('button', { name: /^Press line [A-Z]:/ })).toHaveCount(3);
       await expect(picked(page, 'Hot stamping line')).toBeVisible();
       await expect(does(page)).toContainText('Heats boron steel blanks to about 930 °C');
     },
@@ -270,12 +274,21 @@ export const carPlantShops: Actions = {
       await shift(page).getByRole('button', { name: 'Play' }).click();
       await say(page, 1);
       await bring(page, station(page, 'Framing station'));
+      // The shift's first fault stops the framing station at about 06:13, under three seconds of play; the crew has it
+      // working again by about 06:50, under ten. The words wait for each state, so a test run, which skips the waits for
+      // the words, still sees them, and a take never talks over a station that has not yet stopped or restarted.
+      await expect(station(page, 'Framing station')).toHaveAccessibleName(/^Framing station: (stopped by a fault|locked out|in repair),/);
+      await expect(station(page, 'Respot line')).toHaveAccessibleName(/^Respot line: starved/);
       await say(page, 2);
       await station(page, 'Framing station').hover();
+      await said(page, 0.52);
+      await station(page, 'Respot line').hover();
+      await expect(station(page, 'Framing station')).toHaveAccessibleName('Framing station: working', { timeout: 20_000 });
+      await expect(figure(page, 'Mean repair').nth(1)).toHaveText('1 repair, stop to restart');
       await say(page, 3);
       await carsMade(page).hover();
-      // A test run reads the shift once some cars are made; a take waits for the words, which take longer.
-      await expect(carsMade(page)).not.toHaveText('0');
+      await said(page, 0.75);
+      await oee(page).hover();
       await sentence(page, 4);
       await shift(page).getByRole('button', { name: 'Pause' }).click();
     },
@@ -284,6 +297,9 @@ export const carPlantShops: Actions = {
       await expect(page.getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '5 min a second' })).toHaveAttribute('aria-checked', 'true');
       await expect(clock(page)).not.toHaveText('06:00');
       expect(Number(await carsMade(page).innerText())).toBeGreaterThan(0);
+      await expect(figure(page, 'Mean repair').first()).toHaveText(/^\d+ min$/);
+      await expect(figure(page, 'Mean repair').nth(1)).toHaveText(/^[1-9]\d* repairs?, stop to restart$/);
+      await expect(oee(page)).toContainText(/^OEE\d+%/);
       await expect(floor(page)).toBeVisible();
     },
   },

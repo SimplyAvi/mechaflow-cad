@@ -340,7 +340,7 @@
         "id": "car-shops-press",
         "title": "The press shop",
         "narration": "The floor holds nine shops, and material flows left to right through each one, then on into the band below. The press shop comes first. Its three press lines draw flat steel blanks into the panels of the body, one stroke after another. A hot stamping line heats boron steel to about 930 degrees, then presses and quenches it. That makes pillars hard enough to keep the cabin's shape in a crash.",
-        "expected": "The floor heading reads 9 shops; Press line A is picked and its panel says five servo presses draw, trim and flange the body side outers and the roof; then the Hot stamping line is picked, and its panel says it heats boron steel blanks to about 930 °C."
+        "expected": "The floor heading reads 9 shops and the map holds 3 press lines; Press line A is picked and its panel says five servo presses draw, trim and flange the body side outers and the roof; then the Hot stamping line is picked, and its panel says it heats boron steel blanks to about 930 °C."
       },
       {
         "id": "car-shops-body",
@@ -399,8 +399,8 @@
       {
         "id": "car-shops-run",
         "title": "The shift, played",
-        "narration": "Back on the whole plant, the shift plays at five minutes a second. Stations count what they've made, and cars come off the end of the line. When the framing station stops with a fault, the simulated crew repairs it, and the stations around it wait. On the right, the shift so far counts the cars made against plan. The next video goes down into the cells, and the robots in each one.",
-        "expected": "The plant level is back and the shift plays at 5 min a second; the clock has moved past 06:00 and Cars made reads more than 0 in the shift so far."
+        "narration": "Back on the whole plant, the shift plays at five minutes a second. Stations count what they've made, and cars come off the end of the line. When the framing station stops with a fault, the simulated crew repairs it, and the stations around it wait. On the right, the shift so far shows the cars made against plan, and the overall equipment effectiveness. The next video goes down into the cells, and the robots in each one.",
+        "expected": "The plant level is back and the shift plays at 5 min a second; the Framing station stops with a fault, the Respot line beside it reads starved, and the simulated crew repairs it, so Mean repair counts 1 repair; Cars made reads more than 0 and OEE reads a percentage in the shift so far."
       }
     ]
   },
@@ -459,7 +459,7 @@
         "id": "car-cells-engine",
         "title": "Robots and people on the engine line",
         "narration": "On the engine line, robots and people work together. Twelve ABB robots lift the crankshaft and head into place, and eight people fit the hoses and covers. Ten Atlas Copco nutrunners tighten the bolts and record each one. Fifty five parts are fitted here, from the block and crankshaft to the bearings, pistons and head.",
-        "expected": "The Engine assembly line's panel reads 12 robots; Machines lists 12 assembly robots, 10 nutrunners and 8 assemblers; Fitted here lists 55 parts, starting with the cylinder block."
+        "expected": "The Engine assembly line's panel reads 12 robots; Machines lists 12 assembly robots, Model: ABB IRB 6700-235/2.65, 10 nutrunners and 8 assemblers; Fitted here lists 55 parts, starting with the cylinder block."
       },
       {
         "id": "car-cells-glazing",
