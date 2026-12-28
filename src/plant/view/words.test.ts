@@ -73,13 +73,13 @@ describe('what is going on', () => {
     expect(situation(sim)).toEqual({
       tone: 'stopped',
       headline: 'Respot line is locked out.',
-      lines: ['Just now. WO-0001, worn electrode caps: Repaired; waiting for Grace Kim\'s lock (WO-0002) to come off before Sam Ortiz tests it.'],
+      lines: ['Just now. WO-0001: Repaired; waiting for Grace Kim\'s lock (WO-0002) to come off before Sam Ortiz tests it.'],
     });
     expect(perform(sim, 'grace', 'unlock', { ...respot, workOrder: servo.id }).ok).toBe(true);
     expect(situation(sim)).toEqual({
       tone: 'stopped',
       headline: 'Respot line is waiting for restart approval.',
-      lines: ['Just now. WO-0001, worn electrode caps: Repaired and unlocked; Sam Ortiz tests it next.'],
+      lines: ['Just now. WO-0001: Repaired and unlocked; Sam Ortiz tests it next.'],
     });
   });
 

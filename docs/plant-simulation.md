@@ -46,7 +46,7 @@ The screen has an overview strip across the top, the floor map on the left, and 
   - Marks that overlap in time take rows of their own. Picking a stop or an alarm picks its station, as a click on the map does. Picking a work order opens it at the repair level, an earlier one at a station that has had another since included.
 - **Overview strip.** Three parts across the top, in view while the map scrolls:
   - **What this view is for**: what the open level shows and how to start.
-  - **What is going on**: the time, one headline sentence on the state of the plant, then the details as sentences. A stopped station's sentence gives the progress of the work order for the fault named with it. Once that fault is repaired and more than one work order is open there, the sentence names the work order it is about, as in **WO-0002, worn electrode caps:**.
+  - **What is going on**: the time, one headline sentence on the state of the plant, then the details as sentences. A stopped station's sentence gives the progress of the work order for the fault named with it. Once that fault is repaired and more than one work order is open there, the sentence starts with the work order it is about, as in **WO-0002:**.
   - **Your next step**: the steps your role may take now, with **Run until something needs you**, which plays the shift until a new step appears. A dispatch step offers one button per technician.
 - **Floor map.** Its heading names the shops, and its key shows how each station state looks and, for a role that sees alarms, each alarm priority.
   - Each shop is a labelled area, and material flows left to right.

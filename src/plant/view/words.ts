@@ -146,7 +146,7 @@ export function situation(sim: Simulation): Situation {
     const order = openOrderAt(sim, station);
     if (!order) return '';
     const named = !sim.stations[station].fault && openOrders(sim, station).length > 1;
-    const about = named ? `${order.id}, ${modeDef(sim, station, order.equipment, order.mode).name.toLowerCase()}: ` : '';
+    const about = named ? `${order.id}: ` : '';
     return ` ${about}${orderProgress(sim, order)}`;
   };
   const [first, ...rest] = stopped;
