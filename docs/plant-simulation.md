@@ -220,7 +220,7 @@ A refusal names who to ask, such as "an operator may not approve a restart; ask 
 
 When the simulated crew is on, it plays every role except the one you act as. When it is off, nothing happens until someone at the screen takes the step.
 
-The crew takes a step only while it is still open. If you take a step the crew had planned, for example after switching to a role that may take it, the crew drops it when it comes due, and the shift's log, which keeps every action and refusal, gets no refusal for it.
+The crew takes a step only while it is still open and still the crew's. If you switch to a role that may take a step the crew had already planned, the step waits for you, as it would had you acted as that role from the start. If you switch back before it comes due, the crew takes it as planned only when it was planned for someone whose role you did not take; a step planned for your new role was dropped at the switch, and the crew plans it again. The crew also plans again a step that came due while it waited for you. If you take a step the crew had planned, the crew drops it when it comes due, and the shift's log, which keeps every action and refusal, gets no refusal for it.
 
 ## Checks
 
@@ -248,4 +248,5 @@ The crew takes a step only while it is still open. If you take a step the crew h
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
   - one station repaired by two technicians in turn, with the first repair's work order waiting for the other technician's lock once its own is off, in the list of work orders and on its repair level;
-  - what an administrator may not do.
+  - what an administrator may not do;
+  - a technician who comes to the screen just before the crew sends one, and keeps the job until they hand back.

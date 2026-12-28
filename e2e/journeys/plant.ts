@@ -10,8 +10,9 @@ import type { Journey, StepContext } from '../gate/types';
  * welding robot's wear warning, read which parts a station makes and fits and which robots it has, then play every
  * role in a repair of their own, take another from its repair level step by step, look back over the shift on its
  * timeline, open a robot cell's guard, read the quality checks and figures, repair one station as two technicians in
- * turn and read whose lock each work order waits for, in the list of work orders and on the repair level, and see what
- * an administrator may not do.
+ * turn and read whose lock each work order waits for, in the list of work orders and on the repair level, see what an
+ * administrator may not do, and come to the screen as a technician just before the crew sends one, keeping the job
+ * until they hand back.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -604,6 +605,39 @@ export const plant: Journey = {
         const table = panel(page).getByRole('table', { name: 'Who may do what' });
         await expect(table.getByRole('row', { name: /^Approve a restart after a repair/ })).toContainText('No');
         await expect(panel(page)).toContainText('Alex Morgan (you)');
+      },
+    },
+    {
+      id: 'plant.switch-in',
+      title: 'With the crew on, a technician who comes to the screen while the crew is about to send one is left the work order, and once they hand back the crew sends someone',
+      run: async ({ page, expect }) => {
+        // A fresh shift, so a technician is free when the framing station fails, as in the steps at its start.
+        await actAs(page, 'Luis Romero, operator');
+        const shift = page.getByRole('toolbar', { name: 'Shift' });
+        await shift.getByRole('button', { name: 'Restart the shift' }).click();
+        await runUntilNeeded(page);
+        await expect(shift).toContainText('06:12');
+        await expect(headline(page)).toHaveText('Framing station is stopped by a fault: clamp cylinder failure.');
+
+        // The crew sends a technician a minute after the fault; the technician who comes to the screen before then keeps
+        // the job for as long as they leave it, as they would had they been at the screen from the start.
+        await actAs(page, 'Sam Ortiz, maintenance technician');
+        const take = nextStep(page).getByRole('button', { name: 'Take WO-0001 at Framing station yourself' });
+        await expect(take).toBeVisible();
+        await station(page, 'Framing station').click();
+        await page.getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '5 min a second' }).click();
+        await shift.getByRole('button', { name: 'Play' }).click();
+        await expect(panel(page)).toContainText(/Stopped by a fault for ([3-9]|\d\d) min/);
+        await shift.getByRole('button', { name: 'Pause' }).click();
+        await expect(take).toBeVisible();
+        await page.getByRole('tab', { name: 'Work orders' }).click();
+        const stage = panel(page).getByRole('list', { name: 'WO-0001 steps' }).locator('[aria-current="step"]');
+        await expect(stage).toHaveText('Technician sent');
+
+        await actAs(page, 'Ken Ito, plant engineer');
+        await shift.getByRole('button', { name: 'Play' }).click();
+        await expect(stage).not.toHaveText('Technician sent');
+        await shift.getByRole('button', { name: 'Pause' }).click();
       },
     },
   ],

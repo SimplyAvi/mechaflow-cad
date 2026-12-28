@@ -44,7 +44,10 @@ export function perform(sim: Simulation, person: string, action: ActionId, targe
 }
 
 /** Changes which roles the simulation plays: crew steps planned for a role a person now plays are dropped, and the
- * crew plans the steps of the roles it took on. */
+ * crew plans the steps of the roles it took on. Other planned steps stay queued; one the person's new role may take is
+ * left to them if it comes due while they play that role (performCrew). So on a switch back before it comes due, the
+ * crew takes a planned step as planned only if it was planned for someone whose role the person did not take, and
+ * otherwise plans it again. */
 export function setSimulated(sim: Simulation, roles: Iterable<RoleId>): void {
   sim.simulated = new Set(roles);
   const roleOf = (person: string) => sim.def.people.find(candidate => candidate.id === person)?.role;
