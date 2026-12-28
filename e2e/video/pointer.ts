@@ -42,9 +42,16 @@ export const quicken = (quick: boolean): void => {
   glide = quick ? 100 : 420;
 };
 
+/** Locator prototypes already made to glide. Every page's locators share one prototype, and a run that films several
+ * shorts calls glideBeforeActions once a page: wrapping it again would walk the pointer to a control once for each
+ * earlier short, so the last short of a series fell seconds behind its words. */
+const gliding = new WeakSet<object>();
+
 /** Makes every locator action, the shared journey helpers' included, walk the pointer there first. */
 export function glideBeforeActions(page: Page): void {
   const prototype = Object.getPrototypeOf(page.locator('body')) as Record<Action, (this: Locator, ...args: unknown[]) => Promise<unknown>>;
+  if (gliding.has(prototype)) return;
+  gliding.add(prototype);
   for (const action of ['click', 'check', 'selectOption', 'press', 'fill', 'hover'] as const) {
     const original = prototype[action];
     prototype[action] = async function (this: Locator, ...args: unknown[]) {

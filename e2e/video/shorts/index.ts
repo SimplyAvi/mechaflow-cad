@@ -4,6 +4,7 @@ import { armStandard } from './arm-standard';
 import { carPlantCells } from './car-plant-cells';
 import { carPlantFault } from './car-plant-fault';
 import { carPlantShops } from './car-plant-shops';
+import { carPlantWearJam } from './car-plant-wear-jam';
 import { handAssist } from './hand-assist';
 import { handReadout } from './hand-readout';
 import { hipsAssist } from './hips-assist';
@@ -15,7 +16,7 @@ import { soapPeople } from './soap-people';
 
 export const shorts: Record<string, Actions> = {
   'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist,
-  'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells, 'car-plant-fault': carPlantFault,
+  'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells, 'car-plant-fault': carPlantFault, 'car-plant-wear-jam': carPlantWearJam,
   'soap-machines': soapMachines, 'soap-maintenance': soapMaintenance, 'soap-people': soapPeople, 'soap-overview': soapOverview,
 };
 

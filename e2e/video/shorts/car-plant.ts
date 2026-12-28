@@ -40,6 +40,31 @@ export const key = (page: Page, name: string): Locator => drawing(page, name).lo
 export const figure = (page: Page, label: string): Locator =>
   figures(page).getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
 
+export const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
+export const actingAs = (page: Page): Locator => page.getByRole('combobox', { name: 'Acting as' });
+export const runOn = (page: Page): Locator => nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ });
+export const crew = (page: Page, state: 'on' | 'off'): Locator => page.getByRole('button', { name: `Simulated crew ${state}` });
+export const status = (page: Page, text: string): Locator => page.getByRole('status').filter({ hasText: text });
+
+/** The open cell's alarm response, which only the roles that see alarms are shown. */
+export const response = (page: Page, name: string): Locator => cell(page, name).getByRole('region', { name: 'Alarm response' });
+/** What the alarm response says beside one of its terms: Alarm, Likely cause, If nobody acts or Response. */
+export const answer = (page: Page, name: string, term: string): Locator =>
+  response(page, name).getByRole('term').filter({ hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
+/** The buttons for the steps in the alarm response that are the acting person's own. */
+export const ownSteps = (page: Page, name: string): Locator => response(page, name).getByRole('group', { name: 'Your step here' }).getByRole('button');
+export const readings = (page: Page, name: string): Locator => cell(page, name).getByRole('region', { name: 'Readings' });
+
+export const timeline = (page: Page): Locator => page.getByRole('region', { name: 'Shift timeline' });
+/** One lane of the shift timeline: a shop, Repairs or Alarms. */
+export const lane = (page: Page, name: string): Locator => timeline(page).getByRole('group', { name, exact: true });
+
+/** Switches who the screen acts as from the list at the top, the way a person picks a name there. */
+export async function actAs(page: Page, person: string): Promise<void> {
+  await actingAs(page).hover();
+  await actingAs(page).selectOption({ label: person });
+}
+
 /** Waits for a sentence after the first, starting its actions 0.7 s before the words: the pointer's glide to a control
  * takes about that long, so a click lands as its sentence starts. */
 export const say = (page: Page, index: number): Promise<void> => sentence(page, index, 0.7);

@@ -552,6 +552,65 @@
       }
     ]
   },
+  "car-plant-wear-jam": {
+    "cover": { "step": "car-jam-guard", "line": "A worn reading planned into a work order long before its limit, and a jam cleared by an operator behind an open guard." },
+    "steps": [
+      {
+        "id": "car-wear-crew-on",
+        "title": "The crew answers the rest",
+        "narration": "This video keeps the simulated crew on, so it takes every step that isn't yours. Acting as Luis Romero, the operator, Run until something needs you plays the shift. At twelve past six, the framing station's clamp fails, as in video three. Luis acknowledges its alarm, and the crew takes the repair from there.",
+        "expected": "The car plant opens at 06:00 with Simulated crew on pressed and Luis Romero, operator, acting; Run until something needs you stops at 06:12 on the framing station's fault; Luis acknowledges A-0001 and his next step reads Nothing needs you now, the crew takes every step that is not yours."
+      },
+      {
+        "id": "car-wear-warning",
+        "title": "A reading passes its warning",
+        "narration": "Run until something needs you again, and the shift plays on to five past seven. Nothing has stopped, and the plant's made sixty eight cars, three ahead of plan. But the respot line carries a four, a low priority alarm. Its sixteen welding robots' electrode caps have worn to seven point four four millimetres, just past their warning level.",
+        "expected": "The clock stops at 07:05 with the plant running, 68 cars made and 65 planned; Respot line reads running a routine with alarm priority 4, low; A-0002 reads Maintenance due soon: 16 spot welding robots, electrode cap face diameter 7.44 mm (warning at 7.4, limit 8)."
+      },
+      {
+        "id": "car-wear-readings",
+        "title": "What the reading means",
+        "narration": "In the respot line's cell, the operator doesn't see readings, so the video acts as Ken Ito, the plant engineer. Its reading puts the cap diameter past the amber warning, and short of the red limit. The chart below plots one reading a cycle, and crosses the warning at five past seven. Weak welds start past the warning and grow toward the limit of eight millimetres, about four hours and eighteen minutes of running away.",
+        "expected": "Acting as Luis Romero, the Respot line's cell says readings are shown only to a maintenance technician, shift supervisor or plant engineer; acting as Ken Ito, plant engineer, Readings list the 16 spot welding robots' electrode cap face diameter at 7.44 mm, past its warning level, against a normal band of 6 to 7.4, warning 7.4 and limit 8 mm; the chart of the diameter this shift is in view; if nobody acts, weak spot welds grow toward the limit of 8 mm, about 4 h 18 min of running away."
+      },
+      {
+        "id": "car-wear-order",
+        "title": "Planned before it fails",
+        "narration": "So the response is to plan a change of every gun's caps soon. Under Work orders, work order two reads planned from a warning, not a repair after a stop. It waits for a technician to be sent, and the crew sends one. Back as Luis, the cell's alarm response now offers a step for the operator to take. Luis acknowledges the low alarm there, and it reads acknowledged by Luis Romero.",
+        "expected": "The alarm response is to plan Change the electrode caps on every gun soon; the Work orders tab lists WO-0002, Planned from a warning, Respot line, worn electrode caps, waiting for a technician to be sent; acting as Luis Romero again, A-0002 is acknowledged by Luis Romero."
+      },
+      {
+        "id": "car-jam-stop",
+        "title": "A jam at the bumper moulding cell",
+        "narration": "Run until something needs you plays on to eight minutes to eight. The bumper moulding cell stops, because its take-out robots dropped a fascia. Its alarm's a three, medium priority, and this time the response is the operator's own. An operator opens the guard and clears the jam, then closes the guard, resets the cell and restarts it.",
+        "expected": "The clock stops at 07:52; Bumper moulding cell reads stopped by a fault with alarm priority 3, medium; A-0003 reads Bumper moulding cell stopped: 2 take-out robots, fascia dropped, and its response is An operator opens the guard, clears it, closes the guard, resets and restarts."
+      },
+      {
+        "id": "car-jam-guard",
+        "title": "The guard opens",
+        "narration": "Luis opens the bumper moulding cell. The drawing marks the take-out robots, B, as failed, inside a fence with an interlocked door and a light curtain. Opening a guard is a stop category one, so the robots brake to a stop, and then their power's cut. Luis opens the guard, and the door's drawn open, with a safety stop latched until a reset.",
+        "expected": "The Bumper moulding cell is open; its key reads B, 2 take-out robots, failed with fascia dropped; Safety cell says opening a guard is stop category 1; after Open the guard the cell is in a safety stop, and its drawing reads Door, interlocked: open and Safety stop latched until reset."
+      },
+      {
+        "id": "car-jam-clear",
+        "title": "Nothing closes while someone's inside",
+        "narration": "With the guard open, Luis starts clearing the jam inside. Close the guard now, and it's refused, since someone's still clearing the jam. A reset's refused too, because with the guard open it wouldn't hold. So the guard stays open until the jam's cleared.",
+        "expected": "Luis starts clearing the jam and the cell reads in repair, Luis Romero clearing it behind the open guard; Close the guard is refused with Someone is still clearing the jam inside; Reset the safety stop is refused with Close the guard first: a reset with the guard open would not hold."
+      },
+      {
+        "id": "car-jam-restart",
+        "title": "Closed, reset and restarted",
+        "narration": "Run until something new needs you stops again at once, because press line A misfeeds in the same minute. Luis runs on, and three minutes later the jam's cleared. Now the guard closes and the reset holds, but the cell waits for a restart, and won't start by itself. So Luis presses Restart on the station's panel, and the fascias run again.",
+        "expected": "Run until something new needs you stops at 07:52 on Press line A's misfeed, then at 07:55 with the jam cleared and the guard still open; Close the guard, Reset the safety stop, which waits for a restart and does not start by itself, and Restart each succeed, and Luis Romero restarted Bumper moulding cell."
+      },
+      {
+        "id": "car-jam-timeline",
+        "title": "The morning on the timeline",
+        "narration": "Back on the whole plant, the shift timeline holds the morning's stops. The framing fault took thirty seven minutes, with the crew answering it. The respot line's cap change was a planned stop of seventeen minutes, from ten past seven. The jam took three minutes, while press line A's misfeed still waits for Luis. So the warning became planned work, long before the caps reached their limit.",
+        "expected": "The Shift timeline's Body shop lane holds Framing station stopped by a fault, 06:12 to 06:48, 37 min, and Respot line stopped for planned maintenance, 07:10 to 07:27, 17 min; the Module shop lane holds Bumper moulding cell, 07:52 to 07:55, 3 min; the Press shop lane holds Press line A stopped by a fault from 07:52 to now, and Luis's next step is to open its guard."
+      }
+    ]
+  },
   "soap-machines": {
     "cover": { "step": "soap-line", "line": "Every machine a dish soap plant needs, in the order the soap meets it, each with its own data sheet." },
     "steps": [
