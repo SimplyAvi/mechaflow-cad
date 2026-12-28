@@ -36,3 +36,19 @@ export const pageBreaks: Record<'frozen' | 'crashed', PageBreak> = {
  */
 export const clickSampleAssembly = (page: Page): Promise<void> =>
   page.getByRole('button', { name: 'Sample assembly' }).click({ timeout: 1_000 });
+
+/**
+ * Ends the page's whole browser, as a system out of memory ends its largest process. Every later call on the browser,
+ * its contexts and its pages then throws at once.
+ */
+export const endBrowser = async (page: Page): Promise<void> => {
+  const browser = page.context().browser();
+  if (!browser) throw new Error('The page has no browser of its own to end.');
+  const session = await browser.newBrowserCDPSession();
+  const { processInfo } = (await session.send('SystemInfo.getProcessInfo')) as { processInfo: { type: string; id: number }[] };
+  const pid = processInfo.find((info) => info.type === 'browser')?.id;
+  if (pid === undefined) throw new Error('Chromium named no browser process.');
+  const gone = new Promise((done) => browser.once('disconnected', done));
+  process.kill(pid, 'SIGKILL');
+  await gone;
+};

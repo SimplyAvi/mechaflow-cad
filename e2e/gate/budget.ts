@@ -83,12 +83,13 @@ export const STARTUP_SECONDS = 10;
  * The two tests of a failed step's report (`e2e/failed-step-report.gate.ts`) run in that job. Each starts a gate run of
  * its own: on a busy laptop they took 17.7 s and 1.5 s, of which 15 s are waits no runner stretches (the ten seconds
  * the runner gives a screenshot, and five that Chromium takes to close a page that does not answer); times 1.8, that
- * is 35 s.
+ * is 35 s. Its test of a pending step after the browser has ended took at most 2.2 s over ten runs on a laptop; times
+ * 1.8, that is 4 s.
  */
 export const SLOW_FILES_SECONDS: Record<string, number> = {
   ratchet: 51 + 27 + 32,
   fittings: 26 + 9 + 9,
-  pins: 51 + 35,
+  pins: 51 + 35 + 4,
 };
 
 /** A job is to run for no more than this share of its limit, so a slower runner does not fail a good run. */

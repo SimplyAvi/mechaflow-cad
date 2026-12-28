@@ -44,8 +44,11 @@ export async function runJourney(
     const took = () => ({ ms: Date.now() - started });
 
     if (step.pending) {
-      const probe = await browser.newContext({ storageState: await context.storageState() });
+      let probe: BrowserContext | undefined;
       try {
+        // Set up inside the try: once the browser has gone, this throws, and the step is then pending like any other
+        // the probe cannot run, so the journey still ends with its results attached.
+        probe = await browser.newContext({ storageState: await context.storageState() });
         const probePage = await probe.newPage();
         await writeProjectStorage(probePage, await readProjectStorage(page));
         await step.run(stepContext(probePage, PENDING_TIMEOUT));
@@ -53,7 +56,7 @@ export async function runJourney(
       } catch (error) {
         results.push({ ...base, ...took(), status: 'pending', error: summarize(error) });
       } finally {
-        await probe.close();
+        await probe?.close();
       }
       continue;
     }

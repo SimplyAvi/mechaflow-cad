@@ -9,11 +9,12 @@ import { expect, test, type TestInfo } from '@playwright/test';
  * Intent: when a journey step fails and the runner's full-page screenshot of the page then fails or times out, the
  * gate still reports which step failed and the step's own error. In a round of the plant journey the screenshot after
  * a failed step ended the test with "TimeoutError: page.screenshot: Timeout 10000ms exceeded", so the round's log
- * named no step and no error of its own.
+ * named no step and no error of its own. The gate's probe of a pending step was set up outside the runner's guard, and
+ * is held to the same intent.
  *
  * Each test starts a gate run of its own, with the gate's config, runner and reporter and a real page of the app, on a
- * journey whose second step fails on a page that cannot be pictured afterwards
- * (`failed-step-report/broken-pages.journey.ts`), and reads what that run reported.
+ * journey whose page breaks or whose browser ends (`failed-step-report/broken-pages.journey.ts`), and reads what that
+ * run reported.
  */
 
 const repoRoot = resolve(import.meta.dirname, '..');
@@ -52,17 +53,17 @@ async function run(config: string, settings: NodeJS.ProcessEnv, testInfo: TestIn
   return { exitCode, log, summary: existsSync(summaryPath) ? await readFile(summaryPath, 'utf8') : '' };
 }
 
-const gateRun = (journey: string, testInfo: TestInfo): Promise<Run> =>
-  run('gate.config.ts', { GATE_JOURNEY: journey, GATE_OUTPUT_DIR: testInfo.outputPath('gate-run') }, testInfo);
+const gateRun = (journey: string, testInfo: TestInfo, settings: NodeJS.ProcessEnv = {}): Promise<Run> =>
+  run('gate.config.ts', { GATE_JOURNEY: journey, GATE_OUTPUT_DIR: testInfo.outputPath('gate-run'), ...settings }, testInfo);
 
 /** The step lines of the run's log, each without its time: the result, the step's id and what the gate says of it. */
 const stepLines = (log: string): string[] => log.split('\n')
-  .filter((line) => /^ {2}(PASS|FAIL|not run) /.test(line))
+  .filter((line) => /^ {2}(PASS|FAIL|pending|PROMOTE|not run) /.test(line))
   .map((line) => line.trim().replace(/\s+\d+\.\ds\s+/, ' ').replace(/\s+/g, ' '));
 
 /** The step rows of the job summary, each without its time. */
 const stepRows = (summary: string): string[] => summary.split('\n')
-  .filter((line) => /^\| (PASS|FAIL|not run) \|/.test(line))
+  .filter((line) => /^\| (PASS|FAIL|pending|PROMOTE|not run) \|/.test(line))
   .map((line) => line.replace(/\| \d+\.\ds \|/, '| |').replace(/ +/g, ' '));
 
 for (const { id, title, ownError, screenshotError } of [
@@ -100,3 +101,27 @@ for (const { id, title, ownError, screenshotError } of [
     expect(run.exitCode).toBe(1);
   });
 }
+
+// eslint-disable-next-line no-empty-pattern
+test('the gate names every step when the browser has ended before a pending step is probed', async ({}, testInfo) => {
+  // GATE_DEBUG prints why each pending step did not pass.
+  const run = await gateRun('gone', testInfo, { GATE_DEBUG: '1' });
+  const closed = 'Target page, context or browser has been closed';
+
+  expect(stepLines(run.log)).toEqual([
+    'PASS gone.opens',
+    'pending gone.probe [F1]',
+    `FAIL gone.after - page.goto: ${closed}`,
+  ]);
+  const lines = run.log.split('\n');
+  const probe = lines.findIndex((line) => /^ {2}pending .* gone\.probe /.test(line));
+  expect(lines[probe + 1]?.trim(), 'the probe could not be set up').toBe(`browserContext.storageState: ${closed}`);
+  expect(run.log).toContain('A pending step comes after the browser has ended: 1 passing, 1 pending, 0 ready to promote, 1 failing, 0 not run');
+  expect(stepRows(run.summary)).toEqual([
+    '| PASS | The workspace opens, and then the browser ends (`gone.opens`) | | | |',
+    '| pending | The workspace opens in a copy of the session (`gone.probe`) | | F1 | |',
+    `| FAIL | The workspace opens again (\`gone.after\`) | | | page.goto: ${closed} |`,
+  ]);
+  expect(run.exitCode).toBe(1);
+});
+
