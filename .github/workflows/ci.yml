@@ -259,6 +259,10 @@ jobs:
             name: arm, model, join and check
             limit_minutes: 12
             step_minutes: 14
+          - journey: arm-check
+            name: arm, electronics plan, standard parts and checks
+            limit_minutes: 6
+            step_minutes: 8
           - journey: arm-wire
             name: arm, wire and print
             limit_minutes: 9

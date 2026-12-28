@@ -83,21 +83,6 @@ export const robotArm: Journey = {
     shared.starterLayout('arm'),
     shared.placeTreeNodes('arm', 'A two-finger robot gripper', /robot hand or gripper/i,
       { name: 'Gripper body', size: [60, 40, 30] }, { name: 'Finger 1 link', size: [50, 10, 8] }, 'Slider'),
-    shared.electronicsPlate('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
-    shared.standardParts('arm'),
-    shared.partPictures('arm'),
-    shared.electricalRatings('arm'),
-    shared.electronicsLibrary('arm'),
-    shared.selectionCheck('arm'),
-    shared.checksPanel('arm'),
-    shared.standardFasteners('arm'),
-    shared.screwHoles('arm'),
-    shared.screwHoleMismatch('arm'),
-    shared.jointSizing('arm'),
-    shared.motorCheck('arm', sentence, industrial),
-    shared.boltCheck('arm', sentence, industrial),
-    shared.decisionEvidence('arm', sentence, industrial),
-    shared.partRollup('arm', sentence, industrial),
     shared.standardNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder motor'),
     shared.joinParts('arm', joints),
     shared.wire('arm', 'Shoulder motor', 'Controller'),
@@ -115,6 +100,34 @@ export const robotArm: Journey = {
     shared.processChoice('arm'),
     shared.faceStudy('arm', 'Shoulder'),
     shared.solveStudy('arm', 'Shoulder'),
+  ],
+};
+
+/**
+ * The electronics and the checks on the arm's parts, each step starting its own design or the library, so the job runs
+ * on its own clock: the electronics plan and its plate, the standard parts, the screw holes and the joint sizing, the
+ * motor, bolt and decision checks, and the part roll-up. `arm` keeps the standard node step before its joints, since
+ * the joints work in the design that step opens. It moved out of `arm`, which took 508 s on CI.
+ */
+export const robotArmCheck: Journey = {
+  id: 'arm-check',
+  title: 'Industrial pick-and-place arm: electronics plan, standard parts and checks',
+  steps: [
+    shared.electronicsPlate('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
+    shared.standardParts('arm'),
+    shared.partPictures('arm'),
+    shared.electricalRatings('arm'),
+    shared.electronicsLibrary('arm'),
+    shared.selectionCheck('arm'),
+    shared.checksPanel('arm'),
+    shared.standardFasteners('arm'),
+    shared.screwHoles('arm'),
+    shared.screwHoleMismatch('arm'),
+    shared.jointSizing('arm'),
+    shared.motorCheck('arm', sentence, industrial),
+    shared.boltCheck('arm', sentence, industrial),
+    shared.decisionEvidence('arm', sentence, industrial),
+    shared.partRollup('arm', sentence, industrial),
   ],
 };
 

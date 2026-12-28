@@ -12,11 +12,15 @@ import type { Journey } from './types';
  * the laptop had no solver for. To refresh a figure, take the journey's time from a slow CI run and divide it by its
  * steps.
  *
+ * `arm-check` has the fifteen steps that moved out of `arm` (electronics plan to part roll-up): 142.6 s on CI (run
+ * 52337959027), 9.5 s a step, rounded up. `arm` keeps 7 s a step, measured on CI with its 66 steps before they moved.
+ *
  * `arm-wire` keeps the figure its steps had when they were part of `arm-make`. `arm-make` has what is left of those
  * steps, the slow ones: its twelve took 283 s on CI (run 50552676080), more than 13.5 s a step allows.
  */
 export const SLOW_STEP_SECONDS: Record<string, number> = {
   arm: 7,
+  'arm-check': 10,
   'arm-wire': 13.5,
   'arm-make': 24,
   hand: 6.2,

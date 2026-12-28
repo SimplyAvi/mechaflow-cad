@@ -2,7 +2,7 @@
 
 The design acceptance gate builds the app, starts the real FastAPI backend, and drives twenty-one journeys in headless Chromium, each as a CI job of its own (`Gate journey - ...`). The `Design acceptance gate` check that CI requires passes only when every one of them did:
 
-- an industrial pick-and-place arm, in three parts (`e2e/journeys/robot-arm.ts`): model, join and check; wire and print; then grip and source
+- an industrial pick-and-place arm, in four parts (`e2e/journeys/robot-arm.ts`): model and join; the electronics plan, standard parts and checks (`arm-check`); wire and print; then grip and source
 - a human hand with jointed fingers (`e2e/journeys/human-hand.ts`)
 - a car that has to reach a top speed, and the MF-1 car in the car lab, from its parts list to driving and servicing it (`e2e/journeys/vehicle.ts`)
 - a forearm measured with a tape, from photo files, and live with a simulated camera, for something worn, and a [sample forearm](sample-arms.md) tried from its photos to its cuff and on to the hand assist's figures, in millimetres and in inches (`e2e/journeys/forearm.ts`)
@@ -41,7 +41,7 @@ A run ended by a termination signal to its process group, the way a runner cance
 
 ## Time limits
 
-Each journey is a job with its own clock, so one that grows cannot starve the others, and its limit (`limit_minutes` in the matrix of `.github/workflows/ci.yml`) is Playwright's own time limit for it. A journey's time limit in the test is its steps times the seconds a step takes on a slow runner, divided by 0.7 (`e2e/gate/budget.ts`: the measured figures, and how to refresh them). On a slow runner the arm's parts take about 8, 3 and 5 minutes, the hand 3, the car 2, the forearm 1 and a half and the sample forearm 1, against limits of 12, 9, 9, 5, 3, 3 and 3.
+Each journey is a job with its own clock, so one that grows cannot starve the others, and its limit (`limit_minutes` in the matrix of `.github/workflows/ci.yml`) is Playwright's own time limit for it. A journey's time limit in the test is its steps times the seconds a step takes on a slow runner, divided by 0.7 (`e2e/gate/budget.ts`: the measured figures, and how to refresh them). On a slow runner the arm's parts take about 5, 2.5, 3 and 5 minutes, the hand 3, the car 2, the forearm 1 and a half and the sample forearm 1, against limits of 12, 6, 9, 9, 5, 3, 3 and 3.
 
 Every job stays under 70% of its limit, and that is checked: the ratchet test counts a journey's steps at their measured times plus what every job pays before its first test (the app's build and preview start, measured at 3 to 5 s and counted as 10), and fails a pull request that adds steps to a journey until it would take more than that share of its limit, or that has a journey with no job or a gate file (`e2e/**/*.gate.ts`) that no job runs: name a new one in the `files` of a matrix entry. A job that runs test files instead of a journey (its `files` in the matrix) is checked the same way, with its files' measured time. When it does, split the journey (each step starts from its own design or from the saved project, so most can move whole) and give the new one a job. Do not raise a limit to make room. The log and the job summary list each step's time, each journey's time and its share of its job's limit (`limit_minutes`; a local run, which has no job, uses the journey's own time limit), and CI raises a warning when a journey that passed took more than 70% of it.
 
