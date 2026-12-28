@@ -542,5 +542,26 @@
     {"id": "fluids.brake-fluid", "number": "MF1-FLD-005", "name": "Brake fluid, DOT 4, 0.8 liters", "system": "fluids", "assembly": "fills", "quantity": 1, "unitMassKg": 0.85, "material": "brake-fluid", "process": ["filling"], "source": "buy", "join": "filled", "role": "Carries brake pressure. Changed every two years.", "control": "service"},
     {"id": "fluids.refrigerant", "number": "MF1-FLD-006", "name": "Refrigerant R-1234yf", "system": "fluids", "assembly": "fills", "quantity": 1, "unitMassKg": 0.45, "material": "refrigerant", "process": ["filling"], "source": "buy", "join": "filled", "role": "Carries heat out of the cabin."},
     {"id": "fluids.washer-fluid", "number": "MF1-FLD-007", "name": "Washer fluid, 3 liters", "system": "fluids", "assembly": "fills", "quantity": 1, "unitMassKg": 3.0, "material": "washer-fluid", "process": ["filling"], "source": "buy", "join": "filled", "role": "Cleans the windows."}
-  ]
+  ],
+  "maintenance": {
+    "basis": "The European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-injected engine like MF16",
+    "items": [
+      {"id": "engine-oil", "name": "Engine oil and filter", "parts": ["fluids.engine-oil", "engine.oil-filter", "engine.oil-drain-plug"], "tasks": [{"action": "replace", "everyKm": 15000, "everyMonths": 12}]},
+      {"id": "air-filter", "name": "Air filter", "parts": ["engine.air-filter"], "tasks": [{"action": "inspect", "everyKm": 15000, "everyMonths": 12}, {"action": "replace", "everyKm": 45000, "everyMonths": 36}]},
+      {"id": "brake-fluid", "name": "Brake and clutch fluid", "parts": ["fluids.brake-fluid"], "tasks": [{"action": "inspect", "everyKm": 15000, "everyMonths": 12}, {"action": "replace", "everyKm": 30000, "everyMonths": 24}]},
+      {"id": "cabin-filter", "name": "Cabin air filter", "parts": ["cooling.cabin-filter"], "tasks": [{"action": "replace", "everyKm": 30000, "everyMonths": 24}]},
+      {"id": "spark-plugs", "name": "Spark plugs", "parts": ["engine.spark-plug"], "tasks": [{"action": "replace", "everyKm": 60000}]},
+      {"id": "coolant", "name": "Coolant", "parts": ["fluids.coolant"], "tasks": [{"action": "replace", "firstKm": 210000, "firstMonths": 120, "everyKm": 30000, "everyMonths": 24}]},
+      {"id": "cooling-system", "name": "Radiator, coolant hoses and water pump", "parts": ["cooling.radiator", "cooling.coolant-hoses", "engine.water-pump", "cooling.expansion-tank"], "tasks": [{"action": "inspect", "firstKm": 60000, "firstMonths": 48, "everyKm": 30000, "everyMonths": 24}]},
+      {"id": "drive-belt", "name": "Accessory belt and tensioner", "parts": ["engine.accessory-belt", "engine.belt-tensioner"], "tasks": [{"action": "inspect", "firstKm": 90000, "firstMonths": 72, "everyKm": 30000, "everyMonths": 24}]},
+      {"id": "valve-clearance", "name": "Valve clearance", "parts": ["engine.intake-valve", "engine.exhaust-valve"], "tasks": [{"action": "inspect", "everyKm": 90000, "everyMonths": 72}]},
+      {"id": "crankcase-hoses", "name": "Crankcase ventilation hoses", "parts": ["engine.pcv-valve"], "tasks": [{"action": "inspect", "everyKm": 30000, "everyMonths": 24}]},
+      {"id": "drive-shafts", "name": "Drive shafts and their boots", "parts": ["drivetrain.left-drive-shaft", "drivetrain.right-drive-shaft"], "tasks": [{"action": "inspect", "everyKm": 30000, "everyMonths": 24}]},
+      {"id": "parking-brake", "name": "Parking brake", "parts": ["brakes.rear-caliper", "controls.parking-brake-switch"], "tasks": [{"action": "inspect", "everyKm": 30000, "everyMonths": 24}]},
+      {"id": "fuel-lines", "name": "Fuel lines, vapor hoses and filler cap", "parts": ["fuel.fuel-line", "fuel.evap-canister", "fuel.filler-neck"], "tasks": [{"action": "inspect", "everyKm": 60000, "everyMonths": 48}]},
+      {"id": "every-visit", "name": "Brakes, tires, steering, suspension, exhaust, battery and air conditioning", "parts": ["brakes.front-disc", "brakes.front-pads", "brakes.rear-disc", "brakes.rear-pads", "brakes.brake-lines", "wheels.tire", "chassis.steering-rack", "chassis.knuckle", "chassis.front-strut", "exhaust.front-pipe", "exhaust.center-muffler", "exhaust.rear-muffler", "electrical.battery", "cooling.ac-compressor", "fluids.refrigerant"], "tasks": [{"action": "inspect", "everyKm": 15000, "everyMonths": 12}]},
+      {"id": "gearbox-oil", "name": "Gearbox oil", "parts": ["fluids.gear-oil"], "tasks": []},
+      {"id": "timing-chain", "name": "Timing chain", "parts": ["engine.timing-chain"], "tasks": []}
+    ]
+  }
 }
