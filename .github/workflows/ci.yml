@@ -279,6 +279,10 @@ jobs:
             name: car lab, parts list, engine, drag and fuel
             limit_minutes: 3
             step_minutes: 5
+          - journey: car-parts
+            name: car lab, parts views, search and model
+            limit_minutes: 3
+            step_minutes: 5
           - journey: car-drive
             name: car lab, driving the car
             limit_minutes: 3
