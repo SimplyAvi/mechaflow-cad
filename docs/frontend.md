@@ -75,6 +75,9 @@ A slim bar under the header holds the commands of the whole document, and the ri
 | Sketch | parts | Sketch, Draw and Body, or Sketch, Draw and Constrain while sketching |
 | Assembly | assemblies | Layout, Components, Position, Fasteners, Explode & motion, Electrical, Body |
 | Analyze | parts and assemblies | Studies, Check, Rationale |
+| Car lab | the car lab's tab | Guide, Export, Rationale |
+
+While the car lab's document tab is shown, the Car lab tab is the ribbon's only tab and the command bar is left out, since their commands act on a design that is not in view; the design's tab brings both back ([the MF-1 car](car.md#in-the-app)).
 
 Every command has an icon and one of three sizes: the main command of a group is large, with its label under the icon; the rest sit two high with the label beside it; the drawing tools and sketch relations, and New screw, New pin, New fitting, New shaft, Open, Save, Download, Undo and Redo on the command bar and Fit, Tree and References on the view bar, are icons alone, named in their tooltip and accessible name. **Show labels on all tools**, under Help, puts the words back on those too, for whoever reads rather than knows the shapes; it is kept with the browser or desktop profile. On a narrow screen, which has no tooltips, every command shows its label and the bar and ribbon scroll sideways in one row, ribbon first. The icons are [Lucide](https://lucide.dev) (ISC, [notice](../public/licenses/lucide.txt)); the few CAD actions Lucide lacks are drawn on the same grid and stroke in `cadIcons.ts`. Icons of commands that draw, constrain, or make or change solid geometry are blue, the others graphite.
 

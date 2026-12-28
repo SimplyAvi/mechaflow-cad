@@ -1,7 +1,9 @@
 /* The car lab: a document tab of the workspace, shown in the stage's place under the ribbon, in the colours of the pages
    over the workspace (sourcing.css). */
 .car-lab { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); background: #eef1f4; color: #263444; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
-.car-lab[hidden] { display: none; }
+/* Hidden, the lab stays laid out, out of sight and reach, as the stage is behind it: the page and the rail keep where
+   they were scrolled to, and the charts their widths, for when its tab is shown again. */
+.car-lab[hidden] { display: grid; visibility: hidden; }
 .car-lab:focus { outline: none; }
 .car-lab :focus-visible { outline: 2px solid #225f9f; outline-offset: 2px; }
 .car-lab :is(h2, h3, h4, p, dl, dd, figure) { margin: 0; }

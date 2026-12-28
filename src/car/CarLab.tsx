@@ -466,8 +466,9 @@ interface CarLabProps {
   ref?: Ref<CarLabHandle>;
 }
 
-/** The MF-1 car as a guided lab in its own document tab: six numbered steps down the left, one open at a time. */
-export function CarLab({ design, shown, rail, statusLine, ref }: CarLabProps) {
+/** The MF-1 car as a guided lab in its own document tab: six numbered steps down the left, one open at a time. It stays
+ * mounted while the design's tab is shown, so it draws again only for its own props, not with each frame of the design. */
+export const CarLab = memo(function CarLab({ design, shown, rail, statusLine, ref }: CarLabProps) {
   const ids = useId();
   const units = useUnits();
   const view = useRef<HTMLDivElement>(null);
@@ -646,4 +647,4 @@ export function CarLab({ design, shown, rail, statusLine, ref }: CarLabProps) {
       <span>{design.title}, version {design.version}</span>
     </span>, statusLine)}
   </DriveHeld></TickContext>;
-}
+});

@@ -2653,7 +2653,7 @@ const expectTicked = async ({ page, expect }: StepContext, lab: Locator, expecte
 
 const labTabStep: Step = {
   id: 'car.lab-tab',
-  title: 'Car lab opens in a document tab of its own beside the design’s, filling the workspace; the design’s tab brings the 3D workspace back and the lab’s tab the lab as it was left, its drive waiting meanwhile; Car lab pressed again shows the same tab, neither the design’s keys nor Escape reach past the lab, closing its tab leaves the 3D workspace with the focus, and closing the design’s tab while the lab is shown leaves the focus in the lab',
+  title: 'Car lab opens in a document tab of its own beside the design’s, filling the workspace; the design’s tab brings the 3D workspace back and the lab’s tab the lab as it was left, scrolled where it was, its drive waiting meanwhile; Car lab pressed again shows the same tab, neither the design’s keys nor Escape reach past the lab, closing its tab leaves the 3D workspace with the focus, and closing the design’s tab while the lab is shown leaves the focus in the lab',
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
@@ -2675,6 +2675,9 @@ const labTabStep: Step = {
     await expect(carModel(lab).getByRole('img')).toHaveAccessibleName('The MF-1 as a see-through sketch, with Engine lit');
     await goToStep(context, lab, 'Engine');
     await engineView(lab, 'Cycle').click();
+    const stepPage = lab.locator('.car-lab-page');
+    await stepPage.evaluate(element => element.scrollTo({ top: 300 }));
+    await expect.poll(() => stepPage.evaluate(element => element.scrollTop)).toBe(300);
 
     // The design's tab shows the design, with its tree, and keeps the lab's tab.
     await carTab(page).click();
@@ -2685,9 +2688,10 @@ const labTabStep: Step = {
     const tree = page.getByRole('complementary', { name: 'Model' });
     await expect(tree).toBeVisible();
 
-    // The lab's tab shows it as it was left.
+    // The lab's tab shows it as it was left, scrolled where it was.
     await labTab(page).click();
     await expect(lab).toBeVisible();
+    expect(await stepPage.evaluate(element => element.scrollTop)).toBe(300);
     await expect(carLabStep(lab, 'Engine')).toHaveAttribute('aria-current', 'step');
     await expect(engineView(lab, 'Cycle')).toHaveAttribute('aria-selected', 'true');
     await goToStep(context, lab, 'The car and its parts');
