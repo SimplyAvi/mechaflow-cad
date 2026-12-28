@@ -342,6 +342,14 @@ describe('traceability from a bottle', () => {
     expect(trace.finished.reduce((sum, pallet) => sum + pallet.count, 0)).toBeLessThanOrEqual(trace.count);
   });
 
+  // Intent (a bug fixed): a trace listed the hot water's heat and the chiller's cooling among a batch's raw material
+  // deliveries, in kilograms; they are energy the batch used, not material it was made of.
+  it('names no heat or cooling among the deliveries a batch was made of', () => {
+    const sources = deliveries(traceCode(day, 'L0003 2027-01-04 BB 2030-01-04')!.tree).map(item => item.lot.replace(/ \d+$/, ''));
+    expect(sources).toContain('LABSA 96%');
+    expect(sources.filter(name => name === 'Heat' || name === 'Cooling')).toEqual([]);
+  });
+
   // Intent: the stock the shift started with is lot 0000, made the day before, and a trace of it stops there; a code
   // nobody printed leads nowhere.
   it('codes the opening stock as lot 0000 from the day before, and finds nothing for a code that was never printed', () => {

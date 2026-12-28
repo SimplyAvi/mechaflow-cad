@@ -604,7 +604,8 @@ function takeInputs(sim: Simulation, run: StationRun, takes: readonly StationInp
     for (const unit of units) {
       run.taken[input.buffer] = (run.taken[input.buffer] ?? 0) + unit.quantity;
       // A batch remembers each delivery and each earlier batch it was made from, by name, so a trace can follow them back.
-      if (run.batch && measure !== 'count') {
+      // Heat and cooling are energy, not material: a batch is not made of them, so they leave no lot on it.
+      if (run.batch && measure !== 'count' && measure !== 'kilowatt-hour') {
         const record = sim.batches.find(candidate => candidate.id === run.batch)!;
         record.lots[unit.name] = (record.lots[unit.name] ?? 0) + unit.quantity;
       }
