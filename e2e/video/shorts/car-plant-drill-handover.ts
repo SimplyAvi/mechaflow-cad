@@ -153,6 +153,7 @@ export const carPlantDrillHandover: Actions = {
       await expect(section(page, 'Quality')).toContainText(
         'Checks dirt, craters, runs and sags on every painted surface with deflectometry: a striped light pattern reflected off the paint',
       );
+      await expect(panel(page)).toContainText('Robots carry deflectometry sensors over every painted surface and mark each defect they find on the body for repair.');
     },
   },
 
@@ -185,8 +186,10 @@ export const carPlantDrillHandover: Actions = {
       await sentence(page, 0, 0);
       await actAs(page, nadia);
       await expect(panel(page)).toContainText('Paint booth holds its last body until quality has tested it.');
+      await expect(panel(page).getByRole('button', { name: 'Test and release' })).toHaveCount(0);
       await panel(page).getByText('Paint booth holds its last body').hover();
       await nextStep(page).getByRole('button', { name: 'Acknowledge A-0004 at Paint booth' }).click();
+      await expect(alarm(page, 'A-0004 · 06:55')).toContainText('Acknowledged by Nadia Haddad at 06:55.');
       await say(page, 1);
       await actAs(page, alex);
       await say(page, 2);
@@ -225,7 +228,7 @@ export const carPlantDrillHandover: Actions = {
     check: async ({ page, expect }) => {
       await expect(status(page, 'Hana Sato tested and released the held work at Paint booth.')).toBeVisible();
       await expect(alarm(page, 'A-0004 · 06:55')).toHaveCount(0);
-      await expect(station(page, booth)).not.toHaveAccessibleName(/held for quality/);
+      await expect(station(page, booth)).toHaveAccessibleName(/^Paint booth: working/);
       await expect(panel(page)).toContainText('Nothing is held for a test.');
     },
   },
@@ -249,6 +252,11 @@ export const carPlantDrillHandover: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(clock(page)).toHaveText('14:00');
+      const open = alarms(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem');
+      await expect(open).toHaveCount(1);
+      await expect(open.filter({ hasNotText: 'Acknowledged by' })).toHaveCount(0);
+      await expect(logEntry(page, 'Paint scan rejected Body 0358')).toHaveText('11:57Paint scan rejected Body 0358: Dirt or crater in the paint.');
+      await expect(logEntry(page, 'Paint repair booth reworked Body 0358')).toHaveText('12:01Paint repair booth reworked Body 0358: Dirt or crater in the paint put right.');
       await expect(page.getByRole('radio', { name: 'Quality' })).toHaveAttribute('aria-checked', 'true');
       await expect(logEntry(page, 'left the plant')).toHaveText([
         "13:19Car 0419 left the plant with Dirt in a fascia's paint.",
