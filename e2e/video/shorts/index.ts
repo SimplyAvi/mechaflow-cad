@@ -1,12 +1,14 @@
 /* The short videos this repository films, by slug (the names in e2e/video/series.json). */
 import type { Actions } from '../film';
 import { armStandard } from './arm-standard';
+import { carPlantCells } from './car-plant-cells';
+import { carPlantShops } from './car-plant-shops';
 import { handAssist } from './hand-assist';
 import { handReadout } from './hand-readout';
 import { hipsAssist } from './hips-assist';
 import { hollowLinks } from './hollow-links';
 
-export const shorts: Record<string, Actions> = { 'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist };
+export const shorts: Record<string, Actions> = { 'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist, 'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells };
 
 /** Which shorts to film: all of them, or the comma-separated slugs in VIDEO_SHORTS. */
 export const wantedShorts = (requested = process.env.VIDEO_SHORTS): string[] => {

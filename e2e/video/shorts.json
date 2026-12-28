@@ -320,5 +320,165 @@
         "expected": "Step 6 shows standing up after training without the suit passing; step 9 reads All 45 checks pass and the clinician tick is checked."
       }
     ]
+  },
+  "car-plant-shops": {
+    "cover": { "step": "car-shops-body", "line": "Nine shops in one simulated plant take the MF-1 car from flat steel and molten aluminium to a car driven to the yard." },
+    "steps": [
+      {
+        "id": "car-shops-open",
+        "title": "Open the car plant",
+        "narration": "Here's the plant that builds the MF-1, the small car this project designs. It's a simulation on the computer, with no real machines or people. The plant presses and welds the car's steel body, and paints it. It casts and machines the engine and gearbox, then builds it all into a car that's tested and driven to the yard.",
+        "expected": "The plant simulation opens from the workspace header on the car plant, marked Simulation only, with the line that it builds the MF-1 car; the clock reads 06:00."
+      },
+      {
+        "id": "car-shops-guide",
+        "title": "What the screen is for, and who's using it",
+        "narration": "Three panels across the top say what this view is for, what's going on now, and the next step. That step is for whoever's using the screen, here Luis, an operator. Below them, a key gives each look on the map its meaning. Grey is running or a planned stop, and a dashed outline is waiting on a neighbour. Colour is a stop that needs people, and a number is its alarm's priority.",
+        "expected": "The three panels read what the view is for, what is going on at 06:00 and the operator's next step; Acting as reads Luis Romero, operator; the key lists the twelve station states and the four priorities."
+      },
+      {
+        "id": "car-shops-press",
+        "title": "The press shop",
+        "narration": "The floor holds nine shops, and material flows left to right through each one, then on into the band below. The press shop comes first. Its three press lines draw flat steel blanks into the panels of the body, one stroke after another. A hot stamping line heats boron steel to about 930 degrees, then presses and quenches it. That makes pillars hard enough to keep the cabin's shape in a crash.",
+        "expected": "The floor heading reads 9 shops and the map holds 3 press lines; Press line A is picked and its panel says five servo presses draw, trim and flange the body side outers and the roof; then the Hot stamping line is picked, and its panel says it heats boron steel blanks to about 930 °C."
+      },
+      {
+        "id": "car-shops-body",
+        "title": "The body shop",
+        "narration": "In the body shop, robots spot weld the panels into one steel body. The underbody and both sides are welded first. At the framing station, eight robots join them to the roof in one gate, so the body takes its final shape. Then the rest of the welds go in, the doors and hood are hung, and robots measure every body.",
+        "expected": "The Underbody cell, then the Framing station, are picked; the framing station's panel says it clamps the underbody, both sides and the roof in one gate and welds them, with 8 robots."
+      },
+      {
+        "id": "car-shops-paint",
+        "title": "The paint shop",
+        "narration": "The paint shop dips each body to clean it, and electrocoats it against rust. Robots seal its seams. In the paint booth, twelve robots spray a primer, a base coat and a clear coat, inside and out. The body's baked in an oven, and robots in the paint scan look for any flaw in the finish.",
+        "expected": "Pretreatment and electrocoat, then the Paint booth, are picked; the paint booth's panel reads 12 robots spraying primer, base coat and clear coat."
+      },
+      {
+        "id": "car-shops-foundry",
+        "title": "Castings and forgings",
+        "narration": "The band below makes the engine and gearbox while the body's being built. The foundry casts the aluminium engine block and gearbox case, the cylinder heads and the pistons. Iron's poured into sand moulds for the knuckles that hold the wheels. Forges press hot steel into the crankshaft, the connecting rods and the gear blanks.",
+        "expected": "The Engine die casting cell, then the Crankshaft forge, are picked; the forge's panel says it forges a heated steel billet into a crankshaft."
+      },
+      {
+        "id": "car-shops-machining",
+        "title": "The machining shop",
+        "narration": "The machining shop turns those rough parts into finished ones. Machining centres mill the block and the heads. The crankshaft's turned, hardened, ground and balanced. Gears are cut, hardened in a furnace and ground, and the differential is built and set.",
+        "expected": "The Block machining line, then the Crankshaft line, are picked; the crankshaft line's panel says it hardens, grinds and balances the shaft."
+      },
+      {
+        "id": "car-shops-engine",
+        "title": "Engine and gearbox assembly",
+        "narration": "Here the engine and gearbox are built. Twelve robots lift the crankshaft and head into the block, and put in the pistons. People beside them dress each engine with its harness, hoses and covers. Nutrunners tighten each bolt and record its torque. Then every engine's turned over by a motor on a cold test bed, and its readings are checked against their limits.",
+        "expected": "The Engine assembly line is picked and reads 12 robots, then the Engine cold test is picked; the cold test's panel says three test beds turn an unfired engine with an electric motor."
+      },
+      {
+        "id": "car-shops-modules",
+        "title": "The module shop",
+        "narration": "The module shop makes the larger pieces that go into the car whole. A transfer press stamps the suspension frames, and robots weld them. Moulding machines shape the bumpers and robots paint them, while people build the cockpit beside a cobot. The engine, gearbox and suspension come together as one powertrain module, on a driverless carrier.",
+        "expected": "The Chassis welding cell is picked, the Bumper moulding cell and Bumper paint line are pointed at, then the Cockpit line and the Powertrain module line are picked; the module line's panel says it builds the car's whole running gear onto a pallet."
+      },
+      {
+        "id": "car-shops-assembly",
+        "title": "General assembly",
+        "narration": "General assembly builds the painted body into a car. People fit the wiring and trim, a robot swings in the cockpit, and robots glue in the glass. At the marriage, a driverless carrier lifts the powertrain up into the body from below. Robots fit the wheels and seats, and the car's filled with its fluids.",
+        "expected": "The Trim line, then Marriage, are picked; the marriage's panel says a driverless carrier lifts the powertrain module up into the body from below."
+      },
+      {
+        "id": "car-shops-end",
+        "title": "The end of the line",
+        "narration": "At the end of the line, each car's software is loaded and its circuits checked. Its wheels are aligned and its headlamps aimed. It's driven on rollers, showered to find leaks, and checked under bright light by inspectors. A car that fails goes to the repair bay, and one that passes is driven to the yard.",
+        "expected": "Electrical test and software, then Final inspection, are picked; the inspection's panel says inspectors check the paint, gaps and interior under bright light."
+      },
+      {
+        "id": "car-shops-line",
+        "title": "One shop's line",
+        "narration": "Picking a shop shows its line on its own. Here's general assembly, nine stations long. The numbers between the stations are the buffers, the cars waiting to go on. Underneath, it says how a stop would spread. The stations before it block once their buffers fill, and the ones after it starve.",
+        "expected": "The General assembly level is open, with its line of 9 stations, the buffers between them and the How a stop spreads panel."
+      },
+      {
+        "id": "car-shops-run",
+        "title": "The shift, played",
+        "narration": "Back on the whole plant, the shift plays at five minutes a second. When the framing station stops with a fault, the simulated crew repairs it, and the stations around it wait. Stations count what they've made, and cars come off the end of the line. On the right, the shift so far shows the cars made against plan, and the overall equipment effectiveness. The next video goes down into the cells, and the robots in each one.",
+        "expected": "The plant level is back and the shift plays at 5 min a second; the Framing station stops with a fault, the Respot line beside it reads starved, and the simulated crew repairs it, so Mean repair counts 1 repair; Cars made reads more than 0 and OEE reads a percentage in the shift so far."
+      }
+    ]
+  },
+  "car-plant-cells": {
+    "cover": { "step": "car-cells-framing", "line": "Each station opens to its cell: the parts it makes and fits, the robots and machines by their real models, and the guard round them." },
+    "steps": [
+      {
+        "id": "car-cells-levels",
+        "title": "Three levels: plant, shop and cell",
+        "narration": "Every station on the plant floor opens at three levels. Click one, and its panel says what it does. The bar above then offers its shop, and the station's own cell. Here's press line A, the first in the press shop.",
+        "expected": "Press line A is picked on the floor map; the level bar reads Plant, Press shop and Press line A, and its cell opens with the line drawn from above."
+      },
+      {
+        "id": "car-cells-press",
+        "title": "A press line from above",
+        "narration": "From above, the cell shows its machines on the line and its robots around it. Five servo presses stand in a row, and six crossbar feeders lift each panel from one press into the next. The panel lists the parts made here, the two body side outers and the roof. It says where each one's fitted later.",
+        "expected": "The cell drawing shows the five-press servo tandem line on the line and the 6 crossbar transfer feeders around it; Made here lists the body side outer panel times 2, fitted at Body side cell, and the roof panel, fitted at Framing station."
+      },
+      {
+        "id": "car-cells-machines",
+        "title": "The machines, by their real models",
+        "narration": "Each machine names the real model it's based on, and where its figures come from. This line is modelled on an AIDA servo tandem line. Its draw press pushes with 25,000 kilonewtons, at up to twenty strokes a minute. The feeders are Schuler crossbar feeders, quick enough for twenty three strokes a minute.",
+        "expected": "Machines shows the five-press servo tandem line, Model: AIDA five-press servo tandem line with its source, a 25,000 kN draw press and up to 20 strokes a minute, then the Schuler crossbar feeders at up to 23 strokes a minute."
+      },
+      {
+        "id": "car-cells-fails",
+        "title": "How each machine fails, and who puts it right",
+        "narration": "Under each machine, the panel says how it fails and how it's put right. The press's main drive bearing wears out, and its vibration warns first. A maintenance technician changes it, with the press locked out. In the feeders, a double blank jams the line. An operator opens the gate and clears it in about four minutes.",
+        "expected": "How it fails and how it is put right is open under the press, naming the main drive bearing failure, its vibration warning and a maintenance technician's repair locked out, and under the feeders, the double blank an operator clears in 4 min."
+      },
+      {
+        "id": "car-cells-guard",
+        "title": "The guard round the cell",
+        "narration": "Every cell has a guard. The press line is fenced, and its gates are interlocked. Opening one is a category zero stop, which cuts power to the presses and the feeders at once. The drawing shows the fence and the interlocked door, and says whether the guard's closed.",
+        "expected": "The Safety cell section reads the fenced press line with interlocked gates and stop category 0; the drawing shows the fence, the light curtain and the interlocked door, closed."
+      },
+      {
+        "id": "car-cells-framing",
+        "title": "The framing station",
+        "narration": "In the body shop, the framing station holds the underbody, both sides and the roof in one framing gate. Eight Fanuc spot welding robots stand around it. Together they put in about three hundred welds a body, the ones that fix its shape. The roof panel from press line A is fitted here.",
+        "expected": "The Framing station's cell shows 8 spot welding robots around the framing gate; Machines names the FANUC R-2000iC/210F with 300 welds per body and the Comau Open RoboGate; Fitted here lists the roof panel, spot welded."
+      },
+      {
+        "id": "car-cells-framing-guard",
+        "title": "A robot cell's guard, and its quality",
+        "narration": "Its guard is a fence with interlocked doors, and a light curtain where parts are loaded. Opening a door is a category one stop. The robots brake to a standstill first, and then their power's cut. About eight bodies in a thousand come out of shape at a framing point.",
+        "expected": "The framing station's Safety cell reads stop category 1, the robots braking to a stop before power is cut, and its Quality reads about 0.8% body out of shape at a framing point."
+      },
+      {
+        "id": "car-cells-paint",
+        "title": "The paint booth",
+        "narration": "In the paint shop, the paint booth gives each body its colour. It has twelve robots around the line. Eight ABB FlexPainters spray the outside with rotary bells. Four Dürr robots paint inside the door openings, the hood and the tailgate. About six bodies in a hundred come out with dirt or a crater in the paint.",
+        "expected": "The Paint booth's cell shows 8 exterior and 4 interior painting robots; Machines names the ABB IRB 5500-22 FlexPainter, spraying the outside with rotary bells, and the Dürr EcoRP E043i, painting inside the door openings, hood and tailgate; Quality reads about 6% with dirt or crater in the paint."
+      },
+      {
+        "id": "car-cells-engine",
+        "title": "Robots and people on the engine line",
+        "narration": "On the engine line, robots and people work together. Twelve ABB robots lift the crankshaft and head into place, and eight people fit the hoses and covers. Ten Atlas Copco nutrunners tighten the bolts and record each one. Fifty five parts are fitted here, from the block and crankshaft to the bearings, pistons and head.",
+        "expected": "The Engine assembly line's panel reads 12 robots; Machines lists 12 assembly robots, Model: ABB IRB 6700-235/2.65, 10 nutrunners and 8 assemblers; Fitted here lists 55 parts, starting with the cylinder block."
+      },
+      {
+        "id": "car-cells-glazing",
+        "title": "The glazing cell",
+        "narration": "In general assembly, the glazing cell sets the glass. Two adhesive robots run a bead of urethane round each pane, with a camera checking it's unbroken. Two larger robots lift the glass on suction cups, centre it by camera and press it in. The windscreen and rear glass are bought in, and bonded here.",
+        "expected": "The Glazing cell shows 2 glass setting robots and 2 adhesive robots; Fitted here lists the windshield, tailgate window and rear quarter windows, bonded and bought in."
+      },
+      {
+        "id": "car-cells-wheels",
+        "title": "Wheel fitting",
+        "narration": "At wheel fitting, two robots carry each wheel to its hub. They find the bolt holes by camera, and a five spindle head runs all the bolts in at once. Each joint's torque is recorded against the car's number.",
+        "expected": "The Wheel fitting cell shows 2 wheel robots and 2 five-spindle nutrunner heads, which record each joint against the car's number."
+      },
+      {
+        "id": "car-cells-people",
+        "title": "Where people work beside the robots",
+        "narration": "Not every station is a fenced robot cell. At final inspection, people work beside the line. A cobot there limits its force, and stops are category two, with the robots braked but powered. Inspectors check each car with its build record, and send anything wrong to the repair bay. Plant, on the bar above, goes back to the whole floor.",
+        "expected": "The Final inspection's cell reads that people work beside the line, the cobots limiting their force, stop category 2; its Quality names the inspectors and the build record; then Plant brings back the floor map."
+      }
+    ]
   }
 }

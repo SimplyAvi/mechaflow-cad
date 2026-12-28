@@ -30,5 +30,12 @@
     "videos": [
       { "slug": "hips-assist", "title": "A passive hip assist worn on a lifelike body", "summary": "An elastic suit with no motor, worn from the chest to the shanks on a simulated wearer: how it attaches and where its cords run, standing up the natural way within the wearer's own strength, out of the way of the seat, the hands and walking, steadying the knees, and how a person sees a fault, stops it, repairs it and oversees it." }
     ]
+  },
+  "car-plant": {
+    "title": "The MF-1 car plant, in simulation",
+    "videos": [
+      { "slug": "car-plant-shops", "title": "The car plant, shop by shop", "summary": "The simulated plant that builds the MF-1 car, its nine shops walked in the order the car's parts meet them with a station picked in each, one shop's line on its own, and the shift played at speed." },
+      { "slug": "car-plant-cells", "title": "Each part and the robots that make it", "summary": "Down from the floor map into the cells: the parts each station makes and fits, its robots and machines by their real models and figures, how each fails and who puts it right, its guard and its quality, from the press line to final inspection." }
+    ]
   }
 }
