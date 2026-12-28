@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mf1 } from './design';
-import { carModel, drawing, viewOf, type Solid, type Vec } from './modelSketch';
+import { carModel, drawing, viewOf, type Drawn, type Face, type Solid, type Vec } from './modelSketch';
 
 /* The car lab was asked for a "linked model thumbnail": pick a part and "the model on the left lights its system" and
  * "shows where it sits". These hold that every system of the parts list has a place in the model, that the places
@@ -55,6 +55,19 @@ describe('the model’s places', () => {
     expect([span(named('rear right brake disc'), 2), span(named('rear right brake disc'), 1)]).toEqual([272, 10]);
   });
 
+  it('turns the panels of the body’s skin to face away from the body: the roof’s up, the floor’s down, each side’s outward', () => {
+    // The two ends of the skin have a corner for every point of a cross-section; a panel has four.
+    const panels = model.shell.filter(face => face.points.length === 4);
+    const where = (axis: 0 | 1 | 2, test: (at: number) => boolean): Face[] => panels.filter(face => face.points.every(point => test(point[axis])));
+    // Within 50 mm of the 1,450 mm height, at the 140 mm ground clearance, and at half the 1,790 mm width on each side.
+    const roof = where(2, z => z > 1400), floor = where(2, z => z < 141), left = where(1, y => y === 895), right = where(1, y => y === -895);
+    for (const group of [roof, floor, left, right]) expect(group.length).toBeGreaterThan(0);
+    for (const face of roof) expect(face.normal[2]).toBeGreaterThan(0.9);
+    for (const face of floor) expect(face.normal[2]).toBeLessThan(-0.9);
+    for (const face of left) expect(face.normal[1]).toBeGreaterThan(0.9);
+    for (const face of right) expect(face.normal[1]).toBeLessThan(-0.9);
+  });
+
   it('lays the engine across the car over the front axle, with the drive shafts on that axle', () => {
     expect(mf1.car.layout).toBe('Transverse front engine, front-wheel drive');
     const engine = named('engine block'), shafts = named('drive shafts');
@@ -106,5 +119,15 @@ describe('the model as drawn', () => {
     expect(drawn.far.length + drawn.near.length).toBe(model.shell.length);
     expect(drawn.far.length).toBeGreaterThan(0);
     expect(drawn.near.length).toBeGreaterThan(0);
+  });
+
+  it('puts the end of the skin that faces the eye in the part in front: from ahead of the car the nose’s, drawn lower than the tail’s', () => {
+    const drawn = drawing(model, 90, 216, 122);
+    // How far down the drawing each end of the skin is. An end has more corners than the four of a panel.
+    const ends = (faces: readonly Drawn[]): number[] => faces.map(face => face.points.split(' ').map(point => Number(point.split(',')[1])))
+      .filter(downs => downs.length > 4).map(downs => downs.reduce((sum, down) => sum + down, 0) / downs.length);
+    expect([ends(drawn.near).length, ends(drawn.far).length]).toEqual([1, 1]);
+    // An eye above the car sees what is nearer to it lower in the picture.
+    expect(ends(drawn.near)[0]).toBeGreaterThan(ends(drawn.far)[0]!);
   });
 });
