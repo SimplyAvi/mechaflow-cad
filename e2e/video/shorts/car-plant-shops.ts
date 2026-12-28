@@ -272,19 +272,21 @@ export const carPlantShops: Actions = {
       await panel(page).getByRole('button', { name: 'Close Glazing cell' }).click();
       await page.getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '5 min a second' }).click();
       await shift(page).getByRole('button', { name: 'Play' }).click();
-      await say(page, 1);
       await bring(page, station(page, 'Framing station'));
-      // The shift's first fault stops the framing station at about 06:13, under three seconds of play; the crew has it
-      // working again by about 06:50, under ten. The words wait for each state, so a test run, which skips the waits for
-      // the words, still sees them, and a take never talks over a station that has not yet stopped or restarted.
+      // The shift's first fault stops the framing station about 2.7 s into play, and the crew has it working again about
+      // 9.8 s in. The words keep their own clock from the step's start, so sentence 1, which tells of the stop, the repair
+      // and the waiting, is placed to be said over those seconds; these waits hold back only the pointer, and let a test
+      // run, which skips the words, see each state.
       await expect(station(page, 'Framing station')).toHaveAccessibleName(/^Framing station: (stopped by a fault|locked out|in repair),/);
       await expect(station(page, 'Respot line')).toHaveAccessibleName(/^Respot line: starved/);
-      await say(page, 2);
+      await say(page, 1);
       await station(page, 'Framing station').hover();
-      await said(page, 0.52);
+      await said(page, 0.33);
       await station(page, 'Respot line').hover();
       await expect(station(page, 'Framing station')).toHaveAccessibleName('Framing station: working', { timeout: 20_000 });
       await expect(figure(page, 'Mean repair').nth(1)).toHaveText('1 repair, stop to restart');
+      await say(page, 2);
+      await station(page, 'Framing station').locator('.plant-station-count').hover();
       await say(page, 3);
       await carsMade(page).hover();
       await said(page, 0.75);

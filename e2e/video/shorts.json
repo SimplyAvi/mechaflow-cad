@@ -399,7 +399,7 @@
       {
         "id": "car-shops-run",
         "title": "The shift, played",
-        "narration": "Back on the whole plant, the shift plays at five minutes a second. Stations count what they've made, and cars come off the end of the line. When the framing station stops with a fault, the simulated crew repairs it, and the stations around it wait. On the right, the shift so far shows the cars made against plan, and the overall equipment effectiveness. The next video goes down into the cells, and the robots in each one.",
+        "narration": "Back on the whole plant, the shift plays at five minutes a second. When the framing station stops with a fault, the simulated crew repairs it, and the stations around it wait. Stations count what they've made, and cars come off the end of the line. On the right, the shift so far shows the cars made against plan, and the overall equipment effectiveness. The next video goes down into the cells, and the robots in each one.",
         "expected": "The plant level is back and the shift plays at 5 min a second; the Framing station stops with a fault, the Respot line beside it reads starved, and the simulated crew repairs it, so Mean repair counts 1 repair; Cars made reads more than 0 and OEE reads a percentage in the shift so far."
       }
     ]
