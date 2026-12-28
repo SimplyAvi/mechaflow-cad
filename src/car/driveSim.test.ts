@@ -3,7 +3,7 @@ import { mf1 } from './design';
 import { cycleDistanceKm, cycleFigures, driveCycle } from './cycleSim';
 import { fullLoadTorque, mapFuelKgS, simulateMap } from './engineSim';
 import {
-  STEP_S, advance, clearCodes, driveCar, fault, faults, lightsOf, messageOf, moveLever, pedalVolts, pressCruise, pressStart, repairFault, resetDrive,
+  STEP_S, advance, clearCodes, driveCar, fault, faults, lightsOf, messageOf, misfireCount, moveLever, pedalVolts, pressCruise, pressStart, repairFault, resetDrive,
   setPedal, startAutomatic, startDrive, toggleFault, type DriveState, type FaultId, type Gear, type LogLine,
 } from './driveSim';
 
@@ -314,6 +314,21 @@ describe('what a scan tool reads and clears', () => {
     state = advance(clearCodes(state), car, 20);
     expect([codes(state), lit(state), state.serviced]).toEqual([[], [], true]);
     expect([resetDrive(state, car).serviced, repairFault(state, 'misfire')]).toEqual([true, state]);
+  });
+
+  it('counts cylinder 3’s misfires, one each second revolution, until its fuel is cut, and from nought after a clear', () => {
+    // The misfire slows the car a little under cruise control, so the engine turns at 2,380 to 2,400 rpm: 6 s is 238 to
+    // 240 revolutions, 119 or 120 misfires. The fuel is cut at 400 revolutions, 200 misfires, and the count stops there.
+    let state = advance(toggleFault(startDrive(car), 'misfire'), car, 6);
+    expect(misfireCount(state)).toBeGreaterThanOrEqual(119);
+    expect(misfireCount(state)).toBeLessThanOrEqual(120);
+    state = advance(state, car, 10);
+    expect([state.controller.cylinderCut, misfireCount(state)]).toEqual([true, 200]);
+    state = clearCodes(state);
+    expect(misfireCount(state)).toBe(0);
+    // 1 s at about 2,400 rpm is 40 revolutions.
+    expect(misfireCount(advance(state, car, 1))).toBeGreaterThanOrEqual(19);
+    expect(misfireCount(advance(state, car, 1))).toBeLessThanOrEqual(20);
   });
 
   it('finds disagreeing pedal sensors again at once after a clear, and low oil pressure after another 2 s', () => {

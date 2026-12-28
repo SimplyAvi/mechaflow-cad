@@ -147,6 +147,8 @@ export const OIL_CODE_S = 2;
 /** The misfire monitor's window, in crankshaft revolutions: a misfire bad enough to harm the catalyst over one window
  * flashes the check engine light and stores the code. */
 export const MISFIRE_WINDOW_REVS = 200;
+/** The controller cuts the dead cylinder's fuel a window after the code is stored. */
+const CUT_REVS = 2 * MISFIRE_WINDOW_REVS;
 /** A cylinder that has not fired is a quarter of a four-cylinder engine's work. */
 const FIRING_SHARE = 0.75;
 
@@ -436,6 +438,10 @@ export function pedalVolts(state: DriveState): [number, number] {
     (PEDAL_2_V[0] + (PEDAL_2_V[1] - PEDAL_2_V[0]) * share) * (state.faults['pedal-sensor'] ? FAILED_SENSOR_SHARE : 1),
   ];
 }
+
+/** The misfires of cylinder 3 the controller has counted since the fault or its code was last cleared: one each time
+ * the cylinder should fire, every second revolution, until its fuel is cut and it is no longer asked to. */
+export const misfireCount = (state: DriveState): number => Math.floor(Math.min(state.controller.misfireRevs, CUT_REVS) / 2);
 
 /* The lights and the message on the cluster. */
 
@@ -874,7 +880,7 @@ function step(state: DriveState, car: DriveCar, dt: number): void {
       store(state, fault('misfire').code);
       note(state, { kind: 'misfire-counted' });
     }
-    if (!c.cylinderCut && c.misfireRevs >= 2 * MISFIRE_WINDOW_REVS) { c.cylinderCut = true; note(state, { kind: 'cylinder-cut' }); }
+    if (!c.cylinderCut && c.misfireRevs >= CUT_REVS) { c.cylinderCut = true; note(state, { kind: 'cylinder-cut' }); }
   } else if (!state.faults.misfire && (c.misfireCounted || c.misfireRevs > 0)) {
     if (c.cylinderCut) note(state, { kind: 'cylinder-restored' });
     Object.assign(c, { misfireRevs: 0, misfireCounted: false, cylinderCut: false });
