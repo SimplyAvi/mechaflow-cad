@@ -75,7 +75,7 @@ export function HipsStandardPanel(props: Props) {
       <section key={viewing} className="standard-step" aria-labelledby={`${id}-title`}>
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1}>{info.title}</h3>
-        <p className="standard-aim">{info.aim}</p>
+        <p className="standard-aim">{units.prose(info.aim)}</p>
         <Status state={states[viewing]} step={viewing} standard={standard} />
         {viewing === 'body' && <Wearer {...props} />}
         {problem && <p className="standard-problem" role="alert">{problem}</p>}
