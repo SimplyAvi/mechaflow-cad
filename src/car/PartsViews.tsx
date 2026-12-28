@@ -1,4 +1,4 @@
-import { useId, useMemo, type Dispatch, type SetStateAction } from 'react';
+import { useId, useMemo, useRef, type Dispatch, type MouseEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
@@ -23,7 +23,8 @@ export interface PartsList {
   shut: ReadonlySet<string>;
   /** The id of the part picked, which the model lights the system of. */
   picked: string | null;
-  /** Whether a system has been opened and a part picked, which is what the step asks for. */
+  /** Whether a system has been opened and a part picked, which is what the step asks for. A part picked in Structured
+   * is in an open system, whether a press opened it or a search did. */
   openedOne: boolean;
   pickedOne: boolean;
 }
@@ -49,7 +50,13 @@ const columnsOf = (units: Units): Column[] => [
 function PartRow({ line, columns, design, picked, onPick }: { line: PartLine; columns: readonly Column[]; design: CarDesign; picked: boolean; onPick: (part: CarPart) => void }) {
   const units = useUnits();
   const { part } = line;
-  return <tr role="row" className={picked ? 'is-picked' : undefined} onClick={() => onPick(part)}>
+  // A drag over a line's words selects them, to copy, and the click that ends the drag is not a pick.
+  const press = (event: MouseEvent<HTMLTableRowElement>): void => {
+    const selection = window.getSelection();
+    const selecting = selection !== null && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode);
+    if (!selecting || (event.target as Element).closest('button')) onPick(part);
+  };
+  return <tr role="row" className={picked ? 'is-picked' : undefined} onClick={press}>
     <td role="cell" className="car-lab-number"><span className="car-lab-cell-label" aria-hidden="true">Number</span>{part.number}</td>
     <th role="rowheader" scope="row">
       <button type="button" className="car-lab-pick" aria-pressed={picked}>{part.name}</button>
@@ -74,15 +81,17 @@ export function PartsViews({ design, list, onList, onDownload }: {
   const heaviest = Math.max(...bySystem(design).map(item => item.massKg));
   const allColumns = columnsOf(units);
   const view = views.find(item => item.id === list.view)!;
+  const searchBox = useRef<HTMLInputElement>(null);
 
+  const holding = (set: ReadonlySet<string>, system: string, hold: boolean): Set<string> => { const next = new Set(set); if (hold) next.add(system); else next.delete(system); return next; };
   const pick = (part: CarPart): void => onList(now => now.picked === part.id ? { ...now, picked: null }
-    // The part's system is opened too, so the line picked in one view is in sight in the other.
-    : { ...now, picked: part.id, pickedOne: true, opened: new Set(now.opened).add(part.system) });
-  const toggle = (system: string, open: boolean): void => onList(now => {
-    const turned = (set: ReadonlySet<string>, hold: boolean): Set<string> => { const next = new Set(set); if (hold) next.add(system); else next.delete(system); return next; };
-    return query ? { ...now, shut: turned(now.shut, open), openedOne: now.openedOne || !open }
-      : { ...now, opened: turned(now.opened, !open), openedOne: now.openedOne || !open };
-  });
+    // The part's system is opened too, with a search typed or without, so the line picked in one view is in sight in the other.
+    : { ...now, picked: part.id, pickedOne: true, openedOne: now.openedOne || now.view === 'structured',
+      opened: holding(now.opened, part.system, true), shut: holding(now.shut, part.system, false) });
+  const toggle = (system: string, open: boolean): void => onList(now => query ? { ...now, shut: holding(now.shut, system, open), openedOne: now.openedOne || !open }
+    : { ...now, opened: holding(now.opened, system, !open), openedOne: now.openedOne || !open });
+  // The button that clears the search goes with the search's words, so the keyboard is put where they were typed.
+  const showAll = (): void => { onList(now => ({ ...now, query: '', shut: new Set() })); searchBox.current?.focus(); };
 
   const found = `${kept.length} of ${lines.length} lines ${kept.length === 1 ? 'matches' : 'match'} “${query}”`;
   const systems = bySystemLines(design, kept);
@@ -125,7 +134,7 @@ export function PartsViews({ design, list, onList, onDownload }: {
         {views.map(item => <button key={item.id} type="button" aria-pressed={item.id === list.view} onClick={() => onList(now => ({ ...now, view: item.id }))}>{item.name}</button>)}
       </div>
       <label className="car-lab-search">Find a part, number or material
-        <input type="search" name="car-part-search" value={list.query} placeholder="spark, MF1-BRK, aluminum" autoComplete="off" aria-describedby={`${ids}-count`}
+        <input ref={searchBox} type="search" name="car-part-search" value={list.query} placeholder="Try spark, MF1-BRK or aluminum" autoComplete="off" aria-describedby={`${ids}-count`}
           onChange={event => { const typed = event.target.value; onList(now => ({ ...now, query: typed, shut: new Set() })); }} />
       </label>
     </div>
@@ -134,7 +143,7 @@ export function PartsViews({ design, list, onList, onDownload }: {
 
     {!kept.length ? <div className="car-lab-parts-none">
       <p>The search reads part names, part numbers and materials.</p>
-      <button type="button" onClick={() => onList(now => ({ ...now, query: '', shut: new Set() }))}>Show all {lines.length} lines</button>
+      <button type="button" onClick={showAll}>Show all {lines.length} lines</button>
     </div> : list.view === 'structured' ? <ul className="car-lab-tree" aria-label="Systems">
       {systems.map(item => {
         const { system } = item, open = query ? !list.shut.has(system.id) : list.opened.has(system.id);
@@ -153,7 +162,7 @@ export function PartsViews({ design, list, onList, onDownload }: {
               <table role="table" aria-label={`Parts of ${system.name}`}>
                 {head(columns, false)}
                 {item.assemblies.map(({ assembly, lines: under }) => <tbody key={assembly.id} role="rowgroup">
-                  <tr role="row" className="car-lab-assembly"><th role="columnheader" scope="rowgroup" colSpan={columns.length + 2}>{assembly.name}</th></tr>
+                  <tr role="row" className="car-lab-assembly"><th role="rowheader" scope="rowgroup" colSpan={columns.length + 2}>{assembly.name}</th></tr>
                   {under.map(line => row(line, columns))}
                 </tbody>)}
               </table>

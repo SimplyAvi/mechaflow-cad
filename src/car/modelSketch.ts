@@ -99,7 +99,7 @@ export function carModel(car: CarSpec): CarModel {
     { name: 'rear', x: rear, track: car.rearTrackMm, discMm: car.brakes.rearDiscMm, thick: car.brakes.rearDiscThicknessMm }];
   const sides = [{ name: 'left', sign: 1 }, { name: 'right', sign: -1 }];
   const across = (from: number, to: number): [number, number] => from <= to ? [from, to] : [to, from];
-  // Both sides of the car get one of each: a wheel, a disc, a strut, a seat.
+  // One on each side of the car, a strut or a seat; with `each`, one at each end of each axle, a wheel or a disc.
   const pair = (make: (side: { name: string; sign: number }) => Solid): Solid[] => sides.map(make);
   const each = (make: (axle: typeof axles[number], side: { name: string; sign: number }) => Solid): Solid[] => axles.flatMap(axle => sides.map(side => make(axle, side)));
   const seatX = front + 1250;

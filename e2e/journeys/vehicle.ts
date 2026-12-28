@@ -334,8 +334,8 @@ const tableView = (lab: Locator, view: TableView): Locator => lab.getByRole('gro
 const partSearch = (lab: Locator): Locator => lab.getByRole('searchbox', { name: 'Find a part, number or material' });
 const allParts = (lab: Locator): Locator => lab.getByRole('table', { name: 'All parts', exact: true });
 const partsOf = (lab: Locator, system: string): Locator => lab.getByRole('table', { name: `Parts of ${system}`, exact: true });
-/** The rows of a parts table that are lines: each has the part's name as its header. */
-const lineRows = (table: Locator): Locator => table.getByRole('row').filter({ has: table.page().getByRole('rowheader') });
+/** The rows of a parts table that are lines: each has cells, where the header row and an assembly's heading have none. */
+const lineRows = (table: Locator): Locator => table.getByRole('row').filter({ has: table.page().getByRole('cell') });
 
 /** The lines of the Flattened view as they read on screen, in the order shown. */
 const flattenedLines = async (lab: Locator): Promise<ScreenLine[]> => {
@@ -366,7 +366,7 @@ const kilograms = (shown: string): number => Number(shown.replace(/,/g, '').repl
 
 const partsList: Step = {
   id: 'car.parts-list',
-  title: 'The car lab’s first step lists every part of the MF-1 car by system, with totals that add up and its design decisions; later steps list its controls, warning lights and service points',
+  title: 'The car lab’s first step lists every part of the MF-1 car, with totals that add up and its design decisions; later steps list its controls, warning lights and service points',
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
@@ -494,10 +494,11 @@ const partsViews: Step = {
     const engineNumbers = await engineLines.evaluateAll(rows => rows.map(row => (row.firstElementChild as HTMLElement).innerText.trim()));
     expect(engineNumbers).toHaveLength(76);
     for (const number of engineNumbers) expect(number).toMatch(/^MF1-ENG-\d{3}$/);
-    const assemblies = partsOf(lab, 'Engine').getByRole('row').filter({ hasNot: lab.page().getByRole('cell') }).filter({ hasNot: lab.page().getByRole('button') });
-    // The first of those rows is the table's own header.
-    await expect(assemblies).toHaveCount(1 + 10);
-    await expect(assemblies.nth(1)).toHaveText('Block and crankshaft');
+    // An assembly's heading is a row that is all header: the lines under it have cells, and the table's own header names columns.
+    const assemblies = partsOf(lab, 'Engine').getByRole('row').filter({ has: lab.page().getByRole('rowheader') }).filter({ hasNot: lab.page().getByRole('cell') });
+    await expect(assemblies).toHaveCount(10);
+    await expect(assemblies.first()).toHaveText('Block and crankshaft');
+    await expect(assemblies.first().getByRole('rowheader', { name: 'Block and crankshaft' })).toBeVisible();
     await engine.click();
     await expect(engine).toHaveAttribute('aria-expanded', 'false');
     await expect(lab.getByRole('table')).toHaveCount(0);
@@ -538,7 +539,7 @@ const partsViews: Step = {
 
 const partsSearch: Step = {
   id: 'car.parts-search',
-  title: 'The search of the parts list finds lines by name in any letter case, by part number and by material in both views, says how many match, lists in Structured only the systems with a match, each opened, says so when nothing matches, and brings every line back when cleared',
+  title: 'The search of the parts list finds lines by name in any letter case, by part number and by material in both views, says how many match, lists in Structured only the systems with a match, each opened; a part picked in a system the search opened finishes the first step, and a part picked in Flattened opens its system again; the search says so when nothing matches, and its button brings every line back and puts the keyboard in the search',
   run: async (context) => {
     const { expect } = context;
     await startCar(context);
@@ -554,6 +555,11 @@ const partsSearch: Step = {
     await expect(systemRow(lab, 'Engine')).toHaveAttribute('aria-expanded', 'true');
     await expect(systemRow(lab, 'Engine')).toContainText('1 of 76 lines');
     await expect(lineRows(partsOf(lab, 'Engine')).getByRole('rowheader').getByRole('button')).toHaveText(['Iridium spark plug']);
+    // The search opened the engine, so a part picked in it is a system opened and a part picked: the step is done.
+    const first = carLabStep(lab, 'The car and its parts');
+    await expect(first).not.toHaveAccessibleName(/, done/);
+    await lineRows(partsOf(lab, 'Engine')).getByRole('rowheader').getByRole('button').click();
+    await expect(first).toHaveAccessibleName(/, done/);
     // A system a search opened closes and opens again.
     await systemRow(lab, 'Engine').click();
     await expect(lab.getByRole('table')).toHaveCount(0);
@@ -568,22 +574,29 @@ const partsSearch: Step = {
     expect(byNumber).toHaveLength(brakes.lines);
     for (const line of byNumber) expect([line.number.slice(0, 8), line.system]).toEqual(['MF1-BRK-', 'Brakes']);
 
-    // A material that no part's name or number holds.
+    // A material that no part's name or number holds: in data/cars/mf1.json the front and rear brake discs and the
+    // engine's cylinder liners are of gray cast iron, and nothing else is.
     await search.fill('Gray cast iron');
     const byMaterial = await flattenedLines(lab);
-    expect(byMaterial.length).toBeGreaterThan(0);
-    await expect(search).toHaveAccessibleDescription(`${byMaterial.length} of ${total} lines match “Gray cast iron”, in the order of the downloaded files.`);
-    for (const line of byMaterial) {
-      expect(line.material, line.number).toBe('Gray cast iron');
-      expect(`${line.number} ${line.name}`.toLowerCase(), line.number).not.toContain('gray');
-    }
-    // Structured lists the systems those lines are in, and only those, each opened to them.
+    expect(byMaterial.map(line => [line.number, line.system, line.material])).toEqual([['MF1-BRK-001', 'Brakes', 'Gray cast iron'],
+      ['MF1-BRK-004', 'Brakes', 'Gray cast iron'], ['MF1-ENG-002', 'Engine', 'Gray cast iron']]);
+    await expect(search).toHaveAccessibleDescription(`3 of ${total} lines match “Gray cast iron”, in the order of the downloaded files.`);
+    for (const line of byMaterial) expect(`${line.number} ${line.name}`.toLowerCase(), line.number).not.toContain('gray');
+    // Structured lists the two systems those lines are in, and only those, each opened to them.
     await tableView(lab, 'Structured').click();
-    const found = carSystems.filter(system => byMaterial.some(line => line.system === system));
-    await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true })).toHaveCount(found.length);
+    await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true })).toHaveText([/^Brakes/, /^Engine/]);
     await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: false })).toHaveCount(0);
-    for (const system of found) await expect(lineRows(partsOf(lab, system))).toHaveCount(byMaterial.filter(line => line.system === system).length);
-    await expect(search).toHaveAccessibleDescription(`${byMaterial.length} of ${total} lines match “Gray cast iron”, in ${found.length} ${found.length === 1 ? 'system' : 'systems'}.`);
+    await expect(lineRows(partsOf(lab, 'Brakes'))).toHaveCount(2);
+    await expect(lineRows(partsOf(lab, 'Engine'))).toHaveCount(1);
+    await expect(search).toHaveAccessibleDescription(`3 of ${total} lines match “Gray cast iron”, in 2 systems.`);
+    // A system closed during the search opens again for a part picked in it in the other view, so the pick is in sight.
+    await systemRow(lab, 'Engine').click();
+    await expect(systemRow(lab, 'Engine')).toHaveAttribute('aria-expanded', 'false');
+    await tableView(lab, 'Flattened').click();
+    await allParts(lab).getByRole('button', { name: 'Cylinder liner, cast in', exact: true }).click();
+    await tableView(lab, 'Structured').click();
+    await expect(systemRow(lab, 'Engine')).toHaveAttribute('aria-expanded', 'true');
+    await expect(partsOf(lab, 'Engine').getByRole('button', { pressed: true })).toHaveText(['Cylinder liner, cast in']);
 
     // Words no line has, in either view: a sentence and a way back, not an empty list or table.
     for (const view of ['Structured', 'Flattened'] as const) {
@@ -595,15 +608,19 @@ const partsSearch: Step = {
       await expect(lab.getByText('The search reads part names, part numbers and materials.')).toBeVisible();
       await lab.getByRole('button', { name: `Show all ${total} lines` }).click();
       await expect(search).toHaveValue('');
+      // The button is gone with the empty result, and the keyboard is in the search rather than nowhere.
+      await expect(search).toBeFocused();
     }
     await expect(lineRows(allParts(lab))).toHaveCount(total);
+    // Every system is listed again, closed but for the engine, which stays open on the part picked in it.
     await tableView(lab, 'Structured').click();
-    await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: false })).toHaveCount(carSystems.length);
+    await expect(systemRows(lab)).toHaveCount(carSystems.length);
+    await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true })).toHaveText([/^Engine/]);
     await lab.getByRole('button', { name: 'Close car lab' }).click();
   },
 };
 
-const carModel = (lab: Locator): Locator => lab.getByRole('region', { name: 'Model' });
+const carModel = (lab: Locator): Locator => lab.getByRole('region', { name: 'Model', exact: true });
 /** The blues the model draws the lit system's faces in: its top, its side and its end (carLab.css). */
 const LIT_FILLS = ['rgb(106, 171, 241)', 'rgb(34, 95, 159)', 'rgb(23, 79, 138)'];
 /** The system the model draws lit, with how many of its faces are in a lit blue and how many faces of anything else are.
@@ -622,7 +639,7 @@ const modelFaces = (lab: Locator): Promise<string> => carModel(lab).getByRole('i
 
 const partsModel: Step = {
   id: 'car.parts-model',
-  title: 'A part picked by pointer or keyboard is marked, and the model under the steps names its system and the part and draws that system lit; another pick moves the light; a body part lights the body’s skin; the pick stays through a change of view; the model turns by a drag and by its slider; opening a system and picking a part finishes the first step',
+  title: 'A part picked by pointer or keyboard is marked, and the model under the steps names its system, the part, its pieces and their mass and draws that system lit; words selected in a line by a drag do not let it go; another pick moves the light; a body part lights the body’s skin; the pick stays through a change of view; the model turns by a drag and, 15° a press, by its slider; opening a system and picking a part finishes the first step',
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
@@ -643,12 +660,22 @@ const partsModel: Step = {
     await expect(first).toHaveAccessibleName(/, done/);
     await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch, with Engine lit');
     await expect(model.getByText('Engine', { exact: true })).toBeVisible();
-    await expect(model).toContainText('Iridium spark plug');
+    // Four plugs of 0.04 kg each (data/cars/mf1.json): the mass is the line's, and says so.
+    await expect(model.getByText('Iridium spark plug, 4 pieces, 160 g in all', { exact: true })).toBeVisible();
     const engine = await litInModel(lab);
     expect([engine.system, engine.elsewhere]).toEqual(['engine', 0]);
     // The engine is two blocks, its block and its head, and each shows three faces from where the model starts.
     expect(engine.faces).toBe(2 * 3);
     expect(engine.lit).toBe(engine.faces);
+
+    // A drag over a line's words selects them to copy. The click that ends it is not a second press, so the line stays picked.
+    const words = (await plug.getByText('Lights the mixture. Changed at its service interval.').boundingBox())!;
+    await page.mouse.move(words.x + 2, words.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(words.x + words.width - 2, words.y + 4, { steps: 4 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection()))).toContain('Lights the mixture');
+    await expect(plug.getByRole('button', { name: 'Iridium spark plug' })).toHaveAttribute('aria-pressed', 'true');
 
     // The pick stays in the other view, where the keyboard picks a brake line.
     await tableView(lab, 'Flattened').click();
@@ -659,7 +686,8 @@ const partsModel: Step = {
     await expect(allParts(lab).getByRole('button', { pressed: true })).toHaveText([/^Front brake disc/]);
     await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch, with Brakes lit');
     await expect(model.getByText('Brakes', { exact: true })).toBeVisible();
-    await expect(model).toContainText('Front brake disc');
+    // Two discs of 6.2 kg each.
+    await expect(model.getByText('Front brake disc, 280 by 25 mm, ventilated, 2 pieces, 12.4 kg in all', { exact: true })).toBeVisible();
     await expect(model).not.toContainText('Iridium spark plug');
     const brakes = await litInModel(lab);
     expect([brakes.system, brakes.elsewhere]).toEqual(['brakes', 0]);
@@ -671,7 +699,9 @@ const partsModel: Step = {
 
     // A drag to the right turns the model, and the same drag back turns it to where it was.
     const slider = model.getByRole('slider', { name: 'Turn the model' });
-    const start = { turn: await slider.getAttribute('aria-valuetext'), faces: await modelFaces(lab) };
+    // The model starts 40° round from side on.
+    await expect(slider).toHaveAttribute('aria-valuetext', '40°');
+    const start = { turn: '40°', faces: await modelFaces(lab) };
     const box = (await drawing.boundingBox())!;
     const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const drag = async (from: number, to: number): Promise<void> => {
@@ -681,15 +711,16 @@ const partsModel: Step = {
       await page.mouse.up();
     };
     await drag(0, 60);
-    await expect(slider).not.toHaveAttribute('aria-valuetext', start.turn!);
+    await expect(slider).not.toHaveAttribute('aria-valuetext', start.turn);
     expect(await modelFaces(lab)).not.toBe(start.faces);
     await drag(60, 0);
-    await expect(slider).toHaveAttribute('aria-valuetext', start.turn!);
+    await expect(slider).toHaveAttribute('aria-valuetext', start.turn);
     expect(await modelFaces(lab)).toBe(start.faces);
-    // The slider turns it from the keyboard, and the lit system stays lit through the turn.
+    // The slider turns it from the keyboard, 15° a press from wherever it stands, and the lit system stays lit through the turn.
     await slider.focus();
     await page.keyboard.press('ArrowRight');
-    await expect(slider).not.toHaveAttribute('aria-valuetext', start.turn!);
+    await expect(slider).toHaveAttribute('aria-valuetext', '55°');
+    await expect(slider).toHaveValue('55');
     expect(await modelFaces(lab)).not.toBe(start.faces);
     expect((await litInModel(lab)).system).toBe('brakes');
 
@@ -708,7 +739,8 @@ const partsModel: Step = {
     await systemRow(lab, 'Body and closures').click();
     await partsOf(lab, 'Body and closures').getByRole('button', { name: 'Windshield', exact: true }).click();
     await expect(drawing).toHaveAccessibleName('The MF-1 as a see-through sketch, with Body and closures lit');
-    await expect(model).toContainText('Windshield');
+    // One windshield of 13.5 kg.
+    await expect(model.getByText('Windshield, 13.5 kg', { exact: true })).toBeVisible();
     const body = await litInModel(lab);
     expect([body.system, body.elsewhere]).toEqual(['body', 0]);
     expect(body.lit).toBeGreaterThan(0);
@@ -849,7 +881,7 @@ const expectLinesStacked = async (context: StepContext, table: Locator, lines: L
 
 const partsNarrow: Step = {
   id: 'car.parts-narrow',
-  title: 'In a window 390 px wide, the parts list’s view buttons, search and sort buttons sit whole in the window, each line shows every cell under its column’s name, and the model stays in sight with the steps while the list scrolls; in no window from 390 px up does either view hide anything behind a sideways scroll',
+  title: 'In a window 390 px wide, the parts list’s view buttons, search and sort buttons sit whole in the window, each line shows every cell under its column’s name, and the model stays in sight with the steps while the list scrolls and gives its room to the page on every other step; in no window from 390 px up does either view hide anything behind a sideways scroll',
   run: (context) => inWindow(context, phone, 'The car and its parts', async (lab) => {
     const { page, expect } = context;
     const whole = async (control: Locator): Promise<void> => {
@@ -868,6 +900,11 @@ const partsNarrow: Step = {
     await lineRows(partsOf(lab, 'Engine')).click();
     await expect(model.getByRole('img')).toHaveAccessibleName('The MF-1 as a see-through sketch, with Engine lit');
     for (const part of [model.getByRole('img'), model.getByRole('slider', { name: 'Turn the model' }), model.getByText('Pencil ignition coil')]) await expect(part).toBeInViewport({ ratio: 1 });
+    // On another step the model answers to nothing on the page, and a phone has no room to spare for it.
+    await goToStep(context, lab, 'Engine');
+    await expect(model).toBeHidden();
+    await goToStep(context, lab, 'The car and its parts');
+    await expect(model.getByRole('img')).toBeVisible();
 
     await tableView(lab, 'Flattened').click();
     const sorts = allParts(lab).getByRole('columnheader').getByRole('button');
