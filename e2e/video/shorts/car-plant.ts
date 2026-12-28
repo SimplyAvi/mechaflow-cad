@@ -32,6 +32,13 @@ export const machine = (page: Page, name: string): Locator =>
 export const parts = (page: Page, list: 'Made here' | 'Fitted here'): Locator =>
   section(page, 'Parts').locator('details').filter({ has: page.locator('summary', { hasText: new RegExp(`^${list} \\(\\d+\\)$`) }) });
 export const cell = (page: Page, name: string): Locator => page.getByRole('region', { name: `Cell: ${name}` });
+/** A cell's drawing from above, with its key below. */
+export const drawing = (page: Page, name: string): Locator => cell(page, name).getByRole('figure', { name: `${name} from above` });
+/** The key under a cell's drawing: one row for each group of robots or machines, by its letter. */
+export const key = (page: Page, name: string): Locator => drawing(page, name).locator('.plant-cell-key li');
+/** A figure in the shift so far, by its label: the value under it, then its note. */
+export const figure = (page: Page, label: string): Locator =>
+  figures(page).getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
 
 /** Waits for a sentence after the first, starting its actions 0.7 s before the words: the pointer's glide to a control
  * takes about that long, so a click lands as its sentence starts. */
