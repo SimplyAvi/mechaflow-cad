@@ -3,14 +3,12 @@
  * station in each so its panel says what it does; it opens one shop's line on its own, and plays the shift at speed. */
 import type { Page } from '@playwright/test';
 import { beat, said, sentence, type Actions } from '../film';
-import { bring, clock, fact, figures, floor, going, level, machine, nextStep, openPlant, panel, pick, purpose, say, shift, station } from './car-plant';
+import { bring, clock, fact, figure, figures, floor, going, level, machine, nextStep, openPlant, panel, pick, purpose, say, shift, station } from './car-plant';
 
 /** The picked station's panel, by the name at its top. */
 const picked = (page: Page, name: string) => panel(page).getByRole('heading', { level: 2, name, exact: true });
 /** The panel's first line, which says what the picked station does. */
 const does = (page: Page) => panel(page).locator('.plant-station-panel > p').first();
-/** A figure in the shift so far, by its label: the value under it, then its note. */
-const figure = (page: Page, label: string) => figures(page).getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
 const carsMade = (page: Page) => figure(page, 'Cars made').first();
 const oee = (page: Page) => figures(page).locator('.plant-hero');
 

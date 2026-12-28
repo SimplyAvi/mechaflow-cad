@@ -4,11 +4,8 @@
  * engine line, the glazing cell, wheel fitting and final inspection, each read the same way, and back to the plant. */
 import type { Locator, Page } from '@playwright/test';
 import { beat, said, sentence, type Actions } from '../film';
-import { bring, cell, fact, level, levels, machine, openCell, openPlant, parts, pick, say, section } from './car-plant';
+import { bring, drawing, fact, key, level, levels, machine, openCell, openPlant, parts, pick, say, section } from './car-plant';
 
-const drawing = (page: Page, name: string): Locator => cell(page, name).getByRole('figure', { name: `${name} from above` });
-/** The key under a cell's drawing: one row for each group of robots or machines, by its letter. */
-const key = (page: Page, name: string): Locator => drawing(page, name).locator('.plant-cell-key li');
 const failures = (page: Page, name: string): Locator => machine(page, name).locator('details', { has: page.locator('summary', { hasText: /^How it fails and how it is put right/ }) });
 const open = async (details: Locator): Promise<void> => {
   if (await details.getAttribute('open') === null) await details.locator('summary').click();

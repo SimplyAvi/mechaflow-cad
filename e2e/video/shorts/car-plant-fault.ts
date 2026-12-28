@@ -5,7 +5,7 @@
  * and the administrator see of the same cell, and at the end the stop on the shift timeline and in the figures. */
 import type { Locator, Page } from '@playwright/test';
 import { said, sentence, type Actions } from '../film';
-import { bring, cell, clock, figures, going, level, levels, nextStep, openCell, openPlant, say, station } from './car-plant';
+import { bring, cell, clock, drawing, figure, figures, going, key, level, levels, nextStep, openCell, openPlant, say, station } from './car-plant';
 
 const framing = 'Framing station';
 const others = (page: Page): Locator => page.getByRole('region', { name: 'Waiting for someone else' });
@@ -15,8 +15,6 @@ const actingAs = (page: Page): Locator => page.getByRole('combobox', { name: 'Ac
 const runOn = (page: Page): Locator => nextStep(page).getByRole('button', { name: /^Run until something needs/ });
 const crew = (page: Page, state: 'on' | 'off'): Locator => page.getByRole('button', { name: `Simulated crew ${state}` });
 
-const drawing = (page: Page): Locator => cell(page, framing).getByRole('figure', { name: `${framing} from above` });
-const key = (page: Page): Locator => drawing(page).locator('.plant-cell-key li');
 const response = (page: Page): Locator => cell(page, framing).getByRole('region', { name: 'Alarm response' });
 /** What the alarm response says beside one of its terms: Alarm, Likely cause, If nobody acts or Response. */
 const answer = (page: Page, term: string): Locator =>
@@ -40,9 +38,6 @@ const status = (page: Page, text: string): Locator => page.getByRole('status').f
 
 const timeline = (page: Page): Locator => page.getByRole('region', { name: 'Shift timeline' });
 const lane = (page: Page, name: string): Locator => timeline(page).getByRole('group', { name, exact: true });
-/** A figure in the shift so far, by its label: the value under it, then its note. */
-const figure = (page: Page, label: string): Locator =>
-  figures(page).getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
 const timeWent = (page: Page): Locator => figures(page).locator('.plant-lost');
 
 /** Switches who the screen acts as from the list at the top, the way a person picks a name there. */
@@ -102,7 +97,7 @@ export const carPlantFault: Actions = {
       await sentence(page, 0, 0);
       await openCell(page, framing);
       await say(page, 1);
-      await key(page).nth(1).hover();
+      await key(page, framing).nth(1).hover();
       await say(page, 2);
       await bring(page, answer(page, 'Likely cause'));
       await say(page, 3);
@@ -112,7 +107,7 @@ export const carPlantFault: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(level(page, framing)).toHaveAttribute('aria-current', 'page');
-      await expect(key(page).nth(1)).toHaveText(/^BFraming gate on the line · Failed: clamp cylinder failure/);
+      await expect(key(page, framing).nth(1)).toHaveText(/^BFraming gate on the line · Failed: clamp cylinder failure/);
       await expect(answer(page, 'Likely cause')).toHaveText('Framing gate: clamp cylinder failure, a failure no reading warns of.');
       await expect(answer(page, 'If nobody acts')).toHaveText(
         'Framing station stays stopped: the stations before it block as their buffers fill, and the ones after it starve. Each hour it stands, about 64 bodies are not made here.',
@@ -124,14 +119,14 @@ export const carPlantFault: Actions = {
   'car-fault-roles': {
     actions: async ({ page, expect }) => {
       await sentence(page, 0, 0);
-      await drawing(page).hover();
+      await drawing(page, framing).hover();
       await say(page, 1);
       await actAs(page, 'Ken Ito, plant engineer');
       await bring(page, readings(page).getByRole('listitem'));
       await expect(readings(page).getByRole('listitem')).toContainText('Normal band 6 to 7.4 · warning 7.4 · limit 8 mm');
       await say(page, 2);
       await actAs(page, 'Alex Morgan, administrator');
-      await drawing(page).hover();
+      await drawing(page, framing).hover();
       await expect(readings(page).getByRole('listitem')).toHaveCount(0);
       await expect(response(page)).toHaveCount(0);
       await say(page, 3);
