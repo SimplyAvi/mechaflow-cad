@@ -296,7 +296,10 @@ export const carPlantFault: Actions = {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
       await level(page, 'Plant').click();
-      await bring(page, lane(page, 'Body shop').getByRole('button', { name: /^Framing station stopped by a fault/ }));
+      // The whole timeline first: brought by its body shop box alone, it stops at the window's bottom edge, and the next
+      // hover jumps the rest into view.
+      await bring(page, timeline(page));
+      await lane(page, 'Body shop').getByRole('button', { name: /^Framing station stopped by a fault/ }).hover();
       await say(page, 1);
       await lane(page, 'Repairs').getByRole('button', { name: /^WO-0001 at Framing station/ }).hover();
       await said(page, 0.42);
@@ -305,8 +308,8 @@ export const carPlantFault: Actions = {
       await bring(page, figure(page, 'Mean repair').first());
       await say(page, 3);
       await bring(page, timeWent(page));
-      await sentence(page, 4);
-      await timeWent(page).getByRole('listitem').first().hover();
+      // The pointer rests on the heading: on the list it would cover the bars at the column's bottom edge.
+      await timeWent(page).getByRole('heading', { name: 'Where the time went' }).hover();
     },
     check: async ({ page, expect }) => {
       await expect(lane(page, 'Body shop').getByRole('button', { name: /^Framing station/ })).toHaveAccessibleName(
