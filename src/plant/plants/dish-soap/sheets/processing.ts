@@ -819,7 +819,23 @@ export const processingSheets: SheetText[] = [
         },
         basis: citeEstimate('tesys', 'Schneider TeSys class 10 overload relays; the warning and alarm are estimates.'),
       },
-      { name: 'Microbial growth in a tank left with a heel' },
+      {
+        name: 'Microbial growth in a tank left with a heel',
+        code: 'PDE',
+        reading: {
+          name: 'Microbe count of the batch, sampled at the tank\'s sample valve',
+          unit: 'CFU/g',
+          trouble: 'rises',
+          warning: { at: 50, says: '50, half the release limit' },
+          alarm: { at: 100, says: '100, the release limit' },
+          action: 'Quality holds the batch and rejects it over the limit, since a contaminated batch is not reworked; the tank is '
+            + 'drained, cleaned in place and sampled clean before it takes another batch.',
+        },
+        basis: citeEstimate(
+          'iso17516',
+          'The alarm is the plant\'s release limit, the tighter of ISO 17516\'s two cosmetics limits; the warning at half of it is an estimate.',
+        ),
+      },
       {
         name: 'Overfill',
         reading: {

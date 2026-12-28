@@ -426,7 +426,7 @@ Rotary lobe pumps move the thick streams: P-101A to D tanker unloading, P-111 SL
 - **Drive and power:** agitator 2.2 kW.
 - **Instruments and signals:** LT-361 and 362, TT-361 and 362, the batch's quality status.
 - **Interlocks:** a tank feeds the filler only when its batch is released; a tank receives a batch only when empty and cleaned; one tank fills while the other feeds.
-- **Failure modes:** level drift; agitator modes; microbial growth in a tank left with a heel.
+- **Failure modes:** level drift; agitator modes; microbial growth in a tank left with a heel, read by the batch's microbe count (see [Tanks, vessels and dosing](#tanks-vessels-and-dosing)).
 - **Maintenance:** cleaned between products and at least weekly; inspection every two years.
 - **Hazards:** confined space.
 
@@ -743,6 +743,7 @@ Each failure mode below is named with its ISO 14224 failure mode code, so the pl
 | WD-301 and WT-321 | Load cell drift (AIR, incipient) | Check against a test weight or a metered water charge | Half the allowed error | The allowed error | Recalibrate | OIML R76 class III allowed errors of ±0.5e to ±1.5e at verification, twice that in service ([OIML R76-1][oiml-r76]) |
 | WD-301 | Control valve stiction (ERO, incipient) | Dead band from the controller output and valve position | Above 1% | Above 2% | Overhaul the valve | ISA-75.25.01 dead band and the 0.2% step test ([AIChE, Beall][stiction]); limits *estimate* |
 | WD-301 | Block valve passing (INL, degraded) | Meter counts flow with the route closed | Any flow over 2 kg per hour | Over 10 kg per hour | Lock out and repair the valve | *Estimate* |
+| TK-361, TK-362 | Microbial growth in a tank left with a heel (PDE) | Microbe count of the batch at the tank's sample valve, CFU/g | 50, half the release limit | 100, the release limit | Quality holds the batch and rejects it over the limit, since a contaminated batch is not reworked; the tank is drained, cleaned in place and sampled clean before it takes another batch | The plant's release limit, the tighter of ISO 17516's two cosmetics limits ([summary][iso17516]); the warning *estimate* |
 
 ### Instruments and filters
 
