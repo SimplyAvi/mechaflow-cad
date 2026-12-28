@@ -1,13 +1,14 @@
 /* One station up close: what it does, its state and counts, the parts of the product it makes and fits, the controls
  * at its cell that the person's role may use, each machine with its make and model, its wear signals and the ways it
  * fails, its safety cell and its quality checks. */
-import { useId, useState } from 'react';
-import { ChevronDown, DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
 import {
   can, hazardsOf, kitFor, level, partsAt, personOf, sees, spareDef, statusNames, type ActionId, type Basis, type EquipmentDef, type FailureModeDef,
   type PartRoute, type Simulation, type Target,
 } from '../sim';
 import { STATUS_LOOK } from './look';
+import { PickList } from './PickList';
 import { SignalMeter } from './SignalMeter';
 import { StepButtons } from './StepButton';
 import { heldOf, inSentence, lasting, span, stepsFor } from './words';
@@ -45,11 +46,9 @@ function AskFor({ sim, station, person, onAct }: Omit<Props, 'onClose'>) {
   const [what, setWhat] = useState('');
   const [saw, setSaw] = useState('');
   const [why, setWhy] = useState('');
-  const caption = useId();
   const modes = def.equipment.flatMap(equipment => equipment.failureModes.filter(mode => mode.cause !== 'jam').map(mode => ({
     value: `${equipment.id}|${mode.id}`, label: `${equipment.name}: ${inSentence(mode.name)}`,
   })));
-  const chosen = modes.find(mode => mode.value === what);
   const mayCall = can(me.role, 'call-maintenance') && modes.length > 0;
   const mayHold = can(me.role, 'hold-work') && !run.held;
   if (!mayCall && !mayHold) return null;
@@ -61,18 +60,7 @@ function AskFor({ sim, station, person, onAct }: Omit<Props, 'onClose'>) {
       onAct('call-maintenance', { station, equipment, mode, reason: saw });
       setSaw('');
     }}>
-      {/* A failure, named after its machine, often runs past the panel's width, and a closed list draws one line only:
-        * the list lies unseen over a face that draws the chosen failure whole, on as many lines as it needs. The list
-        * is named by the caption alone, since the label also holds the face's words. */}
-      <label className="plant-pick-field"><span id={caption}>What looks wrong</span>
-        <span className="plant-pick">
-          <select aria-labelledby={caption} value={what} onChange={event => setWhat(event.target.value)}>
-            <option value="">Choose</option>
-            {modes.map(mode => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
-          </select>
-          <span className="plant-pick-face" aria-hidden="true"><span>{chosen?.label ?? 'Choose'}</span><ChevronDown size={14} /></span>
-        </span>
-      </label>
+      <PickList caption="What looks wrong" value={what} options={modes} onChange={setWhat} />
       <label>What you saw<input type="text" value={saw} onChange={event => setSaw(event.target.value)} placeholder="A noise, a leak, a smell" /></label>
       <button type="submit" disabled={!what}>Call maintenance</button>
     </form>}
