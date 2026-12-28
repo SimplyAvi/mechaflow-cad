@@ -139,7 +139,7 @@ export const carPlantFault: Actions = {
       await page.getByRole('tabpanel').getByText(/^Luis Romero · Operator/).hover();
       await expect(page.getByRole('tabpanel')).toContainText('People on shift');
       // Station goes back on before the switch: a person keeps the tab they had only when the next person has it too, and
-      // People is the administrator's alone.
+      // the operator, who is next, has no People tab.
       await said(page, 0.82);
       await page.getByRole('tab', { name: 'Station' }).click();
       await say(page, 4);
