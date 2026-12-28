@@ -304,6 +304,8 @@
 .car-lab-readout .is-gear { grid-column: 1 / -1; flex-direction: column-reverse; align-items: center; gap: 0; }
 .car-lab-readout .is-gear dd { font-size: 44px; font-weight: 700; line-height: 1.05; }
 .car-lab-readout .is-rpm { grid-column: 1 / -1; justify-content: center; color: #c9d2dc; }
+/* Their figures change length as the car drives; a row each keeps a long one, such as 14.4 L/100 km, on one line. */
+.car-lab-readout :is(.is-now, .is-coolant) { grid-column: 1 / -1; }
 .car-lab-readout .is-bar { gap: 6px; color: #9aa8b7; font-size: 11px; }
 .car-lab-readout .is-bar dd { display: flex; flex: 1; align-items: center; gap: 6px; }
 .car-lab-level { flex: 1; height: 6px; border-radius: 3px; background: #2a3440; }
