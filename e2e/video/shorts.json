@@ -659,7 +659,7 @@
       {
         "id": "car-shift-end",
         "title": "The rest of the shift",
-        "narration": "Ken has no step to take, so Run until something needs you plays the rest of the shift, to two in the afternoon. The simulated crew answered every alarm on the way. The shift log's quality entries show the checks at work, with each reject and the rework that put it right. But three cars left the plant with a defect the checks missed, the last at nineteen past one, with dirt in a fascia's paint. The others had a connector not latched, and a pillar not fully hardened.",
+        "narration": "Ken has no step to take, so Run until something needs you plays the rest of the shift, to two in the afternoon. The simulated crew answered every alarm on the way. The shift log's quality entries show the checks at work, with each reject and the rework that put it right. But three entries name cars leaving with a defect the checks missed, the last at nineteen past one, with dirt in a fascia's paint. The others had a connector not latched, and a pillar not fully hardened.",
         "expected": "Acting as Ken Ito, the run ends the shift at 14:00; the Shift log's Quality entries are open, newest first, and the cars that left the plant in them are 13:19 Car 0419 with Dirt in a fascia's paint, 12:16 Car 0360 with Pillar not fully hardened and 11:44 Car 0326 with Electrical connector not latched."
       },
       {
