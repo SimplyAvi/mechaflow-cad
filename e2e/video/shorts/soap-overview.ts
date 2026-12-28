@@ -163,9 +163,9 @@ export const soapOverview: Actions = {
       await bring(page, handover);
       await say(page, 1);
       await handover.getByText(/^Nothing is left open/).hover();
-      // The typing starts 2.6 s ahead of its sentence: the click into the box and the clearing of it each wait for the
-      // pointer, and on a busy machine the note was still being typed when the words had read it out.
-      await sentence(page, 2, 2.6);
+      // The typing starts 2 s ahead of its sentence: the click into the box waits for the pointer, and on a busy machine
+      // the note was still being typed when the words had read it out.
+      await sentence(page, 2, 2);
       await type(handover.getByLabel('Note for the next shift'), NOTE);
       await sentence(page, 4, 1);
       await handover.getByRole('button', { name: 'Hand the shift over' }).click();

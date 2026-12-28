@@ -61,7 +61,8 @@ export const type = async (field: Locator, value: string): Promise<void> => {
     return;
   }
   await field.click();
-  await field.fill('');
+  // Clearing takes a pointer glide of its own; on a busy machine clearing an empty field pushed the typing past its words.
+  if (await field.inputValue()) await field.fill('');
   await field.pressSequentially(value, { delay: value.length > 40 ? 28 : 90 });
 };
 

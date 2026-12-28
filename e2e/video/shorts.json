@@ -611,7 +611,7 @@
       {
         "id": "soap-lock-holds",
         "title": "Nobody starts a locked machine",
-        "narration": "Now switch to the operator, and open the feed pump's station. It says locked out, and there's no restart for her to press. Only the person whose lock is on can take it off.",
+        "narration": "Now switch to the operator, and open the feed pump's station from its data sheet. It says locked out, and there's no restart for her to press. Only the person whose lock is on can take it off.",
         "expected": "As Inés Duarte, the P-361 station panel reads Locked out with no Restart button, and her next step offers nothing about the lock."
       },
       {
@@ -635,13 +635,13 @@
       {
         "id": "soap-rework",
         "title": "Failed, reworked and released",
-        "narration": "At ten to ten, the lab's results are in. She enters them, and the colour and fragrance fail. So the batch is reworked, with five kilograms of dye solution stirred in. A second sample goes to the lab. Forty five minutes later, every test passes. Hana releases the batch to the holding tanks. The Quality tab records it, released and reworked once.",
+        "narration": "At ten to ten, the lab's results are in. She enters them, and the colour and fragrance fail. So the batch is reworked, with five kilograms of dye solution stirred in. A second sample goes to the lab. Forty five minutes later, she enters the second results, and every test passes. Hana releases the batch to the holding tanks. The Quality tab records it, released and reworked once.",
         "expected": "Batch 0001's colour and fragrance were outside the limits at 09:50, it was reworked with 5 kg of 1% dye solution, passed at 10:35 and was released; the Quality tab reads Released · reworked 1 time."
       },
       {
         "id": "soap-guard",
         "title": "A guard opened on the filler",
-        "narration": "Kofi, another operator, works on the packaging line. He opens the filler's station, and then its guard. The filler and capper stop at once, with a red lamp and an alarm. He acknowledges the alarm and closes the guard, but that doesn't start them. Resetting the safety stop doesn't either. They only start again when Kofi restarts them, and the screen says he did. The filler is amber for now, starved until soap reaches its bowl.",
+        "narration": "Kofi, another operator, works on the packaging line. He opens the filler and capper's station, and then its safety guard. The filler and capper stop at once, with a red lamp and an alarm. He acknowledges the alarm and closes the guard, but that doesn't start them. Resetting the safety stop doesn't either. They only start again when Kofi restarts them, and the screen says he did. The filler is amber for now, starved until soap reaches its bowl.",
         "expected": "Kofi Mensah opened the guard at FL-403 filler and CP-404 capper and it went into a safety stop with a red lamp; after he closed the guard and reset it the lamp stayed red, and after his restart it is no longer red."
       },
       {
