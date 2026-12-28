@@ -13,11 +13,13 @@ const open = () => {
 
 const clock = (): string => screen.getByRole('toolbar', { name: 'Shift' }).querySelector('.plant-clock strong')!.textContent ?? '';
 const next = () => screen.getByRole('region', { name: 'Your next step' });
-const pressRun = () => fireEvent.click(within(next()).getByRole('button', { name: /^Run until something (new )?needs you$/ }));
+const runButton = () => within(next()).getByRole('button', { name: /^Run until something (new )?needs you$/ });
+const pressRun = () => fireEvent.click(runButton());
+const bar = () => within(next()).queryByRole('progressbar', { name: 'Run until something needs you' });
 /** Presses the run and waits for it to end: a run goes on after its press, in parts the screen draws between. */
 const runUntilNeeded = async () => {
   pressRun();
-  await waitFor(() => expect(next()).toHaveAttribute('aria-busy', 'false'), { timeout: 20_000 });
+  await waitFor(() => expect(bar()).toBeNull(), { timeout: 20_000 });
 };
 const actAs = (person: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Acting as' }), { target: { value: person } });
 
@@ -194,7 +196,6 @@ describe('the dish soap plant in the plant screen', () => {
     // The parts after the press wait on timers the test steps, so it decides when a part runs; each part still computes
     // for its real time, so the clock is not faked.
     const stepTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
-    const bar = () => within(next()).queryByRole('progressbar', { name: 'Run until something needs you' });
     /** Runs the next part of the run under way, and the redraw after it. */
     const nextPart = () => act(() => { vi.advanceTimersToNextTimer(); });
     /** As the plant engineer, whom nothing needs while the crew is on, so a run from 06:00 goes on toward the shift's end. */
@@ -218,7 +219,6 @@ describe('the dish soap plant in the plant screen', () => {
     it('runs on in parts, drawing the clock and a bar from the press to the shift end, and Stop ends it where it reached', () => {
       stepTimers();
       startLongRun();
-      expect(next()).toHaveAttribute('aria-busy', 'true');
       expect(next()).toHaveTextContent('Until something new needs you, or the shift ends at 18:00.');
       const first = clock();
       for (let parts = 0; parts < 50 && clock() === first; parts += 1) nextPart();
@@ -228,7 +228,7 @@ describe('the dish soap plant in the plant screen', () => {
       expect(bar()!.getAttribute('aria-valuetext')).toMatch(new RegExp(`^${reached}, \\d{1,2}% of the way from 06:00 to the shift's end at 18:00$`));
 
       fireEvent.click(within(next()).getByRole('button', { name: 'Stop' }));
-      expect(next()).toHaveAttribute('aria-busy', 'false');
+      expect(bar()).toBeNull();
       expect(within(next()).getByRole('button', { name: 'Run until something needs you' })).toBeInTheDocument();
       staysAt(reached);
     });

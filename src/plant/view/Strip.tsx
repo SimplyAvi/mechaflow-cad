@@ -67,7 +67,7 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, runFro
       {now.lines.length > 0 && <ul className="plant-lines">{now.lines.map(line => <li key={line}>{line}</li>)}</ul>}
     </section>
 
-    <section className="plant-strip-part plant-next" aria-label="Your next step" aria-busy={runFrom !== null}>
+    <section className="plant-strip-part plant-next" aria-label="Your next step">
       <h2>Next step · {roleNames[me.role]}{mine.length > 1 ? ` · ${mine.length} waiting` : ''}</h2>
       {/* While a run goes on nothing new waits for the person, which its own line below says, so the sentence saying
           so gives way to it: the box keeps its height, and the run's lines stay whole in it. */}

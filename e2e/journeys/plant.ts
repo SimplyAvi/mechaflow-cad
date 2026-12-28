@@ -34,10 +34,10 @@ export async function actAs(page: Page, person: string): Promise<void> {
 }
 
 /** Waits for the run under way, if any, to end: a long run goes on after its press, in parts the page draws between,
- * and the box it was pressed in is busy until it ends. The rest of a 12-hour dish soap shift takes several seconds on a
- * fast desktop and two to three times as long on a CI runner, past the 5 s an expectation otherwise waits. */
+ * and the box it was pressed in shows its progress until it ends. The rest of a 12-hour dish soap shift takes several
+ * seconds on a fast desktop and two to three times as long on a CI runner, past the 5 s an expectation otherwise waits. */
 export async function runEnded(page: Page): Promise<void> {
-  await expect(nextStep(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 60_000 });
+  await expect(nextStep(page).getByRole('progressbar', { name: 'Run until something needs you' })).toHaveCount(0, { timeout: 60_000 });
 }
 
 export async function runUntilNeeded(page: Page): Promise<void> {
