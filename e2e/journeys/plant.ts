@@ -509,7 +509,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.two-repairs',
-      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, the overview gives the progress of the work order for the fault it names there, with every line whole while a second stop leads it, and names its work order once that fault is repaired, and one approval restarts the station after both tests',
+      title: 'With the crew off, two technicians repair one station in turn: a work order whose technician is offered no step names the other technician\'s repair, lock or test it waits for, in the list of work orders and on the repair level, the overview gives the progress of the work order for the fault it names there, with every line whole while a second stop leads it and the station\'s own line saying just now for a state under a minute old, and names its work order once that fault is repaired, and one approval restarts the station after both tests',
       run: async (context) => {
         const { page, expect } = context;
         await page.getByRole('button', { name: 'Simulated crew on' }).click();
@@ -549,7 +549,9 @@ export const plant: Journey = {
         // on shows whole, with nothing left to scroll to, here and in a window 1,000 px wide, where they wrap further.
         const respotLine = guidance(page).getByRole('listitem').filter({ hasText: /^Respot line is / });
         await expect(headline(page)).toHaveText(/^Closures cell is stopped by a fault/);
-        await expect(respotLine).toHaveText(new RegExp(`^Respot line is in repair: weld gun servo fault, for [^.]+\\. ${repairWait.source}$`));
+        // The shift has not run on since Sam started, so the repair is under a minute old, and the Respot line's line
+        // says so in the words the headline's line uses, with no count of seconds.
+        await expect(respotLine).toHaveText(new RegExp(`^Respot line is in repair: weld gun servo fault, just now\\. ${repairWait.source}$`));
         const size = page.viewportSize()!;
         for (const viewport of [size, { width: 1000, height: 800 }]) {
           await page.setViewportSize(viewport);
@@ -569,8 +571,8 @@ export const plant: Journey = {
         await expect(caps).toContainText('Repaired; Sam Ortiz takes their lock off next.');
         await expect(stage(caps, 'Lock off')).toHaveAttribute('aria-current', 'step');
         // The Respot line's line names the servo fault, which nobody has started, so the sentence after it is the servo
-        // order's.
-        const servoWaits = /^Respot line is locked out: weld gun servo fault, for [^.]+\. Grace Kim has locked it out and starts the repair\.$/;
+        // order's. The run stopped as the cap change ended, which is when the station went back to locked out.
+        const servoWaits = /^Respot line is locked out: weld gun servo fault, just now\. Grace Kim has locked it out and starts the repair\.$/;
         await expect(respotLine).toHaveText(servoWaits);
 
         // Sam's lock off and Grace's still on: the cap order waits for Grace's lock before its test, and Sam is offered no step there.
@@ -589,7 +591,7 @@ export const plant: Journey = {
         await expect(servo).toContainText('Repaired; Grace Kim takes their lock off next.');
         // With the servo fault repaired the line names no fault, and both work orders are open, so its sentence names the
         // one it is about.
-        await expect(respotLine).toHaveText(/^Respot line is locked out, for [^.]+\. /);
+        await expect(respotLine).toHaveText(/^Respot line is locked out, just now\. /);
         await expect(respotLine).toContainText(`. ${capsId}: ${waiting}`);
 
         // With the fault's own repair done, the station's repair level is the cap order's: Sam took its lock off, and
