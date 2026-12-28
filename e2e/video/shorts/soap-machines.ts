@@ -3,7 +3,7 @@
  * to the pallet labeller and the utilities, with a data sheet opened in each part, a station and the station map, and
  * the shift played and paused. */
 import type { Page } from '@playwright/test';
-import { beat, scrollAlong, sentence, type Actions } from '../film';
+import { beat, cut, scrollAlong, sentence, type Actions } from '../film';
 import {
   FEED, FILLER, HOLDING, MIXER, PUMP, REACTOR, TRANSFER,
   bring, clock, fact, floor, flow, going, machine, nextStep, panel, point, purpose, shift,
@@ -23,11 +23,13 @@ export const soapMachines: Actions = {
       await sentence(page, 0, 0);
       await page.getByRole('link', { name: 'Plant simulation' }).hover();
       await sentence(page, 1);
+      // Each plant loads behind a loading screen that shows nothing; on a busy machine it ran on past the words naming the
+      // dish soap plant, so the wait is left out of the video.
       await page.getByRole('link', { name: 'Plant simulation' }).click();
-      await expect(page.getByRole('navigation', { name: 'Plants' })).toBeVisible();
+      await cut(() => expect(page.getByRole('navigation', { name: 'Plants' })).toBeVisible());
       await beat(page, 700);
       await page.getByRole('navigation', { name: 'Plants' }).getByRole('link', { name: 'Dish soap plant' }).click();
-      await expect(flow(page)).toBeVisible();
+      await cut(() => expect(flow(page)).toBeVisible());
       await sentence(page, 2);
       const blurb = page.getByRole('banner').getByText(/^Makes dish soap in/);
       // Under the line's first word the pointer hides none of the figures the words read out.
@@ -107,15 +109,16 @@ export const soapMachines: Actions = {
 
   'soap-sheet': {
     actions: async ({ page }) => {
-      await scrollAlong(page, panel(page), 0.05, 0.85);
-      await sentence(page, 4);
+      // The hazards close the sheet: the scroll ends while their sentence is said, not with the line, or they came after it.
+      await scrollAlong(page, panel(page), 0.05, 0.72);
+      await sentence(page, 3);
       await panel(page).getByRole('heading', { name: 'Hazards', exact: true }).hover();
     },
     check: async ({ page, expect }) => {
       for (const part of ['Materials of construction', 'Drive and power', 'Instruments and signals', 'Interlocks', 'Failure modes', 'Maintenance plan', 'Hazards']) {
         await expect(panel(page).getByRole('heading', { name: part, exact: true }), part).toBeVisible();
       }
-      // A gearbox reading with its three levels and the standard they come from, as the words say.
+      // Most failure modes name a reading with its levels, some a trip too, such as the gearbox's from its standard.
       await expect(panel(page)).toContainText('ISO 20816-3');
       await expect(panel(page)).toContainText('Estimate');
       await expect(panel(page).getByRole('heading', { name: 'Hazards', exact: true })).toBeInViewport();
@@ -179,10 +182,11 @@ export const soapMachines: Actions = {
       await machine(page, 'EL-731 Electrical supply').click();
       await fact(page, 'State').hover();
       await beat(page, 700);
-      await point(machine(page, 'PLC-801 to CMMS-806 Control system'));
+      await machine(page, 'PLC-801 to CMMS-806 Control system').click();
+      await fact(page, 'State').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(sheet(page, 'EL-731 Electrical supply')).toBeVisible();
+      await expect(sheet(page, 'PLC-801 to CMMS-806 Control system')).toBeVisible();
       await expect(fact(page, 'State')).toHaveText('Not simulated');
       await expect(machine(page, 'PLC-801 to CMMS-806 Control system')).toHaveAccessibleName('PLC-801 to CMMS-806 Control system: not simulated');
     },

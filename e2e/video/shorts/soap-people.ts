@@ -92,13 +92,14 @@ export const soapPeople: Actions = {
       await clock(page).hover();
       await say(page, 1);
       await take(page, `Take the lock off ${PUMP}`);
-      await beat(page, 900);
+      await beat(page, 300);
       await take(page, `Test ${PUMP} after the repair`);
       await expect(outcome(page, `Marta Lindqvist tested ${PUMP} after the repair; it works.`)).toBeVisible();
       await say(page, 2);
       await point(machine(page, FEED));
-      await say(page, 3);
+      // The sign-off sentence is short: the switch to the operator comes before it, so the press lands while it is said.
       await actAs(page, INES);
+      await say(page, 3);
       await take(page, `Sign off ${PUMP} after WO-0001`);
       await say(page, 4);
       await actAs(page, OWEN);
