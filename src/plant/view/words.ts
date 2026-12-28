@@ -51,11 +51,12 @@ const otherLocks = (sim: Simulation, order: WorkOrder): string[] =>
 
 /** What the restart approval of a tested work order still waits for, as pendingSteps offers it: every other repair at
  * the station tested, and the guard shut. A lock still on the station is always the lock of another repair there that
- * is not tested yet, since a technician locks out only for their own work order and the approval needs every lock off. */
+ * is not tested yet, since a technician locks out only for their own work order and the approval needs every lock off.
+ * A closed work order keeps its technician, who may have locked out here again since, so it is left out. */
 const approvalWaits = (sim: Simulation, order: WorkOrder): string[] => {
   const run = sim.stations[order.station];
   const untested = sim.workOrders.filter(other => other !== order && other.station === order.station && other.kind !== 'jam'
-    && (other.state === 'repaired' || run.locks.some(lock => lock.person === other.assignee)));
+    && other.state !== 'closed' && (other.state === 'repaired' || run.locks.some(lock => lock.person === other.assignee)));
   return [
     ...untested.map(other => `${other.assignee ? personOf(sim, other.assignee).name : 'a technician'} to test ${other.id}`),
     ...(run.guardOpen ? ['the guard to be shut'] : []),

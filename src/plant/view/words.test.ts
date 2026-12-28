@@ -149,6 +149,38 @@ describe('where a repair has got to', () => {
     expect(stepsAt(sim, [caps, servo])).toEqual(['repair WO-0002 by grace']);
   });
 
+  // Intent: a tested work order names only the open repair a technician's lock is on, not an earlier work order of
+  // theirs at the station that is already closed.
+  it('says a tested work order waits for the open repair of a technician who closed one there before', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    const drill = { station: 'respot', equipment: 'welders', mode: 'gun-servo' };
+    expect(perform(sim, 'ken', 'inject-fault', drill).ok).toBe(true);
+    const at = (order: WorkOrder) => ({ station: 'respot', workOrder: order.id });
+    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+    const first = sim.workOrders.find(order => order.mode === 'gun-servo')!;
+    expect(perform(sim, 'priya', 'dispatch', { ...at(first), technician: 'grace' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'repair'] as const) expect(perform(sim, 'grace', action, at(first)).ok).toBe(true);
+    advance(sim, sim.now + 35 * 60);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'grace', action, at(first)).ok).toBe(true);
+    expect(perform(sim, 'priya', 'approve-restart', at(first)).ok).toBe(true);
+
+    // The servo fails again, and Grace Kim, who closed the first servo repair, takes the second.
+    expect(perform(sim, 'ken', 'inject-fault', drill).ok).toBe(true);
+    const second = sim.workOrders.find(order => order.mode === 'gun-servo' && order.state !== 'closed')!;
+    expect([caps.id, first.id, first.state, second.id]).toEqual(['WO-0001', 'WO-0002', 'closed', 'WO-0003']);
+    expect(perform(sim, 'priya', 'dispatch', { ...at(caps), technician: 'sam' }).ok).toBe(true);
+    expect(perform(sim, 'priya', 'dispatch', { ...at(second), technician: 'grace' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    for (const action of ['lock', 'repair'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+    for (const action of ['unlock', 'verify'] as const) expect(perform(sim, 'sam', action, at(caps)).ok).toBe(true);
+    expect(perform(sim, 'grace', 'lock', at(second)).ok).toBe(true);
+
+    expect(orderProgress(sim, caps)).toBe('Tested; waiting for Grace Kim to test WO-0003 before a team leader or supervisor approves the restart.');
+  });
+
   // Intent: a tested work order whose cell's guard is open names the guard it waits for, not a team leader or supervisor
   // who is offered no approval while it is open.
   it('says a tested work order waits for an open guard to be shut', () => {
