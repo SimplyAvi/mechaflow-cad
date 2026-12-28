@@ -28,12 +28,9 @@ const logEntry = (page: Page, text: string): Locator => panel(page).getByRole('l
 /** The Quality tab's list of the latest rejects, under its heading. */
 const rejects = (page: Page): Locator => panel(page).getByRole('heading', { name: 'Latest rejects' }).locator('xpath=following-sibling::ul[1]').getByRole('listitem');
 const permissions = (page: Page): Locator => panel(page).getByRole('table', { name: 'Who may do what' });
-/** A row of the table of who may do what, as the roles it says Yes for. */
-const allowed = (page: Page, action: string): Promise<string[]> => permissions(page).evaluate((table, wanted) => {
-  const roles = [...table.querySelectorAll('thead th')].slice(1).map(cell => cell.textContent ?? '');
-  const row = [...table.querySelectorAll('tbody tr')].find(candidate => candidate.querySelector('th')?.textContent === wanted);
-  return row ? [...row.querySelectorAll('td')].flatMap((cell, index) => (cell.textContent === 'Yes' ? [roles[index]] : [])) : [];
-}, action);
+/** The row of the table of who may do what for one action. */
+const permission = (page: Page, action: string): Locator =>
+  permissions(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name: action, exact: true }) });
 const overview = (page: Page): Locator => page.getByRole('region', { name: 'Plant overview' });
 const card = (page: Page, name: string): Locator => overview(page).getByRole('region', { name });
 const run = (page: Page, name: 'Run until something needs you' | 'Run until something new needs you'): Locator =>
@@ -195,9 +192,10 @@ export const carPlantDrillHandover: Actions = {
       await say(page, 2);
       await bring(page, permissions(page));
       await say(page, 3);
-      await bring(page, permissions(page).getByRole('row', { name: /^Release held work/ }));
-      await bring(page, permissions(page).getByRole('row', { name: /^Start a drill/ }));
+      await bring(page, permission(page, 'Release held work'));
+      await bring(page, permission(page, 'Start a drill'));
       await say(page, 4);
+      await bring(page, panel(page).getByText('Administrator may do none of these.'));
       await bring(page, panel(page).getByRole('listitem').filter({ hasText: 'Alex Morgan (you)' }));
     },
     check: async ({ page, expect }) => {
@@ -205,9 +203,10 @@ export const carPlantDrillHandover: Actions = {
       expect(await offered(page)).toEqual(['People']);
       await expect(alarms(page)).toHaveCount(0);
       await expect(page.getByRole('region', { name: 'Shift so far' })).toHaveCount(0);
-      expect(await allowed(page, 'Release held work')).toEqual(['Quality inspector']);
-      expect(await allowed(page, 'Start a drill')).toEqual(['Plant engineer']);
-      expect(await allowed(page, 'Hold work for quality')).toEqual(['Operator', 'Team leader', 'Quality inspector']);
+      await expect(permission(page, 'Release held work').getByRole('cell')).toHaveText('Quality inspector');
+      await expect(permission(page, 'Start a drill').getByRole('cell')).toHaveText('Plant engineer');
+      await expect(permission(page, 'Hold work for quality').getByRole('cell')).toHaveText('Operator, Team leader, Quality inspector');
+      await expect(panel(page)).toContainText('Administrator may do none of these.');
       await expect(panel(page).getByRole('listitem').filter({ hasText: 'Alex Morgan (you)' }))
         .toContainText('Manages people and settings. Runs no machine, so a mistake in an account cannot start one.');
     },

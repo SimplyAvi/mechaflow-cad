@@ -648,7 +648,7 @@
         "id": "car-quality-roles",
         "title": "Who may release it",
         "narration": "Nadia sees the hold and acknowledges its alarm, but has no button to release the work. The administrator, Alex Morgan, sees even less: no alarms, no figures, only the floor map and the people on shift. The table of who may do what shows why. Only a quality inspector may release held work, and only the plant engineer may start a drill. And the administrator runs no machine at all, so a mistake in an account can't start one.",
-        "expected": "Acting as Nadia Haddad, the Quality tab shows the hold with no Test and release, and Nadia acknowledges A-0004; acting as Alex Morgan, administrator, there is no alarm list and no Shift so far, the only tab is People, Who may do what says Yes to Release held work for the quality inspector only and to Start a drill for the plant engineer only, and Alex's own line reads Manages people and settings. Runs no machine, so a mistake in an account cannot start one."
+        "expected": "Acting as Nadia Haddad, the Quality tab shows the hold with no Test and release, and Nadia acknowledges A-0004; acting as Alex Morgan, administrator, there is no alarm list and no Shift so far, the only tab is People, Who may do what names only the quality inspector for Release held work and only the plant engineer for Start a drill, and says Administrator may do none of these, and Alex's own line reads Manages people and settings. Runs no machine, so a mistake in an account cannot start one."
       },
       {
         "id": "car-quality-release",
