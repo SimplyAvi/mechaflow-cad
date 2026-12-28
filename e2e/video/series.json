@@ -36,7 +36,8 @@
     "videos": [
       { "slug": "car-plant-shops", "title": "The car plant, shop by shop", "summary": "The simulated plant that builds the MF-1 car, its nine shops walked in the order the car's parts meet them with a station picked in each, one shop's line on its own, and the shift played at speed." },
       { "slug": "car-plant-cells", "title": "Each part and the robots that make it", "summary": "Down from the floor map into the cells: the parts each station makes and fits, its robots and machines by their real models and figures, how each fails and who puts it right, its guard and its quality, from the press line to final inspection." },
-      { "slug": "car-plant-fault", "title": "A fault answered by people", "summary": "With the simulated crew off, the framing station's clamp cylinder failure is taken from its alarm to an approved restart by an operator, a team leader, a technician and a supervisor in turn, each seeing what their role allows, then found on the shift timeline and in the figures." }
+      { "slug": "car-plant-fault", "title": "A fault answered by people", "summary": "With the simulated crew off, the framing station's clamp cylinder failure is taken from its alarm to an approved restart by an operator, a team leader, a technician and a supervisor in turn, each seeing what their role allows, then found on the shift timeline and in the figures." },
+      { "slug": "car-plant-wear-jam", "title": "A wear warning and a jam behind the guard", "summary": "With the simulated crew on and the operator acting, a worn electrode cap reading passes its warning and becomes a work order planned before its limit, then a jam at the bumper moulding cell is cleared behind an open guard that refuses to close or reset until it is clear, and both are found on the shift timeline." }
     ]
   },
   "soap-plant": {
