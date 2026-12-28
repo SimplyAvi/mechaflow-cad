@@ -4,7 +4,7 @@ The design acceptance gate builds the app, starts the real FastAPI backend, and 
 
 - an industrial pick-and-place arm, in four parts (`e2e/journeys/robot-arm.ts`): model and join; the electronics plan, standard parts and checks (`arm-check`); wire and print; then grip and source
 - a human hand with jointed fingers (`e2e/journeys/human-hand.ts`)
-- a car that has to reach a top speed, and the MF-1 car in the car lab, from its parts list to driving and servicing it, and the lab's own document tab, ribbon tab, status line and Try this items (`e2e/journeys/vehicle.ts`)
+- a car that has to reach a top speed, and the MF-1 car in the car lab, from its parts list to driving and servicing it, and the lab's own document tab, ribbon tab, status line, the keyboard focus its controls keep once pressed, and Try this items (`e2e/journeys/vehicle.ts`)
 - a forearm measured with a tape, from photo files, and live with a simulated camera, for something worn, and a [sample forearm](sample-arms.md) tried from its photos to its cuff and on to the hand assist's figures, in millimetres and in inches (`e2e/journeys/forearm.ts`)
 - a new design started for a person on the [body outline](body-outline.md), and one for standard robotics (`e2e/journeys/body-start.ts`)
 - a small, a median and a large simulated hand each taken through the [hand assist standard](hand-assist-standard.md) twice, from its photos to its exported parts, the large hand in a journey of its own that also reads its failing check in US customary and tells the three hands' designs apart, and a right hand once, in another (`e2e/journeys/hand-standard.ts`)

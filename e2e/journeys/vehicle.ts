@@ -2869,6 +2869,57 @@ const labStatus: Step = {
   },
 };
 
+/** Chromium takes the focus from a button that turns disabled when it next draws the page, not at once, so the focus
+ * is read after two frames: read sooner, it is still on a button that is about to drop it. */
+const afterTwoFrames = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+const labFocus: Step = {
+  id: 'car.lab-focus',
+  title: 'Pressed from the keyboard, Run WLTC automatically and Start engine keep the focus once they no longer act, marked unavailable to a screen reader: pressed again they do nothing, and Tab goes on to the next control in the lab, Stop and reset after the automatic run and CRUISE after the engine',
+  run: async (context) => {
+    const { page, expect } = context;
+    const lab = await openDrive(context);
+
+    const automatic = lab.getByRole('button', { name: 'Run WLTC automatically' });
+    const runsStarted = controllerLog(lab).filter({ hasText: 'Automatic run started' });
+    await automatic.focus();
+    await page.keyboard.press('Enter');
+    await expect(runsStarted).toHaveCount(1);
+    await afterTwoFrames(page);
+    await expect(automatic).toBeFocused();
+    await expect(automatic).toBeDisabled();
+    // Pressed again, it would start the run over from standing.
+    await page.keyboard.press('Enter');
+    await afterTwoFrames(page);
+    await expect(runsStarted).toHaveCount(1);
+    await page.keyboard.press('Tab');
+    await expect(lab.getByRole('button', { name: 'Stop and reset' })).toBeFocused();
+
+    // Stalled: the clutch takes the car over, and let up in 1st with the brake down the engine stops.
+    await pedal(lab, 'Clutch').press('End');
+    await pedal(lab, 'Brake').press('End');
+    await gearButton(lab, 'Gear 1').click();
+    await pedal(lab, 'Clutch').press('Home');
+    await expect(controllerLog(lab).filter({ hasText: 'Engine stalled' })).toHaveCount(1, { timeout: DRIVE_WAIT_MS });
+    await pedal(lab, 'Clutch').press('End');
+
+    const enginesStarted = controllerLog(lab).filter({ hasText: 'Engine started' });
+    await lab.getByRole('button', { name: 'Start engine' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(enginesStarted).toHaveCount(1);
+    await afterTwoFrames(page);
+    const running = lab.getByRole('button', { name: 'Engine running' });
+    await expect(running).toBeFocused();
+    await expect(running).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await afterTwoFrames(page);
+    await expect(enginesStarted).toHaveCount(1);
+    await page.keyboard.press('Tab');
+    await expect(cruiseButton(lab, 'CRUISE')).toBeFocused();
+    await closeCarLab(lab);
+  },
+};
+
 const tryCar: Step = {
   id: 'car.try-car',
   title: 'Each of the first step’s five Try this items ticks itself once what it asks is done, and not before: a design decision opened, a line of the Engine system picked, Flattened sorted heaviest line first, the suggested search typed, which leaves the lines it says, and the list downloaded; the ticks stay through the other steps',
@@ -3161,10 +3212,10 @@ const labNarrow: Step = {
   },
 };
 
-/** The car lab's own tab, ribbon tab and status line, and the Try this items of its six steps, a job of its own beside the
- * car lab's so each keeps its room. */
+/** The car lab's own tab, ribbon tab and status line, the focus its controls keep, and the Try this items of its six steps,
+ * a job of its own beside the car lab's so each keeps its room. */
 export const carGuide: Journey = {
   id: 'car-guide',
-  title: 'MF-1 car in the car lab: its document tab, its ribbon tab, its status line and the Try this items of each step ticking themselves',
-  steps: [labTabStep, labRibbon, labStatus, tryCar, tryEngine, tryRoad, tryDrive, labNarrow],
+  title: 'MF-1 car in the car lab: its document tab, its ribbon tab, its status line, the focus a pressed control keeps and the Try this items of each step ticking themselves',
+  steps: [labTabStep, labRibbon, labStatus, labFocus, tryCar, tryEngine, tryRoad, tryDrive, labNarrow],
 };
