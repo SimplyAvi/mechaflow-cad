@@ -64,14 +64,19 @@ export async function runJourney(
     } catch (error) {
       blockedBy = step.id;
       results.push({ ...base, ...took(), status: 'failed', error: summarize(error) });
-      // Written to disk so CI uploads it with the trace.
-      const screenshot = testInfo.outputPath(`${step.id}.png`);
-      await page.screenshot({ path: screenshot, fullPage: true });
-      await testInfo.attach(`${step.id}.png`, { path: screenshot, contentType: 'image/png' });
       expect.soft(error, `${step.id} regressed`).toBeUndefined();
     }
   }
 
   const result: JourneyResult = { title: journey.title, steps: results };
   await testInfo.attach(RESULT_ATTACHMENT, { body: JSON.stringify(result), contentType: 'application/json' });
+
+  if (blockedBy) {
+    // Taken last, once the step's error and the results are with Playwright: a page the failed step left frozen or
+    // crashed cannot be pictured, and that error ends the test. No step ran since, so the page is as the step left it.
+    // Written to disk so CI uploads it with the trace.
+    const screenshot = testInfo.outputPath(`${blockedBy}.png`);
+    await page.screenshot({ path: screenshot, fullPage: true });
+    await testInfo.attach(`${blockedBy}.png`, { path: screenshot, contentType: 'image/png' });
+  }
 }
