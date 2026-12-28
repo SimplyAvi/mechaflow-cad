@@ -30,7 +30,7 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
     cell: `See one cell from above: its robots and machines, its guards and what has failed${signals ? ', each reading against its normal band and the most urgent one over the shift' : ''}${alarms ? ', and what its alarm means with the response' : ''}. Plant, above, goes back to the whole plant.`,
   }[level];
   return <section className="plant-strip" aria-label="Overview">
-    <section className="plant-strip-part" aria-labelledby="plant-for-title">
+    <section className="plant-strip-part plant-for" aria-labelledby="plant-for-title">
       <h2 id="plant-for-title">What this view is for</h2>
       <p>{purpose}</p>
     </section>
