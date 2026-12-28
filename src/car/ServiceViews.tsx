@@ -72,8 +72,9 @@ function TroubleCodes({ design, session, onSession, w }: { design: CarDesign; se
           <p><span className="car-lab-code">{code.code}</span> <strong>{fault.codeTitle}</strong></p>
           <p className="car-lab-quiet">Stored {clock(code.t)} into the drive. Likely cause: {midSentence(fault.cause)}</p>
           {state.faults[fault.id]
+            // "Install a new", not "Replace": two of the parts' names end "with ...", which would read as what replaces them.
             // The button goes once the part is new, so the focus moves on to Clear codes, the next thing to press.
-            ? <button type="button" onClick={() => { change(now => repairFault(now, fault.id)); clearButton.current?.focus(); }}>Replace {partName(fault.repair)}</button>
+            ? <button type="button" onClick={() => { change(now => repairFault(now, fault.id)); clearButton.current?.focus(); }}>Install a new {partName(fault.repair)}</button>
             : <p className="car-lab-service-fixed">Repaired: the {partName(fault.repair)} is new. Clear codes to erase the code.</p>}
         </li>;
       })}

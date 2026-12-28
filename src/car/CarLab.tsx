@@ -174,7 +174,7 @@ function serviceGuide(design: CarDesign, units: Units): Guide {
     tryThis: [
       `In Drive it, inject ${misfire.name}, then come back: the scan tool reads ${misfire.code} and the freeze frame stored with it.`,
       `Press Clear codes before you repair it: the light goes off, and after ${whole(MISFIRE_WINDOW_REVS)} revolutions the misfire monitor stores ${misfire.code} again.`,
-      `Press Replace ${midSentence(coil.name)}, then Clear codes: this time the code stays cleared.`,
+      `Press Install a new ${midSentence(coil.name)}, then Clear codes: this time the code stays cleared.`,
       `Drag the odometer to ${distance(odometer)}: the next visit, at ${distance(next!.km)}, replaces ${andList(replaced)}.`,
     ],
     doneWhen: 'you have replaced a broken part and cleared its trouble code.',
