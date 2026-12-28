@@ -5,22 +5,14 @@
  * and the administrator see of the same cell, and at the end the stop on the shift timeline and in the figures. */
 import type { Locator, Page } from '@playwright/test';
 import { said, sentence, type Actions } from '../film';
-import { bring, cell, clock, drawing, figure, figures, going, key, level, levels, nextStep, openCell, openPlant, say, station } from './car-plant';
+import {
+  actAs, actingAs, alarms, answer, bring, clock, crew, drawing, figure, figures, going, key, lane, level, levels, nextStep, openCell, openPlant, ownSteps,
+  readings, response, runOn, say, station, status, timeline,
+} from './car-plant';
 
 const framing = 'Framing station';
 const others = (page: Page): Locator => page.getByRole('region', { name: 'Waiting for someone else' });
 const waiting = (page: Page, job: RegExp): Locator => others(page).getByRole('listitem').filter({ hasText: job });
-const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
-const actingAs = (page: Page): Locator => page.getByRole('combobox', { name: 'Acting as' });
-const runOn = (page: Page): Locator => nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ });
-const crew = (page: Page, state: 'on' | 'off'): Locator => page.getByRole('button', { name: `Simulated crew ${state}` });
-
-const response = (page: Page): Locator => cell(page, framing).getByRole('region', { name: 'Alarm response' });
-/** What the alarm response says beside one of its terms: Alarm, Likely cause, If nobody acts or Response. */
-const answer = (page: Page, term: string): Locator =>
-  response(page).getByRole('term').filter({ hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
-const acknowledge = (page: Page): Locator => response(page).getByRole('group', { name: 'Your step here' }).getByRole('button');
-const readings = (page: Page): Locator => cell(page, framing).getByRole('region', { name: 'Readings' });
 
 const repairLevel = (page: Page): Locator => levels(page).getByRole('button', { name: /^Repair WO-\d+$/ });
 const lanes = (page: Page): Locator => page.getByRole('figure', { name: /^Who takes each step/ });
@@ -34,18 +26,9 @@ const signOffs = (page: Page): Locator => page.getByRole('region', { name: 'Befo
 const locks = (page: Page): Locator => page.getByRole('region', { name: 'Locks on the cell' });
 const record = (page: Page): Locator => page.getByRole('region', { name: 'Record' });
 const cost = (page: Page): Locator => page.getByRole('region', { name: 'Cost of this stop' });
-const status = (page: Page, text: string): Locator => page.getByRole('status').filter({ hasText: text });
 
-const timeline = (page: Page): Locator => page.getByRole('region', { name: 'Shift timeline' });
-const lane = (page: Page, name: string): Locator => timeline(page).getByRole('group', { name, exact: true });
 const timeWent = (page: Page): Locator =>
   figures(page).locator('.plant-lost').filter({ has: page.getByRole('heading', { name: 'Where the time went', exact: true }) });
-
-/** Switches who the screen acts as from the list at the top, the way a person picks a name there. */
-async function actAs(page: Page, person: string): Promise<void> {
-  await actingAs(page).hover();
-  await actingAs(page).selectOption({ label: person });
-}
 
 export const carPlantFault: Actions = {
   'car-fault-crew-off': {
@@ -100,20 +83,20 @@ export const carPlantFault: Actions = {
       await say(page, 1);
       await key(page, framing).nth(1).hover();
       await say(page, 2);
-      await bring(page, answer(page, 'Likely cause'));
+      await bring(page, answer(page, framing, 'Likely cause'));
       await say(page, 3);
-      await answer(page, 'If nobody acts').hover();
+      await answer(page, framing, 'If nobody acts').hover();
       await say(page, 4);
-      await answer(page, 'Response').hover();
+      await answer(page, framing, 'Response').hover();
     },
     check: async ({ page, expect }) => {
       await expect(level(page, framing)).toHaveAttribute('aria-current', 'page');
       await expect(key(page, framing).nth(1)).toHaveText(/^BFraming gate on the line · Failed: clamp cylinder failure/);
-      await expect(answer(page, 'Likely cause')).toHaveText('Framing gate: clamp cylinder failure, a failure no reading warns of.');
-      await expect(answer(page, 'If nobody acts')).toHaveText(
+      await expect(answer(page, framing, 'Likely cause')).toHaveText('Framing gate: clamp cylinder failure, a failure no reading warns of.');
+      await expect(answer(page, framing, 'If nobody acts')).toHaveText(
         'Framing station stays stopped: the stations before it block as their buffers fill, and the ones after it starve. Each hour it stands, about 64 bodies are not made here.',
       );
-      await expect(answer(page, 'Response')).toHaveText('Send a maintenance technician to repair it.');
+      await expect(answer(page, framing, 'Response')).toHaveText('Send a maintenance technician to repair it.');
     },
   },
 
@@ -123,13 +106,13 @@ export const carPlantFault: Actions = {
       await drawing(page, framing).hover();
       await say(page, 1);
       await actAs(page, 'Ken Ito, plant engineer');
-      await bring(page, readings(page).getByRole('listitem'));
-      await expect(readings(page).getByRole('listitem')).toContainText('Normal band 6 to 7.4 · warning 7.4 · limit 8 mm');
+      await bring(page, readings(page, framing).getByRole('listitem'));
+      await expect(readings(page, framing).getByRole('listitem')).toContainText('Normal band 6 to 7.4 · warning 7.4 · limit 8 mm');
       await say(page, 2);
       await actAs(page, 'Alex Morgan, administrator');
       await drawing(page, framing).hover();
-      await expect(readings(page).getByRole('listitem')).toHaveCount(0);
-      await expect(response(page)).toHaveCount(0);
+      await expect(readings(page, framing).getByRole('listitem')).toHaveCount(0);
+      await expect(response(page, framing)).toHaveCount(0);
       await say(page, 3);
       await page.getByRole('tab', { name: 'People' }).click();
       await page.getByRole('tabpanel').getByText(/^Luis Romero · Operator/).hover();
@@ -140,20 +123,20 @@ export const carPlantFault: Actions = {
       await page.getByRole('tab', { name: 'Station' }).click();
       await say(page, 4);
       await actAs(page, 'Luis Romero, operator');
-      await bring(page, acknowledge(page));
+      await bring(page, ownSteps(page, framing));
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('tab', { selected: true })).toHaveText('Station');
-      await expect(answer(page, 'Alarm')).toContainText('Not acknowledged.');
-      await expect(acknowledge(page)).toHaveText(['Acknowledge A-0001 at Framing station']);
+      await expect(answer(page, framing, 'Alarm')).toContainText('Not acknowledged.');
+      await expect(ownSteps(page, framing)).toHaveText(['Acknowledge A-0001 at Framing station']);
     },
   },
 
   'car-fault-ack': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await acknowledge(page).click();
-      await answer(page, 'Alarm').hover();
+      await ownSteps(page, framing).click();
+      await answer(page, framing, 'Alarm').hover();
       await say(page, 1);
       await nextStep(page).hover();
       await say(page, 2);
@@ -163,7 +146,7 @@ export const carPlantFault: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(status(page, 'Luis Romero acknowledged A-0001')).toBeVisible();
-      await expect(answer(page, 'Alarm')).toContainText('Acknowledged by Luis Romero.');
+      await expect(answer(page, framing, 'Alarm')).toContainText('Acknowledged by Luis Romero.');
       await expect(nextStep(page)).toContainText('Nothing waits for you.');
       const job = waiting(page, /^Send a technician to Framing station/);
       await expect(job).toContainText('Send a technician to Framing station (WO-0001): a job for a team leader, shift supervisor or maintenance technician.');
