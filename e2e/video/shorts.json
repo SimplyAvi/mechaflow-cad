@@ -547,7 +547,7 @@
       {
         "id": "car-fault-timeline",
         "title": "The stop on the timeline",
-        "narration": "Back on the whole plant, the shift timeline shows the stop as a box in the body shop's lane. The work order sits in the repairs lane, with the alarm below it. In the shift so far, mean repair reads twenty nine minutes for the one repair. Where the time went splits it into four minutes stopped by the fault, and twenty five in repair. The next video follows a machine as it wears, and the safety cell around it.",
+        "narration": "Back on the whole plant, the shift timeline shows the stop as a box in the body shop's lane. The work order sits in the repairs lane, with the alarm below it. In the shift so far, mean repair reads twenty nine minutes for the one repair. Where the time went splits it into four minutes stopped by the fault, and twenty five in repair. Every step here waited for a person whose role allows it, and the record keeps who took each one.",
         "expected": "The Shift timeline's Body shop lane holds Framing station stopped by a fault, then locked out, in repair and waiting for restart approval, 06:12 to 06:41, 29 min; Repairs holds WO-0001 and Alarms holds A-0001; Mean repair reads 29 min, 1 repair; Where the time went reads Framing station, in repair 25 min and stopped by a fault 4 min."
       }
     ]
