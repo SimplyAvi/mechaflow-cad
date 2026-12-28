@@ -80,10 +80,16 @@
 .plant-clock { margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
 .plant-clock strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 
-/* The strip: what the view is for, what is going on and the next step, side by side; each part scrolls on its own so
- * the strip never pushes the map off the screen while the screen fits the window. */
+/* The strip: what the view is for, what is going on and the next step, side by side; each part scrolls on its own past
+ * its cap so the strip never pushes the map off the screen while the screen fits the window. What is going on has a
+ * line for each stopped station, which a person reads to know what to do, so it grows to show them whole, up to half
+ * the window, and the map is shorter meanwhile. A capped part still fills the strip's height, so the lines between the
+ * parts and the next step's colour run all the way down: a percentage min-height counts only once the row is sized,
+ * and wins over the cap. */
 .plant-strip { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1fr); background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
-.plant-strip-part { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; max-height: 148px; overflow: auto; border-right: 1px solid var(--plant-line); }
+.plant-strip-part { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; min-height: 100%; max-height: 148px; overflow: auto; border-right: 1px solid var(--plant-line); }
+/* Before the narrow layout's rule, which lifts every cap. */
+.plant-going { max-height: 50vh; }
 .plant-strip-part:last-child { border-right: 0; }
 .plant-strip-part h2 { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--plant-muted); }
 .plant-going.tone-stopped { box-shadow: inset 4px 0 0 var(--plant-red); }
