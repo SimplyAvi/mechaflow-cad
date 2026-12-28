@@ -250,3 +250,4 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - one station repaired by two technicians in turn, with the first repair's work order waiting for the other technician's lock once its own is off, in the list of work orders and on its repair level;
   - what an administrator may not do;
   - a technician who comes to the screen just before the crew sends one, and keeps the job until they hand back.
+- The car-plant video series (`e2e/video/shorts/car-plant-*.ts`, see [the walkthrough video](walkthrough-video.md#order-numbers-and-names)) runs as a test in `npm run video:check`: the shops walked on the floor map, one shop's line, the shift played, and seven stations' cells with their parts, machines, failures, guards and quality, each check asserting the figures its words say.
