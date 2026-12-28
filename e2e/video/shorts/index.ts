@@ -15,7 +15,7 @@ import { soapPeople } from './soap-people';
 
 export const shorts: Record<string, Actions> = {
   'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist,
-  'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells,
+  'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells, 'car-plant-fault': carPlantFault,
   'soap-machines': soapMachines, 'soap-maintenance': soapMaintenance, 'soap-people': soapPeople, 'soap-overview': soapOverview,
 };
 

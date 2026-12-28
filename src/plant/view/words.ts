@@ -27,6 +27,12 @@ export function span(seconds: number): string {
 
 export const percent = (value: number): string => `${Math.round(value * 100)}%`;
 
+/** How long a station has been in its state, as every sentence of the overview says it, so one age never reads two
+ * ways there: just now under a minute, then for 25 min. */
+const lasting = (seconds: number): string => (seconds < 60 ? 'just now' : `for ${span(seconds)}`);
+
+const capital = (words: string): string => `${words[0].toUpperCase()}${words.slice(1)}`;
+
 export { inSentence };
 
 /** What a buffer holds of what it can: 3 of 6 for a queue, 9,960 of 20,700 kg for a tank. */

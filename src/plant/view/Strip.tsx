@@ -35,7 +35,7 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
   // The run leaves the steps already waiting and stops at the next one, so with steps waiting the button says "new".
   // Named apart from the plant overview a supervisor opens beside the drawings, so the two are told apart by name.
   return <section className="plant-strip" aria-label="Guide">
-    <section className="plant-strip-part" aria-labelledby="plant-for-title">
+    <section className="plant-strip-part plant-for" aria-labelledby="plant-for-title">
       <h2 id="plant-for-title">What this view is for</h2>
       <p>{purpose}</p>
     </section>

@@ -83,11 +83,13 @@
 /* The strip: what the view is for, what is going on and the next step, side by side; each part scrolls on its own past
  * its cap so the strip never pushes the map off the screen while the screen fits the window. What is going on has a
  * line for each stopped station, which a person reads to know what to do, so it grows to show them whole, up to half
- * the window, and the map is shorter meanwhile. A capped part still fills the strip's height, so the lines between the
- * parts and the next step's colour run all the way down: a percentage min-height counts only once the row is sized,
- * and wins over the cap. */
+ * the window, and the map is shorter meanwhile. What the view is for is one sentence, fixed for each level and role,
+ * which a narrower window wraps onto more rows: it takes no cap, so no row is hidden however it wraps. A capped part
+ * still fills the strip's height, so the lines between the parts and the next step's colour run all the way down: a
+ * percentage min-height counts only once the row is sized, and wins over the cap. */
 .plant-strip { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1fr); background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
 .plant-strip-part { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; min-height: 100%; max-height: 148px; overflow: auto; border-right: 1px solid var(--plant-line); }
+.plant-for { max-height: none; }
 /* Before the narrow layout's rule, which lifts every cap. */
 .plant-going { max-height: 50vh; }
 .plant-strip-part:last-child { border-right: 0; }
