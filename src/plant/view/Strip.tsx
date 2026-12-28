@@ -34,7 +34,7 @@ function RunProgress({ sim, from, who, onStop }: { sim: Simulation; from: Second
       aria-valuenow={Math.round(share * 100)} aria-valuetext={`${clockAt(sim)}, ${percent(share)} of the way from ${clockAt(sim, from)} to the shift's end at ${clockAt(sim, end)}`}>
       <span style={{ width: percent(share) }} />
     </div>
-    <p className="plant-muted">It stops when something new needs {who}, or at {clockAt(sim, end)}, when the shift ends.</p>
+    <p className="plant-step-caption">Until something new needs {who}, or the shift ends at {clockAt(sim, end)}.</p>
   </div>;
 }
 
@@ -69,9 +69,11 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, runFro
 
     <section className="plant-strip-part plant-next" aria-label="Your next step" aria-busy={runFrom !== null}>
       <h2>Next step · {roleNames[me.role]}{mine.length > 1 ? ` · ${mine.length} waiting` : ''}</h2>
+      {/* While a run goes on nothing new waits for the person, which its own line below says, so the sentence saying
+          so gives way to it: the box keeps its height, and the run's lines stay whole in it. */}
       {mine.length > 0
         ? <ol className="plant-steps">{mine.map(step => <li key={stepKey(step)}><StepButtons sim={sim} person={person} step={step} onAct={onAct} /></li>)}</ol>
-        : <p>{now.tone === 'over'
+        : runFrom === null && <p>{now.tone === 'over'
           ? 'Restart the shift to run it again.'
           : others.length
             ? `Nothing waits for you. ${others.length === 1 ? 'One step waits' : `${others.length} steps wait`} for someone else, beside the map.`

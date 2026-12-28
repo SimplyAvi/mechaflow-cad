@@ -612,7 +612,7 @@ export const soapPlantShift: Journey = {
         await nextStep(page).getByRole('button', { name: /^Run until something (new )?needs you$/ }).click();
         const bar = nextStep(page).getByRole('progressbar', { name: 'Run until something needs you' });
         await expect(bar).toHaveAttribute('aria-valuetext', /^\d\d:\d\d, \d+% of the way from 06:19 to the shift's end at 18:00$/);
-        await expect(nextStep(page)).toContainText('It stops when something new needs you, or at 18:00, when the shift ends.');
+        await expect(nextStep(page)).toContainText('Until something new needs you, or the shift ends at 18:00.');
         await tab(page, 'Shift log').click();
         await expect(tab(page, 'Shift log')).toHaveAttribute('aria-selected', 'true');
         await expect(bar).toBeVisible();

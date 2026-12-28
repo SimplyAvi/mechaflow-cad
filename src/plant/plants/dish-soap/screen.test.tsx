@@ -219,7 +219,7 @@ describe('the dish soap plant in the plant screen', () => {
       stepTimers();
       startLongRun();
       expect(next()).toHaveAttribute('aria-busy', 'true');
-      expect(next()).toHaveTextContent('It stops when something new needs you, or at 18:00, when the shift ends.');
+      expect(next()).toHaveTextContent('Until something new needs you, or the shift ends at 18:00.');
       const first = clock();
       for (let parts = 0; parts < 50 && clock() === first; parts += 1) nextPart();
       const reached = clock();
