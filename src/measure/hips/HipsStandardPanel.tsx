@@ -106,13 +106,13 @@ function Status({ state, step, standard }: { state: StepState; step: StepId; sta
   return <p className="standard-status" data-state={state} role="status">{text}</p>;
 }
 
-function Wearer({ wearer, locked, onWearer }: Props) {
+function Wearer({ wearer, locked, units, onWearer }: Props) {
   const id = useId();
   return <div className="standard-fields">
     <label htmlFor={`${id}-wearer`}>Simulated wearer</label>
     <select id={`${id}-wearer`} value={wearer ?? ''} disabled={locked} onChange={event => { if (event.target.value) onWearer(event.target.value as WearerId); }}>
       <option value="">Choose a simulated wearer</option>
-      {WEARERS.map(item => <option key={item.id} value={item.id}>{item.name}: {(item.heightMm / 10).toFixed(0)} cm, {item.massKg} kg</option>)}
+      {WEARERS.map(item => <option key={item.id} value={item.id}>{item.name}: {units.prose(`${(item.heightMm / 10).toFixed(0)} cm, ${item.massKg} kg`)}</option>)}
     </select>
     <p className="measure-note">A lifelike simulated person, not a real one, with {Math.round(WEARERS[0].strength * 100)}% of a healthy older adult’s leg strength. Choosing another works every step and every check again.</p>
   </div>;

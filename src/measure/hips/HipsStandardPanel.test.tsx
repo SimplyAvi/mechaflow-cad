@@ -2,7 +2,7 @@
  * project's units. The whole path in the app is the gate's hips-standard journey. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { US_CUSTOMARY } from '../../units/units';
+import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import { WEARERS } from './design';
 import { HipsStandardPanel } from './HipsStandardPanel';
 import { hipsStandard } from './standard';
@@ -15,7 +15,24 @@ const step = (number: number) => screen.getByRole('button', { name: new RegExp(`
 const checkOf = (list: string, label: string) => within(within(panel()).getByRole('list', { name: list })).getAllByRole('listitem')
   .find(item => item.querySelector('strong')!.textContent === label)!;
 
+const wearerOptions = (units: Units) => {
+  render(<HipsStandardPanel units={units} locked={false} title="Left hip, thigh and knee" wearer={null} standard={null}
+    working={false} problem="" cleared={null} playing={null} onWearer={() => {}} onClinician={() => {}} onShow={() => {}} onClose={() => {}} />);
+  return within(screen.getByRole('combobox', { name: 'Simulated wearer' })).getAllByRole('option').map(option => option.textContent);
+};
+
 describe('the hip assist standard panel', () => {
+  // Asked: in a US customary project the hip wearer list shows its figures in US units. Typed from the wearers' sizes:
+  // 1550 mm and 55 kg are 5.09 ft and 121 lb, 1700 mm and 72 kg are 5.58 ft and 159 lb, 1880 mm and 100 kg are 6.17 ft
+  // and 220 lb.
+  it('lists each simulated wearer’s height and mass in the project’s US customary units', () => {
+    expect(wearerOptions(US_CUSTOMARY)).toEqual(['Choose a simulated wearer', 'Small: 5.09 ft, 121 lb', 'Middling: 5.58 ft, 159 lb', 'Large: 6.17 ft, 220 lb']);
+  });
+
+  it('lists them in centimetres and kilograms in a metric project', () => {
+    expect(wearerOptions(METRIC)).toEqual(['Choose a simulated wearer', 'Small: 155 cm, 55 kg', 'Middling: 170 cm, 72 kg', 'Large: 188 cm, 100 kg']);
+  });
+
   // Asked: in a US customary project every check sentence shows its figures in inches and pounds-force. The figures are
   // typed from their sources: the middling wearer's 1700 mm is 5.58 ft; the sizes' 1450 to 1950 mm are 4.76 to 6.4 ft;
   // the 4.2 kPa a band is worn at all day is 0.609 psi, and the 16 kPa discomfort starts from is 2.32 psi.
