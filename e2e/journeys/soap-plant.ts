@@ -533,7 +533,7 @@ export const soapPlantShift: Journey = {
     },
     {
       id: 'soap-plant.flood-and-downtime',
-      title: 'The engineer drills a voltage dip: 17 stations trip to red, the alarm list says it is a flood, keeps ten alarms and holds eight back; the crew restarts the line, and the shift ends with its downtime counted by cause, the flood over and the planned work done with parts from the store',
+      title: 'The engineer drills a voltage dip: 17 stations trip to red, the alarm list says it is a flood, keeps ten alarms and holds eight back; the operator tabs past a shelve form and back up it, each control coming clear of the alarm\'s pinned words; the crew restarts the line, and the shift ends with its downtime counted by cause, the flood over and the planned work done with parts from the store',
       run: async ({ page, expect }) => {
         await actAs(page, 'Inés Duarte, operator');
         await restartShift(page);
@@ -556,8 +556,28 @@ export const soapPlantShift: Journey = {
         await expect(open(page, 'Low', 1)).toBeVisible();
         await expect(alarms(page)).toContainText('10 not acknowledged.');
         await expect(alarms(page).locator('summary')).toHaveText('Held back during the flood (8)');
-        await expect(alarms(page).getByRole('list', { name: 'Alarm list' }).locator('> li').filter({ hasText: 'FL-403 filler and CP-404 capper stopped' }))
-          .toContainText('its drive tripped on undervoltage during a dip in the supply.');
+        const capper = alarms(page).getByRole('list', { name: 'Alarm list' }).locator('> li').filter({ hasText: 'FL-403 filler and CP-404 capper stopped' });
+        await expect(capper).toContainText('its drive tripped on undervoltage during a dip in the supply.');
+        // With ten alarms listed, the operator opens the capper's shelve form, tabs on past it into the next alarm, which
+        // scrolls the form up under the capper's pinned tag and message, and comes back up by keyboard. Each control
+        // reached, Acknowledge last, must scroll wholly clear of the pinned words, so the operator sees the control they
+        // are on.
+        await actAs(page, 'Inés Duarte, operator');
+        await capper.getByRole('button', { name: 'Shelve' }).click();
+        const shelve = capper.getByRole('form', { name: /^Shelve A-\d+$/ });
+        await shelve.getByLabel('Minutes, 120 at most').fill('30');
+        for (let press = 0; press < 3; press++) await page.keyboard.press('Tab');
+        await expect(capper.locator(':focus')).toHaveCount(0);
+        const message = capper.getByText(/^FL-403 filler and CP-404 capper stopped:/);
+        for (const control of [shelve.getByRole('button', { name: 'Cancel' }), shelve.getByRole('button', { name: /^Shelve A-\d+$/ }),
+          shelve.getByLabel('Minutes, 120 at most'), shelve.getByLabel('Reason'), capper.getByRole('button', { name: 'Acknowledge' })]) {
+          await page.keyboard.press('Shift+Tab');
+          await expect(control).toBeFocused();
+          const words = (await message.boundingBox())!;
+          expect((await control.boundingBox())!.y).toBeGreaterThanOrEqual(words.y + words.height);
+        }
+        await shelve.getByRole('button', { name: 'Cancel' }).click();
+        await actAs(page, 'Lucía Ferrer, plant engineer');
 
         await runUntilNeeded(page);
         await expect(clock(page)).toHaveText('18:00');
