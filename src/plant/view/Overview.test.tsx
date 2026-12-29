@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { carPlant } from '../plants/car';
 import { dishSoapPlant } from '../plants/dish-soap';
 import { upkeepShift } from '../../test/lemonadeUpkeep';
 import { advance, createSimulation, perform, ROLES, runUntil, type ActionId, type PlantDefinition, type Target } from '../sim';
@@ -59,6 +60,30 @@ describe('the plant overview on screen', () => {
     render(<Overview sim={sim} person="dee" onAct={() => undefined} onStation={() => undefined} onPanel={() => undefined} panels={[]} />);
     expect(screen.getByRole('status')).toHaveTextContent('1 thing left open for the next shift (a lock, bypass, hold, permit, pressed emergency stop or spill).');
     expect(within(card('Handover')).getByRole('list', { name: 'Left open' })).toHaveTextContent('holds its work for quality.');
+  });
+
+  // Intent: quality checks and overviewing (brief: add the aspects the captain missed, such as quality checks). At
+  // the end of the car plant's seed-7 shift some cars have left with a defect no check caught: the top line says how
+  // many, and the Quality card splits the cars made by how they left and names the latest to leave with a defect.
+  it('names the cars that left with a defect no check caught, and splits the cars made by how they left', () => {
+    const sim = createSimulation(carPlant, { seed: 7 });
+    advance(sim, 8 * 3600);
+    const gone = sim.finished.filter(item => !item.good);
+    const putRight = sim.finished.filter(item => item.good && item.unit.reworked > 0).length;
+    const first = sim.finished.filter(item => item.good && item.unit.reworked === 0).length;
+    expect(gone.length).toBeGreaterThan(1);
+    render(<Overview sim={sim} person="dana" onAct={() => undefined} onStation={() => undefined} onPanel={() => undefined} panels={[]} />);
+    expect(screen.getByRole('status')).toHaveTextContent(`${gone.length} cars left the plant with a defect no check caught;`);
+    expect(card('Quality').querySelector('.plant-card-hero')).toHaveTextContent(`${gone.length} cars left with a defect no check caught`);
+    expect([...card('Quality').querySelectorAll('dl > div')].map(row => row.textContent)).toEqual([
+      `Right first time${first} cars`, `Put right after a check caught a defect${putRight} cars`, `Left with a defect${gone.length} cars`,
+    ]);
+    expect(within(card('Quality')).getByRole('img')).toHaveAccessibleName(
+      `${sim.finished.length} cars made: ${first} right first time, ${putRight} put right after a check caught a defect, ${gone.length} left with a defect`,
+    );
+    const latest = within(within(card('Quality')).getByRole('list', { name: 'Left with a defect' })).getAllByRole('listitem').map(item => item.textContent);
+    expect(latest).toEqual(gone.slice(-5).reverse().map(item => expect.stringMatching(new RegExp(`^${item.unit.name} at \\d\\d:\\d\\d`))));
+    expect(latest).toEqual(gone.slice(-5).reverse().map(item => expect.stringContaining(item.unit.defects.map(defect => defect.name).join(', '))));
   });
 
   // Intent: an overview a newcomer reads right. One drum made is one drum, not one drums.

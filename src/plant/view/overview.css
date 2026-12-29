@@ -8,6 +8,8 @@
 .plant-card > * { max-width: 100%; }
 .plant-card > table, .plant-card > ul, .plant-card > ol, .plant-card > dl, .plant-card > svg { align-self: stretch; }
 .plant-card-wide { grid-column: 1 / -1; }
+/* Output and quality share a column, so the taller OEE card beside them leaves no gap under the output. */
+.plant-overview-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .plant-card h3 { font-size: 13px; font-weight: 600; color: var(--plant-muted); text-transform: none; }
 .plant-card-hero { font-size: 14px; }
 .plant-card-hero strong { font-size: 30px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; margin-right: 4px; }
@@ -34,3 +36,11 @@
 .plant-card > .plant-handover { align-self: stretch; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .plant-handover label { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; color: var(--plant-muted); }
 .plant-handover input { min-height: 32px; padding: 4px 8px; border: 1px solid var(--plant-line); border-radius: 5px; background: white; color: var(--plant-ink); font: inherit; }
+/* Quality: grey for right first time, amber for put right, red only for what left with a defect, each named beside its count. */
+.plant-quality-bar { width: 100%; height: 10px; }
+.plant-quality-bar .is-first, .plant-quality-swatch.is-first { fill: #7b8b9b; background: #7b8b9b; }
+.plant-quality-bar .is-reworked, .plant-quality-swatch.is-reworked { fill: #c98a1a; background: #c98a1a; }
+.plant-quality-bar .is-escaped, .plant-quality-swatch.is-escaped { fill: var(--plant-red); background: var(--plant-red); }
+.plant-card-facts.plant-quality-split > div { grid-template-columns: minmax(0, 1fr) auto; }
+.plant-card-facts.plant-quality-split dd { text-align: right; }
+.plant-quality-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
