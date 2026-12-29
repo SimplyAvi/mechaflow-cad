@@ -26,6 +26,10 @@ export const carLabDrag: Actions = {
       await whenSimulated(context, gearCard(lab(page)));
       await say(page, 1);
       await bring(page, dragCard(lab(page)).getByRole('list', { name: 'Drag coefficient by feature' }));
+      // Off the bars before the page scrolls to the gear chart: the scroll carries whichever bar sits that far below under
+      // a resting pointer, which picks it, and with another machine's text metrics that bar was Wheels and arches, ticking
+      // the first item before its step. The rail does not scroll with the page.
+      await pointAtStep(lab(page), 'Drag and top speed');
       await say(page, 2);
       await bring(page, gearCard(lab(page)).getByRole('img').first());
       await say(page, 3);
