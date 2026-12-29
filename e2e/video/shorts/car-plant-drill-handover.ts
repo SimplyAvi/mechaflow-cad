@@ -47,7 +47,7 @@ export const carPlantDrillHandover: Actions = {
       await tab(page, 'Drills').click();
       await panel(page).getByText(/^A drill makes a machine fail on purpose/).hover();
       await say(page, 2);
-      await panel(page).getByRole('combobox', { name: 'Failure to drill' }).hover();
+      await bring(page, panel(page).getByRole('combobox', { name: 'Failure to drill' }));
       await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: drill });
       await say(page, 3);
       await panel(page).getByRole('button', { name: 'Start the drill' }).click();
