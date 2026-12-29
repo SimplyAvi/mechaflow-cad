@@ -282,8 +282,8 @@ describe('on the simulated arms', () => {
     const everyday = everydayChecks(input);
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The other
-    // four still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
+    // three still fail (docs/arm-assist-standard.md#what-todays-design-fails).
+    const passing = ['cuffs', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     for (const check of everyday.checks) {
       expect(check.step).toBe('everyday');

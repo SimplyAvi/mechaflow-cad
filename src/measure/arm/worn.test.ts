@@ -37,7 +37,7 @@ const SHOULDER_Z = 1431, HALF_SHOULDERS = 176;
 const LINER_MM = 3, WALL_MM = 2.4, FLARE_MM = 2;
 /** The cuffs' places: the forearm's from 15 to 195 mm from the wrist crease, the readings every sample arm has; the upper
  * arm's over the middle three fifths of a 326 mm upper arm, 65 to 261 mm from the elbow. */
-const FOREARM_CUFF = [15, 195] as const, UPPER_CUFF = [65, 261] as const;
+const FOREARM_CUFF = [15, 195] as const, UPPER_CUFF = [98, 277] as const;
 /** The layout's pulleys and drums, mm across, as the standard's study has them. */
 const DIAMETERS = { 'shoulder-pulley': 110, 'elbow-pulley': 100, 'hinge-pulley': 40, 'guide-pulley': 40, 'elbow-drum': 50, 'shoulder-drum': 50 } as const;
 /** Webbing pulled snug presses this far into the skin; a hard part not at all. */
@@ -49,7 +49,7 @@ const EVERY_PART = [
   'back-plate', 'battery', 'controller', 'stop-button', 'shoulder-motor', 'elbow-motor', 'elbow-drum', 'shoulder-drum', 'upper-cuff',
   'forearm-cuff', 'forearm-ring', 'elbow-hinge', 'hand-assist', 'palm-hook', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-cable', 'chest-strap',
   'waist-belt', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
-  'cable-anchor', 'back-frame', 'upper-bar', 'forearm-bar',
+  'cable-anchor', 'back-frame', 'upper-bar', 'forearm-bar', 'upper-straps', 'forearm-straps',
 ];
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
@@ -240,14 +240,14 @@ describe('where the arm assist takes hold of the body', () => {
       it(`leaves no part inside ${id}'s skin past its padding, arm ${pose.name}`, () => {
         const { parts, surface } = wornFor(id, side, pose);
         const judged = parts.filter(part => part.on === 'body' && !part.leftAsIs);
-        expect(judged.length).toBe(26);
+        expect(judged.length).toBe(27);
         for (const part of judged) {
           expect([0, WEBBING_GIVE_MM], part.id).toContain(part.paddingMm);
           const deepest = Math.min(...partCorners(part).map(corner => skinDistance(surface, corner)));
           expect(deepest, part.id).toBeGreaterThan(-part.paddingMm - SLACK_MM);
         }
         // Only webbing gives: the straps and the belt.
-        expect(judged.filter(part => part.paddingMm > 0).map(part => part.id).sort()).toEqual(['chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt']);
+        expect(judged.filter(part => part.paddingMm > 0).map(part => part.id).sort()).toEqual(['chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'upper-straps', 'waist-belt']);
       });
     }
 

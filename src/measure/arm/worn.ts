@@ -108,6 +108,8 @@ function reachOf(itemId: string): { body: { z0: number; z1: number }; z0: number
   return { body, z0: Math.min(...slabs.map(slab => slab.z0)), z1: Math.max(...slabs.map(slab => slab.z1)) };
 }
 
+/** A soft cuff strap's webbing, mm thick. */
+const STRAP_MM = 1.5;
 /** How far webbing pulled snug presses into the skin under it, mm. */
 const WEBBING_GIVE_MM = 3;
 const strapPart = (id: string, name: string, strap: StrapRows, thickMm: number, labelAt: number): WornPart => {
@@ -126,28 +128,37 @@ const bandAngles = (edge: number) => Array.from({ length: AROUND + 1 }, (_, i) =
 /** The forearm's cuff, as the standard lays it out round the measured arm: the shell's inner face the liner's
  * thickness off the skin's oval, its outer face a wall further. A palm-side cuff is turned over about the arm's middle
  * line, as its part is placed (cuffPlacement). */
-function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, out: number): { mesh: WornMesh; side: (atMm: number, sign: number) => Vec; race: (atMm: number) => { mesh: WornMesh; side: (sign: number) => Vec; axis: Vec } } {
+function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, side: BodySide): {
+  mesh: WornMesh; straps: WornMesh | null; race: (atMm: number) => { mesh: WornMesh; outer: Vec; axis: Vec };
+} {
   const turned = layout.openOn === 'palm' ? -1 : 1;
   const place = (atMm: number, oval: Oval, direction: number, outMm: number): Vec => {
     const [u, v] = ovalPoint(oval, direction, outMm);
     return vec(new Vector3(atMm, turned * u, AXIS_HEIGHT_MM + turned * v).applyMatrix4(armFrame));
   };
-  const face = (outMm: number) => layout.stations.map(station => bandAngles(station.edge).map(direction => place(station.atMm, station.oval, direction, station.flareMm + outMm)));
+  // A side shell covers `shellSpanDeg` of the turn round the forearm, centred on the side away from the body: in the
+  // cuff's own frame that is along its width axis, which lies to the left or to the right with the wearer's side.
+  const lateral = side === 'left' ? 0 : Math.PI, rad = Math.PI / 180, span = (settings.shellSpanDeg ?? 360) * rad;
+  const centre = 1.5 * Math.PI + (settings.shellTurnDeg ?? 0) * rad;
+  const angles = (edge: number) => settings.shellSpanDeg === undefined ? bandAngles(edge) : Array.from({ length: AROUND + 1 }, (_, i) => centre - span / 2 + span * i / AROUND);
+  const face = (outMm: number) => layout.stations.map(station => angles(station.edge).map(direction => place(station.atMm, station.oval, direction, station.flareMm + outMm)));
   const middle = layout.stations[Math.floor(layout.stations.length / 2)]!;
   const onShell = middle.flareMm + settings.gapMm + settings.wallMm + FOREARM_RING.gapMm;
-  // The band's middle is at three quarters of a turn, opposite the opening: the back of the forearm for a palm-side
-  // opening, the palm for one along the back. The outer side is a quarter turn from there, at no turn or at half a turn,
-  // whichever the arm frame puts outward, and the races run from it toward the band's middle.
-  const outer = dotOf(minus(place(0, middle.oval, 0, 0), place(0, middle.oval, Math.PI, 0)), [0, out, 0]) >= 0 ? 0 : Math.PI;
-  const towardBand = outer === 0 ? -1 : 1, rad = Math.PI / 180;
-  const raceAngles = Array.from({ length: 13 }, (_, i) => outer + towardBand * (-FOREARM_RING.towardOpeningDeg + (FOREARM_RING.towardOpeningDeg + FOREARM_RING.towardBandDeg) * i / 12) * rad);
+  const raceAngles = Array.from({ length: 13 }, (_, i) => lateral + (-1 + 2 * i / 12) * FOREARM_RING.halfSpanDeg * rad);
   const raceFace = (atMm: number, outMm: number) => [-0.5, 0.5].map(off => raceAngles.map(direction => place(atMm + off * FOREARM_RING.widthMm, middle.oval, direction, outMm)));
+  // The soft straps go round the rest of the arm from one edge of the shell to the other, directly on the skin, through the
+  // shell's slots at its two edges.
+  const strapAngles = Array.from({ length: AROUND + 1 }, (_, i) => centre + span / 2 + (2 * Math.PI - span) * i / AROUND);
+  const strapFace = (outMm: number) => layout.straps.flatMap(strap => {
+    const here = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
+    return [-0.5, 0, 0.5].map(off => strapAngles.map(direction => place(strap.atMm + off * settings.strapWidthMm, here.oval, direction, here.flareMm + outMm)));
+  });
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
-    side: (atMm, sign) => place(atMm, middle.oval, sign > 0 ? 0 : Math.PI, settings.gapMm + settings.wallMm),
+    straps: layout.straps.length && settings.shellSpanDeg !== undefined ? shell(strapFace(0), strapFace(STRAP_MM)) : null,
     race: atMm => ({
       mesh: shell(raceFace(atMm, onShell), raceFace(atMm, onShell + FOREARM_RING.thickMm)),
-      side: sign => place(atMm, middle.oval, sign > 0 ? 0 : Math.PI, onShell + FOREARM_RING.thickMm),
+      outer: place(atMm, middle.oval, lateral, onShell + FOREARM_RING.thickMm),
       axis: vec(new Vector3(atMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame)),
     }),
   };
@@ -210,12 +221,14 @@ const EVERY_GROUP: GroupFilter = [''];
  * opening, its liner's thickness and its wall, and follows the body's skin, so that the picture shows it lying on the
  * arm it is drawn on.
  */
-function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout, settings: CuffSettings): { mesh: WornMesh; side: (atMm: number) => Vec; axis: Vec; up: Vec } | null {
+function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout, settings: CuffSettings): { mesh: WornMesh; straps: WornMesh | null; side: (atMm: number) => Vec; axis: Vec; up: Vec } | null {
   const joints = armJoints(wearer.posed, wearer.side), axis = unitOf(minus(joints.shoulder, joints.elbow));
   if (lengthOf(axis) < 0.5) return null;
   // Up when the arm is level, as the layout draws it; turned with the arm from there.
   const level = crossOf([0, 1, 0], axis), up = lengthOf(level) > 1e-6 ? unitOf(level) : Z, across = crossOf(up, axis);
   // A station between each two of the standard's, so the shell follows the skin's swell between them.
+  // The side of the band away from the body, where the upper bar's bracket takes hold: the place round each ring nearest that way.
+  const outside = dotOf(across, [0, outwardOf(wearer.side), 0]) >= 0 ? 0 : Math.PI, outsideDirection = outside;
   const stations = layout.stations.flatMap((station, i) => {
     const next = layout.stations[i + 1];
     return next ? [station, { atMm: (station.atMm + next.atMm) / 2, flareMm: (station.flareMm + next.flareMm) / 2, oval: station.oval, edge: (station.edge + next.edge) / 2 }] : [station];
@@ -250,17 +263,44 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
     let [first, last] = [under, under];
     while (first > 0 && reachOf(all[first - 1]!).free) first--;
     while (last < all.length - 1 && reachOf(all[last + 1]!).free) last++;
-    const round = all.map((_, i) => all[first]! + (all[last]! - all[first]!) * i / (all.length - 1));
+    // A side shell is centred on the side away from the body, whatever the skin does elsewhere.
+    const span = (settings.shellSpanDeg ?? 0) * Math.PI / 180;
+    const round = settings.shellSpanDeg === undefined ? all.map((_, i) => all[first]! + (all[last]! - all[first]!) * i / (all.length - 1))
+      : all.map((_, i) => outsideDirection - span / 2 + span * i / (all.length - 1));
     const inner = round.map(direction => reachOf(direction).reach);
     return { station, round, at: (i: number, outMm: number): Vec => out(round[i]!, inner[i]! - settings.gapMm + outMm) };
   });
   const face = (outMm: number) => rings.map(ring => ring.round.map((_, i) => ring.at(i, outMm)));
-  // The side of the band away from the body, where the upper bar's bracket takes hold: the place round each ring
-  // nearest that way.
-  const outside = dotOf(across, [0, outwardOf(wearer.side), 0]) >= 0 ? 0 : Math.PI;
+  // The soft straps go from each edge of the shell round the rest of the arm on the skin of the upper arm, each as far as
+  // the arm is clear of the chest: where the arm presses into the body they stop, and the two ends meet on the strap's
+  // own fastening there.
+  const strapPieces = (): { inner: Vec[][]; outer: Vec[][] }[] => settings.shellSpanDeg === undefined ? [] : layout.straps.flatMap(strap => {
+    const station = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
+    const own = skinRound(surface, [`upperarm.${wearer.side === 'left' ? 'L' : 'R'}`], plus(joints.elbow, times(axis, strap.atMm)), axis, across, up, NEAR_THE_ARM * station.oval.halfWidth);
+    const spanRad = settings.shellSpanDeg! * Math.PI / 180;
+    const direction = (i: number) => outsideDirection + spanRad / 2 + (2 * Math.PI - spanRad) * i / AROUND;
+    const rowAt = (off: number, outMm: number, clear?: boolean[]) => Array.from({ length: AROUND + 1 }, (_, i) => {
+      const centre = plus(joints.elbow, times(axis, strap.atMm + off * settings.strapWidthMm)), way = direction(i);
+      const radius = (own ? own.radius(way) : Math.hypot(...ovalPoint(station.oval, way))) + outMm;
+      return plus(centre, plus(times(across, radius * Math.cos(way)), times(up, radius * Math.sin(way))));
+    });
+    const clear = [-0.5, 0, 0.5].map(off => rowAt(off, 0).map(point => skinDistance(surface, point, SKIN_NEARBY_MM) > -(WEBBING_GIVE_MM - 1.5)))
+      .reduce((all, row) => all.map((ok, i) => ok && row[i]!));
+    let a = 0, b = AROUND;
+    while (a < AROUND && clear[a + 1]) a++;
+    while (b > 0 && clear[b - 1]) b--;
+    const runs = a >= b ? [[0, AROUND]] : [[0, a], [b, AROUND]];
+    return runs.filter(([from, to]) => to! - from! >= 1).map(([from, to]) => {
+      const rows = (outMm: number) => [-0.5, 0, 0.5].map(off => rowAt(off, outMm).slice(from, to! + 1));
+      return { inner: rows(0), outer: rows(STRAP_MM) };
+    });
+  });
+  const strapped = strapPieces().map(piece => shell(piece.inner, piece.outer));
+  const strapMesh: WornMesh | null = strapped.length ? strapped.reduce((all, mesh) => ({ positions: [...all.positions, ...mesh.positions], indices: [...all.indices, ...mesh.indices.map(index => index + all.positions.length / 3)] })) : null;
   const turned = (direction: number) => Math.abs(Math.atan2(Math.sin(direction - outside), Math.cos(direction - outside)));
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
+    straps: strapMesh,
     side: atMm => {
       const ring = rings.reduce((best, item) => Math.abs(item.station.atMm - atMm) < Math.abs(best.station.atMm - atMm) ? item : best);
       return ring.at(ring.round.reduce((best, direction, i) => turned(direction) < turned(ring.round[best]!) ? i : best, 0), settings.gapMm + settings.wallMm);
@@ -494,6 +534,9 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const cuffs: WornPart[] = [];
   const bracket = (from: Vec, a: Vec, b: Vec): WornMesh => tube([from, nearestOn(a, b, from)], 5, 8);
   const upper = upperCuffMesh(surface, wearer, design.upperCuff.layout, design.upperCuff.settings);
+  const strapPart = (id: string, name: string, on: WornPart['on'], at: Vec, mesh: WornMesh | null): WornPart[] => mesh ? [{
+    id, name, on, paddingMm: WEBBING_GIVE_MM, at, shapes: [{ color: COLORS.webbing, mesh }], label: { at },
+  }] : [];
   if (upper) {
     const { fromMm, toMm, stations } = design.upperCuff.layout, holds = [0.25, 0.75].map(share => upper.side(fromMm + (toMm - fromMm) * share));
     const middle = plus(armJoints(wearer.posed, side).elbow, times(upper.axis, (fromMm + toMm) / 2));
@@ -501,21 +544,22 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       id: 'upper-cuff', name: 'Upper arm cuff', on: 'body', paddingMm: 0, at: middle,
       shapes: [{ color: COLORS.printed, mesh: upper.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, shoulder, elbow) }))],
       label: { at: plus(middle, times(upper.up, stations[Math.floor(stations.length / 2)]!.oval.halfDepth)) },
-    });
+    }, ...strapPart('upper-straps', 'Upper arm cuff straps', 'body', middle, upper.straps));
   }
   const armFrame = wearer.armFrame;
   if (armFrame) {
-    const { layout: cuffLayout, settings } = design.forearmCuff, fore = forearmCuffMesh(cuffLayout, settings, armFrame, out);
+    const { layout: cuffLayout, settings } = design.forearmCuff, fore = forearmCuffMesh(cuffLayout, settings, armFrame, side);
     const middleMm = (cuffLayout.fromMm + cuffLayout.toMm) / 2, over = cuffLayout.stations[Math.floor(cuffLayout.stations.length / 2)]!.oval.halfDepth;
+    const foreMiddle = vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame));
     cuffs.push({
-      id: 'forearm-cuff', name: 'Forearm cuff', on: 'arm', paddingMm: 0, at: vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame)),
+      id: 'forearm-cuff', name: 'Forearm cuff', on: 'arm', paddingMm: 0, at: foreMiddle,
       shapes: [{ color: COLORS.printed, mesh: fore.mesh }],
       label: { at: vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM + over).applyMatrix4(armFrame)) },
-    });
+    }, ...strapPart('forearm-straps', 'Forearm cuff straps', 'arm', foreMiddle, fore.straps));
     // The bar takes hold of the cuff through the ring bearing's races, which turn round it: the cuff goes with the forearm as
     // the hand turns, the bar stays with the elbow's hinge. Its path is the races' axis, the cuff's own middle line.
     const races = FOREARM_RING.at.map(share => fore.race(cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share));
-    const holds = races.map(race => { const sides = [race.side(1), race.side(-1)]; return dotOf(minus(sides[0]!, sides[1]!), Y) >= 0 ? sides[0]! : sides[1]!; });
+    const holds = races.map(race => race.outer);
     cuffs.push({
       id: 'forearm-ring', name: 'Forearm ring bearing', on: 'arm', paddingMm: 0, at: races[0]!.axis, path: races.map(race => race.axis),
       shapes: [...races.map(race => ({ color: COLORS.hinge, mesh: race.mesh })), ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, elbow, hook) }))],

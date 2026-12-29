@@ -9,6 +9,7 @@ import { digest } from '../../precision/exports';
 import { editDocument } from '../../precision/documentFile';
 import { drawableReadings } from '../armShape';
 import { startingSettings, type CuffSettings } from '../cuff';
+import { forearmShelled } from './cuffs';
 import { handAssistSettingsOf } from '../hand/parts';
 import { trueSize, type SampleArm } from '../sample/arms';
 import { sampleReference } from '../sample/reference';
@@ -62,8 +63,9 @@ export const layoutDigest = (assembly: AssemblyDocument): string => digest(canon
   motors: assembly.instances.filter(instance => mountOf(instance)).map(instance => [instance.id, instance.reference, instance.metadata]),
 }));
 
-/** The cuff the standard makes: the forearm's own settings, open along the palm side where the hand assist's springs ride on its back. */
-const cuffOf = (reference: MeasuredReference, handEnd: HandEnd): CuffSettings => ({ ...startingSettings(reference), ...(handEnd === 'hand-standard' ? { openOn: 'palm' as const } : {}) });
+/** The cuff the standard makes: the forearm's own settings, open along the palm side where the hand assist's springs ride on
+ * its back, its hard shell on the outer side and soft straps round the rest. */
+const cuffOf = (reference: MeasuredReference, side: 'left' | 'right'): CuffSettings => forearmShelled(startingSettings(reference), side);
 
 /** What the machine is drawn from: the readings, the forearm's and the hand's lengths, the person's height and the safety factor.
  * The cuffs follow from the readings, and the hand end and the hand's breadth change nothing the drawing reads, so changing
@@ -90,7 +92,7 @@ export function inputsOf(assembly: AssemblyDocument, safetyFactor: number): ArmI
   const { measuredReference: reference, person } = assembly;
   if (!reference || !person) return null;
   const handEnd = handEndOf(assembly);
-  const base = { reference, person, handEnd, cuff: cuffOf(reference, handEnd), hand: handAssistSettingsOf(assembly), safetyFactor };
+  const base = { reference, person, handEnd, cuff: cuffOf(reference, person.side ?? 'left'), hand: handAssistSettingsOf(assembly), safetyFactor };
   const made = savedOf(assembly).made;
   const drawn = made && !lostPoint(assembly);
   const kept = drawn && (made.layout !== layoutDigest(assembly) || (made.key === machineKey(base) && made.drawing === MACHINE_DRAWING));

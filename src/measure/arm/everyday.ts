@@ -25,9 +25,9 @@ import type { Wearer } from './wearer';
  * elbow and not turned about its length, as the forearm's bar is behind its ring bearing, with what hangs on the bar's
  * end; `fore` the forearm turned as the hand is. */
 export type Carrier = 'trunk' | 'upper' | 'elbow' | 'fore';
-const ON_UPPER = new Set(['upper-cuff', 'upper-bar', 'elbow-hinge', 'elbow-pulley']);
+const ON_UPPER = new Set(['upper-cuff', 'upper-straps', 'upper-bar', 'elbow-hinge', 'elbow-pulley']);
 const ON_ELBOW = new Set(['forearm-bar', 'cable-anchor', 'forearm-ring', 'powered-grip']);
-const ON_FORE = new Set(['forearm-cuff', 'hand-assist', 'palm-hook']);
+const ON_FORE = new Set(['forearm-cuff', 'forearm-straps', 'hand-assist', 'palm-hook']);
 export const carrierOf = (id: string): Carrier => (ON_UPPER.has(id) ? 'upper' : ON_ELBOW.has(id) ? 'elbow' : ON_FORE.has(id) ? 'fore' : 'trunk');
 /** The cables that are pulled tight, re-run straight between their fittings in each pose. */
 const CABLES = ['elbow-cable', 'shoulder-cable'] as const;
@@ -39,7 +39,7 @@ const CABLE_RADIUS_MM = 2;
 const CABLE_REACH_MM = 40;
 /** What lies flat on the skin, and so is what a chair, a table or a bed meets first: the webbing, the back plate on its
  * pad, the cuffs and the hand assist on the arm. Anything else that reaches further is in the way. */
-export const FLAT = new Set(['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'waist-belt', 'stop-cable', 'back-plate', 'upper-cuff', 'forearm-cuff', 'hand-assist']);
+export const FLAT = new Set(['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'waist-belt', 'stop-cable', 'back-plate', 'upper-cuff', 'upper-straps', 'forearm-cuff', 'forearm-straps', 'hand-assist']);
 
 const groupIndex = (prefixes: readonly string[]) => new Set(BODY.groups.flatMap((group, i) => prefixes.some(name => group.name.startsWith(name)) ? [i] : []));
 const SUFFIX = { left: 'L', right: 'R' } as const;

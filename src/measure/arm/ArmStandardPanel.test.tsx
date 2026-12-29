@@ -121,7 +121,7 @@ describe('the arm assist standard panel', () => {
     const mass = within(within(panel()).getByRole('list', { name: 'Checks of mass and the lightest walls' })).getAllByRole('listitem')[0]!;
     expect(mass).toHaveTextContent(/^PassMass of the machine[\d.]+ lb against 11 lb\./);
     expect(mass.querySelector('details')).toHaveTextContent('with the 11 lb a wearable arm is held to');
-    fireEvent.click(step(8));
+    fireEvent.click(step(9));
     // The hand's skin checks fail at these fingers: their fix is the check's sentence, its pressure in mmHg and psi.
     const fix = within(panel()).getByRole('group', { name: 'What would make each failure pass' });
     expect(fix).toHaveTextContent(/mmHg \([\d.]+ psi\) on the skin under the middle ring/);
