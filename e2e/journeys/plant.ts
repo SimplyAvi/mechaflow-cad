@@ -744,5 +744,51 @@ export const plant: Journey = {
         await page.setViewportSize(size);
       },
     },
+    {
+      id: 'plant.next-step-limit',
+      title: 'With six stations stopped at once, the shift supervisor\'s next step grows to half the window and no further, its steps scrolling to the last one while its heading, the run button and the map stay in view, in a 1,440 px and a 1,000 px window',
+      run: async ({ page, expect }) => {
+        // Half the window is the most the next step may take, so the map keeps the rest however many steps wait. Six
+        // drills leave the supervisor twelve steps, an acknowledgement and a dispatch each, more than half the window holds.
+        const shift = page.getByRole('toolbar', { name: 'Shift' });
+        await shift.getByRole('button', { name: 'Restart the shift' }).click();
+        await page.getByRole('button', { name: 'Simulated crew on' }).click();
+        await actAs(page, 'Ken Ito, plant engineer');
+        await page.getByRole('tab', { name: 'Drills' }).click();
+        for (const failure of [
+          'Press line A: Five-press servo tandem line, main drive bearing failure',
+          'Press line B: Four-press servo tandem line, hydraulic overload trip',
+          'Hot stamping line: Roller hearth furnace, furnace burner trip',
+          'Press line C: Four-press servo tandem line, hydraulic overload trip',
+          'Underbody cell: 12 spot welding robots, worn electrode caps',
+          'Body side cell: 10 spot welding robots, worn electrode caps',
+        ]) {
+          await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: failure });
+          await panel(page).getByRole('button', { name: 'Start the drill' }).click();
+        }
+        await actAs(page, 'Dana Brooks, shift supervisor');
+        const heading = nextStep(page).getByRole('heading', { level: 2 });
+        await expect(heading).toHaveText('Next step · Shift supervisor · 12 waiting');
+        const first = nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Press line A' });
+        const last = nextStep(page).getByRole('group', { name: 'Send a technician to Body side cell (WO-0006)' }).getByRole('button', { name: 'Send Eva Lindqvist' });
+        const size = page.viewportSize()!;
+        for (const viewport of [size, { width: 1000, height: 800 }]) {
+          await page.setViewportSize(viewport);
+          const where = `${viewport.width} px window`;
+          expect((await nextStep(page).boundingBox())!.height, where).toBeLessThanOrEqual(viewport.height / 2);
+          expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `page height past the ${where}`).toBe(0);
+          await expect(page.getByRole('region', { name: 'Plant floor' }), where).toBeInViewport();
+          for (const part of [heading, first, nextStep(page).getByRole('button', { name: 'Run until something new needs someone' })]) {
+            await expect(part, where).toBeInViewport({ ratio: 1 });
+          }
+          await expect(last, where).not.toBeInViewport();
+          await last.scrollIntoViewIfNeeded();
+          await expect(last, where).toBeInViewport({ ratio: 1 });
+          await first.scrollIntoViewIfNeeded();
+        }
+        await page.setViewportSize(size);
+        await page.getByRole('button', { name: 'Simulated crew off' }).click();
+      },
+    },
   ],
 };

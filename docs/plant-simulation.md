@@ -360,7 +360,8 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - one station repaired by two technicians in turn, in the list of work orders and on its repair level: the second repair's work order waiting for the first repair under way, then the first waiting for the other technician's lock once its own is off, and for the other repair's test once its own is tested, with the overview giving the progress of the work order for the fault it names, with every line whole beside another station's stop in a 1,440 px and a 1,000 px window and a state under a minute old said as just now there and in the station's panel, then naming its work order once that fault is repaired;
   - what an administrator may not do;
   - a technician who comes to the screen just before the crew sends one, and keeps the job until they hand back;
-  - the shift supervisor's next step after acknowledging an alarm, with the outcome, every technician to send and the run button whole in a 1,440 px and a 1,000 px window.
+  - the shift supervisor's next step after acknowledging an alarm, with the outcome, every technician to send and the run button whole in a 1,440 px and a 1,000 px window;
+  - the shift supervisor's next step with six stations stopped at once, no taller than half a 1,440 px and a 1,000 px window, its list of steps scrolling to the last one while its heading, the run button and the map stay in view.
 - The `soap-plant` journey (`e2e/journeys/soap-plant.ts`) walks the dish soap plant's whole workflow once, from the app's start screen, in one shift that is never restarted. Its eight steps are:
   - `plant.machines`: the way in, what the screen is for, and a machine's data sheet and station;
   - `plant.runs`: the shift played and paused;
