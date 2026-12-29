@@ -154,7 +154,7 @@ function planned(...given: Parameters<typeof cuffPlan>): { made: ReturnType<type
   try { return { made: cuffPlan(...given), problem: '' }; } catch (cause) { return { made: null, problem: cause instanceof Error ? cause.message : String(cause) }; }
 }
 
-type Draft = { [K in Exclude<keyof CuffSettings, 'liner' | 'openingPercent' | 'openOn' | 'straps' | 'shellMaterialId' | 'shellSpanDeg'>]: number | null } & { openingPercent: string; openOn: CuffOpening; straps: string; liner: LinerKind; shellMaterialId: string };
+type Draft = { [K in Exclude<keyof CuffSettings, 'liner' | 'openingPercent' | 'openOn' | 'straps' | 'shellMaterialId' | 'shellSpanDeg' | 'shellTurnDeg'>]: number | null } & { openingPercent: string; openOn: CuffOpening; straps: string; liner: LinerKind; shellMaterialId: string };
 
 /** The accepted cuff's numbers, and remaking it from them. */
 function Numbers({ saved, reference, assembly, documents, units, locked, onUpdate, safetyFactor, shellKg }: {
