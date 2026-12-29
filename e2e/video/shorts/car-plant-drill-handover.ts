@@ -50,6 +50,8 @@ export const carPlantDrillHandover: Actions = {
       await say(page, 2);
       await bring(page, panel(page).getByRole('combobox', { name: 'Failure to drill' }));
       await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: drill });
+      // The picked failure wraps the list to two lines, so its second line would sit under the column's edge.
+      await bring(page, panel(page).getByRole('button', { name: 'Start the drill' }));
       await say(page, 3);
       await panel(page).getByRole('button', { name: 'Start the drill' }).click();
       await bring(page, station(page, booth));
