@@ -292,8 +292,8 @@ function cablesAcross(prep: Prepared, pose: EverydayPose, surface: BodySurface):
   return out;
 }
 
-/** How far the two halves of each of the device's joints come apart in a pose: the upper arm's bar from the frame's
- * pivot, the forearm's bar from the hinge on the upper arm's, and the ring bearing's races, along their axis, from the
+/** How far the two halves of each of the device's joints come apart in a pose: the top of the upper arm's bar from the
+ * frame's pivot, the forearm's bar from the hinge on the upper arm's, and the ring bearing's races, along their axis, from the
  * forearm cuff they turn round. One reading for each joint. */
 function jointsApart(prep: Prepared, pose: EverydayPose): Finding[] {
   const parts = prep.input.parts, path = (id: string) => parts.find(part => part.id === id)?.path;

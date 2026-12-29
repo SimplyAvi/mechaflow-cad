@@ -364,9 +364,9 @@ function cuffsStep(inputs: ArmInputs, forearm: ReturnType<typeof cuffKg>, upper:
       rows: [{ label: 'Forearm', cells: row(inputs.cuff, forearm.layout, forearm.kg) }, { label: 'Upper arm', cells: row(upperSet, upper.layout, upper.kg) }],
     }],
     why: [
-      'Each cuff is the forearm cuff tool’s own: a shell with a soft liner against the skin and straps, so a cable can pull without rubbing. The forearm’s is made to the measured forearm.',
+      'Each cuff is the forearm cuff tool’s own: a hard shell over the outer side of the arm with a soft liner against the skin and soft straps round the rest, so a cable can pull without rubbing. The forearm’s is made to the measured forearm.',
       'The upper arm is not measured. Its cuff is made to the forearm’s widest section scaled by an average adult’s ratio and held at that section along its length. A clinician replaces it with the real upper arm before anyone wears it.',
-      'Each cuff’s weight is its shell and liner as solid bands with the opening taken out and the vents left in: a ceiling, held as an allowance in the machine’s mass.',
+      'Each cuff’s weight is its shell and liner as solid bands with the opening taken out and the vents left in, and its soft straps: a ceiling, held as an allowance in the machine’s mass.',
     ],
   };
 }

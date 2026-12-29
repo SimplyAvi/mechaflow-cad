@@ -36,7 +36,7 @@ const SHOULDER_Z = 1431, HALF_SHOULDERS = 176;
 /** What the standard makes both cuffs with: a 3 mm liner under a 2.4 mm wall, the two ends flared 2 mm. */
 const LINER_MM = 3, WALL_MM = 2.4, FLARE_MM = 2;
 /** The cuffs' places: the forearm's from 15 to 195 mm from the wrist crease, the readings every sample arm has; the upper
- * arm's over the middle three fifths of a 326 mm upper arm, 65 to 261 mm from the elbow. */
+ * arm's from 30% to 85% of a 326 mm upper arm, 98 to 277 mm from the elbow. */
 const FOREARM_CUFF = [15, 195] as const, UPPER_CUFF = [98, 277] as const;
 /** The layout's pulleys and drums, mm across, as the standard's study has them. */
 const DIAMETERS = { 'shoulder-pulley': 110, 'elbow-pulley': 100, 'hinge-pulley': 40, 'guide-pulley': 40, 'elbow-drum': 50, 'shoulder-drum': 50 } as const;
