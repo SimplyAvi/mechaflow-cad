@@ -7,9 +7,9 @@ import * as shared from './shared';
 /* The second domain (decision D8): the same front door, part tree, proposal queue and report,
  * for a car that has to reach a speed. What can be screened says so; what cannot, says that. */
 
-const combustion = /combustion/i;
+export const combustion = /combustion/i;
 const electric = /electric/i;
-const sentence = 'A road car that reaches 240 km/h';
+export const sentence = 'A road car that reaches 240 km/h';
 const recorded: shared.Recorded[] = [
   ['Design type', 'Car', 'Inferred'],
   ['Top speed', '240 km/h', 'You said'],
@@ -285,20 +285,20 @@ const sourcing: Step = {
 const carSystems = ['Body and closures', 'Suspension and steering', 'Brakes', 'Wheels and tires', 'Engine', 'Clutch, gearbox and drive shafts',
   'Fuel system', 'Exhaust and emissions', 'Cooling and climate', 'Electrical system', 'Driver and service controls', 'Interior and safety', 'Fluids'];
 
-type CarLabStep = 'The car and its parts' | 'Engine' | 'Drag and top speed' | 'Fuel on drive cycles' | 'Drive it' | 'Service';
-const carLabStep = (lab: Locator, step: CarLabStep): Locator => lab.getByRole('navigation', { name: 'Car lab steps' }).getByRole('button', { name: step });
-const goToStep = async ({ expect }: StepContext, lab: Locator, step: CarLabStep): Promise<void> => {
+export type CarLabStep = 'The car and its parts' | 'Engine' | 'Drag and top speed' | 'Fuel on drive cycles' | 'Drive it' | 'Service';
+export const carLabStep = (lab: Locator, step: CarLabStep): Locator => lab.getByRole('navigation', { name: 'Car lab steps' }).getByRole('button', { name: step });
+export const goToStep = async ({ expect }: StepContext, lab: Locator, step: CarLabStep): Promise<void> => {
   await carLabStep(lab, step).click();
   await expect(carLabStep(lab, step)).toHaveAttribute('aria-current', 'step');
 };
 
 /** The car lab's tab among the open documents. */
-const labTab = (page: Page): Locator => page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: 'Car lab', exact: true });
+export const labTab = (page: Page): Locator => page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: 'Car lab', exact: true });
 /** Closes the car lab with its tab's close button. */
 const closeCarLab = (lab: Locator): Promise<void> => lab.page().getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: 'Close Car lab' }).click();
 
 /** The car lab opens at its first step. */
-const openCarLab = async ({ page, expect }: StepContext): Promise<Locator> => {
+export const openCarLab = async ({ page, expect }: StepContext): Promise<Locator> => {
   await shared.ribbonTab(page, 'Analyze');
   await shared.documentCommand(page, 'Car lab').click();
   const lab = page.getByRole('region', { name: 'Car lab' });
@@ -307,14 +307,14 @@ const openCarLab = async ({ page, expect }: StepContext): Promise<Locator> => {
 };
 
 /** The figures of a list of them, by label: the figure alone, without the note under it. */
-const figuresIn = (scope: Locator): Promise<Record<string, string>> => scope.locator('dt').evaluateAll(terms => Object.fromEntries(terms.map(term =>
+export const figuresIn = (scope: Locator): Promise<Record<string, string>> => scope.locator('dt').evaluateAll(terms => Object.fromEntries(terms.map(term =>
   [term.textContent!.trim(), term.nextElementSibling!.firstChild!.textContent!.trim()])));
 /** The numbers in a figure, in the order they read: "154 N·m at 4,750 rpm" is 154 and 4750. */
 const numbersIn = (shown: string): number[] => shown.replace(/,/g, '').match(/\d+(\.\d+)?/g)!.map(Number);
 const numberIn = (shown: string): number => numbersIn(shown)[0];
 
 type EngineView = 'Design sheet' | 'Cycle' | 'Curves and efficiency map';
-const engineView = (lab: Locator, view: EngineView): Locator => lab.getByRole('tablist', { name: 'Engine views' }).getByRole('tab', { name: view, exact: true });
+export const engineView = (lab: Locator, view: EngineView): Locator => lab.getByRole('tablist', { name: 'Engine views' }).getByRole('tab', { name: view, exact: true });
 /** A new car in the car lab, at the Engine step, on one of its views. */
 const openEngineView = async (context: StepContext, view: EngineView): Promise<Locator> => {
   await startCar(context);
@@ -326,7 +326,7 @@ const openEngineView = async (context: StepContext, view: EngineView): Promise<L
 };
 /** How long a card that needs the engine's map is waited for, in ms. The map is seconds of the page's own work, and how
  * many depends on the machine, where any other wait is given 10 s. */
-const MAP_WAIT_MS = 30_000;
+export const MAP_WAIT_MS = 30_000;
 const simulated = async ({ expect }: StepContext, card: Locator): Promise<void> => {
   await expect(card.getByText('simulated', { exact: true })).toBeVisible();
 };
@@ -334,16 +334,16 @@ const simulated = async ({ expect }: StepContext, card: Locator): Promise<void> 
 interface ScreenLine { system: string; number: string; name: string; quantity: number; lineKg: number; material: string; process: string; source: string }
 
 type TableView = 'Structured' | 'Flattened';
-const tableView = (lab: Locator, view: TableView): Locator => lab.getByRole('group', { name: 'Table view' }).getByRole('button', { name: view, exact: true });
+export const tableView = (lab: Locator, view: TableView): Locator => lab.getByRole('group', { name: 'Table view' }).getByRole('button', { name: view, exact: true });
 /** The search of the parts list. Its description is the line under it that says how many lines are left and in what order. */
-const partSearch = (lab: Locator): Locator => lab.getByRole('searchbox', { name: 'Find a part, number or material' });
-const allParts = (lab: Locator): Locator => lab.getByRole('table', { name: 'All parts', exact: true });
-const partsOf = (lab: Locator, system: string): Locator => lab.getByRole('table', { name: `Parts of ${system}`, exact: true });
+export const partSearch = (lab: Locator): Locator => lab.getByRole('searchbox', { name: 'Find a part, number or material' });
+export const allParts = (lab: Locator): Locator => lab.getByRole('table', { name: 'All parts', exact: true });
+export const partsOf = (lab: Locator, system: string): Locator => lab.getByRole('table', { name: `Parts of ${system}`, exact: true });
 /** The rows of a parts table that are lines: each has cells, where the header row and an assembly's heading have none. */
-const lineRows = (table: Locator): Locator => table.getByRole('row').filter({ has: table.page().getByRole('cell') });
+export const lineRows = (table: Locator): Locator => table.getByRole('row').filter({ has: table.page().getByRole('cell') });
 
 /** The lines of the Flattened view as they read on screen, in the order shown. */
-const flattenedLines = async (lab: Locator): Promise<ScreenLine[]> => {
+export const flattenedLines = async (lab: Locator): Promise<ScreenLine[]> => {
   const rows = await allParts(lab).locator('tbody tr').evaluateAll(found => found.map(row => [...row.children].map(cell => (cell as HTMLElement).innerText.trim())));
   return rows.map(cells => ({ number: cells[0], name: cells[1].split('\n')[0], system: cells[2], quantity: Number(cells[3]), lineKg: Number(cells[5].replace(/,/g, '')),
     material: cells[6], process: cells[7], source: cells[8] }));
@@ -358,7 +358,7 @@ const screenLines = async (lab: Locator): Promise<ScreenLine[]> => {
 interface SystemRow { name: string; lines: number; pieces: number; massKg: number }
 const systemRows = (lab: Locator): Locator => lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: false })
   .or(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true }));
-const systemRow = (lab: Locator, system: string): Locator => systemRows(lab).filter({ hasText: new RegExp(`^${system}`) });
+export const systemRow = (lab: Locator, system: string): Locator => systemRows(lab).filter({ hasText: new RegExp(`^${system}`) });
 /** The systems of the Structured view as their rows read with no search typed: a name, its lines and pieces, and its mass. */
 const structuredSystems = (lab: Locator): Promise<SystemRow[]> => systemRows(lab).evaluateAll(found => found.map((row) => {
   const [name, counts, mass] = (row as HTMLElement).innerText.split('\n').map(text => text.trim()).filter(Boolean);
@@ -625,7 +625,7 @@ const partsSearch: Step = {
   },
 };
 
-const carModel = (lab: Locator): Locator => lab.getByRole('region', { name: 'Model', exact: true });
+export const carModel = (lab: Locator): Locator => lab.getByRole('region', { name: 'Model', exact: true });
 /** The blues the model draws the lit system's faces in: its top, its side and its end (carLab.css). */
 const LIT_FILLS = ['rgb(106, 171, 241)', 'rgb(34, 95, 159)', 'rgb(23, 79, 138)'];
 /** The system the model draws lit, with how many of its faces are in a lit blue and how many faces of anything else are.
@@ -1223,8 +1223,8 @@ const engineCycle: Step = {
  * 6th gear to regear. The figures these steps expect are worked out in their comments from data/cars/mf1.json and the
  * method and sources in docs/car-figures.md. */
 
-const dragCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Drag build-up', exact: true });
-const gearCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Power in each gear', exact: true });
+export const dragCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Drag build-up', exact: true });
+export const gearCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Power in each gear', exact: true });
 /** The car lab of the car on the page, at its Drag and top speed step. */
 const openDragStep = async (context: StepContext): Promise<Locator> => {
   const lab = await openCarLab(context);
@@ -1484,11 +1484,11 @@ const topSpeed: Step = {
 /* Fuel on drive cycles. */
 
 type CycleName = 'WLTC class 3b' | 'EPA city (UDDS)' | 'EPA highway (HWFET)';
-const cycleButton = (lab: Locator, name: CycleName): Locator =>
+export const cycleButton = (lab: Locator, name: CycleName): Locator =>
   lab.getByRole('group', { name: 'Drive cycle' }).getByRole('button', { name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`) });
-const traceCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Speed and fuel over the cycle', exact: true });
-const cycleMapCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Where the cycle runs the engine', exact: true });
-const fuelFigures = (lab: Locator, name: CycleName): Locator => lab.locator(`dl[aria-label="Fuel on the ${name}"]`);
+export const traceCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Speed and fuel over the cycle', exact: true });
+export const cycleMapCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Where the cycle runs the engine', exact: true });
+export const fuelFigures = (lab: Locator, name: CycleName): Locator => lab.locator(`dl[aria-label="Fuel on the ${name}"]`);
 /** The note under each figure of a list, by label: "43.6 mpg" under "5.4 L/100 km". */
 const notesIn = (scope: Locator): Promise<Record<string, string>> => scope.locator('dt').evaluateAll(terms => Object.fromEntries(terms.map(term =>
   [term.textContent!.trim(), term.nextElementSibling!.querySelector('span')?.textContent?.trim() ?? ''])));
@@ -1880,28 +1880,28 @@ export const vehicle: Journey = {
 
 /* Driving the car from the Drive it step. */
 
-const cluster = (lab: Locator): Locator => lab.getByRole('region', { name: 'Instrument cluster' });
+export const cluster = (lab: Locator): Locator => lab.getByRole('region', { name: 'Instrument cluster' });
 /** The cluster's readout by its terms: speed, cruise control, gear, engine speed, fuel use now and coolant. */
 const readout = (lab: Locator): Promise<Record<string, string>> => lab.locator('dl[aria-label="Cluster readout"] > div').evaluateAll(items =>
   Object.fromEntries(items.map(item => [item.querySelector('dt')!.textContent!.trim(), item.querySelector('dd')!.textContent!.trim()])));
-const reading = async (lab: Locator, term: string): Promise<string> => (await readout(lab))[term]!;
+export const reading = async (lab: Locator, term: string): Promise<string> => (await readout(lab))[term]!;
 /** The speed the cluster reads, in its own unit. */
 const speedOf = async (lab: Locator): Promise<number> => numberIn(await reading(lab, 'Speed'));
 /** The lights on the cluster that are on or flashing, each as "Oil pressure, on". */
-const litLights = async (lab: Locator): Promise<string[]> => (await lab.getByRole('list', { name: 'Lights on the cluster' }).getByRole('listitem').allTextContents())
+export const litLights = async (lab: Locator): Promise<string[]> => (await lab.getByRole('list', { name: 'Lights on the cluster' }).getByRole('listitem').allTextContents())
   .filter(text => !text.endsWith(', off'));
-const pedal = (lab: Locator, name: 'Clutch' | 'Brake' | 'Accelerator'): Locator => lab.getByRole('slider', { name });
+export const pedal = (lab: Locator, name: 'Clutch' | 'Brake' | 'Accelerator'): Locator => lab.getByRole('slider', { name });
 const gearButton = (lab: Locator, name: string): Locator => lab.getByRole('group', { name: 'Gear lever' }).getByRole('button', { name, exact: true });
-const cruiseButton = (lab: Locator, name: 'CRUISE' | 'SET −' | 'RES +' | 'CANCEL'): Locator => lab.getByRole('group', { name: 'Cruise control' }).getByRole('button', { name, exact: true });
-const clockButton = (lab: Locator, name: 'Paused' | 'Real time' | '10×' | '60×'): Locator => lab.getByRole('group', { name: 'Clock' }).getByRole('button', { name, exact: true });
-const faultButton = (lab: Locator, name: RegExp): Locator => lab.getByRole('region', { name: 'Inject a fault' }).getByRole('button', { name });
-const controllerLog = (lab: Locator): Locator => lab.getByRole('log', { name: 'What the engine controller did' }).getByRole('listitem');
-const storedCodes = (lab: Locator): Locator => lab.getByRole('list', { name: 'Stored trouble codes' }).getByRole('listitem');
+export const cruiseButton = (lab: Locator, name: 'CRUISE' | 'SET −' | 'RES +' | 'CANCEL'): Locator => lab.getByRole('group', { name: 'Cruise control' }).getByRole('button', { name, exact: true });
+export const clockButton = (lab: Locator, name: 'Paused' | 'Real time' | '10×' | '60×'): Locator => lab.getByRole('group', { name: 'Clock' }).getByRole('button', { name, exact: true });
+export const faultButton = (lab: Locator, name: RegExp): Locator => lab.getByRole('region', { name: 'Inject a fault' }).getByRole('button', { name });
+export const controllerLog = (lab: Locator): Locator => lab.getByRole('log', { name: 'What the engine controller did' }).getByRole('listitem');
+export const storedCodes = (lab: Locator): Locator => lab.getByRole('list', { name: 'Stored trouble codes' }).getByRole('listitem');
 /** What a refused move says beside the controls. */
 const controlsNotice = (lab: Locator): Locator => lab.getByRole('region', { name: 'Controls' }).getByRole('status');
-const going = (lab: Locator): Locator => lab.locator('.car-lab-going');
+export const going = (lab: Locator): Locator => lab.locator('.car-lab-going');
 /** How long a drive's clock is given to reach a state, in ms: seconds of simulated driving at 60 times real time, or a few at 10 times. */
-const DRIVE_WAIT_MS = 15_000;
+export const DRIVE_WAIT_MS = 15_000;
 
 /** A new car's lab open at the Drive it step, the drive cruising once the engine's map is in. */
 const openDrive = async (context: StepContext): Promise<Locator> => {
@@ -2252,11 +2252,11 @@ const driveNarrow: Step = {
 /* Servicing the car from the Service step, which reads the drive of the Drive it step. */
 
 const troubleCodes = (lab: Locator): Locator => lab.getByRole('region', { name: 'Trouble codes', exact: true });
-const codesRead = (lab: Locator): Locator => lab.getByRole('list', { name: 'Trouble codes read' }).getByRole('listitem');
+export const codesRead = (lab: Locator): Locator => lab.getByRole('list', { name: 'Trouble codes read' }).getByRole('listitem');
 const controllerStatus = (lab: Locator): Promise<Record<string, string>> => figuresIn(lab.locator('dl[aria-label="Engine controller status"]'));
-const freezeFrame = (lab: Locator): Locator => lab.locator('dl[aria-label="Freeze frame"]');
-const clearCodes = (lab: Locator): Locator => troubleCodes(lab).getByRole('button', { name: 'Clear codes' });
-const clearedNote = (lab: Locator): Locator => troubleCodes(lab).getByRole('status');
+export const freezeFrame = (lab: Locator): Locator => lab.locator('dl[aria-label="Freeze frame"]');
+export const clearCodes = (lab: Locator): Locator => troubleCodes(lab).getByRole('button', { name: 'Clear codes' });
+export const clearedNote = (lab: Locator): Locator => troubleCodes(lab).getByRole('status');
 const liveData = (lab: Locator): Locator => lab.getByRole('region', { name: 'Live data', exact: true });
 /** The scan tool's live data by name, the standard and the maker's own together: the figure alone, without its note. */
 const liveFigures = async (lab: Locator): Promise<Record<string, string>> => ({
@@ -2264,10 +2264,10 @@ const liveFigures = async (lab: Locator): Promise<Record<string, string>> => ({
   ...await figuresIn(lab.locator('dl[aria-label="The maker’s live data"]')),
 });
 const live = async (lab: Locator, name: string): Promise<string> => (await liveFigures(lab))[name]!;
-const schedule = (lab: Locator): Locator => lab.getByRole('region', { name: 'Maintenance schedule', exact: true });
-const odometer = (lab: Locator): Locator => schedule(lab).getByRole('slider', { name: /^Odometer/ });
+export const schedule = (lab: Locator): Locator => lab.getByRole('region', { name: 'Maintenance schedule', exact: true });
+export const odometer = (lab: Locator): Locator => schedule(lab).getByRole('slider', { name: /^Odometer/ });
 /** The next visit's figures by name, each as "45,000 km — in 5,000 km": the figure, then its note when it has one. */
-const nextVisit = (lab: Locator): Promise<Record<string, string>> => lab.locator('dl[aria-label="Next service visit"] > div').evaluateAll(items =>
+export const nextVisit = (lab: Locator): Promise<Record<string, string>> => lab.locator('dl[aria-label="Next service visit"] > div').evaluateAll(items =>
   Object.fromEntries(items.map(item => {
     const figure = item.querySelector('dd')!;
     const note = figure.querySelector('span')?.textContent?.trim();
@@ -2620,15 +2620,15 @@ export const carService: Journey = {
  * status bar, and Try this items that tick themselves once what they ask is done, built from the approved design for
  * the lab's tab and guide. */
 
-const documentStrip = (page: Page): Locator => page.getByRole('navigation', { name: 'Open documents' });
+export const documentStrip = (page: Page): Locator => page.getByRole('navigation', { name: 'Open documents' });
 /** The tab of the car the steps start, named from the sentence it was asked with. */
 const carTab = (page: Page): Locator => documentStrip(page).getByRole('button', { name: /^Road car\b.*, Assembly/ });
-const ribbonTabs = (page: Page): Locator => page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('tab');
+export const ribbonTabs = (page: Page): Locator => page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('tab');
 const workspace = (page: Page): Locator => page.getByRole('main', { name: '3D workspace' });
 /** The lab's line in the status bar, an item at a time, shown or not. */
-const labLine = (page: Page): Locator => page.getByRole('contentinfo').locator('.car-lab-status-line > span');
-const tryList = (lab: Locator): Locator => lab.getByRole('complementary', { name: 'Try this' });
-const tryItems = (lab: Locator): Locator => tryList(lab).getByRole('listitem');
+export const labLine = (page: Page): Locator => page.getByRole('contentinfo').locator('.car-lab-status-line > span');
+export const tryList = (lab: Locator): Locator => lab.getByRole('complementary', { name: 'Try this' });
+export const tryItems = (lab: Locator): Locator => tryList(lab).getByRole('listitem');
 /** Text as a regular expression that matches it alone. */
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** What a Try this item says, without its number or the word Done a screen reader hears once it is ticked. */
@@ -2637,7 +2637,7 @@ const trySays = async (lab: Locator, position: number): Promise<string> =>
 
 /** Each Try this item of the step shown is ticked or not, in the order listed: a ticked item reads Done to a screen
  * reader and shows a check mark where its number was, and the list and the status line count them. */
-const expectTicked = async ({ page, expect }: StepContext, lab: Locator, expected: boolean[]): Promise<void> => {
+export const expectTicked = async ({ page, expect }: StepContext, lab: Locator, expected: boolean[]): Promise<void> => {
   const items = tryItems(lab);
   await expect(items).toHaveCount(expected.length);
   await expect.poll(async () => (await items.allTextContents()).map(text => text.endsWith(' Done.'))).toEqual(expected);

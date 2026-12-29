@@ -840,5 +840,227 @@
         "expected": "The Shift log tab is open with Owen Clarke handed the shift over at the top, Owen Clarke approved the restart of P-361 feed to the filler further down, and the seed field beside Same seed, same shift."
       }
     ]
+  },
+  "car-lab-parts": {
+    "cover": { "step": "car-parts-engine", "line": "The car lab opens in a tab of its own, and step one's five Try this items each tick themselves as they're done." },
+    "steps": [
+      {
+        "id": "car-parts-open",
+        "title": "The car lab, in its own tab",
+        "narration": "This series walks the MF-1 car lab, a step a video, doing each of its Try this items in turn. Every figure in it comes from a simulation, and nothing's been built or measured. A new design starts from one sentence, a road car that reaches 240 kilometres an hour, and it's a combustion car. Car lab, on the Analyze tab, opens the lab in a document tab of its own, beside the design's. The rail on the left lists six steps, and this video takes the first, the car and its parts.",
+        "expected": "Car lab opens from a new combustion car's Analyze tab in a document tab of its own beside the design's, with the Car lab ribbon tab alone, at step 1 of 6, The car and its parts, with six steps on the rail and Try this: 0 of 5 done in the status bar."
+      },
+      {
+        "id": "car-parts-guide",
+        "title": "What the lab says",
+        "narration": "Each step says what's going on in one line, with the figures the design gives. Here, the parts list adds up 251 lines and 517 pieces to a curb mass of 1,171 kilograms, 79.2 under budget. Beside it, the Try this list asks for five things, and each one ticks itself once the lab sees it done. The status bar counts them too, none of five so far.",
+        "expected": "What is going on reads the parts list adds up 251 lines, 517 pieces, to a 1,171 kg curb mass, 79.2 kg under the 1,250 kg budget; the Try this list reads 0 of 5 done."
+      },
+      {
+        "id": "car-parts-decision",
+        "title": "A design decision",
+        "narration": "The first item asks to open a design decision. Under the parts list, each decision says what was chosen and why, and what else was weighed. The engine's a 1.6 litre four cylinder, naturally aspirated, with port fuel injection. It was picked because a cycle simulation of it can be checked honestly, without a turbocharger map or a fuel spray model. Opened, the first item ticks itself, one of five.",
+        "expected": "Engine type, opened under Design decisions, reads A 1.6 liter naturally aspirated four-cylinder with port fuel injection, why a cycle simulation of it can be checked honestly without a turbocharger map or a fuel spray model, and also weighed 1.0 liter turbocharged three-cylinder, 1.5 liter turbocharged direct injection and Gasoline-electric hybrid; the first Try this item is ticked."
+      },
+      {
+        "id": "car-parts-engine",
+        "title": "A line of the engine",
+        "narration": "The second item asks for a line of the Engine system. Engine opens to its 76 lines, each a part with its number, its material and how it's made. Picking one lights the engine in the model, a see-through sketch of the car. That's two items ticked, and step one counts as done, on the rail and in the status bar.",
+        "expected": "Engine is expanded with 76 lines; a line of it picked lights Engine in the model, named The MF-1 as a see-through sketch, with Engine lit; two Try this items are ticked, step 1 reads done on the rail and the status bar reads 1 of 6 steps done."
+      },
+      {
+        "id": "car-parts-heaviest",
+        "title": "The heaviest line",
+        "narration": "The third item asks for the heaviest line. Flattened shows every line in one table, without the systems. Sorted by line mass, the body side outer panel comes first, at 56 kilograms, and the third item ticks.",
+        "expected": "Flattened sorted by Line (kg), descending, lists Body side outer panel first at 56 kg; three Try this items are ticked."
+      },
+      {
+        "id": "car-parts-search",
+        "title": "A search",
+        "narration": "The fourth item asks for a search, and aluminum's in part names and materials alike. Typed whole, it leaves 19 lines, and the fourth item ticks.",
+        "expected": "The search aluminum leaves 19 lines; four Try this items are ticked."
+      },
+      {
+        "id": "car-parts-download",
+        "title": "The list as a file",
+        "narration": "The last item asks for the list as a file, and Download CSV saves all 251 lines. Parts CSV on the Car lab ribbon tab saves the very same file, and there's JSON too. That's five of five, and the next video moves on to the engine.",
+        "expected": "Download CSV saves mf-1-v1-parts.csv with 251 lines; all five Try this items are ticked and the status bar reads Try this: 5 of 5 done."
+      }
+    ]
+  },
+  "car-lab-engine": {
+    "cover": { "step": "car-engine-best", "line": "The engine's three views, from its camshafts to its best point on the efficiency map, each Try this item done in turn." },
+    "steps": [
+      {
+        "id": "car-engine-open",
+        "title": "The engine step",
+        "narration": "A new combustion car opens its lab again, and step two on the rail is the engine, the MF16. Its design sheet lists the figures it's designed to, and works out the rest from them. Four cylinders of 79 millimetre bore and 81.5 millimetre stroke make 1,598 cubic centimetres. The engine has three views, each with a Try this list of its own, and this one has two items.",
+        "expected": "Step 2 of 6, Engine, is open on its Design sheet; What is going on reads 4 cylinders of 79 mm bore and 81.5 mm stroke make 1,598 cm³; the status bar reads Try this: 0 of 2 done."
+      },
+      {
+        "id": "car-engine-intake",
+        "title": "The intake cam",
+        "narration": "The valve timing dial shows how long each valve opens, and the overlap round top dead centre, where both are open. The first item slides the intake cam advance to 50 degrees, the furthest it turns. The overlap grows from 10 to 60 degrees, and the item ticks.",
+        "expected": "Intake cam advance reads 50°, the dial's overlap reads 60°, and the first Try this item, the overlap grows from 10° to 60°, is ticked."
+      },
+      {
+        "id": "car-engine-exhaust",
+        "title": "Both camshafts their furthest",
+        "narration": "The second item retards the exhaust cam its furthest as well, by 40 degrees. With both turned, the overlap's 100 degrees, and both items are ticked. The controller sets them by engine speed, at 2,500 rpm to 35 degrees of overlap, keeping some burned gas in the cylinder.",
+        "expected": "Exhaust cam retard reads 40°, the overlap reads 100°, both Try this items are ticked, and the note reads at 2,500 rpm the intake camshaft is advanced 20° and the exhaust camshaft retarded 5°, 35° of overlap."
+      },
+      {
+        "id": "car-engine-idle",
+        "title": "Idle on the cycle",
+        "narration": "The Cycle view follows one cylinder through its four strokes, at the speed and load you set. Its first item slides to idle, 750 rpm, at the lightest load, 10 percent. There, pumping air past the nearly shut throttle takes 12.9 percent of the fuel's energy, and only 11.6 percent reaches the crankshaft. Most of the rest goes into the coolant.",
+        "expected": "The Cycle view reads 750 rpm at 10 % of full-load torque; Where the fuel's energy goes gives Pumping 12.9 %, Crankshaft 11.6 % and Coolant 46.4 %; the first Try this item is ticked."
+      },
+      {
+        "id": "car-engine-full",
+        "title": "Full load",
+        "narration": "The second item slides to 2,500 rpm and full load. With the throttle wide open, pumping falls to almost nothing, and the crankshaft's share rises to 35.1 percent. The knock limit holds the spark back six degrees from its best timing.",
+        "expected": "The Cycle view reads 2,500 rpm at 100 % load: Crankshaft 35.1 %, Pumping 0.4 %, manifold pressure 0.987 bar and the spark held back 6° from its best timing by the knock limit; both Try this items are ticked."
+      },
+      {
+        "id": "car-engine-peak",
+        "title": "The torque peak",
+        "narration": "Curves and efficiency map shows the simulated engine at full throttle, and at every throttle opening. Its first item moves the reading along the torque curve to its peak, at 4,750 rpm. That's 154 newton metres, beside a target of 155 near 4,000.",
+        "expected": "The reading is at 4,750 rpm and 154 N·m; Peaks beside their targets reads 154 N·m at 4,750 rpm, the target 155 N·m near 4,000 rpm; the first of three Try this items is ticked."
+      },
+      {
+        "id": "car-engine-best",
+        "title": "The best point",
+        "narration": "On the map, darker means less fuel for each kilowatt hour of work. Moving the point to 2,500 rpm, then up to the full-load line, lands it in the darkest band. That's 35.1 percent efficiency, the engine's best, just short of its 36 percent target. Two items are ticked, and the engine step's done.",
+        "expected": "The operating point reads 2,500 rpm, 135 N·m on the full-load line and 35.1 % brake efficiency, against a target of 36 %; two of three Try this items are ticked, Engine reads done and the status bar reads 1 of 6 steps done."
+      },
+      {
+        "id": "car-engine-cruise",
+        "title": "Steady cruising",
+        "narration": "The last item moves the point back to 2,000 rpm and 50 newton metres, like steady cruising. Efficiency falls to 28.2 percent, so each kilowatt hour takes 309 grams of fuel, against 248 at the best point. All three items are ticked, and the next video takes the car's drag.",
+        "expected": "The operating point reads 2,000 rpm, 50 N·m, 28.2 % brake efficiency and 309 g/kWh; all three Try this items are ticked."
+      }
+    ]
+  },
+  "car-lab-drag": {
+    "cover": { "step": "car-drag-largest", "line": "The drag coefficient built up from the body's shape, the roof spoiler tilted up, and sixth gear regeared against the top speed." },
+    "steps": [
+      {
+        "id": "car-drag-open",
+        "title": "The drag step",
+        "narration": "A new combustion car opens its lab again, and step three is drag and top speed. The drag coefficient's built up from the form of each part of the body. Each gear's power at the wheels is then set against the power the road takes. Built up, the MF-1's drag coefficient is 0.304, against a target of 0.29.",
+        "expected": "Step 3 of 6, Drag and top speed, is open with its gear chart simulated; Drag coefficient beside its target reads 0.304 built up, the target 0.29; the status bar reads Try this: 0 of 3 done."
+      },
+      {
+        "id": "car-drag-largest",
+        "title": "The largest share",
+        "narration": "The first item asks to point at the largest share. Wheels and arches gives 0.0897 of the 0.3039 total, 30 percent of the car's drag. The fenders don't cover the wheels' sides, so the front pair and the rear pair each add 0.0449. It's a screening estimate, good to about seven percent, and nothing was measured in a wind tunnel.",
+        "expected": "Wheels and arches is picked, 0.0897, 30 % of the car's, its front and rear wheels each Fender doesn't cover side; the build-up totals 0.3039, a screening estimate good to about 7 %; the first Try this item is ticked."
+      },
+      {
+        "id": "car-drag-spoiler",
+        "title": "The roof spoiler",
+        "narration": "The second item tilts the roof spoiler up its furthest, 15 degrees. The drag coefficient goes from 0.304 to 0.341, and the top speed from 211 to 203 kilometres an hour. The spoiler's effect is an estimate, from a study of a roof spoiler on a simplified hatchback. Back in line with the roof, the car reads as designed again.",
+        "expected": "Tilted up 15°, the car's drag reads 0.341 and the top speed 203 km/h in 5th, and the second Try this item is ticked; back in line with the roof it reads 0.304 and 211 km/h in 5th, 201 km/h in 6th."
+      },
+      {
+        "id": "car-drag-sixth",
+        "title": "Sixth gear",
+        "narration": "The top speed's 211 kilometres an hour in fifth, where that gear's curve crosses the road's. Sixth is an overdrive, so its curve crosses lower, at 201. The last item slides the sixth gear ratio to 0.60, its tallest. At 120 kilometres an hour, the engine now turns 2,501 rpm instead of 2,876, and sixth tops out at 184. All three items are ticked, and the step's done.",
+        "expected": "6th gear ratio reads 0.60 to 1; Top speed and 6th gear reads 211 km/h in 5th, 184 km/h in 6th and 2,501 rpm at 120 km/h in 6th; all three Try this items are ticked and Drag and top speed reads done."
+      }
+    ]
+  },
+  "car-lab-fuel": {
+    "cover": { "step": "car-fuel-shift", "line": "The car driven over the WLTC and both EPA cycles a second at a time, and a later gear shift that costs fuel." },
+    "steps": [
+      {
+        "id": "car-fuel-open",
+        "title": "The fuel step",
+        "narration": "A new combustion car opens its lab again, and step four drives it over three standard test cycles. Each second, the gear follows the UN rule test drivers use, and the force at the wheels comes from the drag step. The fuel each second takes is read from the engine's map. On the WLTC, the worldwide light vehicle test cycle, the MF-1 takes 5.4 litres per hundred kilometres.",
+        "expected": "Step 4 of 6, Fuel on drive cycles, is open with the cycles simulated; What is going on names the UN rule test drivers use; Fuel on the WLTC class 3b reads 5.4 L/100 km; the status bar reads Try this: 0 of 3 done."
+      },
+      {
+        "id": "car-fuel-read",
+        "title": "One second of the cycle",
+        "narration": "The reading starts at the WLTC's peak, 1,724 seconds in, at 131 kilometres an hour in sixth. There the engine turns 3,146 rpm and burns 8.69 litres an hour. Dragging back along the speed chart reads any other second, and the first item ticks. At 1,200 seconds, in the high phase, the car's doing 86.6 in sixth, and burns 5.04 litres an hour.",
+        "expected": "The second being read moves from 1,724 s, 131 km/h in 6th at 3,146 rpm burning 8.69 L/h, to 1,200 s in the High phase, 86.6 km/h in 6th at 2,075 rpm burning 5.04 L/h; the first Try this item is ticked."
+      },
+      {
+        "id": "car-fuel-epa",
+        "title": "The EPA cycles",
+        "narration": "The WLTC takes 5.4 litres per hundred kilometres, 122 grams of carbon dioxide a kilometre, and 928 kilometres on a full tank. The second item drives the American cycles, EPA city and then EPA highway. City takes 5.3 and highway 4.3, so 4.9 combined, and with all three cycles driven, the step's done.",
+        "expected": "EPA city (UDDS) reads 5.3 L/100 km and EPA highway (HWFET) 4.3 L/100 km beside the WLTC's 5.4; the second Try this item, with 4.9 L/100 km combined, is ticked and Fuel on drive cycles reads done."
+      },
+      {
+        "id": "car-fuel-shift",
+        "title": "A later shift",
+        "narration": "Back on the WLTC, the map shows where the cycle runs the engine, a dot for each second it drives the wheels. The test rule lets the car shift up from 1,438 rpm, and the engine's efficiency over the cycle is 27.4 percent. The last item moves the dashed shift-up line to 2,500 rpm, and the dots move right. Efficiency falls to 24.4 percent, and the WLTC now takes 6.2 litres per hundred kilometres. That's every item of step four, and the next video drives the car.",
+        "expected": "Back on the WLTC class 3b, Shift up from moves from 1,438 rpm and 27.4 % engine efficiency to 2,500 rpm and 24.4 %; Fuel on the WLTC reads 6.2 L/100 km, 140 g/km and 809 km; all three Try this items are ticked."
+      }
+    ]
+  },
+  "car-lab-drive": {
+    "cover": { "step": "car-drive-overheat", "line": "Cruise control cancelled and resumed, an automatic run taken over, and an overheating engine's warnings, then its repair." },
+    "steps": [
+      {
+        "id": "car-drive-open",
+        "title": "At the wheel",
+        "narration": "A new combustion car opens its lab again, and step five puts you at the wheel. The drive starts on cruise control, holding 100 kilometres an hour in sixth at about 2,400 rpm. Under the cluster are the pedals, the gear lever and the cruise buttons, and a clock that runs the drive faster. Beside them, faults can be set off, and a log says what the engine controller did.",
+        "expected": "Step 5 of 6, Drive it, is open with the cluster reading 100 km/h, Cruise 100 and gear 6, the clock at Real time; the status bar reads Try this: 0 of 3 done."
+      },
+      {
+        "id": "car-drive-brake",
+        "title": "Cruise cancelled and resumed",
+        "narration": "The first item presses the brake. Cruise control cancels at once, and the car slows. Let go and press resume, and the car speeds back up to 100. The log reads cruise cancelled, brake pressed, then holding 100 again, and the item ticks.",
+        "expected": "The brake cancels cruise control to Set 100 and RES + resumes it: the log reads Cruise cancelled, brake pressed, and Cruise holding 100 km/h again, RES + pressed; the first Try this item is ticked."
+      },
+      {
+        "id": "car-drive-takeover",
+        "title": "Taking over",
+        "narration": "The second item runs the WLTC automatically, here at ten times real time. The lab drives the cycle itself, working the pedals and changing gear as the fuel step did. Pressing the accelerator takes over, and the log reads driver took over. Back at real time, the car's yours to drive.",
+        "expected": "At 10×, Run WLTC automatically drives in the fuel step's gears, and the accelerator pressed takes over: the log reads Driver took over, accelerator pressed; the clock is back at Real time and two Try this items are ticked."
+      },
+      {
+        "id": "car-drive-overheat",
+        "title": "Overheating",
+        "narration": "The last item needs a fault, so Stop and reset starts a new drive, cruising at 100 again. Overheating sticks the thermostat shut, so no coolant reaches the radiator. Sped up to sixty times real time, the coolant climbs fast. At 112 degrees, the controller runs the fan full, halves the torque and stores a code. At 120, the red engine temperature light comes on, telling the driver to stop safely. Pressed again, the fault's repaired, though its code stays stored until Service clears it. With a warning seen and the car taken over, step five's done.",
+        "expected": "Overheating set off and played at 60×: the log reads Fan on full, torque limited to 50 % at 112 °C with code P0217 stored, then Engine temperature light on at 120 °C; repaired, it reads Fault repaired; all three Try this items are ticked and Drive it reads done."
+      }
+    ]
+  },
+  "car-lab-service": {
+    "cover": { "step": "car-service-repair", "line": "A misfire's code read with its freeze frame, cleared too soon, cleared for good after the repair, and the next service visit." },
+    "steps": [
+      {
+        "id": "car-service-open",
+        "title": "A misfire to read",
+        "narration": "A new combustion car opens its lab again, for the last step, service, which reads what a drive stores. Its first item starts in Drive it, with a fault set off at ten times real time. Misfire, cylinder three, fails that cylinder's ignition coil, so it doesn't fire. After 200 revolutions without firing, the controller stores the code P zero three zero three, and flashes the check engine light. Another 200 later, it cuts that cylinder's fuel to spare the catalytic converter, and holds the light on.",
+        "expected": "In Drive it at 10×, Misfire, cylinder 3 is set off; P0303 Cylinder 3 misfire detected is stored and the log reads cylinder 3 has not fired for 200 revolutions, then Fuel to cylinder 3 cut, the check engine light stays on, and the light is on."
+      },
+      {
+        "id": "car-service-read",
+        "title": "Read in Service",
+        "narration": "In Service, the scan tool reads the code, cylinder three misfire detected, and the first item ticks. The freeze frame keeps the engine as it was when the code was stored, at about 100 kilometres an hour. The likely cause is the failed ignition coil, with a button to install a new one.",
+        "expected": "Service reads one code, P0303 Cylinder 3 misfire detected, its likely cause the ignition coil of cylinder 3, with its freeze frame at about 100 km/h; the first of four Try this items is ticked."
+      },
+      {
+        "id": "car-service-clear-early",
+        "title": "Cleared too soon",
+        "narration": "With the drive paused, the second item clears the code before the repair. The light goes off, but the scan tool warns the code will come back, as its fault's still there. Sure enough, with the drive running again, the misfire monitor stores it after another 200 revolutions.",
+        "expected": "With the clock paused, Clear codes reads P0303 will come back: its fault is still there for the monitor to find; at 10× P0303 is stored again and two Try this items are ticked."
+      },
+      {
+        "id": "car-service-repair",
+        "title": "Repaired, then cleared",
+        "narration": "The third item installs a new pencil ignition coil. Then Clear codes clears it again, and this time it stays cleared, as its fault's repaired. With a broken part replaced and its code cleared, step six is done.",
+        "expected": "Install a new pencil ignition coil, then Clear codes: no codes stored, the note reads Its fault is repaired, so it stays cleared, the check engine light is off, three Try this items are ticked and Service reads done."
+      },
+      {
+        "id": "car-service-odometer",
+        "title": "The next visit",
+        "narration": "The last item drags the odometer along the maintenance schedule to 40,000 kilometres. The next visit's at 45,000, and it replaces the engine oil and filter, and the air filter. That's the last of the lab's 25 Try this items, and every figure behind them came from a simulation.",
+        "expected": "The odometer reads 40,000 km and the next visit 45,000 km, in 5,000 km, replacing the engine oil and filter and the air filter; all four Try this items are ticked."
+      }
+    ]
   }
 }
