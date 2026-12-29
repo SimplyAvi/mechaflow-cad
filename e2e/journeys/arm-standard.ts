@@ -67,7 +67,7 @@ async function expectStanding({ page, expect }: StepContext, side: 'left' | 'rig
 const WORN_PARTS = [
   'shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'waist-belt', 'back-plate', 'battery', 'controller', 'stop-button', 'stop-cable',
   'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley',
-  'upper-cuff', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'forearm-ring', 'palm-hook', 'elbow-cable', 'shoulder-cable', 'cable-anchor',
+  'upper-cuff', 'upper-straps', 'forearm-straps', 'shoulder-joint', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'forearm-ring', 'palm-hook', 'elbow-cable', 'shoulder-cable', 'cable-anchor',
   'power-cable', 'back-frame',
 ];
 /** What the hand end adds to them: the hand assist on the back of the hand, or the space the powered grip is given. */
