@@ -13,7 +13,7 @@
  * two halves of a device joint come apart. */
 import { Matrix4, Vector3 } from 'three';
 import { activitiesFor, activityBody, frameAt, FULL_BEND_DEG, IN_DOORWAY_SHARE, reachesOut, reachShare, stoppedAt, type Activity, type ActivityId } from '../../body/activities';
-import { bodySurface, cutPoints, hullAround, insideBody, skinNearest, type BodySurface } from '../../body/bodySurface';
+import { bodySurface, cutPoints, hullAround, insideBody, skinNearest, skinNearestByClass, type BodySurface } from '../../body/bodySurface';
 import { BODY, type BodySkin } from '../../body/lifelike/body';
 import { armJoints, poseAtJoints, shoulderTurn, skinOf, trimmedIndices, ZERO_ARM, type ArmPose, type BodySide, type JointPose, type PosedBody, type Turn, type Vec } from '../../body/lifelike/joints';
 import { REGION_BIT, REGION_NAMES, skinRegions, type SkinRegion } from '../../body/skinRegions';
@@ -351,12 +351,10 @@ function cablesAcross(prep: Prepared, pose: EverydayPose, surface: BodySurface):
   for (const id of CABLES) {
     const part = pose.parts.find(item => item.id === id);
     if (!part?.path) continue;
-    const nearest: Partial<Record<SkinRegion, number>> = {};
+    const nearest: Partial<Record<SkinRegion, number>> = {}, regions = Object.keys(REGION_BIT) as SkinRegion[], classBits = regions.map(region => REGION_BIT[region]);
     for (const point of filled(part.path, 8)) {
-      const near = skinNearest(surface, point, CABLE_REACH_MM);
-      if (near.triangle < 0) continue;
-      const bits = regionOfTriangle(prep, surface, near.triangle), gap = near.distanceMm - CABLE_RADIUS_MM[id];
-      for (const region of Object.keys(REGION_BIT) as SkinRegion[]) if (bits & REGION_BIT[region]) nearest[region] = Math.min(nearest[region] ?? Infinity, gap);
+      const away = skinNearestByClass(surface, point, CABLE_REACH_MM, triangle => regionOfTriangle(prep, surface, triangle), classBits);
+      regions.forEach((region, i) => { if (away[i]! !== Infinity) nearest[region] = Math.min(nearest[region] ?? Infinity, away[i]! - CABLE_RADIUS_MM[id]); });
     }
     for (const region of Object.keys(REGION_BIT) as SkinRegion[]) {
       // No skin of the region within the 40 mm asked about reads as 40 mm clear.
