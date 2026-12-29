@@ -51,6 +51,14 @@ export interface MeterReading {
   perTonne: number | null;
 }
 
+/** A finished unit that left the plant with a defect no check caught, and when. */
+export interface Escape {
+  unit: string;
+  at: Seconds;
+  /** The defects it left with, by name. */
+  defects: string[];
+}
+
 /** One thing left open that the next shift has to know about. */
 export interface OpenItem {
   kind: 'lock' | 'bypass' | 'permit' | 'hold' | 'emergency-stop' | 'spill' | 'out-of-service';
@@ -74,6 +82,8 @@ export interface Overview {
   /** Balanced material shipped, in the plant's balance measure. */
   shipped: number;
   handover: OpenItem[];
+  /** The finished units that left with a defect no check caught, newest first. */
+  escapes: Escape[];
 }
 
 const WAITS: ReadonlySet<DowntimeCause> = new Set<DowntimeCause>(['starved', 'blocked']);
@@ -144,7 +154,7 @@ function openItems(sim: Simulation): OpenItem[] {
 }
 
 /** The supervisor's handover, written into the shift log where the next shift reads it: what the shift made against
- * its plan and its OEE, the work orders and alarms still open, each thing left open, and the supervisor's own note.
+ * its plan and its OEE, any units that left with a defect no check caught, the work orders and alarms still open, each thing left open, and the supervisor's own note.
  * A second handover in one shift is another entry, as a corrected handover is on paper; the first stays on record. */
 export function handOver(sim: Simulation, person: PersonDef, note: string): string {
   const figures = plantFigures(sim);
@@ -155,6 +165,7 @@ export function handOver(sim: Simulation, person: PersonDef, note: string): stri
   const items = openItems(sim);
   const words = [
     `${person.name} handed the shift over: ${counted(figures.finished, unit, units)} made of ${figures.target} planned, OEE ${Math.round(figures.oee * 100)}%;`,
+    figures.escaped > 0 ? `${counted(figures.escaped, unit, units)} left the plant with a defect no check caught;` : '',
     `${counted(orders, 'work order', 'work orders')} open and ${counted(alarms, 'alarm', 'alarms')} on the list;`,
     items.length ? `${counted(items.length, 'thing', 'things')} left open: ${items.map(item => item.text).join(' ')}` : 'nothing left open.',
     note.trim() ? `Note: ${note.trim()}` : '',
@@ -209,5 +220,7 @@ export function plantOverview(sim: Simulation): Overview {
     meters: meterReadings(sim),
     shipped: sim.shipped,
     handover: openItems(sim),
+    escapes: sim.finished.filter(item => !item.good).reverse()
+      .map(item => ({ unit: item.unit.name, at: item.at, defects: item.unit.defects.map(defect => defect.name) })),
   };
 }
