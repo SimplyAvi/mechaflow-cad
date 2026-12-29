@@ -75,7 +75,7 @@ export function HipsStandardPanel(props: Props) {
       <section key={viewing} className="standard-step" aria-labelledby={`${id}-title`}>
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1}>{info.title}</h3>
-        <p className="standard-aim">{info.aim}</p>
+        <p className="standard-aim">{units.prose(info.aim)}</p>
         <Status state={states[viewing]} step={viewing} standard={standard} />
         {viewing === 'body' && <Wearer {...props} />}
         {problem && <p className="standard-problem" role="alert">{problem}</p>}
@@ -106,13 +106,13 @@ function Status({ state, step, standard }: { state: StepState; step: StepId; sta
   return <p className="standard-status" data-state={state} role="status">{text}</p>;
 }
 
-function Wearer({ wearer, locked, onWearer }: Props) {
+function Wearer({ wearer, locked, units, onWearer }: Props) {
   const id = useId();
   return <div className="standard-fields">
     <label htmlFor={`${id}-wearer`}>Simulated wearer</label>
     <select id={`${id}-wearer`} value={wearer ?? ''} disabled={locked} onChange={event => { if (event.target.value) onWearer(event.target.value as WearerId); }}>
       <option value="">Choose a simulated wearer</option>
-      {WEARERS.map(item => <option key={item.id} value={item.id}>{item.name}: {(item.heightMm / 10).toFixed(0)} cm, {item.massKg} kg</option>)}
+      {WEARERS.map(item => <option key={item.id} value={item.id}>{item.name}: {units.prose(`${(item.heightMm / 10).toFixed(0)} cm, ${item.massKg} kg`)}</option>)}
     </select>
     <p className="measure-note">A lifelike simulated person, not a real one, with {Math.round(WEARERS[0].strength * 100)}% of a healthy older adult’s leg strength. Choosing another works every step and every check again.</p>
   </div>;

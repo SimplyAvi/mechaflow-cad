@@ -408,7 +408,7 @@ function motorsStep(machine: AssemblyDocument, ids: MachineIds, loads: JointLoad
     decided: [
       { label: 'Cable', value: words(itemById('cable-amsteel-blue-1-8')?.name ?? 'HMPE cord') },
       { label: 'Drum each motor winds on', value: mm(DRUM_MM, 0) },
-      { label: 'Pulley at the shoulder, elbow, back hinge', value: words(`${PULLEYS.shoulderMm}, ${PULLEYS.elbowMm}, ${PULLEYS.hingeMm} mm`) },
+      { label: 'Pulley at the shoulder, elbow, back hinge', value: words(`${PULLEYS.shoulderMm} mm, ${PULLEYS.elbowMm} mm, ${PULLEYS.hingeMm} mm`) },
       { label: 'Cable anchor, along the forearm from the elbow', value: mm(sizes.anchorMm, 0) },
       { label: 'Palm hook, along from the anchor', value: mm(sizes.hookMm, 0) },
       { label: 'Shoulder drum, from the shoulder', value: words(place(sizes, at(ids.shoulderDrum), shoulderAt)) },

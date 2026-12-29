@@ -95,7 +95,7 @@ export function StandardPanel(props: Props) {
       <section key={viewing} className="standard-step" aria-labelledby={`${id}-title`}>
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1}>{info.title}</h3>
-        <p className="standard-aim">{info.aim}</p>
+        <p className="standard-aim">{units.prose(info.aim)}</p>
         <Status state={state} step={viewing} design={design} progress={progress} />
         <Work {...props} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
         {step && <StepDecisions step={step} units={units} />}
@@ -269,12 +269,12 @@ export function FiguresFields({ document, locked, onSettings, onEndField }: { do
   </fieldset>;
 }
 
-function SpringChoice({ locked, onSettings, design }: WorkProps) {
+function SpringChoice({ locked, onSettings, design, units }: WorkProps) {
   const settings = design!.inputs.settings;
   return <label className="standard-choice">Spring on each cable
     <select value={settings.springItemId ?? ''} disabled={locked} onChange={event => onSettings({ ...settings, springItemId: event.target.value || null }, 'figures.spring')}>
       <option value="">Chosen by the standard</option>
-      {SPRINGS.map(spring => <option key={spring.itemId} value={spring.itemId}>{springLabel(spring.itemId)}</option>)}
+      {SPRINGS.map(spring => <option key={spring.itemId} value={spring.itemId}>{units.prose(springLabel(spring.itemId))}</option>)}
     </select>
   </label>;
 }

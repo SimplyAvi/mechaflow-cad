@@ -13,12 +13,13 @@ export const attempt = <T,>(work: () => T): { value: T | null; problem: string }
   try { return { value: work(), problem: '' }; } catch (cause) { return { value: null, problem: cause instanceof Error ? cause.message : String(cause) }; }
 };
 
-/** A decided figure in the user's units, to the three figures a tape or calipers read. The design sheet keeps the
- * millimetres to the places the standard gives. */
+/** A decided figure in the user's units, to the three figures a tape or calipers read. Words are written in metric, as
+ * the design code reads them, and their figures converted as they are shown. The design sheet keeps the millimetres to
+ * the places the standard gives. */
 export function shown(value: Value, units: Units): string {
   if ('mm' in value) return units.text('length', value.mm);
   if ('mmRange' in value) return `${units.figure('length', value.mmRange[0])} to ${units.text('length', value.mmRange[1])}`;
-  return value.text;
+  return units.prose(value.text);
 }
 
 /** Another step opens at its top, with its heading focused for a screen reader; the first time it opens, nothing moves. */
@@ -64,11 +65,11 @@ export function StepDecisions({ step, units }: { step: { decided: readonly Decid
     {step.tables.map(table => <table key={table.caption} className="standard-table">
       <caption>{table.caption}</caption>
       <thead><tr><th scope="col"><span className="sr-only">Which</span></th>{table.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
-      <tbody>{table.rows.map(row => <tr key={row.label}><th scope="row">{row.label}</th>{row.cells.map((cell, i) => <td key={i}>{shown(cell, units)}</td>)}</tr>)}</tbody>
+      <tbody>{table.rows.map(row => <tr key={row.label}><th scope="row">{units.prose(row.label)}</th>{row.cells.map((cell, i) => <td key={i}>{shown(cell, units)}</td>)}</tr>)}</tbody>
     </table>)}
     {step.why.length > 0 && <>
       <h4>Why</h4>
-      <ul className="standard-why">{step.why.map(line => <li key={line}>{line}</li>)}</ul>
+      <ul className="standard-why">{step.why.map(line => <li key={line}>{units.prose(line)}</li>)}</ul>
     </>}
   </>;
 }

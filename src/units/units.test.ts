@@ -212,6 +212,8 @@ describe('prose written in metric', () => {
     expect(us('Yield 276 MPa')).toBe('Yield 40,000 psi');
     // As a link's strength check writes it.
     expect(us('Upper arm holds: 60.2 N/mm² against 276 N/mm² at a safety factor of 2.')).toBe('Upper arm holds: 8,730 psi against 40,000 psi at a safety factor of 2.');
+    // As the hip assist standard writes a band's rate; asked, as every figure of its steps, to read in US units in US customary.
+    expect(us('2 latex tubes side by side, 172 mm at rest, 612 N/m')).toBe('2 latex tubes side by side, 6.77 in at rest, 3.49 lbf/in');
   });
 
   it('converts a range or a size as one, in one unit', () => {

@@ -14,6 +14,7 @@ Every stored value stays in one fixed unit per quantity, so a saved project open
 | force | N | N, kN from 10 kN | lbf |
 | torque | N·m | N·m | lbf·in, lbf·ft from 100 lbf·in |
 | stress | MPa | MPa, GPa from 1000 MPa | psi |
+| stiffness, a spring's or band's rate | N/m | N/m | lbf/in |
 | temperature | °C | °C | °F |
 | temperatureRise | °C | °C | °F |
 | current | A | mA below 0.1 A, A | mA below 0.1 A, A |
