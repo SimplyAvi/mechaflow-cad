@@ -554,7 +554,18 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
     await expect(bar.getByRole('region', { name: 'Checks in this activity' })).toContainText(/^(Every out-of-the-way check passes in this activity\.|Fails here: .+)$/);
     if (pictures.includes(activity.id)) await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-${activity.id}.png`) });
   }
-  await bar.getByRole('button', { name: 'Close the everyday activities' }).click();
+  if (motion) {
+    // Closing the standard with the bar open must not bring the bar back when the standard is opened again.
+    await panel.getByRole('button', { name: 'Close the arm assist standard' }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole('button', { name: /^Arm standard/ }).click();
+    await expect(panel).toBeVisible();
+    // The standard opens on its first step; the checks are worked out again before the bar could show itself, so Play being offered again means it stayed away.
+    await panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: /^Step 8:/ }).click();
+    await expect(play).toBeEnabled();
+  } else {
+    await bar.getByRole('button', { name: 'Close the everyday activities' }).click();
+  }
   await expect(bar).toHaveCount(0);
   await expect(viewport).not.toHaveAttribute('data-activity-shown');
   await expect(viewport).not.toHaveAttribute('data-surroundings');

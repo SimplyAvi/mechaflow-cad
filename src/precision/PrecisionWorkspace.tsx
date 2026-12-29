@@ -1336,7 +1336,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setSide('arm-standard');
     if (!roomForTree()) setTreeOpen(false);
   };
-  const closeArmStandard = () => { setSide(null); focusViewport(); };
+  const closeArmStandard = () => { setSide(null); setActivitiesOpen(false); focusViewport(); };
   const armStep = (label: string, said: string, work: (assembly: AssemblyDocument) => AssemblyDocument) => {
     if (activeDocument?.kind !== 'assembly') return;
     try {
@@ -1785,6 +1785,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const everyday = useEveryday(armOpen ? wornInput : null);
   const everydayReady = everyday?.status === 'ready' ? everyday.everyday : null;
   const [activitiesOpen, setActivitiesOpen] = useState(false);
+  // The bar belongs to the design it was opened on; another document starts without it.
+  useEffect(() => setActivitiesOpen(false), [activeDocument?.id]);
   const activities = useActivityPlay(everydayReady);
   const acting = activitiesOpen && armOpen && !layoutOpen && everydayReady && activities.play && activities.reading ? { everyday: everydayReady, play: activities.play, reading: activities.reading } : null;
   const actingId = acting?.play.activity, actingShare = acting?.play.share, actingPrep = acting?.everyday.prep, actingReading = acting?.reading;
