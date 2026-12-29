@@ -362,7 +362,8 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - what an administrator may not do;
   - a technician who comes to the screen just before the crew sends one, and keeps the job until they hand back;
   - the shift supervisor's next step after acknowledging an alarm, with the outcome, every technician to send and the run button whole in a 1,440 px and a 1,000 px window;
-  - the shift supervisor's next step with six stations stopped at once, no taller than half a 1,440 px and a 1,000 px window, its list of steps scrolling to the last one while its heading, the run button and the map stay in view.
+  - the shift supervisor's next step with six stations stopped at once, no taller than half a 1,440 px and a 1,000 px window, its list of steps scrolling to the last one while its heading, the run button and the map stay in view;
+  - at the end of a fresh shift, the supervisor's overview counting the cars that left with a defect no check caught, its split of the cars made adding up to them, its newest such car as the shift log names it, and the handover counting them.
 - The `soap-plant` journey (`e2e/journeys/soap-plant.ts`) walks the dish soap plant's whole workflow once, from the app's start screen, in one shift that is never restarted. Its eight steps are:
   - `plant.machines`: the way in, what the screen is for, and a machine's data sheet and station;
   - `plant.runs`: the shift played and paused;
