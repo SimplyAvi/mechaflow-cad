@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { workspacePath } from '../gate/environment';
 import type { Journey, StepContext } from '../gate/types';
 
@@ -46,11 +46,16 @@ export async function actAs(page: Page, person: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Acting as' }).selectOption({ label: person });
 }
 
+/** Waits for the run under way, if any, to end: a long run goes on after its press, in parts the page draws between,
+ * and the box it was pressed in shows its progress until it ends. The rest of a 12-hour dish soap shift takes several
+ * seconds on a fast desktop and two to three times as long on a CI runner, past the 5 s an expectation otherwise waits. */
+export async function runEnded(page: Page): Promise<void> {
+  await expect(nextStep(page).getByRole('progressbar', { name: 'Run until something needs you' })).toHaveCount(0, { timeout: 60_000 });
+}
+
 export async function runUntilNeeded(page: Page): Promise<void> {
-  // One press computes every event up to the next step on the page's own thread, and the click returns only when that
-  // run ends: the rest of a 12-hour dish soap shift takes about 4 s on a fast desktop and over 10 s on a CI runner,
-  // past the 10 s a click otherwise waits.
-  await nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ }).click({ timeout: 60_000 });
+  await nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ }).click();
+  await runEnded(page);
 }
 
 /** Runs on until this shows: other steps may come up first, and the person leaves those for this one. */

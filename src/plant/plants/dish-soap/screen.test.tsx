@@ -1,6 +1,6 @@
 /* The dish soap plant in the plant screen, as a person sees and uses it: the process flow from tanker bay to pallet,
  * the shift's clock, a machine's data sheet and the seed. The screen is opened at the plant's own address. */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PlantView from '../../view/PlantView';
 
@@ -12,7 +12,15 @@ const open = () => {
 };
 
 const clock = (): string => screen.getByRole('toolbar', { name: 'Shift' }).querySelector('.plant-clock strong')!.textContent ?? '';
-const runUntilNeeded = () => fireEvent.click(within(screen.getByRole('region', { name: 'Your next step' })).getByRole('button', { name: /^Run until something (new )?needs you$/ }));
+const next = () => screen.getByRole('region', { name: 'Your next step' });
+const runButton = () => within(next()).getByRole('button', { name: /^Run until something (new )?needs you$/ });
+const pressRun = () => fireEvent.click(runButton());
+const bar = () => within(next()).queryByRole('progressbar', { name: 'Run until something needs you' });
+/** Presses the run and waits for it to end: a run goes on after its press, in parts the screen draws between. */
+const runUntilNeeded = async () => {
+  pressRun();
+  await waitFor(() => expect(bar()).toBeNull(), { timeout: 20_000 });
+};
 const actAs = (person: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Acting as' }), { target: { value: person } });
 
 /** How many bottles the vision inspection has rejected, read from its station panel by way of its data sheet. */
@@ -143,10 +151,10 @@ describe('the dish soap plant in the plant screen', () => {
   // Intent: a seed control; the shift is deterministic from its seed. The first batch is
   // held for quality at 09:05 whatever the seed (docs/dish-soap-plant.md); what chance decides by then is which
   // machines jam and how many bottles the vision inspection rejects: seven in seed 7's shift and one in seed 12's.
-  it('starts the shift again from another seed, replays a seed it has run, and keeps its seed when one is refused', () => {
+  it('starts the shift again from another seed, replays a seed it has run, and keeps its seed when one is refused', async () => {
     const { machine } = open();
     actAs('hana');
-    runUntilNeeded();
+    await runUntilNeeded();
     expect(clock()).toBe('09:05');
     expect(visionRejects(machine)).toBe('7');
 
@@ -159,30 +167,124 @@ describe('the dish soap plant in the plant screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
     expect(clock()).toBe('06:00');
     expect(screen.getByRole('textbox', { name: 'Seed' })).toHaveValue('12');
-    runUntilNeeded();
+    await runUntilNeeded();
     expect(clock()).toBe('09:05');
     expect(visionRejects(machine)).toBe('1');
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
-    runUntilNeeded();
+    await runUntilNeeded();
     expect(visionRejects(machine)).toBe('7');
   });
 
   // Intent: a run button that says what it does. The run leaves the steps already waiting and stops at the
   // next one, so once a step waits for the operator the button says it runs until something new needs them, and the
   // heading counts the steps, since only their list scrolls.
-  it('says the run stops at something new once a step already waits for the person, and counts the steps', () => {
+  it('says the run stops at something new once a step already waits for the person, and counts the steps', async () => {
     open();
-    const next = () => screen.getByRole('region', { name: 'Your next step' });
-    runUntilNeeded();
+    await runUntilNeeded();
     expect(within(next()).getByRole('list').children).toHaveLength(1);
     expect(within(next()).getByRole('heading', { level: 2 })).toHaveTextContent(/^Next step · Operator$/);
     expect(within(next()).getByRole('button', { name: /^Run until something/ })).toHaveTextContent('Run until something new needs you');
-    runUntilNeeded();
+    await runUntilNeeded();
     const waiting = within(next()).getByRole('list').children.length;
     expect(waiting).toBeGreaterThan(1);
     expect(within(next()).getByRole('heading', { level: 2 })).toHaveTextContent(`Next step · Operator · ${waiting} waiting`);
+  });
+
+  describe('a run that covers a long stretch', () => {
+    // The parts after the press wait on timers the test steps, so it decides when a part runs; each part still computes
+    // for its real time, so the clock is not faked.
+    const stepTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    /** Runs the next part of the run under way, and the redraw after it. */
+    const nextPart = () => act(() => { vi.advanceTimersToNextTimer(); });
+    /** As the plant engineer, whom nothing needs while the crew is on, so a run from 06:00 goes on toward the shift's end. */
+    const startLongRun = () => {
+      open();
+      actAs('lucia');
+      pressRun();
+      expect(bar()).toBeInTheDocument();
+    };
+    /** Whatever timers are left run, and the clock stays where it is: nothing runs on. */
+    const staysAt = (at: string) => {
+      act(() => { vi.runOnlyPendingTimers(); });
+      expect(clock()).toBe(at);
+      expect(bar()).toBeNull();
+    };
+
+    // Intent: Run until keeps the page answering and shows progress even when it covers the rest of a 12-hour shift,
+    // which a run computed in one task freezes the screen for seconds over. The press runs one part; the screen draws
+    // between parts the clock the run has reached and a bar from the press to the shift's end, with where it stops; and
+    // Stop ends it there.
+    it('runs on in parts, drawing the clock and a bar from the press to the shift end, and Stop ends it where it reached', () => {
+      stepTimers();
+      startLongRun();
+      expect(next()).toHaveTextContent('Until something new needs you, or the shift ends at 18:00.');
+      const first = clock();
+      for (let parts = 0; parts < 50 && clock() === first; parts += 1) nextPart();
+      const reached = clock();
+      expect(reached > first && reached < '18:00').toBe(true);
+      expect(within(next()).getByText(reached)).toBeInTheDocument();
+      expect(bar()!.getAttribute('aria-valuetext')).toMatch(new RegExp(`^${reached}, \\d{1,2}% of the way from 06:00 to the shift's end at 18:00$`));
+
+      fireEvent.click(within(next()).getByRole('button', { name: 'Stop' }));
+      expect(bar()).toBeNull();
+      expect(within(next()).getByRole('button', { name: 'Run until something needs you' })).toBeInTheDocument();
+      staysAt(reached);
+    });
+
+    // Intent: a keyboard user keeps their place through a run. The run button and then Stop give way under their focus,
+    // which would fall to the page; it goes to the run's progress, not to Stop, which a held Enter would press, and back
+    // to the run button once Stop ends the run, so Enter starts the next one.
+    it('keeps keyboard focus in the box: on the run\'s progress while it goes, on the run button once Stop ends it', () => {
+      stepTimers();
+      open();
+      actAs('lucia');
+      runButton().focus();
+      pressRun();
+      expect(bar()).toBeInTheDocument();
+      const stop = within(next()).getByRole('button', { name: 'Stop' });
+      expect(next()).toContainElement(document.activeElement as HTMLElement);
+      expect(stop).not.toHaveFocus();
+      nextPart();
+      expect(next()).toContainElement(document.activeElement as HTMLElement);
+
+      stop.focus();
+      fireEvent.click(stop);
+      expect(runButton()).toHaveFocus();
+    });
+
+    // Intent: a page that answers during a run lets a person act mid-run; the run stops first, so the action happens at
+    // the moment the run reached and the run never goes on over a shift changed under it.
+    it('stops when the person takes a step, plays, restarts or acts as someone else, and goes no further', () => {
+      stepTimers();
+      startLongRun();
+      const reached = clock();
+      fireEvent.click(screen.getByRole('tab', { name: 'Drills' }));
+      fireEvent.change(screen.getByRole('combobox', { name: 'Disturbance to drill' }), { target: { value: 'voltage-dip' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Start the disturbance' }));
+      expect(within(next()).getByRole('status')).toHaveTextContent(/^Lucía Ferrer started a drill: voltage dip, which stopped \d+ stations?\.$/);
+      staysAt(reached);
+
+      pressRun();
+      expect(bar()).toBeInTheDocument();
+      actAs('ines');
+      staysAt(clock());
+
+      actAs('lucia');
+      pressRun();
+      expect(bar()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(bar()).toBeNull();
+      expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      staysAt(clock());
+
+      pressRun();
+      expect(bar()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Restart the shift' }));
+      staysAt('06:00');
+    });
   });
 
   // Intent: words that fit the plant: the soap plant is divided into areas, not a car plant's shops, in the
