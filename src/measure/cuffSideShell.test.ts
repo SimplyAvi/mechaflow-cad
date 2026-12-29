@@ -3,7 +3,8 @@
  * rest (docs/arm-assist-standard.md, design decision 6): the cuff tool builds that shell, centred underneath the arm or
  * turned toward one side, with the real kernel. Intent: the shell covers the span asked, round the middle asked. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CUFF_DEFAULTS, cuffLayout, settingsProblem, SIDE_SHELL_SPAN_DEG, type CuffSettings } from './cuff';
+import { CUFF_DEFAULTS, cuffLayout, SLOT_HEIGHT_MM, settingsProblem, SIDE_SHELL_SPAN_DEG, type CuffSettings } from './cuff';
+import { ovalPoint } from './armShape';
 import { built, measured, piece, slice, startKernel } from './cuffTestSupport';
 
 beforeAll(startKernel);
@@ -36,12 +37,38 @@ describe('a cuff whose shell covers part of the turn', { timeout: 120_000 }, () 
     expect(Math.abs(Math.max(...directions) - (middle + span / 2))).toBeLessThan(TOLERANCE_DEG);
   });
 
-  it.each<[number, number]>([[110, 45], [150, 70], [180, -90]])('cuts the strap slots into a %s° shell turned %s° without losing the shell', (span, turn) => {
+  // A shell that crosses one of the arm section's joins must follow the section's own arcs on both sides of it, not cut across.
+  it.each<[number, number]>([[150, 70], [180, 90]])('keeps a %s° shell turned %s° to its wall thickness round the arm', (span, turn) => {
+    const settings: CuffSettings = { ...CUFF_DEFAULTS, toMm: 105, ventMm: 0, straps: 0, openOn: 'palm', shellSpanDeg: span, shellTurnDeg: turn };
+    const layout = cuffLayout(measured, settings), middle = layout.stations[Math.floor(layout.stations.length / 2)]!;
+    const skin = Array.from({ length: 720 }, (_, k) => ovalPoint(middle.oval, k * Math.PI / 360));
+    const outMm = (point: [number, number]) => Math.min(...skin.map(([u, v]) => Math.hypot(u - point[0], v - point[1])));
+    const points = slice(built(piece('shell', settings)), (layout.stations[0]!.atMm + layout.stations.at(-1)!.atMm) / 2, layout.liftMm).flat();
+    const wall = { least: settings.gapMm, most: settings.gapMm + settings.wallMm };
+    for (const point of points) {
+      expect(outMm(point)).toBeGreaterThan(wall.least - 0.25);
+      expect(outMm(point)).toBeLessThan(wall.most + 0.25);
+    }
+  });
+
+  // The strap passes through a slot beside each edge of the shell; a turned shell's edges stand at different heights, so a
+  // slot cut level at the unturned edge's height lands inside the shell on one side and misses it on the other.
+  it.each<[number, number]>([[110, 45], [110, -45], [150, 70]])('cuts each strap slot beside its own edge of a %s° shell turned %s°', (span, turn) => {
     const settings: CuffSettings = { ...CUFF_DEFAULTS, toMm: 105, ventMm: 0, straps: 2, openOn: 'palm', shellSpanDeg: span, shellTurnDeg: turn };
-    expect(settingsProblem(settings)).toBeUndefined();
-    const middle = 270 + turn, directions = directionsAround(settings, middle);
-    expect(Math.abs(Math.min(...directions) - (middle - span / 2))).toBeLessThan(TOLERANCE_DEG);
-    expect(Math.abs(Math.max(...directions) - (middle + span / 2))).toBeLessThan(TOLERANCE_DEG);
+    const layout = cuffLayout(measured, settings), strap = layout.straps[0]!;
+    expect(strap.slots).toHaveLength(2);
+    // The shell's sloping edge stands high on one side and nearly underneath the arm on the other.
+    const segments = slice(built(piece('shell', settings)), strap.atMm, layout.liftMm);
+    const levels = strap.slots!.filter(slotAt => slotAt.kind === 'level'), unders = strap.slots!.filter(slotAt => slotAt.kind === 'under');
+    expect(levels).toHaveLength(1);
+    expect(unders).toHaveLength(1);
+    // A slot's floor is a flat segment at its bottom, on its own side of the arm.
+    const floors = segments.filter(([a, b]) => Math.abs(a[1] - b[1]) < 1e-3 && Math.abs(a[1] - levels[0]!.bottomMm) < 0.05);
+    expect(floors.length).toBeGreaterThan(0);
+    for (const [a] of floors) expect(Math.sign(a[0])).toBe(levels[0]!.side === 'near' ? 1 : -1);
+    // The underside slot's walls are straight up and down, a slot's width apart, round its place across the arm.
+    const walls = segments.filter(([a, b]) => Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[0] - (unders[0] as { acrossMm: number }).acrossMm) < SLOT_HEIGHT_MM);
+    expect(walls.length).toBeGreaterThanOrEqual(2);
   });
 
   it('refuses a span narrower or wider than the tool carries, and a shell turned past the side', () => {
