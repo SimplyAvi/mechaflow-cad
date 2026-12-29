@@ -3,7 +3,7 @@
  * rest (docs/arm-assist-standard.md, design decision 6): the cuff tool builds that shell, centred underneath the arm or
  * turned toward one side, with the real kernel. Intent: the shell covers the span asked, round the middle asked. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CUFF_DEFAULTS, cuffLayout, SLOT_HEIGHT_MM, settingsProblem, SIDE_SHELL_SPAN_DEG, type CuffSettings } from './cuff';
+import { CUFF_DEFAULTS, cuffLayout, EDGE_WEB_MM, SLOT_HEIGHT_MM, settingsProblem, SIDE_SHELL_SPAN_DEG, type CuffSettings } from './cuff';
 import { ovalPoint } from './armShape';
 import { built, measured, piece, slice, startKernel } from './cuffTestSupport';
 
@@ -66,9 +66,17 @@ describe('a cuff whose shell covers part of the turn', { timeout: 120_000 }, () 
     const floors = segments.filter(([a, b]) => Math.abs(a[1] - b[1]) < 1e-3 && Math.abs(a[1] - levels[0]!.bottomMm) < 0.05);
     expect(floors.length).toBeGreaterThan(0);
     for (const [a] of floors) expect(Math.sign(a[0])).toBe(levels[0]!.side === 'near' ? 1 : -1);
-    // The underside slot's walls are straight up and down, a slot's width apart, round its place across the arm.
-    const walls = segments.filter(([a, b]) => Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[0] - (unders[0] as { acrossMm: number }).acrossMm) < SLOT_HEIGHT_MM);
-    expect(walls.length).toBeGreaterThanOrEqual(2);
+    // The underside slot lies a web in from the shell's own edge, read off the same station cut without straps: the slot
+    // is measured from the shell as sliced, not from where the layout says it is.
+    const plain = slice(built(piece('shell', { ...settings, straps: 0 })), strap.atMm, layout.liftMm).flat();
+    const across = (unders[0] as { acrossMm: number }).acrossMm;
+    const lowPoints = plain.filter(([, v]) => v < Math.min(...plain.map(([, w]) => w)) * 0.6).map(([u]) => u);
+    // The edge the slot is beside is the end of the shell's low part nearest it.
+    const edgeU = [Math.min(...lowPoints), Math.max(...lowPoints)].reduce((nearest, end) => (Math.abs(end - across) < Math.abs(nearest - across) ? end : nearest));
+    const walls = segments.filter(([a, b]) => Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[1] - b[1]) > 1).map(([a]) => Math.abs(a[0] - edgeU));
+    expect(walls).toHaveLength(2);
+    expect(Math.min(...walls)).toBeGreaterThan(EDGE_WEB_MM - 2);
+    expect(Math.min(...walls)).toBeLessThan(EDGE_WEB_MM + 2);
   });
 
   it('refuses a span narrower or wider than the tool carries, and a shell turned past the side', () => {

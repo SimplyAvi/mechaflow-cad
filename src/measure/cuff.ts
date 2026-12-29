@@ -109,7 +109,7 @@ const PASSES = 10;
 /** Wall left between a vent or slot and the ends of the cuff, the opening or each other. */
 const END_WEB_MM = 8;
 export const SLOT_HEIGHT_MM = 4;
-const EDGE_WEB_MM = 5;
+export const EDGE_WEB_MM = 5;
 /** The material left between a relief opening and a vent or another relief, so two never meet in a sharp point. */
 const RELIEF_WEB_MM = 3;
 const SLOT_RELIEF_WEB_MM = 2;
@@ -281,13 +281,13 @@ function rectangleSketch(id: string, name: string, planeId: string, [u, v]: [num
   return { id, kind: 'sketch', name, planeId, points, entities, dimensions, constraints, metadata: {} };
 }
 
-/** One strap: where its pair of slots is along the arm, the slots' heights from the arm's middle
- * line, and about how long to cut the strap. */
 /** Where a strap passes through the shell. A shell centred underneath has one level slot, cut through both sides at its
  * edges' height (`topMm`, `bottomMm`). A shell turned to one side has its two edges at different heights, so `slots` gives
  * each edge its own: a level cut through its side, or, where the edge is nearly underneath the arm, a cut straight up
  * through the underside at `acrossMm` from the arm's middle. */
 export type StrapSlot = { kind: 'level'; side: 'near' | 'far'; bottomMm: number; topMm: number } | { kind: 'under'; acrossMm: number };
+/** One strap: where its pair of slots is along the arm, the slots' heights from the arm's middle
+ * line, and about how long to cut the strap. */
 export interface Strap { atMm: number; bottomMm: number; topMm: number; lengthMm: number; slots?: StrapSlot[] }
 /** A row of equal vents along the arm. */
 export interface VentRow { firstMm: number; count: number; spacingMm: number; heightMm: number }
@@ -479,7 +479,7 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
     const { direction, point: [edgeU, edgeV] } = edgeAt(atMm, gapMm, side);
     const middle = ovalPoint(band.at(atMm).oval, 3 * QUARTER + turnOf(settings), gapMm)[0];
     if (edgeV < 0 && Math.abs(Math.sin(direction)) > Math.SQRT1_2) {
-      return { kind: 'under', acrossMm: tidy(edgeU + Math.sign(middle - edgeU) * (EDGE_WEB_MM + slot / 2)) };
+      return { kind: 'under', acrossMm: tidy(edgeU + Math.sign(middle - edgeU) * (EDGE_WEB_MM + SLOT_HEIGHT_MM / 2)) };
     }
     const topMm = tidy(Math.min(...[-slot / 2, 0, slot / 2].map(off => edgeAt(atMm + off, gapMm, side).point[1])) - EDGE_WEB_MM);
     return { kind: 'level', side, topMm, bottomMm: tidy(topMm - SLOT_HEIGHT_MM) };
@@ -522,7 +522,8 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
       const clear = (strap: Strap) => straps.every(other => Math.abs(other.atMm - strap.atMm) >= slot + END_WEB_MM - 1e-6)
         && reliefs.every(relief => {
           const nearest = Math.min(strap.atMm + slot / 2, Math.max(strap.atMm - slot / 2, relief.atMm));
-          return clearOf(relief, (strap.slots ?? [strap]).flatMap(slotAt => 'bottomMm' in slotAt ? [slotAt.bottomMm, (slotAt.bottomMm + slotAt.topMm) / 2, slotAt.topMm] : []).flatMap(height => pierced('sides', nearest, height)), SLOT_RELIEF_WEB_MM);
+          return clearOf(relief, [...(strap.slots ?? [strap]).flatMap(slotAt => 'bottomMm' in slotAt ? [slotAt.bottomMm, (slotAt.bottomMm + slotAt.topMm) / 2, slotAt.topMm] : []).flatMap(height => pierced('sides', nearest, height)),
+            ...(strap.slots ?? []).flatMap(slotAt => slotAt.kind === 'under' ? [-1, 0, 1].flatMap(k => pierced('underneath', nearest, Math.abs(slotAt.acrossMm + k * SLOT_HEIGHT_MM / 2))) : [])], SLOT_RELIEF_WEB_MM);
         });
       // Where a relief opening would take the slot, the strap moves along to the nearest clear place.
       const places = [usual, ...Array.from({ length: Math.ceil(last - first) }, (_, k) => [usual - k - 1, usual + k + 1]).flat().filter(atMm => atMm >= first && atMm <= last)];
