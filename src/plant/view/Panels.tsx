@@ -152,6 +152,8 @@ const ACTION_WORDS: Readonly<Partial<Record<ActionId, string>>> = {
 };
 
 export function PeopleList({ sim, person }: { sim: Simulation; person: string }) {
+  const actions = Object.keys(ACTION_WORDS) as ActionId[];
+  const idle = ROLES.filter(role => !actions.some(action => rolesFor(action).includes(role)));
   return <section className="plant-panel" aria-labelledby="plant-people-title">
     <h2 id="plant-people-title">People on shift</h2>
     <ul className="plant-people">{sim.def.people.map(candidate => {
@@ -161,14 +163,16 @@ export function PeopleList({ sim, person }: { sim: Simulation; person: string })
         <p className="plant-muted">{job ? `On ${job.id} at ${stationDef(sim, job.station).name}.` : roleDuties[candidate.role]}</p>
       </li>;
     })}</ul>
+    {/* A column per role is wider than the side column, so each action names its roles instead. */}
     <table className="plant-permissions">
       <caption>Who may do what</caption>
-      <thead><tr><th scope="col">Action</th>{ROLES.map(role => <th key={role} scope="col">{roleNames[role]}</th>)}</tr></thead>
-      <tbody>{(Object.keys(ACTION_WORDS) as ActionId[]).map(action => <tr key={action}>
+      <thead><tr><th scope="col">Action</th><th scope="col">Who may</th></tr></thead>
+      <tbody>{actions.map(action => <tr key={action}>
         <th scope="row">{ACTION_WORDS[action]}</th>
-        {ROLES.map(role => <td key={role}>{rolesFor(action).includes(role) ? 'Yes' : <span className="plant-muted">No</span>}</td>)}
+        <td>{ROLES.filter(role => rolesFor(action).includes(role)).map(role => roleNames[role]).join(', ')}</td>
       </tr>)}</tbody>
     </table>
+    {idle.length > 0 && <p className="plant-muted">{idle.map(role => roleNames[role]).join(', ')} may do none of these.</p>}
   </section>;
 }
 

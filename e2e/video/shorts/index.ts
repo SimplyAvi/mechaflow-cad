@@ -8,6 +8,7 @@ import { carLabFuel } from './car-lab-fuel';
 import { carLabParts } from './car-lab-parts';
 import { carLabService } from './car-lab-service';
 import { carPlantCells } from './car-plant-cells';
+import { carPlantDrillHandover } from './car-plant-drill-handover';
 import { carPlantFault } from './car-plant-fault';
 import { carPlantShops } from './car-plant-shops';
 import { carPlantWearJam } from './car-plant-wear-jam';
@@ -23,6 +24,7 @@ import { soapPeople } from './soap-people';
 export const shorts: Record<string, Actions> = {
   'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist,
   'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells, 'car-plant-fault': carPlantFault, 'car-plant-wear-jam': carPlantWearJam,
+  'car-plant-drill-handover': carPlantDrillHandover,
   'soap-machines': soapMachines, 'soap-maintenance': soapMaintenance, 'soap-people': soapPeople, 'soap-overview': soapOverview,
   'car-lab-parts': carLabParts, 'car-lab-engine': carLabEngine, 'car-lab-drag': carLabDrag, 'car-lab-fuel': carLabFuel,
   'car-lab-drive': carLabDrive, 'car-lab-service': carLabService,

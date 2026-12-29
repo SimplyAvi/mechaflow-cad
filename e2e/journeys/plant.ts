@@ -676,7 +676,9 @@ export const plant: Journey = {
         await expect(panel(page).getByRole('group', { name: /^What you can do at/ })).toHaveCount(0);
         await page.getByRole('tab', { name: 'People' }).click();
         const table = panel(page).getByRole('table', { name: 'Who may do what' });
-        await expect(table.getByRole('row', { name: /^Approve a restart after a repair/ })).toContainText('No');
+        const approveRestart = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Approve a restart after a repair', exact: true }) });
+        await expect(approveRestart.getByRole('cell')).toHaveText('Team leader, Shift supervisor');
+        await expect(panel(page)).toContainText('Administrator may do none of these.');
         await expect(panel(page)).toContainText('Alex Morgan (you)');
       },
     },
