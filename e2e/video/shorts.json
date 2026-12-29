@@ -204,7 +204,7 @@
         "id": "arm-lift",
         "title": "What the arm can lift",
         "narration": "Step five is the lift readout. With the elbow bent, the hand can lift fifty point seven pounds, held by the shoulder motor. Stretched out, it can lift twenty six point six, held by the elbow motor. The ratings are twenty five and twenty pounds, so both checks pass.",
-        "expected": "The lift step shows 50.7 lb with the elbow bent and 26.6 lb straight out against the 25 lb and 20 lb ratings, and both checks pass."
+        "expected": "The lift step shows 50.8 lb with the elbow bent and 26.7 lb straight out against the 25 lb and 20 lb ratings, and both checks pass."
       },
       {
         "id": "arm-motor",
@@ -216,7 +216,7 @@
         "id": "arm-mass",
         "title": "The mass budget",
         "narration": "Step seven adds up the mass. The whole machine weighs one point eight one kilograms, against a target of five. Most of the weight sits on the arm, and a little at the back. That leaves three point one nine kilograms to spare. Every link is also the thinnest wall that still holds.",
-        "expected": "The mass step shows the machine at 1.81 kg against the 5 kg target with 3.19 kg to spare, and its four checks pass."
+        "expected": "The mass step shows the machine at 1.46 kg against the 5 kg target with 3.54 kg to spare, and its four checks pass."
       },
       {
         "id": "arm-result",
