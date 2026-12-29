@@ -26,8 +26,18 @@ describe('a cuff whose shell covers part of the turn', { timeout: 120_000 }, () 
     ['80° underneath', 80, 0],
     ['110° turned 45° toward the first side', 110, 45],
     ['110° turned 45° toward the other side', 110, -45],
+    ['150° turned 70° toward the first side', 150, 70],
+    ['180° turned 90° toward the other side', 180, -90],
   ])('puts a shell of %s over just that part of the arm', (_name, span, turn) => {
     const settings: CuffSettings = { ...CUFF_DEFAULTS, toMm: 105, ventMm: 0, straps: 0, openOn: 'palm', shellSpanDeg: span, shellTurnDeg: turn };
+    expect(settingsProblem(settings)).toBeUndefined();
+    const middle = 270 + turn, directions = directionsAround(settings, middle);
+    expect(Math.abs(Math.min(...directions) - (middle - span / 2))).toBeLessThan(TOLERANCE_DEG);
+    expect(Math.abs(Math.max(...directions) - (middle + span / 2))).toBeLessThan(TOLERANCE_DEG);
+  });
+
+  it.each<[number, number]>([[110, 45], [150, 70], [180, -90]])('cuts the strap slots into a %s° shell turned %s° without losing the shell', (span, turn) => {
+    const settings: CuffSettings = { ...CUFF_DEFAULTS, toMm: 105, ventMm: 0, straps: 2, openOn: 'palm', shellSpanDeg: span, shellTurnDeg: turn };
     expect(settingsProblem(settings)).toBeUndefined();
     const middle = 270 + turn, directions = directionsAround(settings, middle);
     expect(Math.abs(Math.min(...directions) - (middle - span / 2))).toBeLessThan(TOLERANCE_DEG);

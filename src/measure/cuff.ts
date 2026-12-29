@@ -215,8 +215,11 @@ function openingDirection(oval: Oval, settings: CuffSettings, flareMm: number): 
 function bandStops(edge: number, turnRad = 0): number[] {
   const start = Math.PI - edge + turnRad, end = 2 * Math.PI + edge + turnRad;
   const [leftJoin, rightJoin] = [1.5 * QUARTER, 4.5 * QUARTER];
-  // A side shell starts below the arm's width axis, past the first of the oval's joins: it is split at the joins it covers.
-  if (edge < 0) return [start, ...[2.5 * QUARTER, 3.5 * QUARTER].filter(join => join > start + LEAST_TURN && join < end - LEAST_TURN), end];
+  // A side shell, turned or not, may start past the first of the oval's joins or end before the last: it is split at every join it covers.
+  if (edge < 0 || turnRad !== 0) {
+    const joins = [1.5, 2.5, 3.5, 4.5, 5.5].map(n => n * QUARTER);
+    return [start, ...joins.filter(join => join > start + LEAST_TURN && join < end - LEAST_TURN), end];
+  }
   return [
     start, start < leftJoin - 1e-9 ? leftJoin : Math.max(start, leftJoin) + LEAST_TURN, 2.5 * QUARTER, 3.5 * QUARTER,
     end > rightJoin + 1e-9 ? rightJoin : Math.min(end, rightJoin) - LEAST_TURN, end,
