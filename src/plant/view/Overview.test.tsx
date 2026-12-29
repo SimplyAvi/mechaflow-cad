@@ -86,6 +86,15 @@ describe('the plant overview on screen', () => {
     expect(latest).toEqual(gone.slice(-5).reverse().map(item => expect.stringContaining(item.unit.defects.map(defect => defect.name).join(', '))));
   });
 
+  // Intent: the overview's top line names only what needs attention. At 06:00 no car has left yet: the line has no
+  // clause on cars that left with a defect, and the Quality card says none did and names no car.
+  it('says no car left with a defect before any car has left', () => {
+    render(<Overview sim={createSimulation(carPlant, { seed: 7 })} person="dana" onAct={() => undefined} onStation={() => undefined} onPanel={() => undefined} panels={[]} />);
+    expect(screen.getByRole('status')).not.toHaveTextContent('left the plant with a defect');
+    expect(card('Quality').querySelector('.plant-card-hero')).toHaveTextContent('0 cars left with a defect no check caught');
+    expect(within(card('Quality')).queryByRole('list', { name: 'Left with a defect' })).toBeNull();
+  });
+
   // Intent: an overview a newcomer reads right. One drum made is one drum, not one drums.
   it('names one unit made in the singular', () => {
     const sim = upkeepShift();
