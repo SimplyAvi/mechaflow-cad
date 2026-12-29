@@ -363,15 +363,14 @@ describe('the worn picture against the layout the figures are worked from', () =
       });
     }
 
-    it(`turns ${id}'s shoulder joint about the body's own shoulder, with its ring as far out as the bar's top`, () => {
-      const { part, wearer } = wornFor(id, side), joint = part('shoulder-joint'), shoulder = armJoints(wearer.posed, side).shoulder;
-      expect(Math.hypot(joint.centre![0] - shoulder[0], joint.centre![1] - shoulder[1], joint.centre![2] - shoulder[2])).toBeLessThan(1);
-      // The ring's arc is on the circle through the upper bar's top about the arm's line: its tube's middle is as far from the
-      // joint, across the arm, as the bar is.
-      const across = (y: number, z: number) => Math.hypot(y - joint.centre![1], z - joint.centre![2]), positions = joint.shapes[0]!.mesh.positions;
-      const radii = Array.from({ length: positions.length / 3 }, (_, i) => across(positions[i * 3 + 1]!, positions[i * 3 + 2]!));
-      const bar = part('upper-bar').path![0]!;
-      expect((Math.min(...radii) + Math.max(...radii)) / 2).toBeCloseTo(across(bar[1], bar[2]), 0);
+    it(`draws ${id}'s shoulder ring bearing on the circle about the arm's line through the upper bar's top`, () => {
+      const { part } = wornFor(id, side), positions = part('shoulder-joint').shapes[0]!.mesh.positions, bar = part('upper-bar').path![0]!;
+      // The arm's line is the layout's plane, y = 0, at the bar's height; the arc's tube, 8 mm in radius, runs on the circle
+      // as far out from it as the bar's top is.
+      const out = Math.abs(bar[1]), TUBE_MM = 8;
+      for (let i = 0; i < positions.length; i += 3) expect(Math.abs(Math.hypot(positions[i + 1]!, positions[i + 2]! - bar[2]) - out)).toBeLessThan(TUBE_MM + 0.5);
+      // It stands outside the arm, never across it: nothing nearer the line than the bar's top less the tube.
+      expect(Math.min(...Array.from({ length: positions.length / 3 }, (_, i) => Math.hypot(positions[i * 3 + 1]!, positions[i * 3 + 2]! - bar[2])))).toBeGreaterThan(out - TUBE_MM - 0.5);
     });
 
     it(`draws ${id}'s cuffs at the standard's places along the arm, as long, with its wall`, () => {

@@ -298,14 +298,12 @@ function cablesAcross(prep: Prepared, pose: EverydayPose, surface: BodySurface):
 function jointsApart(prep: Prepared, pose: EverydayPose): Finding[] {
   const parts = prep.input.parts, path = (id: string) => parts.find(part => part.id === id)?.path;
   const upper = path('upper-bar'), fore = path('forearm-bar'), ring = path('forearm-ring');
-  // The shoulder's three axes meet at one place, which the frame's pivot and the upper arm's bar both turn about.
-  const shoulderAt = parts.find(part => part.id === 'shoulder-joint')?.centre ?? upper?.[0];
-  if (!shoulderAt || !fore?.[0]) return [];
+  if (!upper?.[0] || !fore?.[0]) return [];
   const apart = (points: readonly Vec[], a: Carrier, b: Carrier) => Math.max(...points.map(point => { const p = moved(pose.carry[a], point), q = moved(pose.carry[b], point); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }));
   const joints = [
     // Each joint between what carries its two halves: the frame and the upper arm's bar, that bar's hinge and the
     // forearm's bar, the ring bearing and the cuff it turns round.
-    { mm: apart([shoulderAt], 'trunk', carrierOf('upper-bar')), against: 'at the shoulder', partId: 'upper-bar', partName: 'Upper arm bar' },
+    { mm: apart([upper[0]], 'trunk', carrierOf('upper-bar')), against: 'at the shoulder', partId: 'upper-bar', partName: 'Upper arm bar' },
     { mm: apart([fore[0]], carrierOf('elbow-hinge'), carrierOf('forearm-bar')), against: 'at the elbow', partId: 'forearm-bar', partName: 'Forearm bar' },
     ...(ring?.length ? [{ mm: apart(ring, carrierOf('forearm-ring'), carrierOf('forearm-cuff')), against: 'at the forearm', partId: 'forearm-ring', partName: 'Forearm ring bearing' }] : []),
   ];

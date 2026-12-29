@@ -144,7 +144,8 @@ function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: M
   const face = (outMm: number) => layout.stations.map(station => angles(station.edge).map(direction => place(station.atMm, station.oval, direction, station.flareMm + outMm)));
   const middle = layout.stations[Math.floor(layout.stations.length / 2)]!;
   const onShell = middle.flareMm + settings.gapMm + settings.wallMm + FOREARM_RING.gapMm;
-  const raceAngles = Array.from({ length: 13 }, (_, i) => lateral + (-1 + 2 * i / 12) * FOREARM_RING.halfSpanDeg * rad);
+  const raceMiddle = lateral + (side === 'left' ? -1 : 1) * FOREARM_RING.towardBackDeg * rad;
+  const raceAngles = Array.from({ length: 13 }, (_, i) => raceMiddle + (-1 + 2 * i / 12) * FOREARM_RING.halfSpanDeg * rad);
   const raceFace = (atMm: number, outMm: number) => [-0.5, 0.5].map(off => raceAngles.map(direction => place(atMm + off * FOREARM_RING.widthMm, middle.oval, direction, outMm)));
   // The soft straps go round the rest of the arm from one edge of the shell to the other, directly on the skin, through the
   // shell's slots at its two edges.
@@ -158,7 +159,7 @@ function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: M
     straps: layout.straps.length && settings.shellSpanDeg !== undefined ? shell(strapFace(0), strapFace(STRAP_MM)) : null,
     race: atMm => ({
       mesh: shell(raceFace(atMm, onShell), raceFace(atMm, onShell + FOREARM_RING.thickMm)),
-      outer: place(atMm, middle.oval, lateral, onShell + FOREARM_RING.thickMm),
+      outer: place(atMm, middle.oval, raceMiddle, onShell + FOREARM_RING.thickMm),
       axis: vec(new Vector3(atMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame)),
     }),
   };
@@ -512,17 +513,16 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     label: { at: lane(between(anchor, hook, 0.5), foreMm / 2), facing: Y },
   }];
 
-  // The shoulder turns about three axes that meet at one place in the joint: the frame's pivot is the flexion axis across
-  // the body, the abduction axis runs along the layout's forward line, and the upper arm turns about its own length in a
-  // ring bearing. The ring's arc stands outside the shoulder, on the circle about the arm's line through the bar's top, and
-  // goes with the upper arm, so it never crosses the arm it turns.
+  // The upper arm turns about its own length in a ring bearing at the shoulder: an arc outside the shoulder on the circle
+  // about the arm's line through the bar's top, carried by the upper arm so it never crosses the arm it turns. The flexion
+  // and abduction links between it and the frame are not drawn yet, so the bar's top is still read against the frame's pivot.
   const centre = minus(shoulder, times(Y, beside));
   const rail = Array.from({ length: 13 }, (_, i): Vec => {
     const turn = (-50 + 100 * i / 12) * Math.PI / 180;
     return plus(centre, [0, out * beside * Math.cos(turn), beside * Math.sin(turn)]);
   });
   const shoulderJoint: WornPart = {
-    id: 'shoulder-joint', name: 'Shoulder joint, ring bearing', on: 'body', paddingMm: 0, centre,
+    id: 'shoulder-joint', name: 'Shoulder joint, ring bearing', on: 'body', paddingMm: 0,
     shapes: [{ color: COLORS.hinge, mesh: tube(rail, TUBES.upper.outerMm / 4, 8) }, { color: COLORS.hinge, mesh: wheel(shoulder, Y, 14, WORN.sheaveMm + 6) }],
     label: { at: rail[rail.length - 1]!, facing: Y },
   };

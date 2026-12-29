@@ -73,10 +73,11 @@ export function cuffKg(reference: MeasuredReference, settings: CuffSettings): { 
 
 /** The forearm bar's ring bearing on the forearm cuff, so the cuff turns with the forearm as the hand turns palm up or
  * down while the bar stays beside the elbow's hinge: two printed races, at a quarter and three quarters of the cuff's length,
- * each 12 mm wide and 5 mm thick, 1 mm off the shell, running in a groove round it. Each race is an arc of the shell's
- * outer side, 30° either side of the middle of the shell, which reaches 40° each side of it, so it stays on the shell and
- * nothing of it is on the inner side, against the body. */
-export const FOREARM_RING = { gapMm: 1, thickMm: 5, widthMm: 12, at: [0.25, 0.75], halfSpanDeg: 30 } as const;
+ * each 12 mm wide and 5 mm thick, 1 mm off the shell, running in a groove round it. Each race is an arc 30° either
+ * side of a middle 20° from the arm's outer side toward the back, which keeps it inside the forearm's shell: that shell
+ * reaches 10° past the outer side and 100° toward the back, so the race stays on it and nothing of it is on the inner side,
+ * against the body. */
+export const FOREARM_RING = { gapMm: 1, thickMm: 5, widthMm: 12, at: [0.25, 0.75], halfSpanDeg: 30, towardBackDeg: 20 } as const;
 
 /** What the two races weigh, kg, in the cuff's shell material: a solid arc each, round the middle of the cuff. */
 export function forearmRingKg(layout: CuffLayout, settings: CuffSettings): number {

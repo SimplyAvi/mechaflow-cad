@@ -61,7 +61,7 @@ async function expectStanding({ page, expect }: StepContext, side: 'left' | 'rig
 }
 
 /** Every part of the arm assist the person wears whatever the hand end is: the harness, the back plate with what rides
- * on it, the stop button and its cable, both motors at their drums, the four pulleys, the two cuffs with the bars and the
+ * on it, the stop button and its cable, both motors at their drums, the four pulleys, the two cuffs and their soft straps with the bars, the shoulder's ring bearing and the
  * hinge between them, the forearm bar's ring bearing, the palm hook, the two cables with their anchor, the power cable and
  * the frame at the back. */
 const WORN_PARTS = [
@@ -374,8 +374,8 @@ const EVERYDAY_CHECKS = [
   'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Clear of the chair', 'Clear of the armrests', 'Clear of the table',
   'Clear of the door frame', 'Narrower than an accessible doorway', 'Clear of the bed', 'Fits under a coat sleeve',
 ];
-/** The checks the design passes on every simulated arm; the other two still fail (docs/arm-assist-standard.md). */
-const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => !['Presses only where it is worn', 'Fits under a coat sleeve'].includes(label));
+/** The checks the design passes on every simulated arm; the other three still fail (docs/arm-assist-standard.md). */
+const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => !['Presses only where it is worn', 'The device’s joints follow the arm’s', 'Fits under a coat sleeve'].includes(label));
 /** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
 const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
 
