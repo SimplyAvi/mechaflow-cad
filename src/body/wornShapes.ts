@@ -21,6 +21,9 @@ export interface WornPart {
   on: 'body' | 'arm';
   /** The place it is worked out at, where another drawing of the device has the same thing. */
   at?: Vec;
+  /** Where the axes of a joint that has more than one meet: the place the joint turns about, which may be inside the body
+   * where the part itself stands outside it. */
+  centre?: Vec;
   /** The line a cable, a strap or a bar is drawn along, end to end. */
   path?: Vec[];
   /** Why no check judges where it is, for a part whose place is not this drawing's to decide. */

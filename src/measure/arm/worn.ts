@@ -39,7 +39,7 @@ export const STOP_ITEM = 'estop-maple-pbs113';
 /** The sizes this drawing chooses, mm: the standard states none of them. */
 export const WORN = {
   /** Between the outside of the upper arm's cuff and the bar beside it. */
-  clearMm: 8,
+  clearMm: 14,
   /** Each cable's plane out from the bars' plane, the elbow's and the shoulder's: two cables that share a pulley's
    * place run side by side on it, not through each other. */
   laneMm: { elbow: 24, shoulder: 36 },
@@ -279,7 +279,7 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
     const own = skinRound(surface, [`upperarm.${wearer.side === 'left' ? 'L' : 'R'}`], plus(joints.elbow, times(axis, strap.atMm)), axis, across, up, NEAR_THE_ARM * station.oval.halfWidth);
     const spanRad = settings.shellSpanDeg! * Math.PI / 180;
     const direction = (i: number) => outsideDirection + spanRad / 2 + (2 * Math.PI - spanRad) * i / AROUND;
-    const rowAt = (off: number, outMm: number, clear?: boolean[]) => Array.from({ length: AROUND + 1 }, (_, i) => {
+    const rowAt = (off: number, outMm: number) => Array.from({ length: AROUND + 1 }, (_, i) => {
       const centre = plus(joints.elbow, times(axis, strap.atMm + off * settings.strapWidthMm)), way = direction(i);
       const radius = (own ? own.radius(way) : Math.hypot(...ovalPoint(station.oval, way))) + outMm;
       return plus(centre, plus(times(across, radius * Math.cos(way)), times(up, radius * Math.sin(way))));
@@ -512,6 +512,21 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     label: { at: lane(between(anchor, hook, 0.5), foreMm / 2), facing: Y },
   }];
 
+  // The shoulder turns about three axes that meet at one place in the joint: the frame's pivot is the flexion axis across
+  // the body, the abduction axis runs along the layout's forward line, and the upper arm turns about its own length in a
+  // ring bearing. The ring's arc stands outside the shoulder, on the circle about the arm's line through the bar's top, and
+  // goes with the upper arm, so it never crosses the arm it turns.
+  const centre = minus(shoulder, times(Y, beside));
+  const rail = Array.from({ length: 13 }, (_, i): Vec => {
+    const turn = (-50 + 100 * i / 12) * Math.PI / 180;
+    return plus(centre, [0, out * beside * Math.cos(turn), beside * Math.sin(turn)]);
+  });
+  const shoulderJoint: WornPart = {
+    id: 'shoulder-joint', name: 'Shoulder joint, ring bearing', on: 'body', paddingMm: 0, centre,
+    shapes: [{ color: COLORS.hinge, mesh: tube(rail, TUBES.upper.outerMm / 4, 8) }, { color: COLORS.hinge, mesh: wheel(shoulder, Y, 14, WORN.sheaveMm + 6) }],
+    label: { at: rail[rail.length - 1]!, facing: Y },
+  };
+
   const hingePart: WornPart = {
     id: 'elbow-hinge', name: 'Elbow hinge', on: 'body', paddingMm: 0, at: elbow,
     shapes: [
@@ -613,7 +628,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const webbing = ['chest-strap', 'waist-belt', `shoulder-strap-${side}`, `shoulder-strap-${side === 'left' ? 'right' : 'left'}`].flatMap(id => harness.filter(part => part.id === id));
   const ordered = [
     ...onPlate, ...webbing, ...[shoulderMotor, elbowMotor].flatMap(part => part ? [part] : []), ...drumParts, ...cuffs, hingePart, ...handParts,
-    ...pulleys, ...cableParts, ...harness.filter(part => !webbing.includes(part)), ...power, anchorPart, framePart, ...bars,
+    ...pulleys, ...cableParts, ...harness.filter(part => !webbing.includes(part)), ...power, anchorPart, framePart, ...bars, shoulderJoint,
   ];
   return { parts: ordered, besideMm: beside };
 }

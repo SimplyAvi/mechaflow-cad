@@ -162,6 +162,21 @@ describe('the device’s joints following the arm’s', () => {
     expect(apart(IDENTITY, new Matrix4().makeTranslation(30, 0, 0))).toMatchObject({ against: 'at the elbow', mm: expect.closeTo(30, 6), fails: true });
     expect(apart(new Matrix4().makeTranslation(0, 0, 2), new Matrix4().makeTranslation(0, 0, 2))).toMatchObject({ mm: expect.closeTo(2, 6), fails: false });
   });
+  it('reads the shoulder at the place its three axes meet, not at the bar beside the arm', () => {
+    // The upper arm lifts 60° about a line through the shoulder's joint. The bar's top, 90 mm out beside the arm, is carried
+    // round a chord of 2 × 90 × sin 30° = 90 mm from the frame's pivot; the joint's axes, which meet at the joint itself,
+    // stay together, so the joint, which is where the device turns, is what the check reads.
+    const beside = pointPart('upper-bar', 'Upper arm bar', along(joints.shoulder, [0, 1, 0], 90), { path: [along(joints.shoulder, [0, 1, 0], 90), joints.elbow] });
+    const lift = (() => {
+      const [x, y, z] = joints.shoulder;
+      return new Matrix4().makeTranslation(x, y, z).multiply(new Matrix4().makeRotationX(Math.PI / 3)).multiply(new Matrix4().makeTranslation(-x, -y, -z));
+    })();
+    const forearm = pointPart('forearm-bar', 'Forearm bar', joints.elbow, { path: [joints.elbow, joints.wrist] });
+    const [without, withJoint] = [[beside, forearm], [beside, forearm, pointPart('shoulder-joint', 'Shoulder joint', joints.shoulder, { centre: joints.shoulder })]]
+      .map(parts => apart(lift, IDENTITY, IDENTITY, parts));
+    expect(without).toMatchObject({ against: 'at the shoulder', mm: expect.closeTo(90, 0), fails: true });
+    expect(withJoint).toMatchObject({ against: 'at the shoulder', mm: expect.closeTo(0, 6), fails: false });
+  });
   it('says on a pass how far apart the joints come at the most, not the least', () => {
     // At rest the halves are carried 1 mm apart and walking 2.5 mm: both within the 3 mm liner, the walk the furthest.
     const prep = prepared(bars), apartBy = (id: ActivityId, mm: number) => {
@@ -282,8 +297,8 @@ describe('on the simulated arms', () => {
     const everyday = everydayChecks(input);
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The other
-    // three still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['cuffs', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
+    // two still fail (docs/arm-assist-standard.md#what-todays-design-fails).
+    const passing = ['cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     for (const check of everyday.checks) {
       expect(check.step).toBe('everyday');

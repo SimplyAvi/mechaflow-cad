@@ -49,7 +49,7 @@ const EVERY_PART = [
   'back-plate', 'battery', 'controller', 'stop-button', 'shoulder-motor', 'elbow-motor', 'elbow-drum', 'shoulder-drum', 'upper-cuff',
   'forearm-cuff', 'forearm-ring', 'elbow-hinge', 'hand-assist', 'palm-hook', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-cable', 'chest-strap',
   'waist-belt', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
-  'cable-anchor', 'back-frame', 'upper-bar', 'forearm-bar', 'upper-straps', 'forearm-straps',
+  'cable-anchor', 'back-frame', 'upper-bar', 'forearm-bar', 'upper-straps', 'forearm-straps', 'shoulder-joint',
 ];
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
@@ -240,7 +240,7 @@ describe('where the arm assist takes hold of the body', () => {
       it(`leaves no part inside ${id}'s skin past its padding, arm ${pose.name}`, () => {
         const { parts, surface } = wornFor(id, side, pose);
         const judged = parts.filter(part => part.on === 'body' && !part.leftAsIs);
-        expect(judged.length).toBe(27);
+        expect(judged.length).toBe(28);
         for (const part of judged) {
           expect([0, WEBBING_GIVE_MM], part.id).toContain(part.paddingMm);
           const deepest = Math.min(...partCorners(part).map(corner => skinDistance(surface, corner)));
@@ -362,6 +362,17 @@ describe('the worn picture against the layout the figures are worked from', () =
         }
       });
     }
+
+    it(`turns ${id}'s shoulder joint about the body's own shoulder, with its ring as far out as the bar's top`, () => {
+      const { part, wearer } = wornFor(id, side), joint = part('shoulder-joint'), shoulder = armJoints(wearer.posed, side).shoulder;
+      expect(Math.hypot(joint.centre![0] - shoulder[0], joint.centre![1] - shoulder[1], joint.centre![2] - shoulder[2])).toBeLessThan(1);
+      // The ring's arc is on the circle through the upper bar's top about the arm's line: its tube's middle is as far from the
+      // joint, across the arm, as the bar is.
+      const across = (y: number, z: number) => Math.hypot(y - joint.centre![1], z - joint.centre![2]), positions = joint.shapes[0]!.mesh.positions;
+      const radii = Array.from({ length: positions.length / 3 }, (_, i) => across(positions[i * 3 + 1]!, positions[i * 3 + 2]!));
+      const bar = part('upper-bar').path![0]!;
+      expect((Math.min(...radii) + Math.max(...radii)) / 2).toBeCloseTo(across(bar[1], bar[2]), 0);
+    });
 
     it(`draws ${id}'s cuffs at the standard's places along the arm, as long, with its wall`, () => {
       const { part, wearer } = wornFor(id, side);
