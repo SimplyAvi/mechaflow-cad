@@ -309,7 +309,7 @@ const withArm: Step = {
  * 1700 mm tall, 5.58 ft; a band is worn all day at 4.2 kPa, 0.609 psi. */
 const usCustomary: Step = {
   id: 'hips-standard.us-customary',
-  title: 'In a US customary design for an arm and the hips, the arm assist standard’s and the hip assist standard’s checks, what their steps decided and why, the arm’s To pass rows and the simulated wearers give their figures in pounds, pounds-force, feet, psi and lbf/in',
+  title: 'In a US customary design for an arm and the hips, the arm assist standard’s and the hip assist standard’s checks, what their steps decided and why, the arm’s pulleys and To pass rows and the simulated wearers give their figures in pounds, pounds-force, feet, psi and lbf/in',
   run: async (context) => {
     const { page, expect } = context;
     const arm = await armAndHips(context);
@@ -319,6 +319,9 @@ const usCustomary: Step = {
     // Twice a relaxed stroke hand's stiffness fails the hand's skin checks, which the summary decides To pass rows for.
     await step(arm, 3).click();
     await arm.getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' }).fill('0.06');
+    // The back frame's 110 mm, 100 mm and 40 mm pulleys, each figure in inches, never two bare beside the last's.
+    await step(arm, 4).click();
+    await expect(decided(arm, 'Pulley at the shoulder, elbow, back hinge')).toHaveText('4.33 in, 3.94 in, 1.57 in');
     await step(arm, 7).click();
     // The 5 kg a wearable machine is held to is 11 lb.
     await expect(arm.getByText('The whole machine against 11 lb, with every link at the thinnest wall that holds.')).toBeVisible();
