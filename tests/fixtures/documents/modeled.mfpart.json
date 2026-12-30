@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.53",
+  "schema_version": "2.54",
   "document": {
     "kind": "part",
     "id": "modeled",

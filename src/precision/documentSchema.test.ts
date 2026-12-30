@@ -338,6 +338,18 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...measured(), schema_version: '2.52' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
+  // Asked: a US customary project shows and takes the hand assist proposal's stiffness and grip in lbf·in and lbf, so
+  // since 2.54 a proposal's value says it is a torque or a force, as a length says it is in millimetres.
+  it('keeps a proposal value that is a force or a torque, refuses another unit, and opens a 2.53 file unchanged', () => {
+    const unit = '/document/parts/0/proposals/0/source/parameters/0/unit';
+    for (const value of ['N', 'N·m']) {
+      const file = patched(full, { [unit]: value });
+      expect(openDocument(file)).toEqual(file);
+    }
+    for (const value of ['lbf', 'Nm']) expect(() => openDocument(patched(full, { [unit]: value })), value).toThrow();
+    expect(openDocument({ ...full, schema_version: '2.53' })).toEqual({ ...full, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
   it('keeps what photos made of a line, and which of its sizes are theirs', () => {
     const file = measured({ photo: { distanceMm: 60, circumferenceMm: 182, widthMm: 66, used: ['width'] } });
     expect(openDocument(file)).toEqual(file);
