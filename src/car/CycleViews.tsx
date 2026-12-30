@@ -126,7 +126,7 @@ function CycleTrace({ cycle, run, engine, width, t, onTime, shown }: TraceProps)
     {run && <>
       <p className="car-lab-chart-title">Fuel flow, {shown.fuel.unit}, against time, s</p>
       <svg width={width} height={flowHeight} viewBox={`0 0 ${width} ${flowHeight}`} role="img"
-        aria-label={`The fuel the engine burns each second over the ${cycle.name}: most while the car speeds up, none while it slows with the fuel cut off.`}>
+        aria-label={`The fuel the engine burns each second over the ${cycle.name}: most while the car speeds up, little or none while it slows.`}>
         {ticks(0, flowTop + flowStep, flowStep).filter(value => yFlow(value) >= flowUpper - 0.5).map(value => <g key={value}>
           <line className="car-lab-grid" x1={left} x2={width - right} y1={yFlow(value)} y2={yFlow(value)} />
           <text x={left - 6} y={yFlow(value) + 4} textAnchor="end">{figures(value)}</text>

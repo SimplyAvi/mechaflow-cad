@@ -140,14 +140,14 @@ export function ruleGear(car: RoadCar, map: EngineMap, rule: GearRule, speedKmh:
 
 /* Driving the cycle. */
 
-/** Above this engine speed, in gear with the wheels turning the engine, no fuel is injected unless the road asks the
- * engine to push harder than its own motoring torque. An assumption. */
+/** Above this engine speed, in gear with the wheels turning the engine, no fuel is injected unless the road asks for less
+ * braking than the engine's own motoring torque. An assumption. */
 export const FUEL_CUT_ABOVE_RPM = 1000;
 
 /** What the car does in one second. `stopped` and `rolling` idle the engine out of gear; `slipping` is a start in 1st
  * with the clutch slipping and the engine at idle speed; `pulling` is in gear with the engine driving the wheels;
  * `coasting` is in gear with the wheels turning the engine: above `FUEL_CUT_ABOVE_RPM` on no fuel unless the road asks
- * more than the engine's motoring torque, and otherwise on just enough to keep it turning. */
+ * for less braking than the engine's motoring torque, and otherwise on just enough to keep it turning. */
 export type CycleState = 'stopped' | 'rolling' | 'slipping' | 'pulling' | 'coasting';
 
 export interface CycleSecond {
