@@ -4,6 +4,7 @@
  * a cord let go or with its link open by hooking it back on, anything else by a technician's sign-off. Under reduced
  * motion only the slider moves it. */
 import { useId, useState } from 'react';
+import type { Units } from '../../units/units';
 import '../measure.css';
 import './hips.css';
 import { REPAIRS, ROLES } from './standard';
@@ -20,8 +21,9 @@ const strengthWords = ({ effort, sample }: Shown) => !effort ? 'not worked in th
   : sample.seated && effort.knee <= 0 && effort.hip <= 0 ? 'none: the seat and floor carry the cords’ pull'
     : `${joint('knee', effort.knee)}, ${joint('hip', effort.hip)}`;
 
-export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, body, reducedMotion, seeThrough, onSeeThrough, onChoose, onPlay, onSeek, onPress, onClose }: {
+export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, body, units, reducedMotion, seeThrough, onSeeThrough, onChoose, onPlay, onSeek, onPress, onClose }: {
   scenarios: readonly Scenario[]; played: Played; shown: Shown; seconds: number; playing: boolean; open: readonly Alert[];
+  units: Units;
   /** Whether the wearer's lifelike body is drawn in the view. */
   body: HipsBody; reducedMotion: boolean; seeThrough: boolean; onSeeThrough: (on: boolean) => void;
   onChoose: (id: ScenarioId) => void; onPlay: (on: boolean) => void; onSeek: (seconds: number) => void; onPress: (kind: Press['kind']) => void; onClose: () => void;
@@ -48,7 +50,7 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, b
         {scenarios.filter(item => item.group === group).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </optgroup>)}
     </select>
-    <p className="hand-bar-caption hips-bar-caption">{scenario.caption}</p>
+    <p className="hand-bar-caption hips-bar-caption">{units.prose(scenario.caption)}</p>
     {body === 'failed' && <p className="hips-bar-note" role="alert">The lifelike body could not be loaded, so the wearer and the suit are not drawn. The tablet’s readings still hold. Close the standard and open it again to try again.</p>}
     <div className="motion-bar-controls">
       {!reducedMotion && <button type="button" onClick={() => onPlay(!playing)}>{playing ? 'Pause' : seconds >= duration ? 'Play again' : 'Play'}</button>}
@@ -61,7 +63,7 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, b
     <dl className="hips-bar-cords" aria-label="The cords now">
       {scenario.suit ? (['Left', 'Right'] as const).map((side, i) => <div key={side} data-state={shown.state[i]}>
         <dt>{side} cord</dt>
-        <dd>{CORD_WORDS[shown.state[i]!]}, {Math.round(shown.tension[i]!)} N</dd>
+        <dd>{CORD_WORDS[shown.state[i]!]}, {units.text('force', Math.round(shown.tension[i]!))}</dd>
       </div>) : <div>
         <dt>The suit</dt>
         <dd>Not worn in this scenario</dd>

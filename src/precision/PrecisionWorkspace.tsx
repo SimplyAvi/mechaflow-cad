@@ -1291,9 +1291,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const hipsShown = hipsRun.shown;
   const hipsView = useMemo(() => hipsDesign && hipsShown ? {
     size: { heightMm: hipsDesign.wearer.heightMm, massKg: hipsDesign.wearer.massKg },
-    suit: wornAt(hipsDesign, hipsShown.sample, hipsShown.tension, hipsShown.state, hipsRun.played?.scenario ?? { chair: true, suit: true }),
+    suit: wornAt(hipsDesign, hipsShown.sample, hipsShown.tension, hipsShown.state, hipsRun.played?.scenario ?? { chair: true, suit: true }, unitsFor(system)),
     opacity: hipsSeeThrough ? 0.35 : 1,
-  } : null, [hipsDesign, hipsShown, hipsRun.played, hipsSeeThrough]);
+  } : null, [hipsDesign, hipsShown, hipsRun.played, hipsSeeThrough, system]);
   const showHips = useEffectEvent(() => scene.current?.setHips(hipsView));
   useEffect(() => {
     showHips();
@@ -2481,7 +2481,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           reducedMotion={prefersReducedMotion()} onPlay={assembling.playHand} onSeek={assembling.seekHand}
           onClose={() => { assembling.stopHand(); scene.current?.setView('isometric'); focusViewport(); }} />}
         {!error && hipsOpen && hipsTablet && hipsDesign && hipsRun.played && hipsShown && hipsRun.run && <HipsSimBar scenarios={scenariosOf(hipsDesign)} played={hipsRun.played} shown={hipsShown}
-          seconds={hipsRun.run.seconds} playing={hipsRun.run.playing} open={hipsRun.open} body={hipsBody} reducedMotion={prefersReducedMotion()} seeThrough={hipsSeeThrough} onSeeThrough={setHipsSeeThrough}
+          seconds={hipsRun.run.seconds} playing={hipsRun.run.playing} open={hipsRun.open} body={hipsBody} units={quantities} reducedMotion={prefersReducedMotion()} seeThrough={hipsSeeThrough} onSeeThrough={setHipsSeeThrough}
           onChoose={id => hipsRun.choose(id)} onPlay={hipsRun.setPlaying} onSeek={hipsRun.seek} onPress={hipsRun.press} onClose={() => { setHipsTablet(false); focusViewport(); }} />}
         {!error && <CanvasEditors modeling={modeling} scene={scene} onDone={focusViewport} />}
         {!error && <SafetyFactorContext.Provider value={safetyFactor.value}><TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onResize={changeHole} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} /></SafetyFactorContext.Provider>}
