@@ -61,7 +61,7 @@ export const WORN = {
   /** The abduction link's hoop, a strip lying flat round the ring bearing's rail, which is fixed along its inner side, thick
    * and wide, and the bar's carriage on the rail, along it, out from the arm and along the arm. The carriage holds the rail
    * from the arm's side, as a curved guide's block holds a rail bolted to its base, so behind the arm nothing stands further
-   * from it than the strip: a link that went round outside the rail, clear of the bar, stood in a car's seat back there. */
+   * from it than the strip: a link going round outside the rail, clear of the bar, would stand in a car's seat back there. */
   hoop: { thickMm: 4, wideMm: 16, carriageMm: [20, 10.5, 16] },
   /** The back frame's two feet, flat bars that carry the back plate's sheet on up past its top edge, across and thick, each
    * this far either side of the spine as a share of the plate's half width, between the shoulder straps. A strut's tube
