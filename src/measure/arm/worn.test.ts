@@ -278,8 +278,9 @@ describe('where the arm assist takes hold of the body', () => {
       const { part, wearer } = wornFor(id, side);
       // Design decision 11: each buckle ends at the inner edge of the worn arm's shoulder strap, 70 mm from the middle, the
       // chest strap's 60 mm buckle with its middle 40 mm from the middle and the belt's 90 mm one 25 mm, on the strap's
-      // front.
-      for (const [strap, mm] of [['chest-strap', 40], ['waist-belt', 25]] as const) {
+      // front. The hand works each at its housing's tabs, a quarter of its length from its end: the chest strap's at the
+      // shoulder strap's end, 55 mm from the middle, and the belt's at the middle's end, 2.5 mm.
+      for (const [strap, mm] of [['chest-strap', 55], ['waist-belt', 2.5]] as const) {
         const { at, facing } = part(strap).fastens!;
         expect(Math.abs((at[1] - middleY) * out - mm), strap).toBeLessThan(1);
         expect(facing[0], strap).toBeGreaterThan(0.9);
@@ -335,7 +336,8 @@ it('keeps the beltâ€™s buckle at least 5 mm along the belt from the stop buttonâ
   const middleY = (armJoints(wearer.posed, 'left').shoulder[1] + armJoints(wearer.posed, 'right').shoulder[1]) / 2;
   // The button's panel stands 51 mm out from the belt along the way it faces.
   const stop = part('stop-button'), onBelt = minus(stop.at!, times(stop.label.facing!, 51));
-  const buckleEnd = part('waist-belt').fastens!.at[1] - middleY - 90 / 2, headEdge = onBelt[1] - middleY + 40 / 2;
+  // The hand works the buckle at its housing's tabs, a quarter of its length from the end toward the button.
+  const buckleEnd = part('waist-belt').fastens!.at[1] - middleY - 90 / 4, headEdge = onBelt[1] - middleY + 40 / 2;
   expect(buckleEnd - headEdge).toBeGreaterThan(5 - 0.5);
 });
 
