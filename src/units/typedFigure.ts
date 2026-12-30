@@ -7,7 +7,8 @@ const EXPONENT = /^\s*[-+]?(?:\d+\.?\d*|\.\d+)e[-+]?\d+\s*$/i;
 export interface TypedFigureOptions {
   /** The stored number the field showed: that text, however it was edited on the way, reads as this number again. */
   original?: number;
-  /** The range the stored number must fall in, in stored units. */
+  /** The ends of the range the field's own check accepts, in stored units. This takes a figure typed as an end is shown
+   * as that end, and refuses nothing. */
   limits?: readonly [number, number];
 }
 
