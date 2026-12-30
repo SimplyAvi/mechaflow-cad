@@ -9,7 +9,7 @@ import { bodyFrames, fitBody, parseBodySkin, poseBody } from '../../body/lifelik
 import { METRIC } from '../../units/units';
 import { hipsDesign, WEARERS } from './design';
 import type { MoveSample } from './rise';
-import type { Way } from './stairs';
+import { HEEL_UP, type Way } from './stairs';
 import { feetOf, soleAbove, wornAt } from './worn';
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
@@ -37,22 +37,22 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
         if ((sample.tilts.legs[i as 0 | 1].foot ?? 0) > 15 * DEG) pitched++;
       });
     }
-    // The body's skin is stored to a tenth of a millimetre, so half a millimetre is on the step.
+    // On the step is within half a millimetre: the drawn positions are 32-bit floats, good to a few ten-thousandths here.
     expect(lowest).toBeGreaterThan(-0.5);
     expect(highestStanding).toBeLessThan(0.5);
     // Standing feet were seen with the heel well up or the toes well down, not only level.
     expect(pitched).toBeGreaterThan(20);
   });
 
-  // The heel lifts 30° before a foot leaves its step (stairs.ts, from Hood 2012). A point of the sole behind the ankle is
-  // further from the ball than the ankle is, so it lifts at least the ankle's distance from the ball times sin 30°.
+  // The heel is lifted HEEL_UP about the ball as a foot leaves its step. A point of the sole behind the ankle is further
+  // from the ball than the ankle is, so it is lifted more than the ankle's distance from the ball times the sine of that.
   it('at the end of each push-off going up, lifts the heel by the worked pitch with the toes still on the step', () => {
     const { move } = design.stairs.up, { ankle, foot } = design.worn;
     for (const swing of move.path.swings) {
       const sample = move.samples[Math.round(swing.start * 100)]!, steps = draw('up', sample);
       const behindAnkle = feet[swing.leg].filter(i => body.rest[i * 3]! < ankle[0] * 1000);
       const aheadOfBall = feet[swing.leg].filter(i => body.rest[i * 3]! > foot.ball * 1000);
-      expect(soleAbove(drawn, behindAnkle, steps)).toBeGreaterThan((foot.ball - ankle[0]) * 1000 * Math.sin(30 * DEG));
+      expect(soleAbove(drawn, behindAnkle, steps)).toBeGreaterThan((foot.ball - ankle[0]) * 1000 * Math.sin(HEEL_UP));
       expect(Math.abs(soleAbove(drawn, aheadOfBall, steps))).toBeLessThan(0.5);
     }
   });
