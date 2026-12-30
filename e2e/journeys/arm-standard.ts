@@ -277,8 +277,8 @@ export const armStandardRightJourney: Journey = {
       await panel.getByRole('button', { name: 'Open the layout to move the motors' }).click();
       await expect(page.getByRole('complementary', { name: /^Layout/ })).toBeVisible();
       const viewport = page.getByRole('application', { name: '3D viewport' }), box = (await viewport.boundingBox())!;
-      // The layout's points in the order the standard draws them: the shoulder, then the elbow.
-      const [, elbow] = Object.values(JSON.parse((await viewport.getAttribute('data-layout-points'))!) as Record<string, [number, number]>);
+      // The layout's points in the order the standard draws them: the shoulder, the elbow cable's sheath stop, then the elbow.
+      const [, , elbow] = Object.values(JSON.parse((await viewport.getAttribute('data-layout-points'))!) as Record<string, [number, number]>);
       await page.mouse.move(box.x + elbow![0], box.y + elbow![1]);
       await page.mouse.down();
       await page.mouse.move(box.x + elbow![0], box.y + elbow![1] + 60, { steps: 8 });
