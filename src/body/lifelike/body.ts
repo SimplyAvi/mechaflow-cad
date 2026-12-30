@@ -227,10 +227,29 @@ export const jointOf = (body: Pick<FittedBody, 'pivots'>, frames: readonly Matri
  * their own frames say where they are. */
 export type Twists = Partial<Record<GroupName, number>>;
 
+/** A foot bent at the ball: `ball` is the point of the sole it bends at, standing, mm forward and up, and `angle` how far
+ * the toes are turned up from the rest of the foot, in radians. A foot bends there when the heel lifts, the toes and the
+ * pad under their joints staying flat on the ground. The skin is turned about the line across the sole at the ball, by the
+ * way each point lies from that line: all of the angle ahead of a plane leaning TOES_LEVEL forward of the sole, none
+ * behind one leaning FOOT_RIGID, and in step between, so the top of the forefoot creases and the sole folds at the ball.
+ * Every point keeps its distance from the line, and a foot pitched toes down by the same angle, no further than TOES_LEVEL,
+ * brings no point at or above the ball's height below it. Nothing is carried by the toes: the foot's frame says where the
+ * rest of it is. */
+export interface ToeBend { ball: [x: number, z: number]; angle: number }
+export type ToeBends = Partial<Record<Side, ToeBend>>;
+const TOES_LEVEL = Math.PI / 4, FOOT_RIGID = 2 * Math.PI / 3;
+/** A point higher above the ball than this, at the mesh's own height, is taken as this high: the two planes stand upright
+ * from here up, so the instep and the shin over the forefoot stay with the foot. Mm. */
+const FOREFOOT_HIGH_MM = 60;
+
 /** The fitted skin in the pose, into `out` (three numbers a vertex): each vertex follows its groups by their weights, a
- * twisted group's share of it turned about that group's middle line first. */
-export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Float32Array, twists: Twists = {}): void {
+ * twisted group's share of it turned about that group's middle line first, and a bent foot's about the ball. */
+export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Float32Array, twists: Twists = {}, toes: ToeBends = {}): void {
   const e = frames.map(f => f.elements);
+  const bent = GROUP_NAMES.map(name => {
+    const bend = name === 'foot.L' ? toes.L : name === 'foot.R' ? toes.R : undefined;
+    return bend?.angle ? { x: bend.ball[0], z: bend.ball[1], angle: bend.angle, high: FOREFOOT_HIGH_MM * body.scale } : null;
+  });
   const twisted = GROUP_NAMES.map(name => {
     const angle = twists[name];
     if (!angle) return null;
@@ -243,7 +262,7 @@ export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Floa
     for (let k = 0; k < 4; k++) {
       const w = body.weight[i * 4 + k]!;
       if (!w) continue;
-      const g = body.group[i * 4 + k]!, m = e[g]!, twist = twisted[g];
+      const g = body.group[i * 4 + k]!, m = e[g]!, twist = twisted[g], bend = bent[g];
       let px = rx, py = ry, pz = rz;
       if (twist) {
         // Rodrigues' rotation of the point about the middle line, by the share of the angle its place along the line gives.
@@ -252,6 +271,19 @@ export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Floa
         px = p[0] + vx * c + (a[1] * vz - a[2] * vy) * s + a[0] * lift;
         py = p[1] + vy * c + (a[2] * vx - a[0] * vz) * s + a[1] * lift;
         pz = p[2] + vz * c + (a[0] * vy - a[1] * vx) * s + a[2] * lift;
+      }
+      if (bend) {
+        const dx = px - bend.x, dz = pz - bend.z;
+        // The way the point lies from the line: 0 straight ahead along the sole, a half turn straight behind.
+        const way = Math.atan2(Math.min(Math.max(dz, 0), bend.high), dx);
+        const t = Math.min(1, Math.max(0, (way - TOES_LEVEL) / (FOOT_RIGID - TOES_LEVEL))), turn = bend.angle * (1 - t * t * (3 - 2 * t));
+        // Toes up is a turn about y against the foot's own pitch, which turns them down. A point with no share of it is
+        // left as it is, not rebuilt from its offset, so the rest of the foot is drawn exactly as an unbent foot's.
+        if (turn) {
+          const c = Math.cos(turn), s = Math.sin(turn);
+          px = bend.x + dx * c - dz * s;
+          pz = bend.z + dx * s + dz * c;
+        }
       }
       x += w * (m[0]! * px + m[4]! * py + m[8]! * pz + m[12]!);
       y += w * (m[1]! * px + m[5]! * py + m[9]! * pz + m[13]!);
