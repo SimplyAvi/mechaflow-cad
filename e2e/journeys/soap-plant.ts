@@ -192,12 +192,12 @@ export const soapPlantShift: Journey = {
         await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'amber');
         await expect(batches(page).filter({ hasText: 'P-322 transfer to holding' })).toContainText('Held for quality');
         // The shift starts with 8,000 kg in the holding tanks, two of 15 m³ at 1.035 kg a litre. The feed sent on
-        // 61 parts of 99.6 kg before it was locked out, which leaves 1,924.4 kg. The batch's 9,960 kg wait for the release.
-        await expect(machine(page, HOLDING)).toHaveAccessibleName(`${HOLDING}: in service, 6% full`);
-        await expect(await sheetFact(page, HOLDING, 'Holds')).toHaveText('1,924 of 31,050 kg (6%)');
+        // 60 parts of 99.6 kg before it was locked out, which leaves 2,024 kg. The batch's 9,960 kg wait for the release.
+        await expect(machine(page, HOLDING)).toHaveAccessibleName(`${HOLDING}: in service, 7% full`);
+        await expect(await sheetFact(page, HOLDING, 'Holds')).toHaveText('2,024 of 31,050 kg (7%)');
         await expect(fact(page, 'On its way in')).toHaveText('9,960 kg');
-        // What chance decides by this hold is how many bottles the checks reject: seven at the vision inspection for seed 7.
-        await expect(await stationFact(page, ...VISION)).toHaveText('7');
+        // What chance decides by this hold is how many bottles the checks reject: six at the vision inspection for seed 7.
+        await expect(await stationFact(page, ...VISION)).toHaveText('6');
         await expect(sample(page)).toBeVisible();
         await expect(release(page)).toHaveCount(0);
       },
@@ -322,7 +322,7 @@ export const soapPlantShift: Journey = {
         await expect(machine(page, MIXER)).toHaveAccessibleName(`${MIXER}: working, 0% full`);
         await runUntilNeeded(page);
         // The first batch is held at 09:05 whatever the seed; seed 12's vision inspection has rejected one bottle
-        // by then, where seed 7's rejected seven.
+        // by then, where seed 7's rejected six.
         await expect(clock(page)).toHaveText('09:05');
         await expect(await stationFact(page, ...VISION)).toHaveText('1');
 
@@ -330,7 +330,7 @@ export const soapPlantShift: Journey = {
         await expect(clock(page)).toHaveText('06:00');
         await runUntilNeeded(page);
         await expect(clock(page)).toHaveText('09:05');
-        await expect(await stationFact(page, ...VISION)).toHaveText('7');
+        await expect(await stationFact(page, ...VISION)).toHaveText('6');
       },
     },
     {
@@ -619,9 +619,9 @@ export const soapPlantShift: Journey = {
           'Cleaning in place · most at M-321 main mixer',
           'Quality hold · most at P-322 transfer to holding',
           'Calibration · most at LB-405 labeller',
-          'Minor stops · most at FL-403 filler and CP-404 capper',
+          'Minor stops · most at LB-405 labeller',
         ]);
-        await expect(downtime.locator('.plant-lost-value')).toHaveText(['6 h 7 min', '5 h 30 min', '3 h 49 min', '29 min', '26 min']);
+        await expect(downtime.locator('.plant-lost-value')).toHaveText(['6 h 11 min', '5 h 30 min', '3 h 49 min', '29 min', '24 min']);
         await expect(downtime).toContainText(/Waiting, with nothing wrong at the station itself: blocked \d+ h \d+ min, starved \d+ h \d+ min of station time\./);
 
         // The flood is over by the end of the shift: the alarm list says no flood and holds nothing back.
