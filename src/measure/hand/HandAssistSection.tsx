@@ -166,6 +166,11 @@ export function HandAssistSection({ reference, document, documents, session, uni
 /** The figures the design was asked for, then every check with its pass or fail. */
 const PLACES: Record<keyof Pressures, string> = { anchorKPa: 'middle ring', middleKnuckleKPa: 'middle knuckle' };
 
+/** The springs' spare force as the springs check gives it, to two places in newtons, except that a little over nothing is
+ * said so: rounded it would read 0.00 N, which converts to 0 lbf to spare. */
+const spare = (newtons: number) => newtons < 0 ? `${(-newtons).toFixed(2)} N short`
+  : newtons > 0 && newtons < 0.005 ? 'under 0.01 N to spare' : `${newtons.toFixed(2)} N to spare`;
+
 function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: number; units: Units }) {
   const id = useId();
   const travel = figures.fingers.map(item => item.travelMm);
@@ -180,7 +185,7 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
   const force = units.prose;
   return <div className="measure-hand-figures">
     <dl aria-label="What the design asks">
-      <div><dt>Springs opening the hand</dt><dd>{figures.openSpareN >= 0 ? `${units.text('force', figures.openSpareN)} to spare` : `${units.text('force', -figures.openSpareN)} short`}</dd></div>
+      <div><dt>Springs opening the hand</dt><dd>{force(spare(figures.openSpareN))}</dd></div>
       <div><dt>Cable’s lever over a knuckle</dt><dd>{mm(figures.leverMm.rest)} straight, {mm(figures.leverMm.least)} or more as it closes</dd></div>
       <div><dt>Grip to close the hand</dt><dd>{force(`up to ${figures.closeN.toFixed(2)} N at a middle ring, against ${Number(gripN.toPrecision(6))} N`)}</dd></div>
       <div><dt>Finger force at rest</dt><dd>{force(`${figures.restN.toFixed(2)} N, against ${SKIN.fingerN.toFixed(2)} N`)}</dd></div>

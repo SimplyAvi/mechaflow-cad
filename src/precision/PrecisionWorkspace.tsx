@@ -306,7 +306,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   /** The tab of the design tree each document was left on. */
   const [treeTabs, setTreeTabs] = useState<Record<string, DesignTab>>({});
   /** The project's unit system, which what a result says is shown in (`units` below is the length the view is drawn in). */
-  const quantities = unitsFor(system);
+  // Memoised: a fresh object each render would remake `wornView`, and the view with it, on every render.
+  const quantities = useMemo(() => unitsFor(system), [system]);
   /** The parts the checks ask to have built, to tell which changes they can offer. */
   const [checkTrials, setCheckTrials] = useState<PartDocument[]>([]);
   const modeling = useModeling(documents, createKernel, library.view, system, checkTrials);

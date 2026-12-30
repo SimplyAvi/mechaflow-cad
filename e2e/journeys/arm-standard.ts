@@ -601,8 +601,37 @@ export const armEverydayJourney: Journey = {
       await playEveryday(context, 'right', false, ACTIVITIES.filter(activity => ['across', 'behind', 'shelf', 'mouth'].includes(activity.id)), ['across', 'behind', 'mouth'], stops);
       await expectStanding(context, 'right');
     },
-  }, {
-    id: 'arm-everyday.us',
+  }],
+};
+
+/**
+ * Out of the wearer's way on the smallest and the largest right arms, the two of the six simulated arms the standard is
+ * held to that `arm-everyday` does not read. A journey of its own, since in `arm-everyday` they would take its job past
+ * its share of the job's limit.
+ */
+export const armEverydayRightJourney: Journey = {
+  id: 'arm-everyday-right',
+  title: 'The arm assist worn through everyday activities on the small and the large right arms: the standard\'s out-of-the-way checks read on each, and the doorway and the bed shown',
+  steps: [{
+    id: 'arm-everyday-right.small-large',
+    title: 'The small and the large right simulated arms (sample arms 03 and 22): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion',
+    run: async (context) => {
+      await context.page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const [arm, name] of [['03', 'small-right'], ['22', 'large-right']] as const) {
+        const { stops } = await readEveryday(context, 'Right', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway'], stops);
+      }
+    },
+  }],
+};
+
+/** The median arm's out-of-the-way step in a US customary project, in a journey of its own: with `arm-everyday` it would
+ * take that job past its share of its limit. */
+export const armEverydayUsJourney: Journey = {
+  id: 'arm-everyday-us',
+  title: 'The arm assist worn through everyday activities in a US customary project: a check sentence, a step decision and the activity bar read in inches',
+  steps: [{
+    id: 'arm-everyday-us.median',
     title: 'The median simulated arm (sample arm 12) in a US customary project: step 8 reads a check sentence, a step decision and the activity bar, with the part nearest the skin and the 3D mark naming it, in inches and pounds-force and no millimetres',
     run: async (context) => {
       const { page, expect } = context;
@@ -643,27 +672,6 @@ export const armEverydayJourney: Journey = {
       const fails = bar.getByRole('region', { name: 'Checks in this activity' }).locator('li');
       for (const text of await fails.allTextContents()) expect(text).not.toMatch(/\bmm\b/);
       await page.screenshot({ path: context.outputPath('arm-everyday-us-bar.png') });
-    },
-  }],
-};
-
-/**
- * Out of the wearer's way on the smallest and the largest right arms, the two of the six simulated arms the standard is
- * held to that `arm-everyday` does not read. A journey of its own, since in `arm-everyday` they would take its job past
- * its share of the job's limit.
- */
-export const armEverydayRightJourney: Journey = {
-  id: 'arm-everyday-right',
-  title: 'The arm assist worn through everyday activities on the small and the large right arms: the standard\'s out-of-the-way checks read on each, and the doorway and the bed shown',
-  steps: [{
-    id: 'arm-everyday-right.small-large',
-    title: 'The small and the large right simulated arms (sample arms 03 and 22): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion',
-    run: async (context) => {
-      await context.page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const [arm, name] of [['03', 'small-right'], ['22', 'large-right']] as const) {
-        const { stops } = await readEveryday(context, 'Right', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
-        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway'], stops);
-      }
     },
   }],
 };
