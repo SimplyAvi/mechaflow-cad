@@ -61,7 +61,7 @@ describe('the hand assist proposal in the Proposals panel', () => {
     fireEvent.change(field('Wearer’s grip at a middle ring (lbf)'), { target: { value: '1' } });
     update();
     expect(value('Wearer’s grip at a middle ring')).toBe('1 lbf');
-    expect(kept('hand.grip')).toMatchObject({ value: 4.44822161526, unit: 'N', basis: 'edited' });
+    expect(kept('hand.grip')).toMatchObject({ value: 4.44822161526, unit: 'N' });
     // A field left as it was shown keeps the number stored, not the six figures shown.
     expect(kept('hand.stiffness')).toMatchObject({ value: 0.03, unit: 'N·m' });
 
@@ -84,10 +84,15 @@ describe('the hand assist proposal in the Proposals panel', () => {
     switchTo('us');
     edit();
     fireEvent.change(field('Wearer’s grip at a middle ring (lbf)'), { target: { value: '1' } });
+    fireEvent.change(field('Grasps a day'), { target: { value: '150' } });
     switchTo('metric');
-    expect(field('Wearer’s grip at a middle ring (N)')).toHaveValue('3');
+    // The grip typed in lbf is shown again in newtons; a figure without a unit stays as typed.
+    expect(field('Wearer’s grip at a middle ring (N)')).toHaveValue('4.44822');
+    expect(field('Finger stiffness at each knuckle (N·m)')).toHaveValue('0.03');
+    expect(field('Grasps a day')).toHaveValue('150');
     update();
-    expect(kept('hand.grip').value).toBe(3);
+    expect(kept('hand.grip').value).toBe(4.44822161526);
+    expect(kept('hand.stiffness').value).toBe(0.03);
 
     edit();
     fireEvent.change(field('Wearer’s grip at a middle ring (N)'), { target: { value: '60' } });

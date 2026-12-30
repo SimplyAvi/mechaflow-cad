@@ -52,8 +52,8 @@ const quantityOf = ({ unit, value }: ProposalParameter): { quantity: Quantity; s
   (unit === 'N' || unit === 'N·m') && typeof value === 'number' ? { quantity: quantities[unit], stored: value } : null;
 
 function valueText(parameter: ProposalParameter, units: AuthoringUnit, system: Units): string {
-  const { value, unit } = parameter, force = quantityOf(parameter);
-  if (force) return `${system.value(force.quantity, force.stored)} ${system.unit(force.quantity)}`;
+  const { value, unit } = parameter, figure = quantityOf(parameter);
+  if (figure) return `${system.value(figure.quantity, figure.stored)} ${system.unit(figure.quantity)}`;
   return unit === 'mm' && typeof value === 'number' ? `${lengthText(value, units)} ${units}` : String(value);
 }
 
@@ -92,16 +92,35 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
   const system = useUnits();
   const limits = recipeById(proposal.source.recipeId)?.limits;
   const shown = (parameter: ProposalParameter) => {
-    const force = quantityOf(parameter);
-    if (force) return system.value(force.quantity, force.stored);
+    const figure = quantityOf(parameter);
+    if (figure) return system.value(figure.quantity, figure.stored);
     return parameter.unit === 'mm' && typeof parameter.value === 'number'
       ? String(Number(lengthFromMm(parameter.value, units).toFixed(4))) : String(parameter.value);
   };
   const unitText = (parameter: ProposalParameter) => {
-    const force = quantityOf(parameter);
-    return force ? ` (${system.unit(force.quantity)})` : parameter.unit === 'mm' ? ` (${units})` : '';
+    const figure = quantityOf(parameter);
+    return figure ? ` (${system.unit(figure.quantity)})` : parameter.unit === 'mm' ? ` (${units})` : '';
   };
   const [fields, setFields] = useState(() => Object.fromEntries(proposal.source.parameters.map(item => [item.name, shown(item)])));
+  // A force or torque re-shown in other units, as the number it read as, so taking it as shown does not move it.
+  const [read, setRead] = useState<Record<string, number>>({});
+  const [typedIn, setTypedIn] = useState(system);
+  /** A force or torque as typed in `as`, stored in newtons or newton-metres; null for a value without one. */
+  const figureOf = (parameter: ProposalParameter, text: string, as: Units): number | null => {
+    const figure = quantityOf(parameter);
+    return figure && typedFigure(figure.quantity, text, as, { original: read[parameter.name] ?? figure.stored, limits: limits?.[parameter.name] });
+  };
+  if (typedIn.system !== system.system) {
+    // A field holds text in the units it was typed in. Each force or torque is re-shown in the new ones from what it read
+    // as; the rest, and a figure that cannot be read, stay as typed.
+    const figures = proposal.source.parameters.flatMap(parameter => {
+      const figure = quantityOf(parameter), value = figureOf(parameter, fields[parameter.name], typedIn);
+      return figure && value !== null && Number.isFinite(value) ? [[parameter.name, figure.quantity, value] as const] : [];
+    });
+    setTypedIn(system);
+    setRead(current => ({ ...current, ...Object.fromEntries(figures.map(([name, , value]) => [name, value])) }));
+    setFields(current => ({ ...current, ...Object.fromEntries(figures.map(([name, quantity, value]) => [name, system.value(quantity, value)])) }));
+  }
   const set = (name: string, value: string) => setFields(current => ({ ...current, [name]: value }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -109,9 +128,7 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
     onSubmit(Object.fromEntries(proposal.source.parameters.flatMap(parameter => {
       const text = fields[parameter.name];
       if (text === shown(parameter)) return [];
-      const force = quantityOf(parameter);
-      if (force) return [[parameter.name, typedFigure(force.quantity, text, system, { original: force.stored, limits: limits?.[parameter.name] })]];
-      return [[parameter.name, parameter.unit === 'mm' ? typedLength(text, units) : text]];
+      return [[parameter.name, figureOf(parameter, text, system) ?? (parameter.unit === 'mm' ? typedLength(text, units) : text)]];
     })));
   };
   return <form className="proposal-edit" onSubmit={submit} onKeyDown={event => {
@@ -174,8 +191,7 @@ function Card({ documents, document, proposal, units, locked }: {
         <span className="proposal-status">{statusNames[proposal.status]}</span>
       </header>
       {editing && pending
-        // Its fields hold text in the units shown when it opened, so another unit system opens it afresh.
-        ? <EditForm key={system.system} proposal={proposal} units={units} onCancel={stopEditing} onSubmit={values => {
+        ? <EditForm proposal={proposal} units={units} onCancel={stopEditing} onSubmit={values => {
           const done = run(() => editProposal(document, proposal.id, values), 'Edit proposal', `Updated ${proposal.title}. It is still to review.`);
           if (done) setEditing(false);
           return done;
