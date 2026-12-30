@@ -239,8 +239,8 @@
       {
         "id": "arm-outro",
         "title": "What was not shown",
-        "narration": "That's the whole standard, in simulation. This hand is the hand alone, not the whole arm lifting a load. MechaFlow draws the arm as it's worn, but can't yet show it lifting one. Everything you've seen is simulated, and a clinician must check any design before anyone wears it.",
-        "expected": "A note over the hand says the video did not show the whole arm lifting a load, and that everything is simulated."
+        "narration": "That's the standard, in simulation. Its eighth step, out of the wearer's way, has the next video to itself. This hand is the hand alone, not the whole arm lifting a load. MechaFlow draws the arm as it's worn and moves it through a day, but can't yet draw a load in its hand. Everything you've seen is simulated, and a clinician must check any design before anyone wears it.",
+        "expected": "A note over the hand says the video did not show the whole arm lifting a load, the words leave the eighth step to the next video, and everything is simulated."
       }
     ]
   },

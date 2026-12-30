@@ -1,8 +1,8 @@
 /* Video 05 of the arm series, The arm assist standard, step by step. It opens on the simulated person wearing the arm
  * assist, turned to their back and their side so the harness, the back unit, the battery and the cables along the body are
- * seen before anything else. Then a simulated arm is taken through the standard's steps but the eighth, which it does not
- * show yet, and the hand end is shown as the hand assist's cup grab on the simulated forearm and hand. The app can't yet
- * draw the whole arm lifting a load, so the closing says so on screen and aloud. */
+ * seen before anything else. Then a simulated arm is taken through the standard's steps but the eighth, which video 06
+ * (arm-everyday.ts) has to itself, and the hand end is shown as the hand assist's cup grab on the simulated forearm and
+ * hand. The app can't yet draw the whole arm lifting a load, so the closing says so on screen and aloud. */
 import type { Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
 import { newDesign, openWorkspace } from '../../journeys/shared';
@@ -300,9 +300,9 @@ export const armStandard: Actions = {
 
   'arm-outro': {
     actions: async ({ page }) => {
-      await sentence(page, 1, 0.4);
+      await sentence(page, 2, 0.4);
       await showNote(page, OUTRO_NOTE);
-      await sentence(page, 3);
+      await sentence(page, 4);
       await grab(page).getByText('Simulated person, not a real one.').hover();
     },
     check: async ({ page, expect }) => {
