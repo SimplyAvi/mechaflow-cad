@@ -217,12 +217,14 @@ function pinchCheck(input: DayInput): ArmCheck {
   const span = (a: string, b: string) => Math.hypot(...at(a).map((value, i) => value - at(b)[i]!));
   const barMm = Math.min(span(input.ids.shoulder, input.ids.elbow), span(input.ids.elbow, input.ids.anchor) + span(input.ids.anchor, input.ids.hook));
   const pass = gap.fromMm >= barMm;
+  // To the micrometre first: sin 30° is a hair under a half in floating point, which would put a 97 mm guard at 98.
+  const guardMm = Math.ceil(round(Math.min(gap.toMm, barMm), 3));
   return {
     id: 'day-pinch', step: 'everyday', label: 'No finger caught at the elbow hinge', pass,
     text: pass ? `Bent fully to ${FULL_BEND_DEG}°, the bars close to ${gap.angleDeg}° apart and stay wider than ${DAY.fingerMm} mm along their ${Math.round(barMm)} mm.`
       : `Bent fully to ${FULL_BEND_DEG}°, the ${upperMm} mm and ${foreMm} mm bars close to ${gap.angleDeg}° apart: from ${Math.round(gap.fromMm)} to ${Math.round(Math.min(gap.toMm, barMm))} mm out from the hinge the gap between them is wider than ${DAY.fingertipMm} mm and narrower than ${DAY.fingerMm} mm, so a finger there is crushed. Nothing covers it.`,
     basis: `A gap a finger is not crushed in, ${DAY.fingerMm} mm, and one a fingertip cannot get into, ${DAY.fingertipMm} mm: ${DAY_SOURCES.finger}. The elbow bends to ${FULL_BEND_DEG}°: ${ACTIVITY_SOURCES.soucie}`,
-    fix: pass ? null : `Cover the hinge with a guard that reaches ${Math.ceil(Math.min(gap.toMm, barMm))} mm along both bars and leaves no opening wider than ${DAY.fingertipMm} mm between them.`,
+    fix: pass ? null : `Cover the hinge with a guard that reaches ${guardMm} mm along both bars and leaves no opening wider than ${DAY.fingertipMm} mm between them.`,
     matters: 'The wearer’s other hand, a helper’s fingers or a child’s reach the elbow as it bends; the motor closes it with more force than a finger stands.',
   };
 }

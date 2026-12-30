@@ -124,6 +124,8 @@ describe('a finger at the elbow hinge', () => {
     expect(pinch.pass).toBe(false);
     expect(pinch.text).toContain('the 25 mm and 22 mm bars close to 30° apart: from 55 to 97 mm out from the hinge');
     expect(pinch.fix).toContain('no opening wider than 4 mm');
+    // The guard reaches to where the gap is a finger's 25 mm: 97 mm, as worked out above.
+    expect(pinch.fix).toContain('a guard that reaches 97 mm along both bars');
   });
 });
 
