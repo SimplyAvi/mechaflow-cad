@@ -276,7 +276,7 @@ describe('where the arm assist takes hold of the body', () => {
 
     it(`closes ${id}'s buckles toward the worn arm and the upper arm cuff's strap nearest the elbow on the arm's front`, () => {
       const { part } = wornFor(id, side);
-      // Design decision 11: each buckle ends at the inner edge of the worn arm's shoulder strap, 70 mm from the middle, the
+      // Design decision 14: each buckle ends at the inner edge of the worn arm's shoulder strap, 70 mm from the middle, the
       // chest strap's 60 mm buckle with its middle 40 mm from the middle and the belt's 90 mm one 25 mm, on the strap's
       // front. The hand works each at its housing's tabs, a quarter of its length from its end: the chest strap's at the
       // shoulder strap's end, 55 mm from the middle, and the belt's at the middle's end, 2.5 mm.
@@ -327,7 +327,7 @@ describe('where the arm assist takes hold of the body', () => {
 
 it('keeps the belt’s buckle at least 5 mm across the body from the stop button’s head on a person 1600 mm tall', () => {
   // The harness scales with the height and the buckle and the button do not, so on a shorter person the 90 mm buckle,
-  // ending at the shoulder strap, would come onto the button's 40 mm head (design decision 11).
+  // ending at the shoulder strap, would come onto the button's 40 mm head (design decision 14).
   const drawn = drawArm(withSimulatedArm(withPerson(newAssembly('Arm, arm-12, 1600 mm'), personBrief(WHOLE_ARM, 'left', 1600)), SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!), 2);
   const { part, wearer } = worn(drawn, armDesign(inputsOf(drawn, 2)!));
   const middleY = (armJoints(wearer.posed, 'left').shoulder[1] + armJoints(wearer.posed, 'right').shoulder[1]) / 2;

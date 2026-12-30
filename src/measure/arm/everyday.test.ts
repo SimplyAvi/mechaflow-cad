@@ -556,7 +556,7 @@ describe('on the simulated arms', () => {
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     // Every fastening is read: a strap drawn with nowhere to close it would be left out, and the check pass without it.
     expect(fasteningsOf(everyday.prep).map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'forearm-straps']);
-    // Sitting with the worn forearm level in front, where the other hand comes to them (design decision 11): the forearm
+    // Sitting with the worn forearm level in front, where the other hand comes to them (design decision 14): the forearm
     // cuff's strap nearest the elbow closes facing the body's middle, and the upper arm cuff's facing forward, turned toward
     // the body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the piece from the
     // shell's front edge, turned less than halfway outward.
