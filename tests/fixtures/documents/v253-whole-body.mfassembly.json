@@ -1,0 +1,36 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.53",
+  "document": {
+    "kind": "assembly",
+    "id": "da2ec8ed-507f-4041-b949-aeb082efb0ea",
+    "revision": 1,
+    "versionId": "452bb441-f4c2-4c84-9184-d6bb83a0235f",
+    "name": "Left body",
+    "units": "mm",
+    "metadata": {},
+    "parts": [],
+    "instances": [],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": [],
+    "person": {
+      "regions": [
+        "head-neck",
+        "shoulder",
+        "elbow",
+        "forearm",
+        "trunk",
+        "hip",
+        "knee"
+      ],
+      "side": "left",
+      "heightMm": 1800
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}

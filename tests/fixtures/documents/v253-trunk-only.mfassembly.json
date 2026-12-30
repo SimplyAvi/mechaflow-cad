@@ -1,0 +1,31 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.53",
+  "document": {
+    "kind": "assembly",
+    "id": "72628ae1-5f0b-4e68-8dd8-e778da427366",
+    "revision": 1,
+    "versionId": "af4fec63-87e5-4b8e-838e-6c60edca7d6d",
+    "name": "Chest and back",
+    "units": "mm",
+    "metadata": {},
+    "parts": [],
+    "instances": [],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": [],
+    "person": {
+      "regions": [
+        "head-neck",
+        "trunk"
+      ],
+      "side": null,
+      "heightMm": 1750
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}

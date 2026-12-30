@@ -39,7 +39,7 @@
     }
   },
   {
-    "name": "a left or right with no region of its own to be on",
+    "name": "a side for the arms with no arm region to be on",
     "set": {
       "/document/person/regions": [
         "head-neck",
@@ -48,25 +48,25 @@
     }
   },
   {
-    "name": "a paired region with no side",
+    "name": "an arm region with no side for the arms",
     "set": {
-      "/document/person/side": null
+      "/document/person/arms": null
     }
   },
   {
-    "name": "a paired region beside the trunk with no side",
+    "name": "an arm region beside the trunk with no side for the arms",
     "set": {
       "/document/person/regions": [
         "hand",
         "trunk"
       ],
-      "/document/person/side": null
+      "/document/person/arms": null
     }
   },
   {
-    "name": "a side that is neither",
+    "name": "a side that is neither left, right nor both",
     "set": {
-      "/document/person/side": "middle"
+      "/document/person/arms": "middle"
     }
   },
   {
@@ -88,7 +88,8 @@
         "regions": [
           "forearm"
         ],
-        "side": "left"
+        "arms": "left",
+        "legs": null
       }
     }
   },
@@ -97,7 +98,8 @@
     "set": {
       "/document/person": {
         "region": "forearm",
-        "side": "left",
+        "arms": "left",
+        "legs": null,
         "heightMm": 1750
       }
     }
@@ -106,6 +108,46 @@
     "name": "a person that is not one",
     "set": {
       "/document/person": "forearm"
+    }
+  },
+  {
+    "name": "a side for the legs with no leg region to be on",
+    "set": {
+      "/document/person/legs": "left"
+    }
+  },
+  {
+    "name": "a leg region with no side for the legs",
+    "set": {
+      "/document/person/regions": [
+        "forearm",
+        "hip"
+      ],
+      "/document/person/legs": null
+    }
+  },
+  {
+    "name": "a side for the arms and legs that is none of left, right or both",
+    "set": {
+      "/document/person/regions": [
+        "forearm",
+        "hip"
+      ],
+      "/document/person/legs": "neither"
+    }
+  },
+  {
+    "name": "a person still carrying the one side of 2.53",
+    "set": {
+      "/document/person": {
+        "regions": [
+          "forearm"
+        ],
+        "side": "left",
+        "arms": "left",
+        "legs": null,
+        "heightMm": 1750
+      }
     }
   }
 ]

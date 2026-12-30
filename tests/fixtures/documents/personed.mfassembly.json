@@ -23,7 +23,8 @@
         "wrist",
         "hand"
       ],
-      "side": "left",
+      "arms": "left",
+      "legs": null,
       "heightMm": 1750
     }
   },

@@ -2338,25 +2338,34 @@ _BODY_REGIONS: tuple[str, ...] = get_args(BodyRegion)
 _UNPAIRED_REGIONS = ("head-neck", "trunk")
 
 
+# The regions that are an arm and those that are a leg: each group takes its own side.
+_ARM_REGIONS = ("shoulder", "upper-arm", "elbow", "forearm", "wrist", "hand")
+_LEG_REGIONS = ("hip", "thigh", "knee", "lower-leg", "foot")
+BodySide = Literal["left", "right", "both"]
+
+
 class PersonBrief(DocumentModel):
-    """The person a design is for, picked on the body outline: the regions of the body, their side and the standing height.
+    """The person a design is for, picked on the body outline: the regions of the body, the side of the arms, the side of the legs and the standing height.
 
     ``regions`` names each region once, from the head down. The standard body proportions are scaled to ``height_mm``.
-    ``side`` is ``left`` or ``right`` when any region is one there are two of, and null when every one is the head and
-    neck or the trunk.
+    ``arms`` is ``left``, ``right`` or ``both`` when any region is an arm region, and null otherwise. ``legs`` is the same
+    for the leg regions. The head and neck and the chest and back have no side (2.54; before it one ``side`` served both).
     """
 
     regions: Annotated[list[BodyRegion], Field(min_length=1, max_length=len(_BODY_REGIONS), json_schema_extra={"uniqueItems": True})]
-    side: Literal["left", "right"] | None
+    arms: BodySide | None
+    legs: BodySide | None
     height_mm: Annotated[float, Field(ge=500, le=2500)]
 
     @model_validator(mode="after")
-    def _regions_in_order_and_side_matches(self) -> "PersonBrief":
+    def _regions_in_order_and_sides_match(self) -> "PersonBrief":
         order = [_BODY_REGIONS.index(region) for region in self.regions]
         if any(later <= earlier for earlier, later in zip(order, order[1:])):
             raise ValueError("the regions of the body are each named once, from the head down")
-        if (self.side is None) != all(region in _UNPAIRED_REGIONS for region in self.regions):
-            raise ValueError("a design for a person has a side when any of its regions is one there are two of, and only then")
+        if (self.arms is None) != (not any(region in _ARM_REGIONS for region in self.regions)):
+            raise ValueError("a design for a person has a side for the arms when any of its regions is an arm region, and only then")
+        if (self.legs is None) != (not any(region in _LEG_REGIONS for region in self.regions)):
+            raise ValueError("a design for a person has a side for the legs when any of its regions is a leg region, and only then")
         return self
 
 
@@ -2813,6 +2822,20 @@ def _tag_nodes(document: dict[str, Any]) -> None:
                 _tag_node(change.get("after"))
 
 
+def _upgrade_person(person: Any) -> None:
+    """Before 2.54 a person had one side for every region there are two of; it becomes the side of the arms and of the legs."""
+
+    if not isinstance(person, dict) or "side" not in person:
+        return
+    side = person.pop("side")
+    regions = person.get("regions") or []
+    person["arms"] = side if any(region in _ARM_REGIONS for region in regions) else None
+    person["legs"] = side if any(region in _LEG_REGIONS for region in regions) else None
+    ordered = {key: person[key] for key in ("regions", "arms", "legs", "heightMm") if key in person}
+    person.clear()
+    person.update(ordered)
+
+
 def upgrade_document(data: Any) -> Any:
     """Bring a saved document file to the current version. Other input is returned unchanged.
 
@@ -2861,6 +2884,9 @@ def upgrade_document(data: Any) -> Any:
     Version 2.53 added a measured reference's optional ``forearmLengthMm``: the forearm's own length, which a simulated arm gives.
     Version 2.54 let a proposal's value be a force in ``N`` or a torque in ``N·m`` as well as a length in ``mm``.
     A 2.53 file changes its number alone.
+    Version 2.55 replaced the person's one ``side`` with ``arms`` and ``legs``, each ``left``, ``right``, ``both`` or null. An
+    earlier person keeps its side for the arm regions and for the leg regions it has, and has none for the others.
+    A 2.54 file with no person changes its number alone.
     Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
@@ -2895,6 +2921,8 @@ def upgrade_document(data: Any) -> Any:
                 for instance in document.get("instances") or []:
                     if isinstance(instance, dict):
                         instance.setdefault("grounded", False)
+    if kind == "assembly" and before("2.54"):
+        _upgrade_person(document.get("person"))
     if kind == "assembly":
         # The system tree arrived in 2.7, wiring in 2.12.
         if before("2.7"):
