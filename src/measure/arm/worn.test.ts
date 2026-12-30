@@ -510,7 +510,7 @@ describe('the worn picture against the layout the figures are worked from', () =
       }
     });
 
-    it(`stands the abduction link's hoop along ${id}'s ring bearing's rail out past the upper bar, which passes inside it as the arm turns`, () => {
+    it(`keeps the abduction link's hoop and strut on ${id} clear of the upper bar, which passes inside them as the arm turns`, () => {
       const { part, layout, ids } = wornFor(id, side), shoulder = pointOf(layout, ids.shoulder)!.atMm, elbow = pointOf(layout, ids.elbow)!.atMm;
       const armLength = Math.hypot(elbow[0] - shoulder[0], elbow[1] - shoulder[1], elbow[2] - shoulder[2]);
       const arm: Vec = [(elbow[0] - shoulder[0]) / armLength, (elbow[1] - shoulder[1]) / armLength, (elbow[2] - shoulder[2]) / armLength];
@@ -524,7 +524,8 @@ describe('the worn picture against the layout the figures are worked from', () =
         const at = about(point, shoulder, arm);
         expect(at.radius - barAt(at.along)).toBeGreaterThan(25 / 2 + 4 / 2);
       }
-      // Nor does the link's strut from the hoop up to the abduction bearing, which the bar also turns under.
+      // The bar also turns under the link's strut, from the hoop up to the abduction bearing, so no corner of the link is
+      // within the bar's own half width of its line.
       for (const corner of partCorners(part('abduction-link'))) {
         const at = about(corner, shoulder, arm);
         expect(at.radius - barAt(at.along)).toBeGreaterThan(25 / 2);
