@@ -2675,6 +2675,9 @@ small,
   height: 100%;
   min-height: 420px;
   touch-action: none;
+  /* A drag here orbits or pans the view. Without this, a Shift-drag pan is also the browser's Shift-click, which
+     selects from the caret to the press: the text of a field just typed in, or the page's words. */
+  user-select: none;
   width: 100%;
 }
 
