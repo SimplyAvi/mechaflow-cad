@@ -158,31 +158,34 @@ describe('the dish soap plant in the plant screen', () => {
     // Intent: a seed control; the shift is deterministic from its seed. The first batch is
     // held for quality at 09:05 whatever the seed (docs/dish-soap-plant.md); what chance decides by then is which
     // machines jam and how many bottles the vision inspection rejects: seven in seed 7's shift and one in seed 12's.
-    // A run to 09:05 is most of a test's time on a loaded runner, so no test here runs more than two.
-    it('runs another shift from another seed, and keeps its seed when one is refused', async () => {
-      const { machine } = open();
-      actAs('hana');
-      restartFrom('12');
-      expect(seedField()).toHaveValue('12');
-      await runUntilNeeded();
-      expect(clock()).toBe('09:05');
-      expect(visionRejects(machine)).toBe('1');
-
-      restartFrom('7.5');
-      expect(screen.getByRole('alert')).toHaveTextContent('A seed is a whole number from 1 to 999,999. The shift keeps seed 12.');
-      expect(clock()).toBe('09:05');
-    });
-
-    it('starts the shift again from another seed, and replays a seed it has run', async () => {
+    // A run to 09:05 is most of a test's time on a loaded runner, so no test here runs more than two; between them
+    // they run each seed after the other, as one test running 7, 12 and 7 again did.
+    it('starts the shift again from another seed, and keeps its seed when one is refused', async () => {
       const { machine } = open();
       actAs('hana');
       await runUntilNeeded();
       expect(clock()).toBe('09:05');
       expect(visionRejects(machine)).toBe('7');
 
+      restartFrom('7.5');
+      expect(screen.getByRole('alert')).toHaveTextContent('A seed is a whole number from 1 to 999,999. The shift keeps seed 7.');
+      expect(clock()).toBe('09:05');
+
       restartFrom('12');
       expect(clock()).toBe('06:00');
       expect(seedField()).toHaveValue('12');
+      await runUntilNeeded();
+      expect(clock()).toBe('09:05');
+      expect(visionRejects(machine)).toBe('1');
+    });
+
+    it('replays a seed\'s shift after another seed\'s', async () => {
+      const { machine } = open();
+      actAs('hana');
+      restartFrom('12');
+      await runUntilNeeded();
+      expect(visionRejects(machine)).toBe('1');
+
       restartFrom('7');
       expect(clock()).toBe('06:00');
       await runUntilNeeded();
