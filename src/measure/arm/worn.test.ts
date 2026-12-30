@@ -22,9 +22,9 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bodySurface, skinDistance } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
-import { armJoints, forearmFrame, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
+import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
-import { cornersOf, crossOf, dotOf, facesEye, minus, partCorners, times, unitOf, type WornPart } from '../../body/wornShapes';
+import { cornersOf, facesEye, minus, partCorners, times, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf } from '../../layout/geometry';
@@ -274,8 +274,8 @@ describe('where the arm assist takes hold of the body', () => {
       expect(Math.abs(stop.at![2] - (SHOULDER_Z - 390))).toBeLessThan(25);
     });
 
-    it(`closes ${id}'s buckles toward the worn arm and each cuff's strap nearest the elbow toward the body`, () => {
-      const { part, wearer } = wornFor(id, side);
+    it(`closes ${id}'s buckles toward the worn arm and the upper arm cuff's strap nearest the elbow on the arm's front`, () => {
+      const { part } = wornFor(id, side);
       // Design decision 11: each buckle ends at the inner edge of the worn arm's shoulder strap, 70 mm from the middle, the
       // chest strap's 60 mm buckle with its middle 40 mm from the middle and the belt's 90 mm one 25 mm, on the strap's
       // front. The hand works each at its housing's tabs, a quarter of its length from its end: the chest strap's at the
@@ -285,14 +285,11 @@ describe('where the arm assist takes hold of the body', () => {
         expect(Math.abs((at[1] - middleY) * out - mm), strap).toBeLessThan(1);
         expect(facing[0], strap).toBeGreaterThan(0.9);
       }
-      // The forearm cuff's closes on the thumb side. The upper arm cuff's closes on the front of the arm, turned toward the
-      // body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the piece from the
-      // shell's front edge, still on the front.
-      expect(dotOf(part('forearm-straps').fastens!.facing, forearmFrame(wearer.posed, side).towardThumb)).toBeGreaterThan(0.9);
-      const joints = armJoints(wearer.posed, side), front = unitOf(crossOf([0, 1, 0], unitOf(minus(joints.shoulder, joints.elbow))));
-      const upper = part('upper-straps').fastens!.facing;
-      expect(dotOf(upper, front)).toBeGreaterThan(0.2);
-      if (!['arm-12', 'arm-24', 'arm-22'].includes(id)) expect(upper[1] * -out).toBeGreaterThan(0.2);
+      // The upper arm cuff's closes on the front of the arm, here level in front of the shoulder, where the front faces up;
+      // on arms 12 and 24, whose strap is left out at the crease of the elbow, at the end of the piece from the shell's
+      // front edge, still on the front. Which way it turns, and the forearm cuff's, is read sitting, where the hand comes
+      // to them (everyday.test.ts).
+      expect(part('upper-straps').fastens!.facing[2]).toBeGreaterThan(0.2);
     });
 
     for (const pose of POSES) {
@@ -328,7 +325,7 @@ describe('where the arm assist takes hold of the body', () => {
   }
 });
 
-it('keeps the belt’s buckle at least 5 mm along the belt from the stop button’s head on a person 1600 mm tall', () => {
+it('keeps the belt’s buckle at least 5 mm across the body from the stop button’s head on a person 1600 mm tall', () => {
   // The harness scales with the height and the buckle and the button do not, so on a shorter person the 90 mm buckle,
   // ending at the shoulder strap, would come onto the button's 40 mm head (design decision 11).
   const drawn = drawArm(withSimulatedArm(withPerson(newAssembly('Arm, arm-12, 1600 mm'), personBrief(WHOLE_ARM, 'left', 1600)), SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!), 2);

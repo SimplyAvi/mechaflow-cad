@@ -556,6 +556,18 @@ describe('on the simulated arms', () => {
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     // Every fastening is read: a strap drawn with nowhere to close it would be left out, and the check pass without it.
     expect(fasteningsOf(everyday.prep).map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'forearm-straps']);
+    // Sitting with the worn forearm level in front, where the other hand comes to them (design decision 11): the forearm
+    // cuff's strap nearest the elbow closes facing the body's middle, and the upper arm cuff's facing forward, turned toward
+    // the body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the piece from the
+    // shell's front edge, turned less than halfway outward.
+    const seated = everydayPose(everyday.prep, everyday.prep.activities.find(item => item.id === 'chair')!, 0);
+    const worn = armJoints(seated.posed, side).shoulder, other = armJoints(seated.posed, side === 'left' ? 'right' : 'left').shoulder;
+    const facing = (part: string) => seated.parts.find(item => item.id === part)!.fastens!.facing;
+    const towardBody = (part: string) => facing(part)[1] * Math.sign(other[1] - worn[1]);
+    expect(towardBody('forearm-straps')).toBeGreaterThan(0.9);
+    expect(facing('upper-straps')[0]).toBeGreaterThan(0.2);
+    if (['arm-12', 'arm-24', 'arm-22'].includes(id)) expect(facing('upper-straps')[0]).toBeGreaterThan(-towardBody('upper-straps'));
+    else expect(towardBody('upper-straps')).toBeGreaterThan(0.2);
     // Nothing presses into the light and buzzer on the free arm's shoulder strap; on the chest strap the worn forearm,
     // washing under the other arm, pressed into it 4.6 to 8.8 mm (docs/arm-assist-standard.md, "Design decisions in use").
     expect(everyday.readings.flatMap(reading => reading.findings).filter(finding => finding.partId === 'alert-light' && finding.fails)).toEqual([]);
