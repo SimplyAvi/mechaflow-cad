@@ -9,12 +9,12 @@ import { newDesign, openWorkspace } from '../../journeys/shared';
 import { cut, sentence, type Actions } from '../film';
 import { frameHand, moveGrab, openGrab, makePieces, panel as handPanel, grab, readStarts, solidsBuilt, title as handTitle } from './hand-assist';
 
-const panel = (page: Page) => page.getByRole('complementary', { name: 'Arm assist standard' });
-const title = (page: Page) => panel(page).getByRole('heading', { level: 3 });
+export const panel = (page: Page) => page.getByRole('complementary', { name: 'Arm assist standard' });
+export const title = (page: Page) => panel(page).getByRole('heading', { level: 3 });
 const rail = (page: Page) => panel(page).getByRole('navigation', { name: 'Steps of the standard' });
-const step = (page: Page, number: number) => rail(page).getByRole('button', { name: new RegExp(`^Step ${number}:`) });
+export const step = (page: Page, number: number) => rail(page).getByRole('button', { name: new RegExp(`^Step ${number}:`) });
 const checks = (page: Page, name: string) => panel(page).getByRole('list', { name: `Checks of ${name}` });
-const check = (page: Page, list: string, label: string) => checks(page, list).getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
+export const check = (page: Page, list: string, label: string) => checks(page, list).getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
 
 const OUTRO_NOTE = 'Not shown, because MechaFlow can’t draw it yet: the whole arm lifting a load, with the wrist working the hand.';
 
@@ -34,11 +34,11 @@ const pointAt = async (page: Page, label: string): Promise<void> => {
   if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
 };
 
-const viewport = (page: Page) => page.locator('canvas[aria-label="3D viewport"]');
+export const viewport = (page: Page) => page.locator('canvas[aria-label="3D viewport"]');
 
 /** Turns the person by the control under the view cube, which also frames what they wear, and waits until the view has
  * them from that side with these parts named: the names are placed only for what faces the camera. */
-const turnPerson = async ({ page, expect }: StepContext, to: 'Front' | 'Side' | 'Back', named: string[]): Promise<void> => {
+export const turnPerson = async ({ page, expect }: StepContext, to: 'Front' | 'Side' | 'Back', named: string[]): Promise<void> => {
   await page.getByRole('group', { name: 'Turn the person' }).getByRole('button', { name: `${to} of the person` }).click();
   await expect(viewport(page)).toHaveAttribute('data-worn-seen', to.toLowerCase());
   await expect.poll(async () => ((await viewport(page).getAttribute('data-worn-named')) ?? '').split(' '), `the parts named from the person's ${to.toLowerCase()}`).toEqual(expect.arrayContaining(named));
@@ -52,7 +52,7 @@ const SPOKEN = [
 ];
 
 /** Starts a design for a person's left shoulder, upper arm, elbow, forearm and hand and picks sample arm 12. */
-const startDesign = async (context: StepContext, film: boolean): Promise<void> => {
+export const startDesign = async (context: StepContext, film: boolean): Promise<void> => {
   const { page } = context;
   const dialog = await newDesign(context);
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
@@ -69,7 +69,7 @@ const startDesign = async (context: StepContext, film: boolean): Promise<void> =
 /** What the app says once the arm is drawn. */
 const DRAWN = 'The arm is drawn: open the layout to drag any point of it.';
 
-const drawArm = async ({ page, expect }: StepContext): Promise<void> => {
+export const drawArm = async ({ page, expect }: StepContext): Promise<void> => {
   await panel(page).getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
   await expect(title(page)).toHaveText('What the arm can lift');
 };

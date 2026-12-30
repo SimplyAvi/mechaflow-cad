@@ -1,5 +1,6 @@
 /* The short videos this repository films, by slug (the names in e2e/video/series.json). */
 import type { Actions } from '../film';
+import { armEveryday } from './arm-everyday';
 import { armStandard } from './arm-standard';
 import { carLabDrag } from './car-lab-drag';
 import { carLabDrive } from './car-lab-drive';
@@ -22,7 +23,8 @@ import { soapOverview } from './soap-overview';
 import { soapPeople } from './soap-people';
 
 export const shorts: Record<string, Actions> = {
-  'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist,
+  'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'arm-everyday': armEveryday,
+  'hips-assist': hipsAssist,
   'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells, 'car-plant-fault': carPlantFault, 'car-plant-wear-jam': carPlantWearJam,
   'car-plant-drill-handover': carPlantDrillHandover,
   'soap-machines': soapMachines, 'soap-maintenance': soapMaintenance, 'soap-people': soapPeople, 'soap-overview': soapOverview,
