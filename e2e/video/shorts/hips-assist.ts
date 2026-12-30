@@ -74,18 +74,23 @@ export const hipsAssist: Actions = {
       });
       await sentence(page, 0, 0);
       await pointAt(page, 'Chest harness and monitor');
-      await sentence(page, 2);
-      await pointAt(page, 'Hip belt, slides and tabs');
+      // The seat is not labelled: its flesh is what the words say rests on it, and the check reads the view for it.
+      await sentence(page, 1);
       await sentence(page, 3);
+      await pointAt(page, 'Hip belt, slides and tabs');
+      await sentence(page, 4);
       await tablet(page).getByRole('button', { name: 'See through' }).click();
       await pointAt(page, /^Left cord \d+ N$/);
-      await sentence(page, 5);
+      await sentence(page, 6);
       await tablet(page).locator('.hand-bar-power').hover();
     },
     check: async ({ page, expect }) => {
       await expect(tablet(page)).toContainText('No motor: elastic cords');
       await expect(tablet(page).getByRole('button', { name: 'See through' })).toHaveAttribute('aria-pressed', 'true');
       for (const label of ['Chest harness and monitor', 'Hip belt, slides and tabs']) await expect(page.locator('.hips-labels').getByText(label, { exact: true })).toBeVisible();
+      const view = page.locator('canvas[data-hips-shown="wearer"]');
+      await expect(view).toHaveAttribute('data-hips-in-seat', '0.0');
+      expect(Number(await view.getAttribute('data-hips-seat-press'))).toBeGreaterThan(20);
       await expect(page.locator('.hips-labels').getByText(/^Left cord \d+ N$/)).toBeVisible();
       await expect(cords(page).first()).toHaveText(/^Pulling, \d+ N$/);
     },
