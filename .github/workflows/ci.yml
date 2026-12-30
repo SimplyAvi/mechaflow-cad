@@ -351,6 +351,10 @@ jobs:
             name: arm assist standard on a right simulated arm
             limit_minutes: 3
             step_minutes: 5
+          - journey: two-arms
+            name: one design for both arms of a person
+            limit_minutes: 3
+            step_minutes: 5
           - journey: arm-everyday
             name: arm assist out of the wearer's way on simulated arms
             limit_minutes: 4

@@ -90,6 +90,8 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // One right arm drawn in a new design and its elbow dragged, then the person turned to their back, side and front,
   // with no export: 7.6 s and 5.8 s on a laptop, 14 s times 1.8 for the slower step; given 30 s before CI measures it.
   'arm-standard-right': 30,
+  // One step draws two simulated arms in a design for both and reads each arm's design code, saves and opens the design again: given 60 s before CI measures it.
+  'two-arms': 60,
   // Each step works out one or two simulated wearers' suits in the browser and plays their scenarios on the lifelike body:
   // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
   'hips-standard': 16,
