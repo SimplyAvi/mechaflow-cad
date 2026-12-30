@@ -13,12 +13,14 @@
  * Where that band alone would pull so much seated upright that the straps press past what is worn all day, it is softer,
  * and a second band beside it, on a tether as long as the path seated upright, takes up only as the wearer leans to stand.
  * Everything here is simulated. See docs/hips-assist-standard.md. */
+import { measuredSkeleton, proportionalArm } from '../../body/lifelike/measured';
 import { fits, reachOf, sectionOf, skeletonOf, type BodySize, type BodySkeleton } from '../../body/lifelike/body';
 import { items, type LibraryItem } from '../../library/catalog';
 import { ropeKgPerMetre } from '../arm/machine';
 import { LEGS, blendPath, fallPath, rise, risePath, riseTilts, sideBody, sit, standardPlan, stopPath, stretchPath, work, type Leg, type Move, type MoveSample, type Path, type RisePlan, type SideBody } from './rise';
 import { fittedPull, giveWay, lengthsOf, peakEffort, peakPull, simulate, type Buckle, type Run, type Strength } from './sim';
 import { STAIR, stairs, type Pattern, type StairPath, type Way } from './stairs';
+import { ALL_DAY_KPA as CORE_ALL_DAY_KPA, CORD_FACTOR, ropeFor, coreBodyOf, coreDesign, coreParts, SHOULDERS_N, STRAP_KPA, type CoreDesign, type CorePartId, type Loads, type SuitConfig } from '../../suit/core';
 import { lengthening, watchAtStart, watchStep, type Alert, type AlertId, type Cords, type Event, type Levers } from './suit';
 
 const DEG = Math.PI / 180;
@@ -46,7 +48,7 @@ export type WearerId = typeof WEARERS[number]['id'];
 export const RISE_TARGET = { knee: 0.73, hip: 0.88 } as const;
 /** The pull people tolerated pressed down on the shoulders, and along the shank and the thigh, the mean less one standard
  * deviation, N (Yandell et al. 2020: 621 ± 245 N, 702 ± 220 N and 867 ± 296 N). */
-export const COMFORT_N = { shoulders: 621 - 245, shank: 702 - 220, thigh: 867 - 296 } as const;
+export const COMFORT_N = { shoulders: SHOULDERS_N, shank: 702 - 220, thigh: 867 - 296 } as const;
 /** The most one cord may ever pull, where its breakaway link opens, N: both cords hang from the harness on the shoulders,
  * so half the shoulders' limit, the shank's and the thigh's being higher; in 10 N steps down. */
 export const BREAK_N = Math.floor(Math.min(COMFORT_N.shoulders / 2, COMFORT_N.shank, COMFORT_N.thigh) / 10) * 10;
@@ -54,11 +56,11 @@ export const BREAK_N = Math.floor(Math.min(COMFORT_N.shoulders / 2, COMFORT_N.sh
  * fitted does not open the link. */
 export const PULL_CAP_N = Math.floor(0.9 * BREAK_N / 10) * 10;
 /** The pressure on the skin at which discomfort starts, kPa: the low end of what Kermavnar et al. (2018) collect. */
-export const PRESSURE_KPA = 16;
+export const PRESSURE_KPA = STRAP_KPA;
 /** A band round the waist worn all day is tolerated at only this, kPa (Lee et al. 2020). The cords are fitted so that seated
  * upright with them hooked on no waist or leg strap presses more, so the wearer can sit upright hooked on as long as they like.
  * Leaning to a table is worked, not fitted to. */
-export const ALL_DAY_KPA = 4.2;
+export const ALL_DAY_KPA = CORE_ALL_DAY_KPA;
 /** The hip arc must clear the seat by this, mm. */
 export const SEAT_CLEARANCE_MM = 15;
 /** The knee arc's radius, mm: the Myosuit's 10 cm (Schmidt et al. 2017). */
@@ -105,7 +107,7 @@ export const TUBE_EA = TUBE.modulusMPa * Math.PI * (TUBE.outerMm ** 2 - TUBE.bor
 export const TIDY_N = 5;
 /** The rope's strength over the breakaway's pull: twice the 5 that ASME B30.9 asks of synthetic rope slings, as this rope
  * bends over small arcs next to a person. */
-export const CABLE_FACTOR = 10;
+export const CABLE_FACTOR = CORD_FACTOR;
 /** The suit's mass, kg, at most: under half the Myosuit's 4.09 kg without its batteries (Schmidt et al. 2017). */
 export const MASS_LIMIT_KG = 2;
 /** What resistance training adds to older adults' strength: 33 ± 3% at knee extension and 29 ± 2% at the leg press, which
@@ -210,7 +212,7 @@ function seatedMostN(girthMm: { thigh: number; shank: number; belt: number }, se
   ));
 }
 
-export type PartId = 'harness' | 'panel' | 'belt' | 'hip-frames' | 'knee-frames' | 'thigh-cuffs' | 'shank-cuffs' | 'ropes' | 'bands';
+export type PartId = CorePartId | 'slides' | 'hip-frames' | 'knee-frames' | 'thigh-cuffs' | 'shank-cuffs' | 'ropes' | 'bands';
 export interface Part { id: PartId; name: string; grams: number; basis: string; on: 'pelvis' | 'trunk' | 'thigh' | 'shank' }
 
 function partOf(parts: readonly Part[], id: PartId): Part {
@@ -221,15 +223,16 @@ function partOf(parts: readonly Part[], id: PartId): Part {
 
 /** The suit's parts other than its cords, g: estimates for passive-suit parts of their kind, to be replaced by the weighed
  * parts. Kong et al.'s (2026) passive suit of bands and plastic struts weighed 970 g. */
-const FRAME_PARTS: readonly Part[] = [
-  { id: 'harness', name: 'Chest harness with the monitor', grams: 200, on: 'trunk', basis: 'Estimate: a 50 mm chest band, two padded shoulder straps, and a 40 g monitor on a coin cell.' },
-  { id: 'panel', name: 'Back panel with the cords’ channels', grams: 150, on: 'trunk', basis: 'Estimate: a flexible polymer strip with two low channels, clipped to the harness and the belt.' },
-  { id: 'belt', name: 'Hip belt with the slides and pull-tabs', grams: 300, on: 'pelvis', basis: 'Estimate: a padded belt, a Rise–Steady slide and a pull-tab beside each hip.' },
+const LEG_PARTS: readonly Part[] = [
+  { id: 'slides', name: 'Two slides and pull-tabs', grams: 100, on: 'pelvis', basis: 'Estimate: 50 g each, a Rise–Steady slide and a pull-tab on the belt beside each hip.' },
   { id: 'hip-frames', name: 'Two hip frames', grams: 240, on: 'thigh', basis: 'Estimate: 120 g each, a hinged glass-filled nylon frame with its arc.' },
   { id: 'knee-frames', name: 'Two knee frames', grams: 300, on: 'thigh', basis: 'Estimate: 150 g each, a hinged frame with its arc and a telescoping bar to the hip frame. Half rides on the thigh, half on the shank.' },
   { id: 'thigh-cuffs', name: 'Two thigh cuffs', grams: 160, on: 'thigh', basis: 'Estimate: 80 g each.' },
   { id: 'shank-cuffs', name: 'Two shank cuffs with breakaway links', grams: 160, on: 'shank', basis: 'Estimate: 80 g each, with a magnetic breakaway link.' },
 ];
+const CORE_PART_IDS: ReadonlySet<string> = new Set(coreParts({ arms: ['left', 'right'], legs: ['left', 'right'] }, { heightMm: 1750, chestGirthMm: 900, beltGirthMm: 900 }).map(p => p.id));
+/** The legs' part of the suit: one leg module on each leg, which the core's docks take. */
+const LEGS_ONLY: SuitConfig = { arms: [], legs: ['left', 'right'] };
 
 /* ---- The design ---- */
 
@@ -303,6 +306,8 @@ export interface HipsDesign {
   fitting: Piece[];
   parts: Part[];
   massKg: number;
+  /** The suit core these legs wear, weighed, with its checks (src/suit/core.ts): shared with every other module. */
+  core: CoreDesign;
   /** The whole body's centre of mass standing with the suit on, against the heel and the toes, m along the floor. */
   standing: { com: number; heel: number; toe: number };
   drills: Drill[];
@@ -420,8 +425,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const trained = trainedStrength(strength);
 
   // The rope: the thinnest HMPE cord strong enough. Its mass and the bands' join the frame parts on the worn body.
-  const rope = items.filter(i => i.category === 'cable' && i.cable?.construction === 'hmpe')
-    .sort((a, b) => a.cable!.diameterMm - b.cable!.diameterMm).find(i => i.ratings[0]!.limit >= CABLE_FACTOR * BREAK_N) ?? items.find(i => i.category === 'cable')!;
+  const rope = ropeFor(BREAK_N) ?? items.find(i => i.category === 'cable')!;
   const ropeMm = (chest.atMm[2] - skeleton.pivots['thigh.L'][2]) + body.segments.thigh.length * 1000 + 0.2 * body.segments.shank.length * 1000 + Math.PI * (levers.hip + levers.knee) * 1000 / 2;
   // A band that stretches its own length at its link's pull needs this many tubes, whatever its stiffness: the stiffness
   // sets only its length.
@@ -443,7 +447,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     { id: 'bands', name: `${b.second ? 'Six' : 'Four'} latex bands`, grams: Math.round(2 * (b.tubes * b.restMm + (b.second ? b.second.tubes * b.second.restMm : 0) + steadyTubes * steadyRestMm) / 1000 * TUBE.gPerM), on: 'trunk', basis: 'The tubing’s mass a metre (Perry and Rathod 2019) over each band’s tubes and length.' },
   ];
   // A first guess of the bands' lengths for the worn body's mass; they are worked out below and the body worn again.
-  let parts = [...FRAME_PARTS, ...cordParts({ tubes, restMm: 200, second: null }, 40)];
+  let parts = [...coreParts(LEGS_ONLY, coreBodyOf(skeleton)), ...LEG_PARTS, ...cordParts({ tubes, restMm: 200, second: null }, 40)];
   let worn = wearing(body, parts, reachOf(skeleton, 'behindHipMm') / 1000);
 
   // The study: each technique on the worn body, the cords fitted to it, and what it asks of the wearer with and without.
@@ -492,7 +496,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   };
   const first = steadyFor(chosen.cords, worn, chosen.plan);
   // Worked again with the bands' and the rope's own mass.
-  parts = [...FRAME_PARTS, ...cordParts(bandsOf(first), restOf(first.steadyStiffness, first.steadyBreakN, tubesFor(first.steadyBreakN)), tubesFor(first.steadyBreakN))];
+  parts = [...coreParts(LEGS_ONLY, coreBodyOf(skeleton)), ...LEG_PARTS, ...cordParts(bandsOf(first), restOf(first.steadyStiffness, first.steadyBreakN, tubesFor(first.steadyBreakN)), tubesFor(first.steadyBreakN))];
   worn = wearing(body, parts, reachOf(skeleton, 'behindHipMm') / 1000);
   const best = tryTechnique(chosen.tried.technique, worn);
   const cords = steadyFor(best.cords, worn, best.plan);
@@ -585,6 +589,12 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     const move = stairs(worn, { way, ...WEAK_STAIRS[way], stair: STAIR });
     return { lead: WEAK_STAIRS[way].lead, move, run: simulate(move, cords, weakStrength) };
   };
+  // The core's checks, with its straps as wide as the cords' pull needs; the straps' mass then goes with that width.
+  const beltPiece = fitting.find(p => p.id === 'hip-belt')!;
+  const loads: Loads = { armsKg: [], legBreakN: BREAK_N, legSeatedN: pulls.seated, beltArcN: beltPiece.forceN ?? 0, beltArcSeatedN: beltPiece.seatedN ?? 0 };
+  const core = coreDesign(measuredSkeleton({ heightMm: wearer.heightMm, arm: proportionalArm(wearer.heightMm) }), LEGS_ONLY, loads, [{ module: 'Leg cords', workingN: BREAK_N, rope }]);
+  const coreIds = new Set<string>(core.parts.map(p => p.id));
+  const finalParts: Part[] = [...core.parts, ...parts.filter(p => !coreIds.has(p.id) && !CORE_PART_IDS.has(p.id))];
   const ropeGrams = 2 * ropeMm / 1000 * gramsPerMetre(rope);
   const bandGrams = partOf(parts, 'bands').grams;
   return {
@@ -608,7 +618,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
       widthMm: 2 * (skeleton.pivots['thigh.L'][1] + reachOf(skeleton, 'besideHipMm') + FRAME_MM),
       panelMm: chest.atMm[2] - belt.atMm[2],
     },
-    fitting, parts, massKg: parts.reduce((sum, p) => sum + p.grams, 0) / 1000,
+    fitting, parts: finalParts, massKg: finalParts.reduce((sum, p) => sum + p.grams, 0) / 1000, core,
     standing: { com: moves.rise.samples.at(-1)!.com[0], heel: body.foot.heel, toe: body.foot.toe },
     drills,
     stairs: { up: stairWay('up'), down: stairWay('down') },

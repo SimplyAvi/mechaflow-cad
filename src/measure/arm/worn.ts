@@ -29,14 +29,13 @@ import { FINGERS, poseHand } from '../hand/handShape';
 import { FOREARM_RING } from './cuffs';
 import { DRUM_MM, ELBOW_END, guardOf, TUBES, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
+import { BATTERY_ITEM, CONTROLLER_ITEM, STOP_ITEM, ZONES } from '../../suit/core';
 import type { Wearer } from './wearer';
 
 /** What is carried on the back besides the standard's own parts: a battery pack, a controller board and an emergency
  * stop the wearer can press. The standard names none of them, so they are this drawing's picks, each the parts
  * library's only part of its kind that can be worn. docs/arm-assist-standard.md, "Worn on the body", gives the reasons. */
-export const BATTERY_ITEM = 'pack~cell-molicel-inr21700-p45b~8s1p';
-export const CONTROLLER_ITEM = 'controller-arduino-uno-r3';
-export const STOP_ITEM = 'estop-maple-pbs113';
+export { BATTERY_ITEM, CONTROLLER_ITEM, STOP_ITEM };
 
 /** The sizes this drawing chooses, mm: the standard states none of them. */
 export const WORN = {
@@ -470,7 +469,7 @@ function buckled(part: WornPart, strap: StrapRows, thickMm: number, y: number): 
  * way from the spine (0) to its edge on the designed side (1), `mm` behind its face. */
 interface PlateHold { top: (across: number, mm: number) => Vec; controllerAt: Vec; batteryAt: Vec }
 
-/** The harness and the back plate with what rides on it. They hang on the trunk alone, so they are there whatever the
+/** The core's harness and back panel with what rides on it. They hang on the trunk alone, so they are there whatever the
  * layout holds. `carried` is what the plate carries and the stop button; `harness` the straps. */
 function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]; harness: WornPart[]; plate: PlateHold | null } {
   const trunk = trunkOf(surface.posed), s = trunk.scale, out = outwardOf(side), Y: Vec = [0, out, 0], carried: WornPart[] = [], harness: WornPart[] = [];
@@ -486,7 +485,7 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
     const batterySize = batteryItem?.geometry.kind === 'box' ? batteryItem.geometry.size : [171.2, 21.4, 70] as const;
     const controllerSize = controllerItem?.geometry.kind === 'box' ? controllerItem.geometry.size : [68.6, 53.4, 15] as const;
     // The battery low, where its weight is nearest the belt that carries it, the controller above it.
-    const batteryUp = low + 20 + batterySize[2] / 2, controllerUp = low + 20 + batterySize[2] + 20 + controllerSize[1] / 2;
+    const batteryUp = low + ZONES.battery.fromBottomMm + batterySize[2] / 2, controllerUp = low + ZONES.battery.fromBottomMm + batterySize[2] + ZONES.controller.gapMm + controllerSize[1] / 2;
     const batteryAt = behind(face + batterySize[1] / 2, batteryUp), controllerAt = behind(face + controllerSize[2] / 2, controllerUp);
     carried.push({
       id: 'back-plate', name: 'Back plate', on: 'body', paddingMm: 0, at: rest.centre,

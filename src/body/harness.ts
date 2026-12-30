@@ -1,10 +1,11 @@
-/* A harness on the lifelike body's trunk, for anything carried on the back: a strap over each shoulder from the back
- * plate to the belt, a strap across the chest between them, a belt round the waist, and where a flat padded plate
- * rests on the back. Each strap lies along the taut line round a flat cut through the trunk (bodySurface.ts), as
+/* The suit core on the lifelike body's trunk (src/suit/core.ts): a strap over each shoulder from the back panel to the
+ * belt, a band across the chest between them, a belt round the waist, and where the flat padded back panel rests on the
+ * back. The arm assist and the hip assist both wear it. Each strap lies along the taut line round a flat cut through the trunk (bodySurface.ts), as
  * webbing pulled snug does: on the skin where the body is round, and bridging its hollows.
  *
  * The body stands upright and faces +x in every pose (lifelike/joints.ts), so the trunk's own directions are the world's.
  * The sizes are for a person 1750 mm tall and grow with the height. */
+import { CORE, DESIGNED_FOR_MM as DESIGNED_FOR_CORE_MM } from '../suit/core';
 import { cutPoints, hullAround, type BodySurface, type GroupFilter } from './bodySurface';
 import { armJoints, crownOf, type BodySide, type PosedBody, type Vec } from './lifelike/joints';
 import { crossOf, dotOf, evenly, filled, minus, plus, times, unitOf } from './wornShapes';
@@ -12,17 +13,9 @@ import { crossOf, dotOf, evenly, filled, minus, plus, times, unitOf } from './wo
 /** The groups of the skin a strap on the trunk goes round: not an arm lying across it, and not the head. */
 export const TRUNK: GroupFilter = ['pelvis', 'spine', 'chest', 'neck', 'shoulder'];
 
-/** The harness's sizes on a person 1750 mm tall, mm. Drops are below the shoulder joints. */
-export const HARNESS = {
-  /** Each shoulder strap's middle from the body's middle, between the neck and the shoulder joint. */
-  strapOffMm: 90, strapWidthMm: 40, strapThickMm: 3,
-  chestDropMm: 130, chestWidthMm: 25,
-  /** The belt sits on the top of the hip bones, where a pack's hip belt does. */
-  beltDropMm: 390, beltWidthMm: 50, beltThickMm: 4,
-  /** The plate on the back: half its width, its top and bottom edges, its padding and the plate itself. */
-  plateHalfWidthMm: 95, plateTopDropMm: 30, plateBottomDropMm: 350, padMm: 10, plateMm: 4,
-} as const;
-const DESIGNED_FOR_MM = 1750;
+/** The core's sizes on a person 1750 mm tall, mm, which src/suit/core.ts owns. */
+export const HARNESS = CORE;
+const DESIGNED_FOR_MM = DESIGNED_FOR_CORE_MM;
 
 export interface Trunk {
   /** Midway between the shoulder joints. */
