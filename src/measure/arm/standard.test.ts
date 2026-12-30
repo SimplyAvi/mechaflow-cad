@@ -137,8 +137,9 @@ describe('every simulated arm', () => {
   });
 
   it('names a motor and reduction that holds, or says none does, for a lift or motor check that misses', () => {
-    // A hook dragged 300 mm out loads the motors the drawing chose past what they hold, and the library has one that does.
-    const drawn = drawArm(designOf(MEDIAN), SAFETY);
+    // On the small arm, a hook dragged 300 mm out loads the elbow motor the drawing chose past what it holds, and the
+    // library has one that does.
+    const drawn = drawArm(designOf(SMALL), SAFETY);
     const hook = work(drawn).ids.hook;
     const at = layoutOf(drawn).points.find(point => point.id === hook)!.atMm;
     const near = work(movePoint(drawn, hook, [at[0]! + 300, at[1]!, at[2]!]));

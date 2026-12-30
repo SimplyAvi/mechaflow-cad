@@ -5,8 +5,10 @@
  * and not judged; a reach that would carry the hand, or what is worn on the forearm or the hand, into the body stops where
  * they first meet, as the ask chose over redrawing the hand assist, and says how far short of the study's angles; and on the simulated arms 01,
  * 12 and 24 and a right arm every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where
- * its limit comes from, and for a failure what would make it pass. The parts here are points placed on the worn body of
- * simulated arm 12 in the pose the design is drawn in, where every piece of the person is where the parts were placed. */
+ * its limit comes from, and for a failure what would make it pass; and, from the ask for the shoulder's flexion and
+ * abduction links, the joints check reads both halves of each of the shoulder's three bearings and passes on all six
+ * arms. The parts here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where
+ * every piece of the person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -174,7 +176,7 @@ describe('the device’s joints following the arm’s', () => {
   /** The worst joint, with the forearm's bar carried by `fore` behind its ring bearing and the cuff by `cuff`. */
   const apart = (upper: Matrix4, fore: Matrix4, cuff = fore, parts = bars) => {
     const prep = prepared(parts), pose = poseOf(prep, activity('rest'), 0, posed);
-    return findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, upper, elbow: fore, fore: cuff } }, surface, NOTHING).filter(item => item.check === 'joints').reduce((a, b) => (b.mm > a.mm ? b : a));
+    return findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, flexion: IDENTITY, abduction: IDENTITY, upper, elbow: fore, fore: cuff } }, surface, NOTHING).filter(item => item.check === 'joints').reduce((a, b) => (b.mm > a.mm ? b : a));
   };
   it('fails by how far the two halves of a joint come apart, past the liner, and passes within it', () => {
     // The upper arm carried 50 mm up from the trunk takes the bar's top 50 mm from the frame's pivot.
@@ -186,11 +188,47 @@ describe('the device’s joints following the arm’s', () => {
     // At rest the halves are carried 1 mm apart and walking 2.5 mm: both within the 3 mm liner, the walk the furthest.
     const prep = prepared(bars), apartBy = (id: ActivityId, mm: number) => {
       const lift = new Matrix4().makeTranslation(0, 0, mm), pose = poseOf(prep, activity(id), 0, posed);
-      return { activity: activity(id), stop: null, findings: findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, upper: lift, elbow: lift, fore: lift } }, surface, NOTHING), nearest: [], surroundings: NOTHING };
+      return { activity: activity(id), stop: null, findings: findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, flexion: IDENTITY, abduction: IDENTITY, upper: lift, elbow: lift, fore: lift } }, surface, NOTHING), nearest: [], surroundings: NOTHING };
     };
     const joints = finish(prep, [apartBy('rest', 1), apartBy('walk', 2.5)]).checks.find(check => check.id === 'everyday-joints')!;
     expect(joints.pass).toBe(true);
     expect(joints.text).toMatch(/^The device’s joints stay together within the 3 mm liner in every activity: at most 2\.5 mm apart, at the shoulder, in walk /);
+  });
+  it('reads both halves of each of the shoulder’s three bearings, and lets the carriage run along the ring bearing’s rail', () => {
+    // The shoulder turns about three axes that meet at its middle: a flexion and an abduction bearing 80 mm out from it, and
+    // a rail 60 mm round the upper arm's line, 100 mm down it, with the bar's carriage on the rail's middle.
+    const line = new Vector3(...joints.elbow).sub(new Vector3(...joints.shoulder)).normalize();
+    const u = new Vector3(0, 1, 0).projectOnPlane(line).normalize(), w = line.clone().cross(u);
+    const round = (deg: number): Vec => {
+      const p = new Vector3(...joints.shoulder).addScaledVector(line, 100).addScaledVector(u, 60 * Math.cos(deg * Math.PI / 180)).addScaledVector(w, 60 * Math.sin(deg * Math.PI / 180));
+      return [p.x, p.y, p.z];
+    };
+    const parts = [
+      ...bars,
+      pointPart('flexion-bearing', 'Shoulder flexion bearing', along(joints.shoulder, [0, 1, 0], 80)),
+      pointPart('abduction-bearing', 'Shoulder abduction bearing', along(joints.shoulder, [1, 0, 0], 80)),
+      pointPart('shoulder-joint', 'Shoulder ring bearing', round(0), { path: Array.from({ length: 37 }, (_, i) => round(-90 + 5 * i)) }),
+    ];
+    const worst = (carry: Partial<Record<'flexion' | 'abduction' | 'upper', Matrix4>>) => {
+      const prep = prepared(parts), pose = poseOf(prep, activity('rest'), 0, posed), upper = carry.upper ?? IDENTITY;
+      const all = { trunk: IDENTITY, flexion: IDENTITY, abduction: IDENTITY, upper, elbow: upper, fore: upper, ...carry };
+      return findingsAt(prep, { ...pose, carry: all }, surface, NOTHING).filter(item => item.check === 'joints').reduce((a, b) => (b.mm > a.mm ? b : a));
+    };
+    // Each carrier past one bearing moved 10 mm along the arm takes that bearing's two halves 10 mm apart.
+    const shift = new Matrix4().makeTranslation(line.x * 10, line.y * 10, line.z * 10);
+    expect(worst({ flexion: shift, abduction: shift, upper: shift })).toMatchObject({ partId: 'flexion-bearing', against: 'at the shoulder, raising the arm forward', mm: expect.closeTo(10, 6), fails: true });
+    expect(worst({ abduction: shift, upper: shift })).toMatchObject({ partId: 'abduction-bearing', against: 'at the shoulder, swinging the arm out', mm: expect.closeTo(10, 6), fails: true });
+    expect(worst({ upper: shift })).toMatchObject({ partId: 'shoulder-joint', against: 'at the shoulder, turning the arm about its length', mm: expect.closeTo(10, 6), fails: true });
+    // Failing, the check's fix names the bearing that comes apart and the turn it fails at, not the elbow's hinge.
+    const prep = prepared(parts), pose = poseOf(prep, activity('rest'), 0, posed);
+    const apartAtAbduction = { trunk: IDENTITY, flexion: IDENTITY, abduction: shift, upper: shift, elbow: shift, fore: shift };
+    const reading = { activity: activity('rest'), stop: null, findings: findingsAt(prep, { ...pose, carry: apartAtAbduction }, surface, NOTHING), nearest: [], surroundings: NOTHING };
+    expect(finish(prep, [reading]).checks.find(check => check.id === 'everyday-joints')!.fix)
+      .toBe('Put the shoulder abduction bearing’s axis back through the person’s shoulder, so its two halves stay together swinging the arm out: today they come 10 mm apart.');
+    // Turned 30° about its own line, the upper arm takes the carriage 30° along the rail and no joint apart.
+    const s = new Vector3(...joints.shoulder);
+    const turned = new Matrix4().makeTranslation(s.x, s.y, s.z).multiply(new Matrix4().makeRotationAxis(line, Math.PI / 6)).multiply(new Matrix4().makeTranslation(-s.x, -s.y, -s.z));
+    expect(worst({ upper: turned })).toMatchObject({ mm: expect.closeTo(0, 1), fails: false });
   });
   it('keeps the ring bearing round the forearm cuff as the cuff turns about the forearm’s line, and fails when it turns about another', () => {
     // The races' axis is the forearm's line, from 60 to 180 mm past the elbow.
@@ -350,9 +388,9 @@ describe('on the simulated arms', () => {
     const input: EverydayInput = { skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand };
     const everyday = everydayChecks(input);
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
-    // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The other
-    // two still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['presses', 'cuffs', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
+    // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The coat
+    // sleeve still fails (docs/arm-assist-standard.md#what-todays-design-fails).
+    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     for (const check of everyday.checks) {
       expect(check.step).toBe('everyday');
@@ -372,11 +410,11 @@ describe('on the simulated arms', () => {
     const all = everyday.readings.flatMap(reading => reading.findings);
     const stopPresses = all.filter(finding => finding.check === 'presses' && finding.partId === 'stop-button');
     expect(stopPresses.map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
-    // With the forearm's bar behind its ring bearing, the elbow's hinge and the bearing's races stay together within the
-    // liner in every activity, the hand palm up, palm down or anywhere between.
-    const lowerJoints = all.filter(finding => finding.check === 'joints' && finding.against !== 'at the shoulder');
-    expect(new Set(lowerJoints.map(finding => finding.against))).toEqual(new Set(['at the elbow', 'at the forearm']));
-    expect(lowerJoints.filter(finding => finding.fails).map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
+    // The joints check reads each of the device's joints: the shoulder's three bearings, the elbow's hinge and the forearm's
+    // ring bearing, whose halves stay together within the liner in every activity, the hand palm up, palm down or anywhere
+    // between.
+    const joints = all.filter(finding => finding.check === 'joints');
+    expect(new Set(joints.map(finding => finding.against))).toEqual(new Set(['at the shoulder, raising the arm forward', 'at the shoulder, swinging the arm out', 'at the shoulder, turning the arm about its length', 'at the elbow', 'at the forearm']));
     // Reaching behind the back to a pocket, the arm meets nothing the back carries: the elbow's drum and motor stand above
     // the shoulder blade beside the shoulder's, not below it where the elbow and forearm go.
     const behind = all.filter(finding => finding.check === 'presses' && finding.activity === 'behind' && carrierOf(finding.partId!) === 'trunk');

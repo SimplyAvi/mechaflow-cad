@@ -100,7 +100,7 @@ export const armStandard: Actions = {
       await pointAt(page, 'Battery');
       await sentence(page, 6);
       await turnPerson(context, 'Side', ['upper-cuff', 'forearm-cuff']);
-      await pointAt(page, 'Shoulder pulley');
+      await pointAt(page, 'Shoulder sector');
       await sentence(page, 7);
       await pointAt(page, 'Upper arm cuff');
       await sentence(page, 8);
@@ -187,10 +187,10 @@ export const armStandard: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(title(page)).toHaveText('What the arm can lift');
-      await expect(panel(page)).toContainText('50.8 lb, held by the Shoulder motor');
+      await expect(panel(page)).toContainText('48.1 lb, held by the Elbow motor');
       await expect(panel(page)).toContainText('against the 25 lb rating');
       await expect(panel(page)).toContainText('against the 20 lb rating');
-      await expect(panel(page)).toContainText('26.7 lb, held by the Elbow motor');
+      await expect(panel(page)).toContainText('32.6 lb, held by the Shoulder motor');
       await expect(panel(page)).toContainText('All 2 checks of this step pass.');
     },
   },
@@ -229,10 +229,10 @@ export const armStandard: Actions = {
       await checks(page, 'mass and the lightest walls').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(checks(page, 'mass and the lightest walls')).toContainText('1.46 kg against 5 kg');
-      await expect(panel(page)).toContainText('1.46 kg');
-      await expect(panel(page)).toContainText('3.54 kg');
-      await expect(panel(page)).toContainText('All 4 checks of this step pass.');
+      await expect(checks(page, 'mass and the lightest walls')).toContainText('2.12 kg against 5 kg');
+      await expect(panel(page)).toContainText('2.12 kg');
+      await expect(panel(page)).toContainText('2.88 kg');
+      await expect(panel(page)).toContainText('All 7 checks of this step pass.');
     },
   },
 
@@ -241,7 +241,7 @@ export const armStandard: Actions = {
       await step(page, 9).click();
       await expect(title(page)).toHaveText('Pass or fail, design code and parts');
       await sentence(page, 1);
-      await panel(page).getByRole('status').filter({ hasText: 'All 22 checks pass' }).hover();
+      await panel(page).getByRole('status').filter({ hasText: 'All 25 checks pass' }).hover();
       await sentence(page, 2);
       await panel(page).getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/).hover();
       await sentence(page, 3);
@@ -254,7 +254,7 @@ export const armStandard: Actions = {
       await cut(async () => { await download; });
     },
     check: async ({ page, expect }) => {
-      await expect(panel(page)).toContainText('All 22 checks pass. This design is to the standard.');
+      await expect(panel(page)).toContainText('All 25 checks pass. This design is to the standard.');
       await expect(panel(page)).toContainText(/Downloaded arm-assist-AS1-[0-9A-F]{4}-[0-9A-F]{4}\.zip/);
     },
   },

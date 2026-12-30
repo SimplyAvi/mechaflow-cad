@@ -1,7 +1,8 @@
 /* The machine of the arm assist standard, drawn from a person's sizes the way src/test/lightArm.ts draws the 5 kg arm study by
- * hand: an upper arm and a forearm level at the shoulder's height, the cable anchor on the forearm, a palm hook at the hand's
- * centre, two motors at the back each winding a cable round its drum, over a pulley at the shoulder and on to the elbow or the
- * forearm. It is only drawing: every figure the standard reads off it comes from the layout, load and mass code already in the app.
+ * hand: an upper arm and a forearm level at the shoulder's height, the forearm cuff's place on the forearm, a palm hook at the
+ * hand's centre, two motors at the back each winding a cable round its drum: the shoulder's over a guide pulley onto a sector
+ * at the shoulder, the elbow's in a sheath across the shoulder and along the upper arm, then onto a sector at the elbow.
+ * It is only drawing: every figure the standard reads off it comes from the layout, load and mass code already in the app.
  * See docs/arm-assist-standard.md. */
 import { HEIGHT_OF } from '../../body/proportions';
 import { itemById, type LibraryItem } from '../../library/catalog';
@@ -20,37 +21,55 @@ export interface MotorChoice { itemId: string; ratio: number }
 
 /** What the machine is made of. A standard part of the library, so its figures are the library's. */
 export const ARM_CABLE_ITEM = 'cable-amsteel-blue-1-8';
-/** A tube the links are drawn as until the lightest walls are found: aluminium, 32 mm across the upper arm and 28 mm the forearm. */
-export const TUBES = { upper: { outerMm: 32, wallMm: 3 }, fore: { outerMm: 28, wallMm: 3 } } as const;
+/** A tube the links are drawn as until the lightest walls are found: aluminium, 25 mm across the upper arm and 22 mm the
+ * forearm. The study's 32 and 28 mm stood too far out for a coat sleeve to go over the bar on its cuff. */
+export const TUBES = { upper: { outerMm: 25, wallMm: 3 }, fore: { outerMm: 22, wallMm: 3 } } as const;
 export const LINK_MATERIAL_ID = 'mat-aluminum-6061-t6';
-/** The study's pulleys, mm across, and the drums each motor winds on. */
-export const PULLEYS = { hingeMm: 40, shoulderMm: 110, elbowMm: 100, guideMm: 40 } as const;
+/** The pulleys, mm across, and the drums each motor winds on: the study's, but the shoulder's and the elbow's are sectors
+ * each cable ends on, the shoulder's 120 mm across so the largest arm's shoulder motor holds it with the library's motors. */
+export const PULLEYS = { shoulderMm: 120, elbowMm: 100, guideMm: 40 } as const;
 export const DRUM_MM = 50;
+/** The elbow cable's sheath, from its end on the back frame across the shoulder and along the upper arm to its stop on the
+ * upper arm's bar, this far before the elbow: the elbow's pulley and the room the cable takes to climb onto it. A cable in a
+ * sheath turns nothing the sheath crosses, since the sheath bears what the cable pulls; where it bends, the cable rubs it.
+ * Its friction is a guide's, e^-μθ over each bend, μ from the push-pull cable Grosu et al. measured for powered orthoses
+ * (Front. Robot. AI 2018, 5:105): 40% of the pull passed at 720° of bend, μ = ln(2.5)/4π. */
+export const SHEATH = { friction: 0.073, stopBeforeElbowMm: PULLEYS.elbowMm / 2 + 30 } as const;
+/** Where the shoulder cable is tied on its sector, mm from the shoulder and degrees below the arm's line: in front, below,
+ * just past the rim, so the cable wraps the sector's top and front and lifts the arm with the sector's radius. */
+export const SECTOR_END = { mm: PULLEYS.shoulderMm / 2 + 3, belowDeg: 30 } as const;
+/** Where the elbow cable is tied on the elbow's sector, which turns with the forearm, mm from the elbow and degrees below the
+ * forearm's line: the same, so the cable stays on the sector to the elbow's full bend. Tied on the forearm beyond the
+ * sector, the cable would need a block there clear of the hand assist as the forearm turns, standing it and the forearm's
+ * bar out from the arm. */
+export const ELBOW_END = { mm: PULLEYS.elbowMm / 2 + 3, belowDeg: 30 } as const;
 /** The study's hardware beyond the person's size, kg: the elbow joint, and the hand end the palm hook hangs from. */
 export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
 /** Which drawing of the standard's machine this is, kept with each drawn design: raise it whenever the same sizes would
  * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing and
  * bringing the back unit forward did, so a design drawn by an earlier one reads as needing to be drawn again instead of
  * keeping the old machine. */
-export const MACHINE_DRAWING = 3;
+export const MACHINE_DRAWING = 4;
 /** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder beside the
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
  * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
  * which is 121 mm behind it; the shoulder's drum furthest forward, since on the small arms its motor is a joint module
- * 106 mm across. The guide pulley keeps its height: lower, it changes the line the shoulder cable pulls along, and with it
- * the small arms' motor and lift ratings. */
+ * 106 mm across. `hinge` is where the elbow cable's sheath starts. The guide pulley's axle is as high as the shoulder
+ * sector's top, so the shoulder cable comes off it onto the sector's top. */
 export const BACK = {
-  elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-60, 0, 300], guide: [-90, 0, 250],
+  elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-60, 0, 300], guide: [-90, 0, PULLEYS.shoulderMm / 2],
 } as const;
-/** The anchor of the elbow cable stands this far along the forearm, as a share of it: the study's 120 mm of a 248 mm forearm. */
+/** The forearm bar holds the forearm cuff this far along the forearm, as a share of it: where the study tied the elbow cable,
+ * 120 mm of a 248 mm forearm. */
 export const ANCHOR_SHARE = 0.48;
 
 /** The sides of the pulleys a cable passes, as a pulley on the cable keyed `cable:pulley`: true is the far side. */
 export type Sides = Readonly<Record<string, boolean>>;
 export type Walls = Readonly<{ upper: number; fore: number; hand: number }>;
 /** The pulleys the machine is drawn with, by their part in it. */
-export const PULLEY_KEYS = ['elbow:hinge', 'elbow:shoulder', 'elbow:elbow', 'shoulder:guide', 'shoulder:shoulder'] as const;
-const DRAWN_SIDES: Sides = { 'elbow:hinge': false, 'elbow:shoulder': true, 'elbow:elbow': false, 'shoulder:guide': false, 'shoulder:shoulder': true };
+export const PULLEY_KEYS = ['elbow:elbow', 'shoulder:guide', 'shoulder:shoulder'] as const;
+// The shoulder cable goes round the far side of its sector, over the top and the front, the side the drawing settles on.
+const DRAWN_SIDES: Sides = { 'elbow:elbow': false, 'shoulder:guide': false, 'shoulder:shoulder': true };
 
 export interface MachineInputs {
   reference: MeasuredReference;
@@ -73,6 +92,9 @@ export interface MachineInputs {
 export interface MachineIds {
   shoulder: string; elbow: string; anchor: string; hook: string;
   upperLink: string; foreLink: string; handLink: string;
+  /** Where the elbow cable's sheath stops on the upper arm, the upper arm's bar from there to the elbow, the sector the
+   * shoulder cable ends on and its end, and the elbow's. A machine drawn before drawing 4 has none of them. */
+  sheathStop?: string; upperEndLink?: string; sectorLink?: string; sectorEnd?: string; elbowSectorLink?: string; elbowEnd?: string;
   elbowDrum: string; shoulderDrum: string; hinge: string; guide: string;
   elbowCable: string; shoulderCable: string;
   elbowMotor: string; shoulderMotor: string;
@@ -80,7 +102,7 @@ export interface MachineIds {
 }
 
 export interface Sizes {
-  /** mm: the shoulder's height, the upper arm, the forearm to the elbow cable's anchor and past it to the palm hook. */
+  /** mm: the shoulder's height, the upper arm, the forearm to the forearm cuff's place and past it to the palm hook. */
   shoulderZMm: number; upperMm: number; foreMm: number; anchorMm: number; hookMm: number; handCentreMm: number;
 }
 
@@ -112,14 +134,29 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
   const sides = { ...DRAWN_SIDES, ...inputs.sides };
   let a = inputs.base ?? withReference(editDocument(newAssembly(`Arm assist, ${person.side ?? 'right'} arm`), draft => { draft.person = person; }), reference);
 
-  const upper = addLink(a, { atMm: shoulderAt }, { atMm: [sizes.upperMm, 0, shoulderAt[2]] });
-  const lower = addLink(upper.assembly, { pointId: upper.toId }, { atMm: [sizes.upperMm + sizes.anchorMm, 0, shoulderAt[2]] });
+  // The upper arm's bar is two links in line: to the sheath's stop, and on to the elbow.
+  const upper = addLink(a, { atMm: shoulderAt }, { atMm: [sizes.upperMm - SHEATH.stopBeforeElbowMm, 0, shoulderAt[2]] });
+  const upperEnd = addLink(upper.assembly, { pointId: upper.toId }, { atMm: [sizes.upperMm, 0, shoulderAt[2]] });
+  const lower = addLink(upperEnd.assembly, { pointId: upperEnd.toId }, { atMm: [sizes.upperMm + sizes.anchorMm, 0, shoulderAt[2]] });
   const hand = addLink(lower.assembly, { pointId: lower.toId }, { atMm: [sizes.upperMm + sizes.anchorMm + sizes.hookMm, 0, shoulderAt[2]] });
-  const shoulder = layoutOf(upper.assembly).points[0]!.id, elbow = upper.toId, anchor = lower.toId, hook = hand.toId;
-  a = hand.assembly;
-  a = updatePoint(updatePoint(updatePoint(updatePoint(a, shoulder, { name: 'Shoulder' }), elbow, { name: 'Elbow' }), anchor, { joint: null, name: 'Cable anchor' }), hook, { name: 'Palm hook' });
-  const names: [string, string][] = [[upper.standInId, 'Upper arm'], [lower.standInId, 'Forearm to the anchor'], [hand.standInId, 'Forearm frame to the palm hook']];
-  for (const [id, name] of names) a = updateStandIn(a, id, { name, materialId: LINK_MATERIAL_ID, hollow: id === upper.standInId ? { outerMm: TUBES.upper.outerMm, wallMm: inputs.walls?.upper ?? TUBES.upper.wallMm } : { outerMm: TUBES.fore.outerMm, wallMm: (id === lower.standInId ? inputs.walls?.fore : inputs.walls?.hand) ?? TUBES.fore.wallMm } });
+  const shoulder = layoutOf(upper.assembly).points[0]!.id, sheathStop = upper.toId, elbow = upperEnd.toId, anchor = lower.toId, hook = hand.toId;
+  // The shoulder's sector turns with the upper arm about the shoulder, the elbow's with the forearm about the elbow; each
+  // cable is tied on its own.
+  const tiedAt = (end: { mm: number; belowDeg: number }, fromMm: number): [number, number, number] => {
+    const turn = -end.belowDeg * Math.PI / 180;
+    return [fromMm + end.mm * Math.cos(turn), 0, shoulderAt[2] + end.mm * Math.sin(turn)];
+  };
+  const sector = addLink(hand.assembly, { pointId: shoulder }, { atMm: tiedAt(SECTOR_END, 0) });
+  const elbowSector = addLink(sector.assembly, { pointId: elbow }, { atMm: tiedAt(ELBOW_END, sizes.upperMm) });
+  const sectorEnd = sector.toId, elbowEnd = elbowSector.toId;
+  a = elbowSector.assembly;
+  a = updatePoint(updatePoint(updatePoint(updatePoint(a, shoulder, { name: 'Shoulder' }), elbow, { name: 'Elbow' }), anchor, { joint: null, name: 'Forearm cuff' }), hook, { name: 'Palm hook' });
+  a = updatePoint(updatePoint(updatePoint(a, sheathStop, { joint: null, name: 'Sheath stop' }), sectorEnd, { joint: null, name: 'Shoulder cable end' }), elbowEnd, { joint: null, name: 'Elbow cable end' });
+  const upperTube = { outerMm: TUBES.upper.outerMm, wallMm: inputs.walls?.upper ?? TUBES.upper.wallMm };
+  const names: [string, string][] = [[upper.standInId, 'Upper arm'], [upperEnd.standInId, 'Upper arm, sheath stop to elbow'], [lower.standInId, 'Forearm to its cuff'], [hand.standInId, 'Forearm frame to the palm hook']];
+  for (const [id, name] of names) a = updateStandIn(a, id, { name, materialId: LINK_MATERIAL_ID, hollow: id === upper.standInId || id === upperEnd.standInId ? upperTube : { outerMm: TUBES.fore.outerMm, wallMm: (id === lower.standInId ? inputs.walls?.fore : inputs.walls?.hand) ?? TUBES.fore.wallMm } });
+  a = updateStandIn(a, sector.standInId, { name: 'Shoulder sector', materialId: LINK_MATERIAL_ID, hollow: upperTube });
+  a = updateStandIn(a, elbowSector.standInId, { name: 'Elbow sector', materialId: LINK_MATERIAL_ID, hollow: { outerMm: TUBES.fore.outerMm, wallMm: inputs.walls?.fore ?? TUBES.fore.wallMm } });
 
   const envelope = (assembly: AssemblyDocument, pointId: string, name: string, kg: number) => {
     const box = addBox(assembly, { pointId }, [2, 2, 2]);
@@ -133,18 +170,18 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
   if (inputs.bearingsKg?.forearm) a = envelope(a, anchor, 'Forearm ring bearing', inputs.bearingsKg.forearm).assembly;
 
   const elbowDrum = addPoint(a, at(shoulderAt, BACK.elbowDrum), { fixed: true, name: 'Elbow drum' });
-  const hinge = addPoint(elbowDrum.assembly, at(shoulderAt, BACK.hinge), { fixed: true, name: 'Hinge pulley' });
+  const hinge = addPoint(elbowDrum.assembly, at(shoulderAt, BACK.hinge), { fixed: true, name: 'Sheath end' });
   const shoulderDrum = addPoint(hinge.assembly, at(shoulderAt, BACK.shoulderDrum), { fixed: true, name: 'Shoulder drum' });
   const guide = addPoint(shoulderDrum.assembly, at(shoulderAt, BACK.guide), { fixed: true, name: 'Guide pulley' });
 
   const rope = itemById(ARM_CABLE_ITEM)!, ropeKg = ropeKgPerMetre(rope);
-  const elbowCable = addCable(guide.assembly, [elbowDrum.pointId, hinge.pointId, shoulder, elbow, anchor], 1);
+  // In its sheath the elbow cable passes through the shoulder's middle, so it turns nothing there.
+  const elbowCable = addCable(guide.assembly, [elbowDrum.pointId, hinge.pointId, shoulder, sheathStop, elbow, elbowEnd], 1);
   a = updateCable(elbowCable.assembly, elbowCable.cableId, { name: 'Elbow cable', rope: ropeOf(rope), kgPerMetre: ropeKg });
-  a = updateFitting(a, elbowCable.cableId, hinge.pointId, { diameterMm: PULLEYS.hingeMm, otherSide: sides['elbow:hinge'] });
-  a = updateFitting(a, elbowCable.cableId, shoulder, { diameterMm: PULLEYS.shoulderMm, otherSide: sides['elbow:shoulder'] });
+  for (const pointId of [hinge.pointId, shoulder, sheathStop]) a = updateFitting(a, elbowCable.cableId, pointId, { kind: 'guide', friction: SHEATH.friction });
   a = updateFitting(a, elbowCable.cableId, elbow, { diameterMm: PULLEYS.elbowMm, otherSide: sides['elbow:elbow'] });
   a = updateCable(a, elbowCable.cableId, { drive: windBy(elbow, DRUM_MM) });
-  const shoulderCable = addCable(a, [shoulderDrum.pointId, guide.pointId, shoulder, elbow], 1);
+  const shoulderCable = addCable(a, [shoulderDrum.pointId, guide.pointId, shoulder, sectorEnd], 1);
   a = updateCable(shoulderCable.assembly, shoulderCable.cableId, { name: 'Shoulder cable', rope: ropeOf(rope), kgPerMetre: ropeKg });
   a = updateFitting(a, shoulderCable.cableId, guide.pointId, { diameterMm: PULLEYS.guideMm, efficiency: 0.96, otherSide: sides['shoulder:guide'] });
   a = updateFitting(a, shoulderCable.cableId, shoulder, { diameterMm: PULLEYS.shoulderMm, otherSide: sides['shoulder:shoulder'] });
@@ -159,6 +196,7 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
   }
   const ids: MachineIds = {
     shoulder, elbow, anchor, hook, upperLink: upper.standInId, foreLink: lower.standInId, handLink: hand.standInId,
+    sheathStop, upperEndLink: upperEnd.standInId, sectorLink: sector.standInId, sectorEnd, elbowSectorLink: elbowSector.standInId, elbowEnd,
     elbowDrum: elbowDrum.pointId, shoulderDrum: shoulderDrum.pointId, hinge: hinge.pointId, guide: guide.pointId,
     elbowCable: elbowCable.cableId, shoulderCable: shoulderCable.cableId, elbowMotor: motors.elbow, shoulderMotor: motors.shoulder,
     elbowBox: elbowBox.id, handBox: handBox.id, upperCuffBox: upperCuff.id, foreCuffBox: foreCuff.id,

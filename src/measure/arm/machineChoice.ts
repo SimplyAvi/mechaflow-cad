@@ -90,6 +90,9 @@ export function settleSides(assembly: AssemblyDocument, context: LoadContext): A
   return current;
 }
 
+/** The machine's links, the sectors and the upper arm's bar past the sheath stop among them where it has them. */
+export const linksOf = (ids: MachineIds): string[] => [ids.upperLink, ids.upperEndLink, ids.sectorLink, ids.foreLink, ids.elbowSectorLink, ids.handLink].filter((id): id is string => Boolean(id));
+
 /** Each hollow link made with the thinnest wall that holds, starting from the tube it is drawn as. */
 export function lightWalls(assembly: AssemblyDocument, context: LoadContext, linkIds: readonly string[]): AssemblyDocument {
   const units = unitsFor('metric');
@@ -118,7 +121,7 @@ export function proposeMachine(sizing: Sizing, library: LoadContext['library']):
     elbowMotor = pick(needs.elbow);
     const again = drawMachine({ ...sizing, shoulderMotor, elbowMotor });
     const settled = settleSides(again.assembly, context);
-    const lightened = lightWalls(settled, context, [again.ids.upperLink, again.ids.foreLink, again.ids.handLink]);
+    const lightened = lightWalls(settled, context, linksOf(again.ids));
     drawn = { ...again, assembly: lightened };
   }
   return drawn;
