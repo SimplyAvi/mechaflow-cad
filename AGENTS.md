@@ -2,6 +2,7 @@
 
 This file is the project's committed home for project-intrinsic agent knowledge: build, test, release, architecture, and sharp-edge notes that should travel with the code.
 
+- The suit core both assists wear (parts, docks, cord family, shared checks): `docs/suit-core.md`.
 - Backend setup, configurable local ports, project file import/export, wiring/electronics review, integration stubs, local solver-readiness execution boundaries, reboot-section publication branch checks, and test commands are documented in `docs/backend.md`, `docs/project-files.md`, `docs/wiring-electronics.md`, `docs/local-solver-execution.md`, `docs/reboot-section-publication.md`, and `docs/validation.md`. API token, roles and audit log: `docs/access.md`. The plant simulation and its shared engine: `docs/plant-simulation.md`.
 - Run validation using the local and CI command policy in `docs/validation.md` after installing `.[dev]` and npm dependencies.
 - Frontend setup, configurable ports, local mock backend, desktop demo launch, the captain demo script, and smoke test commands are documented in `docs/frontend.md`, `docs/desktop.md`, and `docs/validation.md`.
