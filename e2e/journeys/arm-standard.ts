@@ -443,7 +443,7 @@ const EVERYDAY_CHECKS = [
 ];
 /** The checks the design passes on every simulated arm; the others still fail on some or all of them (docs/arm-assist-standard.md). */
 const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => ![
-  'Fits under a coat sleeve', 'Clear of a car seat', 'No higher than the head',
+  'Fits under a coat sleeve',
 ].includes(label));
 /** Every fastening the one-hand check reads, as its sentence names them: each buckle, and each strap of both cuffs. */
 const FASTENINGS = [
