@@ -124,7 +124,7 @@ Each activity is a motion of the whole body by its joint angles ([posed by joint
 
 A person stops a reach where their hand meets their own body. So a reach out to a pose and back stops on its way out where the hand the view draws, or a hard piece of what is worn on the forearm or the hand, would first go 0.5 mm into the rest of the body (the body without the worn forearm and hand), and goes back from there in the same time ([decision 8](#design-decisions)). The step lists each reach stopped short, what met the body and the angles it stops at beside the study's; while the activity plays, the activity bar says what met the body and the study's angles beside the worn arm's.
 
-| Activity | The person, and what is round them | The worn arm at its furthest | Angles from |
+| Activity | The person, and what is round them | The worn arm at the study's furthest | Angles from |
 | --- | --- | --- | --- |
 | Arm at rest | Standing | A little out from the side, elbow bent 12° | The lifelike body's relaxed arm |
 | Walk | Walking, the arm swinging | Shoulder from 7.7° back to 16.7° forward, elbow to 27.4° | Kahn et al. 2019 |

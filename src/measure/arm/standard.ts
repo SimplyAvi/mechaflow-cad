@@ -529,7 +529,7 @@ function everydayStep(side: BodySide): Made {
     ],
     tables: [{
       caption: 'The everyday activities',
-      columns: ['Posture', 'The worn arm at its furthest'],
+      columns: ['Posture', 'The worn arm at the study’s furthest'],
       rows: activities.map(activity => ({ label: activity.label, cells: [words(activity.posture), words(poseWords(frameAt(activity, activity.looks.at(-1)!).arm))] })),
     }],
     why: [
