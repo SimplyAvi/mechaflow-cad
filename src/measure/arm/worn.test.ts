@@ -510,19 +510,24 @@ describe('the worn picture against the layout the figures are worked from', () =
       }
     });
 
-    it(`stands the abduction link's yoke round ${id}'s ring bearing's rail out past the upper bar, which passes under it as the arm turns`, () => {
+    it(`stands the abduction link's hoop along ${id}'s ring bearing's rail out past the upper bar, which passes inside it as the arm turns`, () => {
       const { part, layout, ids } = wornFor(id, side), shoulder = pointOf(layout, ids.shoulder)!.atMm, elbow = pointOf(layout, ids.elbow)!.atMm;
       const armLength = Math.hypot(elbow[0] - shoulder[0], elbow[1] - shoulder[1], elbow[2] - shoulder[2]);
       const arm: Vec = [(elbow[0] - shoulder[0]) / armLength, (elbow[1] - shoulder[1]) / armLength, (elbow[2] - shoulder[2]) / armLength];
-      // The bar is a 25 mm tube along a straight line from its top to the sheath's stop, beside the arm's line; the link is
-      // a 10 mm one.
+      // The bar is a 25 mm tube along a straight line from its top to the sheath's stop, beside the arm's line; the link's
+      // hoop is a strip 4 mm thick.
       const [top, stop] = part('upper-bar').path!, barAt = (alongMm: number) => {
         const a = about(top!, shoulder, arm), b = about(stop!, shoulder, arm);
         return a.radius + (b.radius - a.radius) * (alongMm - a.along) / (b.along - a.along);
       };
       for (const point of part('abduction-link').path!) {
         const at = about(point, shoulder, arm);
-        expect(at.radius - barAt(at.along)).toBeGreaterThan(25 / 2 + 10 / 2);
+        expect(at.radius - barAt(at.along)).toBeGreaterThan(25 / 2 + 4 / 2);
+      }
+      // Nor does the link's strut from the hoop up to the abduction bearing, which the bar also turns under.
+      for (const corner of partCorners(part('abduction-link'))) {
+        const at = about(corner, shoulder, arm);
+        expect(at.radius - barAt(at.along)).toBeGreaterThan(25 / 2);
       }
       // The bar's carriage runs on the rail, so the rail is no nearer the arm's line than the bar.
       for (const point of part('shoulder-joint').path!) {

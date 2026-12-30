@@ -58,6 +58,11 @@ export const WORN = {
    * putting on a coat, the upper arm swells toward the abduction link as the arm goes back, into it from 8 mm off; washing
    * under the other arm, the skin of the arm's inside bunches up toward the rail. */
   shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 38, railClearMm: 10 },
+  /** The abduction link's hoop, a strip lying flat round the ring bearing's rail, which is fixed along its inner side, thick
+   * and wide, and the bar's carriage on the rail, along it, out from the arm and along the arm. The carriage holds the rail
+   * from the arm's side, as a curved guide's block holds a rail bolted to its base, so nothing stands further from the arm
+   * than the strip: a link that went round outside the rail, clear of the bar, stood in a car's seat back behind the arm. */
+  hoop: { thickMm: 4, wideMm: 16, carriageMm: [20, 10.5, 16] },
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
@@ -868,8 +873,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     label: { at: plus(releaseAt, times(Y, RELEASE.mm[2] / 2)), facing: Y },
   };
 
-  // The ring bearing's rail is as far out as the bar where it crosses it, or further, on a post from the bar, to clear the
-  // skin and the cuff as the arm turns under it: the arm is deeper from its bone toward the back than at its outside.
+  // The ring bearing's rail is on a post from the bar, far enough out to clear the skin and the cuff as the arm turns under
+  // it: the arm is deeper from its bone toward the back than at its outside.
   const railAlong = Math.min(SHOULDER.railAlongMm, stopAlong / 2), railAt = plus(shoulderAt, times(armward, railAlong));
   let underMm = 0;
   const underRail = (point: Vec) => {
@@ -878,8 +883,11 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   };
   for (const shift of [-1, 0, 1]) for (const point of cutPoints(surface, plus(railAt, times(armward, shift * SHOULDER.railTubeMm / 2)), armward, [`upperarm.${side === 'left' ? 'L' : 'R'}`])) underRail(point);
   if (upper) for (let i = 0; i < upper.mesh.positions.length; i += 3) underRail([upper.mesh.positions[i]!, upper.mesh.positions[i + 1]!, upper.mesh.positions[i + 2]!]);
-  const railMm = Math.max(bar(railAlong), underMm + SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm);
+  // And far enough out that the bar's own outside passes inside the rail's, clear of the hoop the rail is fixed along.
+  const railMm = Math.max(bar(railAlong) + upperMm / 2 - SHOULDER.railTubeMm / 2 + WORN.clearMm, underMm + SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm);
   const onBar = beside(railAt, bar(railAlong)), carriage = beside(railAt, railMm);
+  // The carriage's block stops `clearMm` short of the hoop.
+  const { hoop: HOOP } = WORN, carriageOutMm = SHOULDER.railTubeMm / 2 - WORN.clearMm;
   const forkAlong = unitOf(minus(elbowUpper, barEnd)), forkUp = unitOf(crossOf(forkAlong, Y));
   const cheeks = stop ? [-1, 1].map(end => ({ color: COLORS.bar, mesh: block(plus(between(stop, elbowUpper, 0.5), times(Y, end * (WORN.sheaveMm / 2 + 2.5))), [forkAlong, forkUp, Y], [lengthOf(minus(elbowUpper, stop)) + 10, upperMm * 0.8, 3]) })) : [];
   const bars: WornPart[] = [{
@@ -888,8 +896,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       // The bar's top first, where the sheath goes in: a cable's fitting reaches as far as a part's first shape.
       { color: COLORS.hinge, mesh: wheel(top, along, upperMm / 2 + 1, 8) },
       { color: COLORS.bar, mesh: tube(filled([top, barEnd], 20), upperMm / 2, 12) },
-      { color: COLORS.hinge, mesh: block(carriage, [barUp, Y, along], [20, 14, 16]) },
-      ...(railMm > bar(railAlong) + 1e-6 ? [{ color: COLORS.hinge, mesh: tube([onBar, carriage], 4, 8) }] : []),
+      { color: COLORS.hinge, mesh: block(beside(railAt, railMm + carriageOutMm - HOOP.carriageMm[1] / 2), [barUp, Y, along], HOOP.carriageMm) },
+      { color: COLORS.hinge, mesh: tube([onBar, carriage], 4, 8) },
       ...cheeks,
     ],
     label: { at: plus(between(top, barEnd, 0.5), times(Y, upperMm / 2)), facing: Y },
@@ -915,16 +923,20 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     return Array.from({ length: steps + 1 }, (_, i) => round(radiusMm, fromDeg + (toDeg - fromDeg) * i / steps, downMm));
   };
   // The rail covers the upper arm's turn in the everyday activities (body/activities.ts), from the design's own, and past
-  // each end the room the bar takes beside the link's strut there; the abduction link's yoke goes round outside it, clear
-  // of the bar as it passes under.
-  const passMm = upperMm / 2 + SHOULDER.linkTubeMm / 2 + WORN.clearMm, yokeMm = railMm + passMm;
+  // each end half the carriage's length; the abduction link's hoop lies along the rail's outer side, the bar's outside
+  // passing inside it.
+  const hoopMm = railMm + SHOULDER.railTubeMm / 2 + HOOP.thickMm / 2;
   const designTurn = wearer.posed.joints.arms[side].rotationDeg, turnsDeg = activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.rotationDeg - designTurn));
-  const spareDeg = passMm / railMm * 180 / Math.PI;
+  const spareDeg = (HOOP.carriageMm[0] / 2 + WORN.clearMm) / railMm * 180 / Math.PI;
   const [railFrom, railTo] = [Math.min(0, ...turnsDeg) - spareDeg, Math.max(0, ...turnsDeg) + spareDeg];
   const abductionAt = round(flexionMm, 90), abductionAxis = unitOf(minus(abductionAt, shoulderAt));
   const linkMm = SHOULDER.linkTubeMm / 2, bearing = (at: Vec, axis: Vec) => ({ color: COLORS.hinge, mesh: wheel(at, axis, SHOULDER.bearingMm / 2, SHOULDER.bearingWidthMm) });
-  // The yoke reaches round as far as the strut up to the abduction bearing, wherever the rail ends.
-  const rail = arc(railMm, railFrom, railTo, railAlong), yoke = arc(yokeMm, Math.min(railFrom, 90), Math.max(railTo, 90), railAlong);
+  // The hoop reaches round as far as the strut up to the abduction bearing, wherever the rail ends. The strut's tube is
+  // slotted over the strip, its inner side level with the strip's: any further in, the bar and its carriage would meet
+  // it turning under it.
+  const hoopFrom = Math.min(railFrom, 90), hoopTo = Math.max(railTo, 90), strutMm = railMm + SHOULDER.railTubeMm / 2 + linkMm;
+  const rail = arc(railMm, railFrom, railTo, railAlong), hoop = arc(hoopMm, hoopFrom, hoopTo, railAlong);
+  const hoopFace = (outMm: number) => [-0.5, 0.5].map(off => arc(hoopMm + outMm, hoopFrom, hoopTo, railAlong + off * HOOP.wideMm));
   const shoulderParts: WornPart[] = [{
     id: 'flexion-bearing', name: 'Shoulder flexion bearing', on: 'body', paddingMm: 0, at: flexionBearingAt,
     shapes: [bearing(flexionBearingAt, Y)],
@@ -938,13 +950,12 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     shapes: [bearing(abductionAt, abductionAxis)],
     label: { at: plus(abductionAt, times(abductionAxis, SHOULDER.bearingWidthMm / 2)), facing: abductionAxis },
   }, {
-    id: 'abduction-link', name: 'Shoulder abduction link', on: 'body', paddingMm: 0, path: yoke,
+    id: 'abduction-link', name: 'Shoulder abduction link', on: 'body', paddingMm: 0, path: hoop,
     shapes: [
-      { color: COLORS.frame, mesh: tube(yoke, linkMm, 8) },
-      ...[railFrom, railTo].map(deg => ({ color: COLORS.frame, mesh: tube([round(railMm, deg, railAlong), round(yokeMm, deg, railAlong)], linkMm, 8) })),
-      { color: COLORS.frame, mesh: tube(filled([round(yokeMm, 90, railAlong), round(flexionMm - SHOULDER.bearingWidthMm / 2, 90)], 12), linkMm, 8) },
+      { color: COLORS.frame, mesh: shell(hoopFace(-HOOP.thickMm / 2), hoopFace(HOOP.thickMm / 2)) },
+      { color: COLORS.frame, mesh: tube(filled([round(strutMm, 90, railAlong), round(flexionMm - SHOULDER.bearingWidthMm / 2, 90)], 12), linkMm, 8) },
     ],
-    label: { at: yoke[yoke.length - 1]!, facing: unitOf(minus(yoke[yoke.length - 1]!, round(0, 0, railAlong))) },
+    label: { at: hoop[hoop.length - 1]!, facing: unitOf(minus(hoop[hoop.length - 1]!, round(0, 0, railAlong))) },
   }, {
     // `at` is where the bar's carriage is on the rail as the layout draws the arm.
     id: 'shoulder-joint', name: 'Shoulder ring bearing', on: 'body', paddingMm: 0, at: carriage, path: rail,
