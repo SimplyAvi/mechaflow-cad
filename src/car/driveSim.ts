@@ -1,6 +1,6 @@
 import type { CarDesign, EngineSpec } from './design';
 import { driveCycle, gearRule, runCycle, type CycleRun } from './cycleSim';
-import { cycleModel, fullLoadTorque, mapFuelKgS, type EngineMap } from './engineSim';
+import { alongMap, cycleModel, fuelFor, fullLoadTorque, mapFuelKgS, mapRpm, motoringAtColumn, type EngineMap } from './engineSim';
 import {
   KMH, RAD_S_PER_RPM, airDragN, dragBuildUp, engineInertiaKgM2, fastest, overall, roadCar, roadForceN, roadModel, rollingN, speedingUpMassKg,
   topSpeeds, type RoadCar, type RoadModel,
@@ -198,8 +198,7 @@ export function driveCar(design: CarDesign, map: EngineMap, model: RoadModel = r
   const weightN = road.massKg * model.gravityMs2;
   // The engine's torque with no fuel at each simulated speed: the line through its two lightest part throttles, fuel
   // against torque, carried on to no fuel at all (the Willans line).
-  const motoringNm = map.columns.map(({ points: [light, next] }) =>
-    light!.torqueNm - light!.fuelKgS * (next!.torqueNm - light!.torqueNm) / (next!.fuelKgS - light!.fuelKgS));
+  const motoringNm = map.columns.map(motoringAtColumn);
   const coolantShare = map.columns.map(({ fullLoad: { energy } }) => (energy.coolantJ + energy.frictionJ) / energy.fuelJ);
   const top = fastest(topSpeeds(road, engine, map, model));
   const topHeatW = COOLING_SIZING_SHARE * mapFuelKgS(map, top.rpm, fullLoadTorque(map, top.rpm))!.fuelKgS * engine.fuel.lowerHeatingValueMjKg * 1e6;
@@ -226,31 +225,8 @@ export function driveCar(design: CarDesign, map: EngineMap, model: RoadModel = r
   };
 }
 
-/** A figure given at each speed of the map, at any speed in a straight line between, held at the ends. */
-function alongMap(car: DriveCar, rpm: number, values: readonly number[]): number {
-  const columns = car.map.columns;
-  const after = columns.findIndex(column => column.rpm >= rpm);
-  if (after <= 0) return values[after < 0 ? values.length - 1 : 0]!;
-  const low = columns[after - 1]!, high = columns[after]!;
-  return values[after - 1]! + (values[after]! - values[after - 1]!) * (rpm - low.rpm) / (high.rpm - low.rpm);
-}
-
-/** The engine speed the map is read at: the map covers idle to the redline, and outside it the nearest end stands in. */
-const mapRpm = (engine: EngineSpec, rpm: number): number => Math.min(Math.max(rpm, engine.idleRpm), engine.redlineRpm);
-const motoring = (car: DriveCar, rpm: number): number => alongMap(car, mapRpm(car.engine, rpm), car.motoringNm);
+const motoring = (car: DriveCar, rpm: number): number => alongMap(car.map, mapRpm(car.engine, rpm), car.motoringNm);
 const fullLoad = (car: DriveCar, rpm: number): number => fullLoadTorque(car.map, mapRpm(car.engine, rpm));
-
-/** Fuel for this torque at this speed: read from the map from no torque up, and below no torque down the Willans line to
- * no fuel at the motoring torque. The fuel for each turn is the map's nearest speed's outside the map. */
-export function fuelFor(car: DriveCar, rpm: number, torqueNm: number): number {
-  const at = mapRpm(car.engine, rpm);
-  const motor = motoring(car, at);
-  let fuel: number;
-  if (torqueNm >= 0) fuel = mapFuelKgS(car.map, at, Math.min(torqueNm, fullLoad(car, at)))!.fuelKgS;
-  else if (torqueNm <= motor) fuel = 0;
-  else fuel = mapFuelKgS(car.map, at, 0)!.fuelKgS * (torqueNm - motor) / -motor;
-  return fuel * rpm / at;
-}
 
 /** The accelerator's share that asks the engine for this torque at this speed. */
 function shareFor(car: DriveCar, rpm: number, torqueNm: number): number {
@@ -790,8 +766,8 @@ function step(state: DriveState, car: DriveCar, dt: number): void {
     const limit = Math.min(c.hotLimit ? HOT_TORQUE_SHARE : 1, c.pedalFault ? PEDAL_FAULT_TORQUE_SHARE : 1);
     asked = Math.min(asked, limit * full);
     if (rpm >= engine.fuelCutRpm) asked = motor;
-    fuelKgS = fuelFor(car, rpm, asked);
-    state.calculatedLoad = rpm > 0 ? fuelKgS / fuelFor(car, rpm, full) : 0;
+    fuelKgS = fuelFor(car.engine, car.map, rpm, asked);
+    state.calculatedLoad = rpm > 0 ? fuelKgS / fuelFor(car.engine, car.map, rpm, full) : 0;
     torqueNm = asked;
     if (state.faults.misfire) {
       // The cylinder that does not fire gives none of its share of the work but still turns against its friction and
@@ -898,7 +874,7 @@ function step(state: DriveState, car: DriveCar, dt: number): void {
   }
 
   // The coolant: the engine's heat in, the radiator's and the engine's surface's out.
-  const heatW = state.running ? fuelKgS * engine.fuel.lowerHeatingValueMjKg * 1e6 * alongMap(car, mapRpm(engine, state.rpm), car.coolantShare) : 0;
+  const heatW = state.running ? fuelKgS * engine.fuel.lowerHeatingValueMjKg * 1e6 * alongMap(car.map, mapRpm(engine, state.rpm), car.coolantShare) : 0;
   const airMs = Math.max(Math.abs(state.speedMs), state.fan ? FAN_AIR_MS : STILL_AIR_MS);
   const radiatorWK = car.radiatorWK * (airMs / car.topSpeedMs) ** AIR_SPEED_POWER;
   const open = state.faults.overheating ? 0 : Math.min(1, Math.max(0, (state.coolantC - THERMOSTAT_OPENS_C) / (THERMOSTAT_OPEN_C - THERMOSTAT_OPENS_C)));

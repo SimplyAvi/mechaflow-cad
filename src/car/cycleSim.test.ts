@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import cycleData from '../../data/cars/drive-cycles.json';
 import { mf1 } from './design';
-import { fullLoadTorque, mapFuelKgS, simulateMap } from './engineSim';
-import { KMH, RAD_S_PER_RPM, dragBuildUp, roadCar, roadForceN } from './roadSim';
+import { fullLoadTorque, fuelFor, mapFuelKgS, motoring, simulateMap } from './engineSim';
+import { KMH, RAD_S_PER_RPM, dragBuildUp, roadCar, roadForceN, speedingUpMassKg } from './roadSim';
 import {
   FUEL_CUT_ABOVE_RPM, co2GPerKm, cycleDistanceKm, cycleFigures, driveCycle, epaCombined, gearRule, leastShiftUpRpm, litersPer100Km,
   parseDriveCycles, ruleGear, runCycle, type CycleId,
@@ -143,14 +143,28 @@ describe('each second takes the fuel the map gives for what it asks of the engin
     expect(standing.fuelKgS * 3600 / engine.fuel.densityKgL).toBeLessThan(0.7);
   });
 
-  it('cuts the fuel off while the wheels turn the engine above 1,000 rpm in gear, and keeps it turning under that', () => {
+  it('cuts the fuel off in gear above 1,000 rpm only where what the road asks of the engine is at or below its motoring torque', () => {
+    // docs/car.md: the engine gives up less than the road asks through the driveline's 93 %, and a push-free second can
+    // still ask more of the engine than its own braking, where the drive sim's Willans line gives the fuel.
     const coasting = wltc.seconds.filter(second => second.state === 'coasting');
     const fast = coasting.filter(second => second.rpm > FUEL_CUT_ABOVE_RPM), slow = coasting.filter(second => second.rpm <= FUEL_CUT_ABOVE_RPM);
     expect(FUEL_CUT_ABOVE_RPM).toBe(1000);
-    expect(fast.length).toBeGreaterThan(0);
-    expect(fast.every(second => second.fuelKgS === 0)).toBe(true);
     expect(slow.length).toBeGreaterThan(0);
     expect(slow.every(second => second.fuelKgS > 0)).toBe(true);
+    const speeds = driveCycle('wltc').speedsKmh;
+    // The torque the road asks of the engine, worked out as the run does it.
+    const askedNm = (second: (typeof fast)[number]): number => {
+      const pushN = roadForceN(car, second.speedKmh / KMH) + speedingUpMassKg(car, second.gear) * (speeds[second.t + 1]! - speeds[second.t]!) / KMH;
+      return pushN * car.wheelRadiusM * 0.93 / (car.gearRatios[second.gear! - 1]! * car.finalDrive);
+    };
+    const cut = fast.filter(second => second.fuelKgS === 0), burning = fast.filter(second => second.fuelKgS > 0);
+    expect(cut.length).toBeGreaterThan(0);
+    expect(burning.length).toBeGreaterThan(0);
+    for (const second of cut) expect(askedNm(second), `cut at ${second.t} s`).toBeLessThanOrEqual(motoring(engine, map, second.rpm));
+    for (const second of burning) {
+      expect(askedNm(second), `burning at ${second.t} s`).toBeGreaterThan(motoring(engine, map, second.rpm));
+      expect(second.fuelKgS).toBeCloseTo(fuelFor(engine, map, second.rpm, askedNm(second)), 12);
+    }
   });
 
   it('reads a second the engine drives the wheels on the map at its own speed and torque', () => {
@@ -174,12 +188,12 @@ describe('fuel use comes to carbon dioxide, range and the EPA’s combined figur
     expect(epaCombined(6, 4)).toBeCloseTo(5.1, 12);
   });
 
-  it('takes the MF-1 5.4 L/100 km on the WLTC, 5.3 on the EPA city cycle and 4.3 on the EPA highway cycle, 4.9 combined', () => {
-    // The figures docs/car.md quotes. A full 50 L tank at 5.39 L/100 km goes 928 km.
+  it('takes the MF-1 5.5 L/100 km on the WLTC, 5.5 on the EPA city cycle and 4.3 on the EPA highway cycle, 5.0 combined', () => {
+    // The figures docs/car.md quotes. A full 50 L tank at 5.52 L/100 km goes 906 km.
     const [wltc, city, highway] = (['wltc', 'udds', 'hwfet'] as const).map(id => cycleFigures(engine, mf1.car.fuelTankL, run(id)));
-    expect([wltc!.lPer100Km, city!.lPer100Km, highway!.lPer100Km].map(value => value.toFixed(1))).toEqual(['5.4', '5.3', '4.3']);
-    expect(epaCombined(city!.lPer100Km, highway!.lPer100Km).toFixed(1)).toBe('4.9');
-    expect(Math.round(wltc!.co2GKm)).toBe(122);
-    expect(Math.round(wltc!.rangeKm)).toBe(928);
+    expect([wltc!.lPer100Km, city!.lPer100Km, highway!.lPer100Km].map(value => value.toFixed(1))).toEqual(['5.5', '5.5', '4.3']);
+    expect(epaCombined(city!.lPer100Km, highway!.lPer100Km).toFixed(1)).toBe('5.0');
+    expect(Math.round(wltc!.co2GKm)).toBe(125);
+    expect(Math.round(wltc!.rangeKm)).toBe(906);
   });
 });
