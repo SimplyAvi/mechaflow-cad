@@ -1489,7 +1489,7 @@ export const cycleButton = (lab: Locator, name: CycleName): Locator =>
 export const traceCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Speed and fuel over the cycle', exact: true });
 export const cycleMapCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Where the cycle runs the engine', exact: true });
 export const fuelFigures = (lab: Locator, name: CycleName): Locator => lab.locator(`dl[aria-label="Fuel on the ${name}"]`);
-/** The note under each figure of a list, by label: "43.6 mpg" under "5.4 L/100 km". */
+/** The note under each figure of a list, by label: "42.6 mpg" under "5.5 L/100 km". */
 const notesIn = (scope: Locator): Promise<Record<string, string>> => scope.locator('dt').evaluateAll(terms => Object.fromEntries(terms.map(term =>
   [term.textContent!.trim(), term.nextElementSibling!.querySelector('span')?.textContent?.trim() ?? ''])));
 /** What a figure shown to its last decimal place can be: "1.25 L" is 1.245 L to 1.255 L. */
@@ -2219,6 +2219,31 @@ const driveManual: Step = {
   },
 };
 
+const driveStall: Step = {
+  id: 'car.drive-stall',
+  title: 'Braking the cruising car to a stop in 6th stalls the engine and the set speed stays: after Start with the clutch down the cluster still reads Set 100, and RES + is refused for the clutch, not as if cruise control were off',
+  run: async (context) => {
+    const { expect } = context;
+    const lab = await openDrive(context);
+    await clockButton(lab, '10×').click();
+    // The brake cancels cruise control; held down in 6th with the clutch up the engine falls under 400 rpm.
+    for (let press = 0; press < 4; press++) await pedal(lab, 'Brake').press('PageUp');
+    await expect(controllerLog(lab).filter({ hasText: 'Engine stalled' })).toContainText('engine speed fell under 400 rpm', { timeout: DRIVE_WAIT_MS });
+    await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBe(0);
+    expect(await reading(lab, 'Cruise control')).toBe('Set 100');
+
+    await pedal(lab, 'Brake').press('Home');
+    await pedal(lab, 'Clutch').press('End');
+    await lab.getByRole('button', { name: 'Start engine' }).click();
+    await expect(controllerLog(lab).first()).toContainText('Engine startedStart pressed with the clutch down');
+    expect(await reading(lab, 'Cruise control')).toBe('Set 100');
+    // Cruise control still has 100 km/h to go back to: RES + is refused only for the clutch held down.
+    await cruiseButton(lab, 'RES +').click();
+    await expect(controlsNotice(lab)).toHaveText('Let the clutch out first.');
+    await closeCarLab(lab);
+  },
+};
+
 const driveNarrow: Step = {
   id: 'car.drive-narrow',
   title: 'In a window 390 px wide, every control of the Drive it step, the pedals, the gear lever, the cruise control and clock buttons, the automatic run and the faults, sits whole in the window, and no window tried from 390 px to 1,464 px wide, an iPad’s 820 px and 834 px among them, hides part of the cluster, the controls, the faults or the log behind a sideways scroll',
@@ -2607,6 +2632,13 @@ export const carDrive: Journey = {
   id: 'car-drive',
   title: 'MF-1 car in the car lab: driving it with cruise control, the automatic run, a take over and four faults',
   steps: [driveCruise, driveTakeover, driveFaults, driveManual, driveNarrow],
+};
+
+/** A stall in the Drive it step and the set speed it keeps, a job of its own because the drive's five steps fill theirs. */
+export const carDriveStall: Journey = {
+  id: 'car-drive-stall',
+  title: 'MF-1 car in the car lab: stalling the cruising car and restarting it with cruise control still holding its set speed',
+  steps: [driveStall],
 };
 
 /** Servicing the MF-1 from the car lab's Service step, a job of its own beside the drive's so each keeps its room. */

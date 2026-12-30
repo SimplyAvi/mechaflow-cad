@@ -112,6 +112,7 @@
     "car.drive-faults",
     "car.drive-manual",
     "car.drive-narrow",
+    "car.drive-stall",
     "car.drive-takeover",
     "car.electric",
     "car.engine-cycle",

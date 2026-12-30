@@ -52,7 +52,7 @@ export const carLabFuel: Actions = {
       const { page, expect } = context;
       await expect(carLabStep(lab(page), 'Fuel on drive cycles')).toHaveAttribute('aria-current', 'step');
       await expect(going(lab(page))).toContainText('The gear for each second follows the UN rule test drivers use');
-      expect((await figuresIn(fuelFigures(lab(page), 'WLTC class 3b')))['Fuel use']).toBe('5.4 L/100 km');
+      expect((await figuresIn(fuelFigures(lab(page), 'WLTC class 3b')))['Fuel use']).toBe('5.5 L/100 km');
       await expectStatus(context, 'step 4 of 6: Fuel on drive cycles', 0, 3);
     },
   },
@@ -91,11 +91,11 @@ export const carLabFuel: Actions = {
     },
     check: async (context) => {
       const { page, expect } = context;
-      await expect(cycleButton(lab(page), 'WLTC class 3b')).toContainText('5.4 L/100 km');
-      await expect(cycleButton(lab(page), 'EPA city (UDDS)')).toContainText('5.3 L/100 km');
+      await expect(cycleButton(lab(page), 'WLTC class 3b')).toContainText('5.5 L/100 km');
+      await expect(cycleButton(lab(page), 'EPA city (UDDS)')).toContainText('5.5 L/100 km');
       await expect(cycleButton(lab(page), 'EPA highway (HWFET)')).toContainText('4.3 L/100 km');
-      await expect(tryList(lab(page)).getByRole('listitem').nth(1)).toContainText('122 g/km of carbon dioxide and 928 km on a full tank');
-      await expect(tryList(lab(page)).getByRole('listitem').nth(1)).toContainText('4.9 L/100 km combined');
+      await expect(tryList(lab(page)).getByRole('listitem').nth(1)).toContainText('125 g/km of carbon dioxide and 906 km on a full tank');
+      await expect(tryList(lab(page)).getByRole('listitem').nth(1)).toContainText('5.0 L/100 km combined');
       await expectTicked(context, lab(page), [true, true, false]);
       await expect(carLabStep(lab(page), 'Fuel on drive cycles')).toHaveAccessibleName(/, done/);
     },
@@ -111,7 +111,7 @@ export const carLabFuel: Actions = {
       await bring(page, onTheMap(lab(page)));
       // Read before the shift, which the step's check reads after.
       const before = await figuresIn(onTheMap(lab(page)));
-      expect([before['Shift up from'], before['Engine efficiency']]).toEqual(['1,438 rpm', '27.4 %']);
+      expect([before['Shift up from'], before['Engine efficiency']]).toEqual(['1,438 rpm', '26.8 %']);
       await say(page, 2);
       await bring(page, shiftUp(lab(page)));
       await slide(page, shiftUp(lab(page)), 2500, { seconds: 2.4 });
@@ -126,8 +126,8 @@ export const carLabFuel: Actions = {
       const { page, expect } = context;
       await expect(shiftUp(lab(page))).toHaveAttribute('aria-valuetext', '2,500 rpm');
       const fuel = await figuresIn(fuelFigures(lab(page), 'WLTC class 3b'));
-      expect([fuel['Fuel use'], fuel['Carbon dioxide'], fuel['Range on a full tank']]).toEqual(['6.2 L/100 km', '140 g/km', '809 km']);
-      expect((await figuresIn(onTheMap(lab(page))))['Engine efficiency']).toBe('24.4 %');
+      expect([fuel['Fuel use'], fuel['Carbon dioxide'], fuel['Range on a full tank']]).toEqual(['6.5 L/100 km', '147 g/km', '771 km']);
+      expect((await figuresIn(onTheMap(lab(page))))['Engine efficiency']).toBe('23.2 %');
       await expectTicked(context, lab(page), [true, true, true]);
       await expectStatus(context, 'step 4 of 6: Fuel on drive cycles', 3, 3);
     },

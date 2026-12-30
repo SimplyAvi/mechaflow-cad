@@ -1,7 +1,7 @@
 import cycleData from '../../data/cars/drive-cycles.json';
 import { convert } from '../units/units';
 import type { EngineSpec } from './design';
-import { fullLoadCurve, fullLoadTorque, mapFuelKgS, peak, type EngineMap } from './engineSim';
+import { fullLoadCurve, fullLoadTorque, fuelFor, mapFuelKgS, peak, type EngineMap } from './engineSim';
 import { KMH, RAD_S_PER_RPM, engineRpmAt, overall, roadForceN, roadModel, speedingUpMassKg, type RoadCar, type RoadModel } from './roadSim';
 
 /* The car driven over the standard drive cycles a second at a time, on the simulated engine's map and the road model of
@@ -195,7 +195,11 @@ export function runCycle(car: RoadCar, engine: EngineSpec, map: EngineMap, cycle
     if (slipping && pushN <= 0) { seconds.push({ ...idle, state: 'rolling' }); continue; }
     const rpm = slipping ? engine.idleRpm : engineRpmAt(car, geared, speed);
     if (pushN <= 0) {
-      const fuelKgS = rpm > FUEL_CUT_ABOVE_RPM ? 0 : mapFuelKgS(map, rpm, 0)!.fuelKgS;
+      // The wheels turn the engine through the driveline's losses, so the engine gives up less than the road asks. Above
+      // the cut speed the fuel stops only once that is no more than the engine's own braking: a push-free second can
+      // still need the engine to push, and then it burns what the drive sim's Willans line gives.
+      const torqueNm = pushN * car.wheelRadiusM * model.drivelineEfficiency / overall(car, geared);
+      const fuelKgS = rpm > FUEL_CUT_ABOVE_RPM ? fuelFor(engine, map, rpm, torqueNm) : mapFuelKgS(map, rpm, 0)!.fuelKgS;
       seconds.push({ t, speedKmh, state: 'coasting', gear: geared, rpm, torqueNm: 0, fuelKgS, short: false });
       continue;
     }

@@ -633,6 +633,39 @@ export function fullLoadTorque(map: EngineMap, rpm: number): number {
   return low.fullLoad.torqueNm + (high.fullLoad.torqueNm - low.fullLoad.torqueNm) * along;
 }
 
+/** The engine speed the map is read at: the map covers idle to the redline, and outside it the nearest end stands in. */
+export const mapRpm = (engine: EngineSpec, rpm: number): number => Math.min(Math.max(rpm, engine.idleRpm), engine.redlineRpm);
+
+/** The torque with no fuel at one simulated speed, negative: the line through that speed's two lightest part throttles,
+ * fuel against torque, carried on to no fuel at all (the Willans line). */
+export const motoringAtColumn = ({ points: [light, next] }: MapColumn): number =>
+  light!.torqueNm - light!.fuelKgS * (next!.torqueNm - light!.torqueNm) / (next!.fuelKgS - light!.fuelKgS);
+
+/** A figure given at each speed of the map, at any speed in a straight line between, held at the ends. */
+export function alongMap(map: EngineMap, rpm: number, values: readonly number[]): number {
+  const columns = map.columns;
+  const after = columns.findIndex(column => column.rpm >= rpm);
+  if (after <= 0) return values[after < 0 ? values.length - 1 : 0]!;
+  const low = columns[after - 1]!, high = columns[after]!;
+  return values[after - 1]! + (values[after]! - values[after - 1]!) * (rpm - low.rpm) / (high.rpm - low.rpm);
+}
+
+/** The torque the engine brakes with at this speed with no fuel injected, negative. */
+export const motoring = (engine: EngineSpec, map: EngineMap, rpm: number): number =>
+  alongMap(map, mapRpm(engine, rpm), map.columns.map(motoringAtColumn));
+
+/** Fuel for this torque at this speed: read from the map from no torque up, and below no torque down the Willans line to
+ * no fuel at the motoring torque. The fuel for each turn is the map's nearest speed's outside the map. */
+export function fuelFor(engine: EngineSpec, map: EngineMap, rpm: number, torqueNm: number): number {
+  const at = mapRpm(engine, rpm);
+  const motor = motoring(engine, map, at);
+  let fuel: number;
+  if (torqueNm >= 0) fuel = mapFuelKgS(map, at, Math.min(torqueNm, fullLoadTorque(map, at)))!.fuelKgS;
+  else if (torqueNm <= motor) fuel = 0;
+  else fuel = mapFuelKgS(map, at, 0)!.fuelKgS * (torqueNm - motor) / -motor;
+  return fuel * rpm / at;
+}
+
 export interface MapReading {
   rpm: number;
   torqueNm: number;

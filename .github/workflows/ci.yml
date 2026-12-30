@@ -303,6 +303,10 @@ jobs:
             name: car lab, driving the car
             limit_minutes: 3
             step_minutes: 5
+          - journey: car-drive-stall
+            name: car lab, a stall keeps the set speed
+            limit_minutes: 3
+            step_minutes: 5
           - journey: car-service
             name: car lab, servicing the car
             limit_minutes: 3

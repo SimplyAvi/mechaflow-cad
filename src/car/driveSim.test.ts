@@ -61,6 +61,26 @@ describe('cruise control', () => {
     expect(lit(later)).toEqual([]);
   });
 
+  it('keeps the set speed for RES + through a stall, and through running out of fuel, and forgets it only on CRUISE', () => {
+    // docs/car.md: "The brake, the clutch pressed past 10 %, CANCEL, neutral or a stall let go of the car and keep the set speed".
+    // Stopped dead in 6th with cruise control already let go by the brake, the engine stalls.
+    let stalled = over(press(startDrive(car), 'brake', 1), 20);
+    expect([stalled.running, stalled.speedMs, last(stalled).kind]).toEqual([false, 0, 'stall']);
+    expect(stalled.cruise).toMatchObject({ mode: 'ready', setMs: 100 / 3.6 });
+    // Started again with the clutch down, RES + is refused for the clutch, not for cruise control being off.
+    stalled = pressCruise(pressStart(press(press(stalled, 'brake', 0), 'clutch', 1), car), 'resume', KMH_STEP);
+    expect(last(stalled)).toMatchObject({ kind: 'cruise-refused', why: 'clutch' });
+    expect(stalled.cruise).toMatchObject({ mode: 'ready', setMs: 100 / 3.6 });
+
+    // Holding at 100 km/h when the tank runs dry: the engine stops, cruise control lets go and keeps 100 km/h.
+    const dry = over({ ...startDrive(car), tankL: 0 }, 1);
+    expect([dry.running, last(dry)]).toEqual([false, expect.objectContaining({ kind: 'cruise-cancel', by: 'stall' })]);
+    expect(dry.log.some(line => line.kind === 'out-of-fuel')).toBe(true);
+    expect(dry.cruise).toMatchObject({ mode: 'ready', setMs: 100 / 3.6 });
+    // CRUISE forgets it.
+    expect(pressCruise(dry, 'cruise', KMH_STEP).cruise).toMatchObject({ mode: 'off', setMs: null });
+  });
+
   it('lets go when the brake is pressed, keeping the set speed, and RES + brings the car back to it', () => {
     let state = advance(press(startDrive(car), 'brake', 0.3), car, 0.1);
     expect(state.cruise).toMatchObject({ mode: 'ready', setMs: 100 / 3.6 });

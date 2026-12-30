@@ -195,14 +195,14 @@ Where the first figures and the preview of this step turned out wrong:
 | | WLTC class 3b | EPA city (UDDS) | EPA highway (HWFET) |
 | --- | --- | --- | --- |
 | Time and length | 1800 s, 23.27 km | 1369 s, 11.99 km | 765 s, 16.51 km |
-| Fuel use | 5.39 L/100 km, 43.6 mpg | 5.34 L/100 km, 44.0 mpg | 4.28 L/100 km, 54.9 mpg |
-| Carbon dioxide | 122 g/km | 121 g/km | 97 g/km |
-| Range on the 50 L tank | 928 km | 936 km | 1168 km |
-| Engine pulling, fuel cut off | 1074 s, 453 s | 751 s, 326 s | 674 s, 82 s |
-| Fuel burned idling | 2.5 % | 5.5 % | 0.1 % |
-| Engine efficiency over the cycle | 27.4 % | 24.1 % | 26.6 % |
+| Fuel use | 5.52 L/100 km, 42.6 mpg | 5.53 L/100 km, 42.5 mpg | 4.32 L/100 km, 54.5 mpg |
+| Carbon dioxide | 125 g/km | 125 g/km | 98 g/km |
+| Range on the 50 L tank | 906 km | 903 km | 1157 km |
+| Engine pulling, fuel cut off | 1074 s, 273 s | 751 s, 194 s | 674 s, 48 s |
+| Fuel burned idling | 2.5 % | 5.3 % | 0.1 % |
+| Engine efficiency over the cycle | 26.8 % | 23.2 % | 26.3 % |
 
-The EPA's combined figure, 55 % city and 45 % highway, is 4.87 L/100 km, 48.3 mpg. The WLTC's phases take 6.03 L/100 km (Low), 5.10 (Medium), 4.80 (High) and 5.82 (Extra High). On none of the three cycles does the car fall behind the speed it is asked to drive: the most it asks of the engine is 128 N·m, and the fastest it turns it is 3292 rpm.
+The EPA's combined figure, 55 % city and 45 % highway, is 4.99 L/100 km, 47.2 mpg. The WLTC's phases take 6.53 L/100 km (Low), 5.22 (Medium), 4.86 (High) and 5.87 (Extra High). On none of the three cycles does the car fall behind the speed it is asked to drive: the most it asks of the engine is 128 N·m, and the fastest it turns it is 3292 rpm.
 
 ### How each second is driven
 
@@ -212,14 +212,14 @@ Each second runs at the mean of its two speeds and gains the difference between 
 
 The gear for each second follows the rule test drivers use on the WLTC, in UN GTR No. 15, Annex 2: the highest gear that keeps the engine within its range and has, at 90 % of its full-load power, what the road and the gain in speed take, with the car a tenth heavier for the drivetrain's turning parts. The rule's least engine speed for 3rd gear and up is an eighth of the way from idle to the speed of most power: 1437.5 rpm for the MF16, whose power peaks at 6250 rpm. 2nd gear goes down to 915 rpm and 1st to idle. Below idle in 1st the clutch slips with the engine at idle speed. The same rule picks the gears on the EPA's cycles, where a real test follows the maker's own shift schedule.
 
-The force at the wheels is the road's drag and rolling plus what speeding up takes, with the engine's and wheels' turning parts counted as in the drag step. Where that force pulls the car, the engine's torque follows through the gear and the driveline's 93 %, and the fuel is read from the map at that engine speed and torque. Where the wheels turn the engine, in gear, no fuel is injected above 1000 rpm, and below it the engine burns what keeps it turning. That fuel, and the fuel at idle, is read from the map at no torque: each speed's lightest throttle carried on in a straight line to no torque, 0.094 g/s at idle speed, about 0.45 L/h.
+The force at the wheels is the road's drag and rolling plus what speeding up takes, with the engine's and wheels' turning parts counted as in the drag step. Where that force pulls the car, the engine's torque follows through the gear and the driveline's 93 %, and the fuel is read from the map at that engine speed and torque. Where the wheels turn the engine, in gear, no fuel is injected above 1000 rpm once what the road asks of the engine is no more than the engine's own braking torque at that speed (the motoring torque, set out in the drive step below); asked for more, the engine burns the fuel the Willans line gives for that torque, as in the drive step. Below 1000 rpm the engine burns what keeps it turning. That fuel, and the fuel at idle, is read from the map at no torque: each speed's lightest throttle carried on in a straight line to no torque, 0.094 g/s at idle speed, about 0.45 L/h.
 
 Carbon dioxide is all the fuel's carbon burned: 82.9 % of each kilogram of E10, as the EU's fuel consumption formula for E10 takes it, times 44.009 / 12.011.
 
 Where the preview of this step turned out wrong:
 
-- **It gave 5.88 L/100 km on the EPA city cycle, 4.59 on the highway cycle and 5.30 combined**, from the engine's average efficiency over each cycle. Driven second by second on the map, with the fuel cut off on the overrun, the car takes 5.34, 4.28 and 4.87.
-- **Shifting up as early as the rule allows is what makes the figures this low.** Shifting up from 2500 rpm instead, as the guide's last **Try this** does, the WLTC takes 6.18 L/100 km and the EPA combined figure is 5.99.
+- **It gave 5.88 L/100 km on the EPA city cycle, 4.59 on the highway cycle and 5.30 combined**, from the engine's average efficiency over each cycle. Driven second by second on the map, with the fuel cut off on the overrun, the car takes 5.53, 4.32 and 4.99.
+- **Shifting up as early as the rule allows is what makes the figures this low.** Shifting up from 2500 rpm instead, as the guide's last **Try this** does, the WLTC takes 6.48 L/100 km and the EPA combined figure is 6.37.
 
 ### What the drive cycles leave out
 
@@ -247,7 +247,7 @@ The road is the drag step's: the air's drag, the tires' rolling, the driveline's
 
 ### Cruise control and the brake
 
-**CRUISE** switches cruise control on. **SET −** at 30 km/h or more holds the speed the car is going at; while holding, it steps the set speed down by one unit of the speedometer, 1 km/h or 1 mph, to no less than 30 km/h. **RES +** goes back to the set speed and, while holding, steps it up. The brake, the clutch pressed past 10 %, **CANCEL**, neutral or a stall let go of the car and keep the set speed for **RES +**; **CRUISE** again forgets it. Holding, it asks the engine for what the road takes and what closing the gap to the set speed over 3 s takes, at most 0.8 m/s² up and 0.5 m/s² down beside the engine's braking, plus a correction for what its own model misses, which grows by 150 N for each m/s off the set speed each second, to no more than 2000 N. It holds 100 km/h in 6th at 2397 rpm on 45.9 N·m. The accelerator pressed past what cruise control asks for drives the car faster, and let go, the car slows back to the set speed.
+**CRUISE** switches cruise control on. **SET −** at 30 km/h or more holds the speed the car is going at; while holding, it steps the set speed down by one unit of the speedometer, 1 km/h or 1 mph, to no less than 30 km/h. **RES +** goes back to the set speed and, while holding, steps it up. The brake, the clutch pressed past 10 %, **CANCEL**, neutral, a stall or running out of fuel let go of the car and keep the set speed for **RES +**, which works again once the engine runs; **CRUISE** again forgets it. Holding, it asks the engine for what the road takes and what closing the gap to the set speed over 3 s takes, at most 0.8 m/s² up and 0.5 m/s² down beside the engine's braking, plus a correction for what its own model misses, which grows by 150 N for each m/s off the set speed each second, to no more than 2000 N. It holds 100 km/h in 6th at 2397 rpm on 45.9 N·m. The accelerator pressed past what cruise control asks for drives the car faster, and let go, the car slows back to the set speed.
 
 With the brake and the accelerator held together for 1 s, the controller cuts the engine's torque until one is let go: the brake wins.
 
@@ -255,7 +255,7 @@ With the brake and the accelerator held together for 1 s, the controller cuts th
 
 **Run WLTC automatically** stands the car in neutral with the engine idling, then drives the WLTC class 3b in the gear the fuel step chose for each second. A gear change holds the clutch down for 0.3 s of its 0.5 s, moves the lever halfway through and lets the clutch out over the rest; pulling away, the clutch slips while the engine gives what the speed wanted takes. It closes a gap to the cycle's speed over 1 s, at no more than 3 m/s². Standing, it holds the brake 30 % down. Any pedal, the lever, a cruise control button or Start, once the engine has stopped, hands the car to the driver, and the controller's log says how far into the cycle and at what speed.
 
-Driven to its end, the run falls at most 3 km/h behind the cycle, never stalls and takes 5.56 L/100 km: 3.1 % more than the fuel step's 5.39. The fuel step drives each second exactly, with no clutch slip pulling away, no time on gear changes and no lag behind the cycle's speed.
+Driven to its end, the run falls at most 3 km/h behind the cycle, never stalls and takes 5.56 L/100 km: 0.8 % more than the fuel step's 5.52. The fuel step drives each second exactly, with no clutch slip pulling away, no time on gear changes and no lag behind the cycle's speed.
 
 ### The faults
 

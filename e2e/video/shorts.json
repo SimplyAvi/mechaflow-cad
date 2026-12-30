@@ -1041,8 +1041,8 @@
       {
         "id": "car-fuel-open",
         "title": "The fuel step",
-        "narration": "A new combustion car opens its lab again, and step four drives it over three standard test cycles. Each second, the gear follows the UN rule test drivers use, and the force at the wheels comes from the drag step. The fuel each second takes is read from the engine's map. On the WLTC, the worldwide light vehicle test cycle, the MF-1 takes 5.4 litres per hundred kilometres.",
-        "expected": "Step 4 of 6, Fuel on drive cycles, is open with the cycles simulated; What is going on names the UN rule test drivers use; Fuel on the WLTC class 3b reads 5.4 L/100 km; the status bar reads Try this: 0 of 3 done."
+        "narration": "A new combustion car opens its lab again, and step four drives it over three standard test cycles. Each second, the gear follows the UN rule test drivers use, and the force at the wheels comes from the drag step. The fuel each second takes is read from the engine's map. On the WLTC, the worldwide light vehicle test cycle, the MF-1 takes 5.5 litres per hundred kilometres.",
+        "expected": "Step 4 of 6, Fuel on drive cycles, is open with the cycles simulated; What is going on names the UN rule test drivers use; Fuel on the WLTC class 3b reads 5.5 L/100 km; the status bar reads Try this: 0 of 3 done."
       },
       {
         "id": "car-fuel-read",
@@ -1053,14 +1053,14 @@
       {
         "id": "car-fuel-epa",
         "title": "The EPA cycles",
-        "narration": "The WLTC takes 5.4 litres per hundred kilometres, 122 grams of carbon dioxide a kilometre, and 928 kilometres on a full tank. The second item drives the American cycles, EPA city and then EPA highway. City takes 5.3 and highway 4.3, so 4.9 combined, and with all three cycles driven, the step's done.",
-        "expected": "EPA city (UDDS) reads 5.3 L/100 km and EPA highway (HWFET) 4.3 L/100 km beside the WLTC's 5.4; the second Try this item, with 4.9 L/100 km combined, is ticked and Fuel on drive cycles reads done."
+        "narration": "The WLTC takes 5.5 litres per hundred kilometres, 125 grams of carbon dioxide a kilometre, and 906 kilometres on a full tank. The second item drives the American cycles, EPA city and then EPA highway. City takes 5.5 and highway 4.3, so 5.0 combined, and with all three cycles driven, the step's done.",
+        "expected": "EPA city (UDDS) reads 5.5 L/100 km and EPA highway (HWFET) 4.3 L/100 km beside the WLTC's 5.5; the second Try this item, with 5.0 L/100 km combined, is ticked and Fuel on drive cycles reads done."
       },
       {
         "id": "car-fuel-shift",
         "title": "A later shift",
-        "narration": "Back on the WLTC, the map shows where the cycle runs the engine, a dot for each second it drives the wheels. The test rule lets the car shift up from 1,438 rpm, and the engine's efficiency over the cycle is 27.4 percent. The last item moves the dashed shift-up line to 2,500 rpm, and the dots move right. Efficiency falls to 24.4 percent, and the WLTC now takes 6.2 litres per hundred kilometres. That's every item of step four, and the next video drives the car.",
-        "expected": "Back on the WLTC class 3b, Shift up from moves from 1,438 rpm and 27.4 % engine efficiency to 2,500 rpm and 24.4 %; Fuel on the WLTC reads 6.2 L/100 km, 140 g/km and 809 km; all three Try this items are ticked."
+        "narration": "Back on the WLTC, the map shows where the cycle runs the engine, a dot for each second it drives the wheels. The test rule lets the car shift up from 1,438 rpm, and the engine's efficiency over the cycle is 26.8 percent. The last item moves the dashed shift-up line to 2,500 rpm, and the dots move right. Efficiency falls to 23.2 percent, and the WLTC now takes 6.5 litres per hundred kilometres. That's every item of step four, and the next video drives the car.",
+        "expected": "Back on the WLTC class 3b, Shift up from moves from 1,438 rpm and 26.8 % engine efficiency to 2,500 rpm and 23.2 %; Fuel on the WLTC reads 6.5 L/100 km, 147 g/km and 771 km; all three Try this items are ticked."
       }
     ]
   },
