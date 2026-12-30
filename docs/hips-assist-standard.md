@@ -17,7 +17,7 @@ Each step has a **Show** button that plays its scenario on the wearer, and the *
 
 ## Legs
 
-A design names its legs as left, right or both (`person.legs`, [Person](document-schema.md#person)), and is titled for them ("Both-side hip and thigh"). The suit is worn on both legs and each leg is worked on its own in the steps below whichever is named, so a design saved before `2.55` with one side opens unchanged. The hip assist's wearer is a body of its own, so while the standard is open it stands alone in the view, as before; the arm's standard records are kept in the design and read again when it closes.
+A design names its legs as left, right or both (`person.legs`, [Person](document-schema.md#person)), and is titled for them ("Both-side hip and thigh"). The suit is worn on both legs, so a design for the hip with the thigh, knee or lower leg starts as both until a side is named, and **Try a simulated wearer** starts its design for both legs whichever side is named: a design holding the suit is not named for one leg. Each leg is worked on its own in the steps below whichever is named, so a design saved before `2.55` with one side, or given one side later on the person panel, opens unchanged. The hip assist's wearer is a body of its own, so while the standard is open it stands alone in the view, as before; the arm's standard records are kept in the design and read again when it closes.
 
 ## The suit
 
