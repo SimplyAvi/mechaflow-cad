@@ -98,8 +98,8 @@ describe('a design for both arms', () => {
     expect(referenceFor(first, 'right')?.arm).toBe('right');
     expect(referenceFor(first, 'left')).toBeNull();
   });
-  // The fixture's machine was drawn by an older drawing with eight points; the current drawing makes eleven, and a view that
-  // missed the three added ones left them in the other arm's view (found when main's new drawing came in).
+  // The fixture's machine was drawn by an older drawing with eight points; the current drawing makes eleven, so this case
+  // draws its own: a view takes all eleven out of the other arm's view.
   it('takes the whole of a machine drawn by the current drawing out of the other arm\'s view and back', () => {
     const drawn = drawArm(left, 2);
     const design = withReferenceFor(withArmsChosen(drawn, 'both'), 'right', simulatedReference(rightArm));
