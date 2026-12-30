@@ -522,8 +522,13 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
   const innerEdgeMm = (HARNESS.strapOffMm - HARNESS.strapWidthMm / 2) * s, chestMm = innerEdgeMm - WORN.chestBuckleLongMm / 2;
   const stopEdgeMm = belt ? (beltLine[stopAt]![1] - trunk.middle[1]) * out + reachOf(STOP_ITEM).body.widthMm / 2 : -Infinity;
   const beltMm = Math.max(innerEdgeMm - WORN.beltBuckleLongMm / 2, stopEdgeMm + WORN.buckleClearOfStopMm + WORN.beltBuckleLongMm / 2);
-  if (chest) harness.push(buckled(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5), chest, HARNESS.strapThickMm, trunk.middle[1] + out * chestMm));
-  if (belt) harness.push(buckled(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5), belt, HARNESS.beltThickMm, trunk.middle[1] + out * beltMm));
+  // A side-release buckle opens to a squeeze of the two tabs on its housing, the half that takes the other half's tongue,
+  // and the hand works it there, a quarter of the buckle's length from its end. Each housing is at the end the other hand
+  // comes to more easily: the chest strap's beside the worn arm's shoulder strap, where a long arm's hand still bends back
+  // to it, and the belt's toward the body's middle, which the hand reaches down to.
+  const chestTabsMm = chestMm + WORN.chestBuckleLongMm / 4, beltTabsMm = beltMm - WORN.beltBuckleLongMm / 4;
+  if (chest) harness.push(buckled(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5), chest, HARNESS.strapThickMm, trunk.middle[1] + out * chestTabsMm));
+  if (belt) harness.push(buckled(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5), belt, HARNESS.beltThickMm, trunk.middle[1] + out * beltTabsMm));
   const freeStrap = straps.find(({ which }) => which !== side)?.strap;
   // The strap goes over the shoulder from the back to the belt, so two of its places are at that height: the one facing forward.
   const line = freeStrap?.rows[1] ?? [], wantZ = trunk.middle[2] - WORN.alertBelowShouldersMm * s;
