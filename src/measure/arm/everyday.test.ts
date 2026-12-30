@@ -554,6 +554,8 @@ describe('on the simulated arms', () => {
     // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
     const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
+    // Every fastening is read: a strap drawn with nowhere to close it would be left out, and the check pass without it.
+    expect(fasteningsOf(everyday.prep).map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'forearm-straps']);
     // Nothing presses into the light and buzzer on the free arm's shoulder strap; on the chest strap the worn forearm,
     // washing under the other arm, pressed into it 4.6 to 8.8 mm (docs/arm-assist-standard.md, "Design decisions in use").
     expect(everyday.readings.flatMap(reading => reading.findings).filter(finding => finding.partId === 'alert-light' && finding.fails)).toEqual([]);
