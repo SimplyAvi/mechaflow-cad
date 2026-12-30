@@ -14,9 +14,10 @@
  * before the elbow. From the ask to draw the forearm cuff's straps as two straps: each is a band of its own, a strap
  * wide, with no webbing on the skin between them. From the ask to guard the elbow against pinching: the elbow guard's two
  * plates fill the angle between the bars, out to where they close on a finger, at bends from 10° to 150°, and nothing
- * that moves with the arm but the hinge comes between them. The designs are the standard's for the simulated sample arms
- * 01, 12 and 24 (left) and 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default
- * standing height of 1750 mm. */
+ * that moves with the arm but the hinge comes between them. From the goal of letting a helper take it off for CPR in
+ * 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame and named from the worn arm's
+ * side, where a helper reaches it. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and
+ * 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -66,7 +67,7 @@ const EVERY_PART = [
   'waist-belt', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
   'back-frame', 'upper-bar', 'forearm-bar', 'upper-straps', 'forearm-straps', 'shoulder-joint',
   'flexion-bearing', 'flexion-link', 'abduction-bearing', 'abduction-link', 'sheath-end', 'elbow-sheath', 'sheath-stop',
-  'upper-guard', 'forearm-guard',
+  'upper-guard', 'forearm-guard', 'shoulder-release',
 ];
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
@@ -297,7 +298,7 @@ describe('where the arm assist takes hold of the body', () => {
       it(`leaves no part inside ${id}'s skin past its padding, arm ${pose.name}`, () => {
         const { parts, surface } = wornFor(id, side, pose);
         const judged = parts.filter(part => part.on === 'body' && !part.leftAsIs);
-        expect(judged.length).toBe(36);
+        expect(judged.length).toBe(37);
         for (const part of judged) {
           expect([0, WEBBING_GIVE_MM], part.id).toContain(part.paddingMm);
           const deepest = Math.min(...partCorners(part).map(corner => skinDistance(surface, corner)));
@@ -632,7 +633,7 @@ describe('names for the parts that face whoever looks, as the person is turned',
   const ON_THE_CHEST = ['stop-button', 'chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt'];
   const ON_THE_BACK = ['back-plate', 'battery', 'controller', 'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'back-frame', 'power-cable'];
   const ROUND_THE_ARM = ['upper-cuff', 'forearm-cuff', 'hand-assist', 'palm-hook'];
-  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable', 'flexion-bearing', 'sheath-stop', 'upper-guard', 'forearm-guard'];
+  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable', 'flexion-bearing', 'sheath-stop', 'upper-guard', 'forearm-guard', 'shoulder-release'];
 
   for (const { id, side } of ARMS) {
     const named = (to: 'front' | 'side' | 'back') => { const eye = personFrom(side, to); return wornFor(id, side).parts.filter(part => facesEye(part.label, eye)).map(part => part.id); };
