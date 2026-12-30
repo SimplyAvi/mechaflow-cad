@@ -53,4 +53,4 @@ units.read('force', input, original);          // what was typed, as newtons
 - A proposal's value picked from a list, such as the hand assist's spring, is kept as the list's label, written in metric. The Proposals panel shows such a value and the list's choices converted in the same way, and keeps the label as written.
 - The hand assist's grip and stiffness are written into such prose to the six figures their fields show wherever the sentence's own rounding would drop any (`typedText` in `src/units/typedFigure.ts`), so a figure typed in US customary converts back as typed, to the three figures prose shows: 1 lbf reads 1 lbf, not the 0.989 lbf of 4.4 N.
 - Drawings are dimensioned in the shown length unit; the title block says which.
-- Not converted yet: the library upgrade dialog, and flow rates and speeds such as mm³/s and mm/s.
+- Not converted yet: the library upgrade dialog, flow rates and speeds such as mm³/s and mm/s, and the arm assist in-use bar's sentence on how hard the wearer can push against the arm.
