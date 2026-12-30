@@ -10,7 +10,8 @@
 import { Matrix4, Vector3 } from 'three';
 import { cutPoints, insideBody, skinDistance, type BodySurface, type GroupFilter } from '../../body/bodySurface';
 import { backRest, chestStrap, HARNESS, shoulderStrap, trunkOf, waistBelt, type StrapRows } from '../../body/harness';
-import { armJoints, forearmFrame, outwardOf, type BodySide, type Vec } from '../../body/lifelike/joints';
+import { activitiesFor } from '../../body/activities';
+import { armJoints, forearmFrame, outwardOf, shoulderTurn, turnVec, ZERO_ARM, type BodySide, type Vec } from '../../body/lifelike/joints';
 import {
   band, between, block, crossOf, dotOf, filled, lengthOf, minus, plus, shell, times, tube, unitOf, wheel,
   type WornMesh, type WornPart,
@@ -25,7 +26,7 @@ import type { CuffLayout, CuffSettings } from '../cuff';
 import { cablePath as fingerCable, PIECE, poseAt, pulleyRun, thumbStrap } from '../hand/device';
 import { FINGERS, poseHand } from '../hand/handShape';
 import { FOREARM_RING } from './cuffs';
-import { DRUM_MM, TUBES, type MachineIds } from './machine';
+import { DRUM_MM, ELBOW_END, TUBES, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
 import type { Wearer } from './wearer';
 
@@ -38,13 +39,23 @@ export const STOP_ITEM = 'estop-maple-pbs113';
 
 /** The sizes this drawing chooses, mm: the standard states none of them. */
 export const WORN = {
-  /** Between the outside of the upper arm's cuff and the bar beside it. */
-  clearMm: 14,
-  /** Each cable's plane out from the bars' plane, the elbow's and the shoulder's: two cables that share a pulley's
-   * place run side by side on it, not through each other. */
-  laneMm: { elbow: 24, shoulder: 36 },
+  /** Between the outside of a cuff, or of the forearm ring bearing's races, and the bar beside it: each bar stands just
+   * outside its own cuff, so a coat sleeve goes over as little as it can. */
+  clearMm: 1.5,
   sheaveMm: 10,
   frameTubeMm: 16,
+  /** The elbow cable's sheath, across: one for a 1/8 in cable, inside the upper bar from its top to the sheath stop. */
+  sheathMm: 6,
+  /** The shoulder's links and bearings. The flexion and the abduction bearing are thin ones, 24 mm across and 5 mm wide, a
+   * 61802's size, and the abduction bearing stands `bearingOutMm` further out from the shoulder than the upper bar's top
+   * needs: putting on a coat, the skin at the shoulder's front swells toward it, and bending the elbow fully brings the
+   * hand up to it, so a wider bearing or one further out or in meets one or the other. The shoulder cable's plane is
+   * `laneMm` beyond the flexion bearing. The ring bearing's rail goes round the upper arm's line `railAlongMm` down it from
+   * the shoulder's middle, above the cuff's upper bracket, `railClearMm` off the skin and the cuff under it as the arm is
+   * drawn: washing under the other arm, the skin of the arm's inside bunches up 3 mm toward it. Nearer the shoulder the
+   * skin where the arm meets it swells over the rail as the arm goes back, putting on a coat; further down the folded
+   * forearm reaches the abduction link at the arm's front as the elbow bends fully. */
+  shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 60, railClearMm: 5 },
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
@@ -53,7 +64,7 @@ export const WORN = {
 const COLORS = {
   webbing: '#39424e', pad: '#59626d', plate: '#aab2bb', battery: '#2f7d55', controller: '#1f6f8b', stopBox: '#f2c200', stopHead: '#c62828',
   frame: '#8d96a0', bar: '#bcc3ca', pulley: '#d9902f', drum: '#a85a17', motor: '#2b3038', printed: '#e6ebf1', hinge: '#6b7480',
-  cable: '#2563eb', power: '#c62828', signal: '#6b7280', hook: '#4b5563',
+  cable: '#2563eb', sheath: '#1e3a8a', power: '#c62828', signal: '#6b7280', hook: '#4b5563',
 } as const;
 
 export interface WornInput {
@@ -66,12 +77,15 @@ export interface WornInput {
 }
 export interface WornArm {
   parts: WornPart[];
-  /** How far beside the arm's middle line the bars' plane stands, mm. */
+  /** How far beside the arm's middle line the upper bar stands at the middle of the upper arm's cuff, mm, where a coat
+   * sleeve goes over the two. */
   besideMm: number;
+  /** How far beside it the forearm bar's plane stands, mm. */
+  foreBesideMm: number;
 }
 
-/** How far beside the arm the bars stand: clear of the widest of the upper arm's cuff, by half the upper bar. The same
- * for every pose, so nothing shifts sideways as the arm moves. */
+/** How far beside the arm the upper bar stands where the upper arm's cuff cannot be drawn on the body: clear of the
+ * standard's own cuff, by half the upper bar. */
 export function besideMm(design: Pick<ArmDesign, 'upperCuff'>): number {
   const { layout, settings } = design.upperCuff;
   const widest = Math.max(...layout.stations.map(station => station.oval.halfWidth + station.flareMm));
@@ -313,7 +327,7 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
 /** The hand assist standard's pieces on the lifelike hand, at rest: the finger rings, the piece on the back of the
  * hand with its bridge, the spring housing on the back of the forearm piece, the four finger cables and the thumb's
  * strap. Everything but the rings is over the back; the palm and the underside of the wrist carry nothing. */
-function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix4): { shapes: WornPart['shapes']; top: Vec } {
+function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix4): { shapes: WornPart['shapes']; top: Vec; points: Vec[] } {
   const layout = hand.layout, { model, handPiece, housing, ulnar } = layout, posed = poseHand(model, poseAt(model, 0, 0));
   const world = (point: Vector3): Vec => vec(point.applyMatrix4(armFrame));
   const shapes: WornPart['shapes'] = [];
@@ -339,13 +353,50 @@ function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix
     const [u, v] = ovalPoint(item.oval, (item.spanDeg[0] + (item.spanDeg[1] - item.spanDeg[0]) * i / 8) * Math.PI / 180, outMm(item));
     return world(new Vector3(item.atMm, ulnar * u, AXIS_HEIGHT_MM + v).applyMatrix4(posed.forearm));
   }));
-  shapes.push({ color: COLORS.printed, mesh: shell(section(item => item.floorMm), section(item => item.topMm)) });
+  const tops = section(item => item.topMm);
+  shapes.push({ color: COLORS.printed, mesh: shell(section(item => item.floorMm), tops) });
   for (const finger of FINGERS) {
     const line = [...fingerCable(layout, finger, posed).points.slice(0, -1), ...pulleyRun(layout, finger, housing.restSlideMm[finger])].map(point => world(point.clone()));
     shapes.push({ color: COLORS.cable, mesh: tube(line, 0.8, 5) });
   }
   shapes.push({ color: COLORS.webbing, mesh: tube(thumbStrap(layout, posed).map(point => world(point.clone())), 1.2, 5), webbing: true });
-  return { shapes, top: onPiece(handPiece.lengthMm / 2, 90, shellOut) };
+  // Its corners, and the housing's top between its few sections too, where a bar or the anchor beside it could slip
+  // between two of them.
+  const points = shapes.flatMap(({ mesh }) => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [mesh.positions[3 * i]!, mesh.positions[3 * i + 1]!, mesh.positions[3 * i + 2]!] as Vec));
+  for (let k = 1; k < tops.length; k++) for (let i = 0; i < tops[k]!.length; i++) for (let step = 1; step < 8; step++) points.push(between(tops[k - 1]![i]!, tops[k]![i]!, step / 8));
+  return { shapes, top: onPiece(handPiece.lengthMm / 2, 90, shellOut), points };
+}
+
+/** The forearm's turns about its length in the everyday activities (body/activities.ts), from the design's own pose, as
+ * turns of the design's pose: what rides the forearm cuff turns with it about the line from the elbow to the wrist, while
+ * the bars and the elbow's sector stay with the elbow's hinge. Every 5°, both ends included. */
+function forearmTurns(wearer: Wearer): Matrix4[] {
+  const side = wearer.side, joints = armJoints(wearer.posed, side), designDeg = wearer.posed.joints.arms[side].forearmDeg;
+  const degrees = activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.forearmDeg - designDeg));
+  const [low, high] = [Math.min(0, ...degrees), Math.max(0, ...degrees)], steps = Math.max(1, Math.ceil((high - low) / 5));
+  // Checked against the everyday checks' own carriers (everyday.ts): the hand's frame turns from the forearm's this way.
+  const axis = new Vector3(...minus(joints.wrist, joints.elbow)).normalize().multiplyScalar(outwardOf(side)), [x, y, z] = joints.elbow;
+  return Array.from({ length: steps + 1 }, (_, i) => new Matrix4().makeTranslation(x, y, z)
+    .multiply(new Matrix4().makeRotationAxis(axis, (low + (high - low) * i / steps) * Math.PI / 180)).multiply(new Matrix4().makeTranslation(-x, -y, -z)));
+}
+
+/** How far out from the layout's plane, toward the arm's outside, a piece beside the layout's line must stand to keep
+ * `clearMm` from every point that turns with the forearm, wherever it turns: the least such distance, or -Infinity where
+ * nothing comes near. `reach` says, for a point `alongMm` along and `upMm` above the piece's line in the layout's plane,
+ * how far in from the piece's middle its side is there, or null where the piece is not. */
+function clearOfTurning(points: readonly Vec[], turns: readonly Matrix4[], path: readonly Vec[], out: number, reach: (alongMm: number, upMm: number) => number | null): number {
+  let least = -Infinity;
+  const turned = new Vector3();
+  for (const point of points) for (const turn of turns) {
+    turned.set(point[0], point[1], point[2]).applyMatrix4(turn);
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1]!, path[i]!], dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz) || 1;
+      const alongMm = ((turned.x - a[0]) * dx + (turned.z - a[2]) * dz) / length, upMm = (-(turned.x - a[0]) * dz + (turned.z - a[2]) * dx) / length;
+      const inside = reach(alongMm < 0 ? alongMm : alongMm > length ? alongMm - length : 0, upMm);
+      if (inside !== null) least = Math.max(least, out * (turned.y - a[1]) + inside);
+    }
+  }
+  return least;
 }
 
 /** Where the back frame and the cables take hold of the back plate: `top` is a place along its top edge, `across` of the
@@ -425,58 +476,143 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
   return { carried, harness, plate };
 }
 
+/** The line that stands at least as far out as each of `needs` (each a distance along the arm and how far out the line must
+ * be there, mm) and as near in as it can at `atMm` along: the edge of the needs' upper hull over `atMm`, as how far out it
+ * is at each distance along. Level at the furthest need where they are all at one place along. */
+function leaning(needs: readonly [number, number][], atMm: number): (alongMm: number) => number {
+  // The furthest out in each millimetre along is all the hull needs.
+  const most = new Map<number, number>();
+  for (const [along, outMm] of needs) { const key = Math.round(along); most.set(key, Math.max(most.get(key) ?? -Infinity, outMm)); }
+  const points = [...most.entries()].sort((a, b) => a[0] - b[0]), hull: [number, number][] = [];
+  for (const point of points) {
+    while (hull.length >= 2) {
+      const [a, b] = [hull[hull.length - 2]!, hull[hull.length - 1]!];
+      if ((b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]) >= 0) hull.pop(); else break;
+    }
+    hull.push(point);
+  }
+  const level = Math.max(...hull.map(point => point[1]));
+  for (let i = 1; i < hull.length; i++) {
+    const [a, b] = [hull[i - 1]!, hull[i]!];
+    if (atMm >= a[0] && atMm <= b[0]) { const slope = (b[1] - a[1]) / (b[0] - a[0]); return alongMm => a[1] + slope * (alongMm - a[0]); }
+  }
+  return () => level;
+}
+
 /** Every part of the arm assist on the person, for the pose the layout draws. */
 export function wornArm({ machine, ids, design, wearer, surface }: WornInput): WornArm {
   const layout: Layout = layoutOf(machine), side = wearer.side, out = outwardOf(side), Y: Vec = [0, out, 0];
-  const beside = besideMm(design);
   const { carried: onPlate, harness, plate } = trunkParts(surface, side);
-  const carried = (id: string): Vec | null => { const at = pointOf(layout, id)?.atMm; return at ? [at[0], at[1] + out * beside, at[2]] : null; };
-  const lane = (at: Vec, mm: number): Vec => plus(at, times(Y, mm));
-  const [shoulder, elbow, anchor, hook, elbowDrum, shoulderDrum, hinge, guide] = [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.elbowDrum, ids.shoulderDrum, ids.hinge, ids.guide].map(carried);
-  const hookAt = pointOf(layout, ids.hook)?.atMm;
-  if (!shoulder || !elbow || !anchor || !hook || !elbowDrum || !shoulderDrum || !hinge || !guide || !hookAt) return { parts: [...onPlate, ...harness], besideMm: beside };
+  const own = (id: string | undefined): Vec | null => { const at = id ? pointOf(layout, id)?.atMm : undefined; return at ? [at[0], at[1], at[2]] : null; };
+  const [shoulderAt, elbowAt, anchorAt, hookAt, elbowDrumAt, shoulderDrumAt, hingeAt, guideAt] = [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.elbowDrum, ids.shoulderDrum, ids.hinge, ids.guide].map(own);
+  if (!shoulderAt || !elbowAt || !anchorAt || !hookAt || !elbowDrumAt || !shoulderDrumAt || !hingeAt || !guideAt) return { parts: [...onPlate, ...harness], besideMm: besideMm(design), foreBesideMm: besideMm(design) };
+  // A machine drawn before the sheath and the sectors has none of them: its bar is one tube to the elbow.
+  const stopAt = own(ids.sheathStop), endAt = own(ids.sectorEnd), elbowEndAt = own(ids.elbowEnd);
+  const beside = (at: Vec, mm: number): Vec => [at[0], at[1] + out * mm, at[2]];
+  const outerOf = (linkId: string, fallback: number) => { const link = standInOf(layout, linkId); return (link && isLink(link) ? link.shape.hollow?.outerMm : undefined) ?? fallback; };
+  const upperMm = outerOf(ids.upperLink, TUBES.upper.outerMm), foreMm = outerOf(ids.foreLink, TUBES.fore.outerMm);
+
+  // The cuffs first: each bar stands just outside its own cuff, the forearm's outside the ring bearing's races too.
+  const upper = upperCuffMesh(surface, wearer, design.upperCuff.layout, design.upperCuff.settings);
+  const armFrame = wearer.armFrame, cuffLayout = design.forearmCuff.layout;
+  const fore = armFrame ? forearmCuffMesh(cuffLayout, design.forearmCuff.settings, armFrame, side) : null;
+  const races = fore ? FOREARM_RING.at.map(share => fore.race(cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share)) : [];
+  const outside = (meshes: readonly WornMesh[], from: Vec) => {
+    let most = -Infinity;
+    for (const mesh of meshes) for (let i = 1; i < mesh.positions.length; i += 3) most = Math.max(most, out * (mesh.positions[i]! - from[1]));
+    return most;
+  };
+  // The hand assist rides the forearm cuff and turns with it about the forearm's length; the forearm bar stays with the
+  // elbow's hinge, so it stands clear of everywhere the assist turns through in the activities.
+  const handAssist = design.hand && armFrame ? handAssistShapes(design.hand, armFrame) : null;
+  const turns = handAssist ? forearmTurns(wearer) : [];
+  const clearOfAssist = (path: readonly Vec[], reach: (alongMm: number, upMm: number) => number | null) => handAssist ? clearOfTurning(handAssist.points, turns, path, out, reach) : -Infinity;
+  const tubeReach = (radiusMm: number) => (alongMm: number, upMm: number) => {
+    const near = Math.hypot(alongMm, upMm), most = radiusMm + WORN.clearMm;
+    return near < most ? Math.sqrt(most * most - near * near) : null;
+  };
+
+  // The upper bar leans in along the arm as the cuff does, from its top over the shoulder to the sheath's stop, resting on
+  // the cuff where the cuff stands furthest out against it, so it stands as near the cuff's middle as it can there, where
+  // a coat sleeve goes over the two. From the stop to the elbow its fork runs straight along the arm in the elbow cable's
+  // plane, either side of the elbow's sector: both stand clear of the skin there as the elbow bends.
+  const armward = unitOf(minus(elbowAt, shoulderAt)), alongOf = (point: Vec) => dotOf(minus(point, shoulderAt), armward);
+  const outOf = (point: Vec) => out * (point[1] - shoulderAt[1]);
+  const stopAlong = stopAt ? alongOf(stopAt) : alongOf(elbowAt), elbowAlong = alongOf(elbowAt);
+  const forkMm = WORN.sheaveMm / 2 + 4, sectorMm = ELBOW_END.mm + 5;
+  const needs: [number, number][] = [];
+  if (upper) for (let i = 0; i < upper.mesh.positions.length; i += 3) {
+    const point: Vec = [upper.mesh.positions[i]!, upper.mesh.positions[i + 1]!, upper.mesh.positions[i + 2]!];
+    needs.push([alongOf(point), outOf(point) + upperMm / 2 + WORN.clearMm]);
+  }
+  let forkNeed = -Infinity;
+  for (let i = 0; i < surface.positions.length; i += 3) {
+    const point: Vec = [surface.positions[i]!, surface.positions[i + 1]!, surface.positions[i + 2]!], along = alongOf(point), up = point[2] - shoulderAt[2];
+    if (along >= 0 && along <= stopAlong && Math.abs(up) <= upperMm / 2) needs.push([along, outOf(point) + upperMm / 2 + WORN.clearMm]);
+    if (along >= stopAlong && along <= elbowAlong && Math.abs(up) <= upperMm / 2) forkNeed = Math.max(forkNeed, outOf(point) + forkMm + WORN.clearMm);
+    if (Math.hypot(point[0] - elbowAt[0], point[2] - elbowAt[2]) <= sectorMm) forkNeed = Math.max(forkNeed, outOf(point) + WORN.sheaveMm / 2 + WORN.clearMm);
+  }
+  if (forkNeed > -Infinity) needs.push([stopAlong, forkNeed]);
+  const cuffMiddle = elbowAlong - (design.upperCuff.layout.fromMm + design.upperCuff.layout.toMm) / 2;
+  const bar = upper ? leaning(needs, cuffMiddle) : () => besideMm(design);
+  const topBeside = bar(0), stopBeside = bar(stopAlong);
+  const foreBeside = Math.max(
+    fore ? outside([fore.mesh, ...races.map(race => race.mesh)], elbowAt) + foreMm / 2 + WORN.clearMm : stopBeside,
+    clearOfAssist([elbowAt, anchorAt, hookAt], tubeReach(foreMm / 2)),
+    // The forearm bar's hinge boss, the forearm bar across, beside the fork's outer cheek.
+    stopBeside + forkMm + WORN.clearMm + (foreMm + 2) / 2);
+  // The planes the rest stands in, out from the arm's middle line: the elbow cable's at its drum and the sheath's end as far
+  // out as the upper bar's top, which the sheath goes into, and from the stop on the fork's; the shoulder's flexion link
+  // and abduction bearing just beyond the bar's top, which passes under them as the arm turns about its length; the
+  // shoulder cable's beyond them; the back frame's mast between the two cables'.
+  const { shoulder: SHOULDER } = WORN;
+  const flexionMm = topBeside + upperMm / 2 + 1 + SHOULDER.linkTubeMm / 2 + WORN.clearMm + SHOULDER.bearingWidthMm / 2 + SHOULDER.bearingOutMm;
+  const planes = { elbow: topBeside, shoulder: flexionMm + SHOULDER.laneMm };
+  const mastMm = (planes.elbow + planes.shoulder) / 2;
+  const planeOf = { elbow: (point: Vec) => { const along = alongOf(point); return along <= 0 ? topBeside : along >= stopAlong ? stopBeside : bar(along); }, shoulder: () => planes.shoulder };
 
   const backward = unitOf([-1, 0.5 * out, 0]);
-  const cables = ([['elbow', ids.elbowCable, elbowDrum, ids.elbowMotor], ['shoulder', ids.shoulderCable, shoulderDrum, ids.shoulderMotor]] as const).flatMap(([name, cableId, drum, motorId]) => {
+  const cables = ([['elbow', ids.elbowCable, elbowDrumAt, ids.elbowMotor, stopBeside], ['shoulder', ids.shoulderCable, shoulderDrumAt, ids.shoulderMotor, planes.shoulder]] as const).flatMap(([name, cableId, drumAt, motorId, pulleyMm]) => {
     const cable = layout.cables.find(item => item.id === cableId);
-    return cable ? [{ name, cable, drum, motorId, laneMm: WORN.laneMm[name] }] : [];
+    return cable ? [{ name, cable, drum: beside(drumAt, planes[name]), drumAt, motorId, planeMm: planes[name], pulleyMm }] : [];
   });
-  const outerOf = (linkId: string, fallback: number) => { const link = standInOf(layout, linkId); return (link && isLink(link) ? link.shape.hollow?.outerMm : undefined) ?? fallback; };
 
-  // The back frame: a mast between the two drums, an arm from it to each pulley and to the shoulder's pivot, and two
-  // struts to the back plate, which carries it. Both struts leave the plate along its top edge, from its corner and from
-  // over the spine: lower down, a chair's backrest (body/surroundings.ts) would meet them.
-  const mast = [elbowDrum, shoulderDrum] as const;
+  // The back frame: a mast between the two drums, an arm from it to each place it holds and two struts to the back plate,
+  // which carries it. Both struts leave the plate along its top edge, from its corner and from over the spine: lower down,
+  // a chair's backrest (body/surroundings.ts) would meet them.
+  const mast = [beside(elbowDrumAt, mastMm), beside(shoulderDrumAt, mastMm)] as const;
+  const flexionBearingAt = beside(shoulderAt, flexionMm), sheathEndAt = beside(hingeAt, planes.elbow), guide = beside(guideAt, planes.shoulder);
   const frame: WornMesh[] = [tube(filled([...mast], 20), WORN.frameTubeMm / 2)];
-  for (const point of [hinge, guide, shoulder]) frame.push(tube(filled([nearestOn(mast[0], mast[1], point), point], 20), WORN.frameTubeMm / 2));
+  for (const point of [sheathEndAt, guide, flexionBearingAt]) frame.push(tube(filled([nearestOn(mast[0], mast[1], point), point], 20), WORN.frameTubeMm / 2));
   const struts = plate ? [1, 0].map(across => { const from = plate.top(across, WORN.frameTubeMm / 2); return [from, nearestOn(mast[0], mast[1], [mast[0][0], mast[0][1], from[2]])] as const; }) : [];
   for (const strut of struts) frame.push(tube(filled([...strut], 20), WORN.frameTubeMm / 2));
 
   const motorParts: WornPart[] = [], drumParts: WornPart[] = [], cableParts: WornPart[] = [], powerRuns: Vec[][] = [];
-  for (const { name, cable, drum, motorId, laneMm } of cables) {
-    const title = name === 'elbow' ? 'Elbow' : 'Shoulder', drumMm = cable.drive?.drumDiameterMm ?? DRUM_MM, at = lane(drum, laneMm);
+  for (const { name, cable, drum, drumAt, motorId, planeMm } of cables) {
+    const title = name === 'elbow' ? 'Elbow' : 'Shoulder', drumMm = cable.drive?.drumDiameterMm ?? DRUM_MM;
     drumParts.push({
       id: `${name}-drum`, name: `${title} drum`, on: 'body', paddingMm: 0, at: drum,
       shapes: [
-        { color: COLORS.drum, mesh: wheel(at, Y, drumMm / 2, WORN.sheaveMm + 4) },
-        ...[-1, 1].map(end => ({ color: COLORS.drum, mesh: wheel(lane(at, end * (WORN.sheaveMm / 2 + 3)), Y, drumMm / 2 + 5, 2) })),
+        { color: COLORS.drum, mesh: wheel(drum, Y, drumMm / 2, WORN.sheaveMm + 4) },
+        ...[-1, 1].map(end => ({ color: COLORS.drum, mesh: wheel(plus(drum, times(Y, end * (WORN.sheaveMm / 2 + 3))), Y, drumMm / 2 + 5, 2) })),
       ],
-      label: { at: lane(at, WORN.sheaveMm), facing: backward },
+      label: { at: plus(drum, times(Y, WORN.sheaveMm)), facing: backward },
     });
     const instance = machine.instances.find(item => item.id === motorId);
     const part = instance && machine.parts.find(item => item.id === instance.reference.documentId);
     const itemId = part?.source.kind === 'library' ? part.source.itemId : null;
     if (itemId) {
-      // The motor's face on the inside of the mast, its body toward the wearer's back and its shaft out to the drum.
-      const face = lane(drum, -(WORN.frameTubeMm / 2 + 2)), { body } = reachOf(itemId), middle = lane(face, (body.z0 + body.z1) / 2);
+      // The motor's face on the far side of the mast from its drum, its shaft across the mast to the drum.
+      const toward = Math.sign(planeMm - mastMm) || 1, shaft = times(Y, toward), onMast = beside(drumAt, mastMm);
+      const face = plus(onMast, times(shaft, -(WORN.frameTubeMm / 2 + 2))), { body } = reachOf(itemId), middle = plus(face, times(shaft, (body.z0 + body.z1) / 2));
       motorParts.push({
         id: `${name}-motor`, name: `${title} motor`, on: 'body', paddingMm: 0, at: drum,
-        shapes: [...itemShapes(itemId, face, Y, X, [COLORS.motor]), { color: COLORS.hinge, mesh: wheel(lane(drum, laneMm / 2), Y, 4, laneMm + WORN.frameTubeMm) }],
-        label: { at: lane(face, body.z0), facing: backward },
+        shapes: [...itemShapes(itemId, face, shaft, X, [COLORS.motor]), { color: COLORS.hinge, mesh: wheel(between(face, drum, 0.5), Y, 4, Math.abs(planeMm - mastMm) + WORN.frameTubeMm / 2 + 2) }],
+        label: { at: plus(face, times(shaft, body.z0)), facing: backward },
       });
-      powerRuns.push([lane(drum, 0), middle]);
+      powerRuns.push([onMast, middle]);
     }
-    const route = routeCable(layout, cable), line = cablePath(route).map(point => lane([point.x, point.y + out * beside, point.z], laneMm));
+    const route = routeCable(layout, cable), line = cablePath(route).map(({ x, y, z }) => beside([x, y, z], planeOf[name]([x, y, z])));
     cableParts.push({
       id: `${name}-cable`, name: cable.name || `${title} cable`, on: 'body', paddingMm: 0, path: line,
       shapes: [{ color: COLORS.cable, mesh: tube(filled(line, 12), 2, 6) }],
@@ -484,71 +620,140 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     });
   }
 
-  const pulley = (id: string, name: string, pointId: string, at: Vec, facing: Vec, pin: boolean): WornPart | null => {
-    const sheaves = cables.flatMap(({ cable, laneMm }) => {
+  const pulley = (id: string, name: string, pointId: string, at: Vec, facing: Vec, extra: WornPart['shapes'] = []): WornPart | null => {
+    const sheaves = cables.flatMap(({ cable, pulleyMm }) => {
       const fitting = cable.fittings?.find(item => item.pointId === pointId);
-      return fitting?.diameterMm ? [{ color: COLORS.pulley, mesh: wheel(lane(at, laneMm), Y, fitting.diameterMm / 2, WORN.sheaveMm) }] : [];
+      return fitting?.diameterMm ? [{ color: COLORS.pulley, mesh: wheel(beside(at, pulleyMm), Y, fitting.diameterMm / 2, WORN.sheaveMm) }] : [];
     });
     if (!sheaves.length) return null;
-    const farMm = Math.max(...Object.values(WORN.laneMm)) + WORN.sheaveMm;
-    return {
-      id, name, on: 'body', paddingMm: 0, at,
-      shapes: [...sheaves, ...(pin ? [{ color: COLORS.hinge, mesh: wheel(lane(at, farMm / 2), Y, 6, farMm) }] : [])],
-      label: { at: lane(at, farMm), facing },
-    };
+    const middle = beside(at, cables.find(({ cable }) => cable.fittings?.some(item => item.pointId === pointId && item.diameterMm))!.pulleyMm);
+    return { id, name, on: 'body', paddingMm: 0, at: middle, shapes: [...sheaves, ...extra], label: { at: plus(middle, times(Y, WORN.sheaveMm)), facing } };
   };
+  const pin = (at: Vec, fromMm: number, toMm: number, radiusMm: number) => ({ color: COLORS.hinge, mesh: wheel(beside(at, (fromMm + toMm) / 2), Y, radiusMm, Math.abs(toMm - fromMm)) });
+  const tie = (at: Vec | null, planeMm: number): WornPart['shapes'] => at ? [{ color: COLORS.hinge, mesh: block(beside(at, planeMm), [X, Z, Y], [10, 10, WORN.sheaveMm + 2], 10) }] : [];
   const pulleys = [
-    pulley('shoulder-pulley', 'Shoulder pulley', ids.shoulder, shoulder, Y, true), pulley('elbow-pulley', 'Elbow pulley', ids.elbow, elbow, Y, false),
-    pulley('hinge-pulley', 'Hinge pulley', ids.hinge, hinge, backward, true), pulley('guide-pulley', 'Guide pulley', ids.guide, guide, backward, true),
+    // Each sector's cable is tied on it just past the rim: the shoulder's turns with the flexion link, the elbow's with the
+    // forearm.
+    pulley('shoulder-pulley', 'Shoulder sector', ids.shoulder, shoulderAt, Y, tie(endAt, planes.shoulder)),
+    pulley('elbow-pulley', 'Elbow sector', ids.elbow, elbowAt, Y, tie(elbowEndAt, stopBeside)),
+    pulley('guide-pulley', 'Guide pulley', ids.guide, guideAt, backward, [pin(guideAt, mastMm, planes.shoulder + WORN.sheaveMm / 2, 6)]),
   ].flatMap(item => item ? [item] : []);
 
-  const upperMm = outerOf(ids.upperLink, TUBES.upper.outerMm), foreMm = outerOf(ids.foreLink, TUBES.fore.outerMm);
+  // The upper arm's bar: from its top, where the elbow cable's sheath goes in, past the ring bearing's carriage to the
+  // sheath's stop, the sheath inside it; from the stop, two cheeks either side of the elbow's sector to the hinge.
+  const top = beside(shoulderAt, topBeside), elbowUpper = beside(elbowAt, stopBeside), stop = stopAt ? beside(stopAt, stopBeside) : null;
+  const barEnd = stop ?? elbowUpper, along = unitOf(minus(barEnd, top)), barUp = unitOf(crossOf(along, Y));
+  // The ring bearing's rail is as far out as the bar where it crosses it, or further, on a post from the bar, to clear the
+  // skin and the cuff as the arm turns under it: the arm is deeper from its bone toward the back than at its outside.
+  const railAlong = Math.min(SHOULDER.railAlongMm, stopAlong / 2), railAt = plus(shoulderAt, times(armward, railAlong));
+  let underMm = 0;
+  const underRail = (point: Vec) => {
+    const off = minus(point, railAt), along = dotOf(off, armward);
+    if (Math.abs(along) <= SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm) underMm = Math.max(underMm, lengthOf(minus(off, times(armward, along))));
+  };
+  for (const shift of [-1, 0, 1]) for (const point of cutPoints(surface, plus(railAt, times(armward, shift * SHOULDER.railTubeMm / 2)), armward, [`upperarm.${side === 'left' ? 'L' : 'R'}`])) underRail(point);
+  if (upper) for (let i = 0; i < upper.mesh.positions.length; i += 3) underRail([upper.mesh.positions[i]!, upper.mesh.positions[i + 1]!, upper.mesh.positions[i + 2]!]);
+  const railMm = Math.max(bar(railAlong), underMm + SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm);
+  const onBar = beside(railAt, bar(railAlong)), carriage = beside(railAt, railMm);
+  const forkAlong = unitOf(minus(elbowUpper, barEnd)), forkUp = unitOf(crossOf(forkAlong, Y));
+  const cheeks = stop ? [-1, 1].map(end => ({ color: COLORS.bar, mesh: block(plus(between(stop, elbowUpper, 0.5), times(Y, end * (WORN.sheaveMm / 2 + 2.5))), [forkAlong, forkUp, Y], [lengthOf(minus(elbowUpper, stop)) + 10, upperMm * 0.8, 3]) })) : [];
   const bars: WornPart[] = [{
-    id: 'upper-bar', name: 'Upper arm bar', on: 'body', paddingMm: 0, path: [shoulder, elbow],
-    shapes: [{ color: COLORS.bar, mesh: tube(filled([shoulder, elbow], 20), upperMm / 2, 12) }],
-    label: { at: lane(between(shoulder, elbow, 0.5), upperMm / 2), facing: Y },
+    id: 'upper-bar', name: 'Upper arm bar', on: 'body', paddingMm: 0, at: top, path: stop ? [top, stop, elbowUpper] : [top, elbowUpper],
+    shapes: [
+      // The bar's top first, where the sheath goes in: a cable's fitting reaches as far as a part's first shape.
+      { color: COLORS.hinge, mesh: wheel(top, along, upperMm / 2 + 1, 8) },
+      { color: COLORS.bar, mesh: tube(filled([top, barEnd], 20), upperMm / 2, 12) },
+      { color: COLORS.hinge, mesh: block(carriage, [barUp, Y, along], [20, 14, 16]) },
+      ...(railMm > bar(railAlong) + 1e-6 ? [{ color: COLORS.hinge, mesh: tube([onBar, carriage], 4, 8) }] : []),
+      ...cheeks,
+    ],
+    label: { at: plus(between(top, barEnd, 0.5), times(Y, upperMm / 2)), facing: Y },
   }, {
-    id: 'forearm-bar', name: 'Forearm bar', on: 'body', paddingMm: 0, path: [elbow, anchor, hook],
-    shapes: [{ color: COLORS.bar, mesh: tube(filled([elbow, anchor, hook], 20), foreMm / 2, 12) }],
-    label: { at: lane(between(anchor, hook, 0.5), foreMm / 2), facing: Y },
+    id: 'forearm-bar', name: 'Forearm bar', on: 'body', paddingMm: 0, path: [elbowAt, anchorAt, hookAt].map(at => beside(at, foreBeside)),
+    shapes: [{ color: COLORS.bar, mesh: tube(filled([elbowAt, anchorAt, hookAt].map(at => beside(at, foreBeside)), 20), foreMm / 2, 12) }],
+    label: { at: plus(beside(between(anchorAt, hookAt, 0.5), foreBeside), times(Y, foreMm / 2)), facing: Y },
   }];
 
-  // The upper arm turns about its own length in a ring bearing at the shoulder: an arc outside the shoulder on the circle
-  // about the arm's line through the bar's top, carried by the upper arm so it never crosses the arm it turns. The flexion
-  // and abduction links between it and the frame are not drawn yet, so the bar's top is still read against the frame's pivot.
-  const centre = minus(shoulder, times(Y, beside));
-  const rail = Array.from({ length: 13 }, (_, i): Vec => {
-    const turn = (-50 + 100 * i / 12) * Math.PI / 180;
-    return plus(centre, [0, out * beside * Math.cos(turn), beside * Math.sin(turn)]);
-  });
-  const shoulderJoint: WornPart = {
-    id: 'shoulder-joint', name: 'Shoulder joint, ring bearing', on: 'body', paddingMm: 0,
-    shapes: [{ color: COLORS.hinge, mesh: tube(rail, TUBES.upper.outerMm / 4, 8) }, { color: COLORS.hinge, mesh: wheel(shoulder, Y, 14, WORN.sheaveMm + 6) }],
-    label: { at: rail[rail.length - 1]!, facing: Y },
+  // The shoulder: three bearings whose axes meet at the shoulder's middle, in the order the body's shoulder turns
+  // (body/lifelike/joints.ts, shoulderTurn): the flexion bearing on the back frame, about the line across the shoulders;
+  // the flexion link from it over the shoulder to the abduction bearing; the abduction link from that down the arm to the
+  // ring bearing's rail round the upper arm's line, on which the carriage on the bar runs as the upper arm turns about its
+  // length. Each is drawn as the arm hangs, then raised with the arm's flexion: the layout's arm is in its own plane, so it
+  // has no abduction and no turn about its length.
+  const flexionDeg = wearer.posed.joints.arms[side].flexionDeg, raised = shoulderTurn({ ...ZERO_ARM, flexionDeg }, side);
+  const round = (radiusMm: number, deg: number, downMm = 0): Vec => {
+    const turn = deg * Math.PI / 180;
+    return plus(shoulderAt, turnVec(raised, plus(plus(times(Y, radiusMm * Math.cos(turn)), times(X, radiusMm * Math.sin(turn))), times(Z, -downMm))));
   };
+  const arc = (radiusMm: number, fromDeg: number, toDeg: number, downMm = 0): Vec[] => {
+    const steps = Math.ceil((toDeg - fromDeg) / 5);
+    return Array.from({ length: steps + 1 }, (_, i) => round(radiusMm, fromDeg + (toDeg - fromDeg) * i / steps, downMm));
+  };
+  // The rail covers the upper arm's turn in the everyday activities (body/activities.ts), from the design's own, and past
+  // each end the room the bar takes beside the link's strut there; the abduction link's yoke goes round outside it, clear
+  // of the bar as it passes under.
+  const passMm = upperMm / 2 + SHOULDER.linkTubeMm / 2 + WORN.clearMm, yokeMm = railMm + passMm;
+  const designTurn = wearer.posed.joints.arms[side].rotationDeg, turnsDeg = activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.rotationDeg - designTurn));
+  const spareDeg = passMm / railMm * 180 / Math.PI;
+  const [railFrom, railTo] = [Math.min(0, ...turnsDeg) - spareDeg, Math.max(0, ...turnsDeg) + spareDeg];
+  const abductionAt = round(flexionMm, 90), abductionAxis = unitOf(minus(abductionAt, shoulderAt));
+  const linkMm = SHOULDER.linkTubeMm / 2, bearing = (at: Vec, axis: Vec) => ({ color: COLORS.hinge, mesh: wheel(at, axis, SHOULDER.bearingMm / 2, SHOULDER.bearingWidthMm) });
+  const rail = arc(railMm, railFrom, railTo, railAlong), yoke = arc(yokeMm, railFrom, railTo, railAlong);
+  const shoulderParts: WornPart[] = [{
+    id: 'flexion-bearing', name: 'Shoulder flexion bearing', on: 'body', paddingMm: 0, at: flexionBearingAt,
+    shapes: [bearing(flexionBearingAt, Y)],
+    label: { at: plus(flexionBearingAt, times(Y, SHOULDER.bearingWidthMm / 2)), facing: Y },
+  }, {
+    id: 'flexion-link', name: 'Shoulder flexion link', on: 'body', paddingMm: 0, path: arc(flexionMm, 0, 90),
+    shapes: [{ color: COLORS.frame, mesh: tube(arc(flexionMm, 0, 90), linkMm, 8) }, pin(shoulderAt, flexionMm, planes.shoulder, 8)],
+    label: { at: round(flexionMm, 45), facing: unitOf(minus(round(flexionMm, 45), shoulderAt)) },
+  }, {
+    id: 'abduction-bearing', name: 'Shoulder abduction bearing', on: 'body', paddingMm: 0, at: abductionAt,
+    shapes: [bearing(abductionAt, abductionAxis)],
+    label: { at: plus(abductionAt, times(abductionAxis, SHOULDER.bearingWidthMm / 2)), facing: abductionAxis },
+  }, {
+    id: 'abduction-link', name: 'Shoulder abduction link', on: 'body', paddingMm: 0, path: yoke,
+    shapes: [
+      { color: COLORS.frame, mesh: tube(yoke, linkMm, 8) },
+      ...[railFrom, railTo].map(deg => ({ color: COLORS.frame, mesh: tube([round(railMm, deg, railAlong), round(yokeMm, deg, railAlong)], linkMm, 8) })),
+      { color: COLORS.frame, mesh: tube(filled([round(yokeMm, 90, railAlong), round(flexionMm - SHOULDER.bearingWidthMm / 2, 90)], 12), linkMm, 8) },
+    ],
+    label: { at: yoke[yoke.length - 1]!, facing: unitOf(minus(yoke[yoke.length - 1]!, round(0, 0, railAlong))) },
+  }, {
+    // `at` is where the bar's carriage is on the rail as the layout draws the arm.
+    id: 'shoulder-joint', name: 'Shoulder ring bearing', on: 'body', paddingMm: 0, at: carriage, path: rail,
+    shapes: [{ color: COLORS.hinge, mesh: tube(rail, SHOULDER.railTubeMm / 2, 8) }],
+    label: { at: rail[0]!, facing: Y },
+  }];
 
+  // The elbow cable's sheath: from its end on the back frame, across the shoulder, into the upper bar's top and inside it
+  // to the stop, where the cable leaves it for the elbow's sector.
+  const sheathParts: WornPart[] = stop ? [{
+    id: 'sheath-end', name: 'Sheath end', on: 'body', paddingMm: 0, at: sheathEndAt,
+    shapes: [{ color: COLORS.hinge, mesh: block(sheathEndAt, [X, Z, Y], [14, 14, 14], 14) }],
+    label: { at: plus(sheathEndAt, times(Y, 7)), facing: backward },
+  }, {
+    id: 'elbow-sheath', name: 'Elbow cable sheath', on: 'body', paddingMm: 0, path: [sheathEndAt, top, stop],
+    shapes: [{ color: COLORS.sheath, mesh: tube(filled([sheathEndAt, top, stop], 12), WORN.sheathMm / 2, 8) }],
+    label: { at: between(sheathEndAt, top, 0.5), facing: backward },
+  }, {
+    id: 'sheath-stop', name: 'Sheath stop', on: 'body', paddingMm: 0, at: stop,
+    shapes: [{ color: COLORS.hinge, mesh: wheel(stop, along, upperMm / 2 + 2, 10) }],
+    label: { at: plus(stop, times(Y, upperMm / 2 + 2)), facing: Y },
+  }] : [];
+
+  const foreElbow = beside(elbowAt, foreBeside);
   const hingePart: WornPart = {
-    id: 'elbow-hinge', name: 'Elbow hinge', on: 'body', paddingMm: 0, at: elbow,
+    id: 'elbow-hinge', name: 'Elbow hinge', on: 'body', paddingMm: 0, at: elbowUpper,
     shapes: [
-      { color: COLORS.hinge, mesh: wheel(elbow, Y, Math.max(upperMm, foreMm) / 2 + 6, Math.max(upperMm, foreMm) + 4) },
-      { color: COLORS.hinge, mesh: wheel(lane(elbow, (WORN.laneMm.shoulder + WORN.sheaveMm) / 2), Y, 6, WORN.laneMm.shoulder + WORN.sheaveMm) },
-      // Where the shoulder's cable ends, on the upper bar's end at the elbow.
-      { color: COLORS.hinge, mesh: block(lane(elbow, WORN.laneMm.shoulder), [X, Z, Y], [14, 14, WORN.sheaveMm], 14) },
+      { color: COLORS.hinge, mesh: wheel(foreElbow, Y, foreMm / 2 + 4, foreMm + 2) },
+      pin(elbowAt, stopBeside - forkMm, foreBeside, 6),
     ],
-    label: { at: lane(elbow, -(Math.max(upperMm, foreMm) / 2 + 2)), facing: Y },
-  };
-  const anchorPart: WornPart = {
-    id: 'cable-anchor', name: 'Cable anchor', on: 'body', paddingMm: 0, at: anchor,
-    shapes: [
-      { color: COLORS.hinge, mesh: block(lane(anchor, WORN.laneMm.elbow), [X, Z, Y], [16, 16, WORN.sheaveMm], 16) },
-      { color: COLORS.hinge, mesh: wheel(lane(anchor, WORN.laneMm.elbow / 2), Y, 4, WORN.laneMm.elbow) },
-    ],
-    label: { at: lane(anchor, WORN.laneMm.elbow + WORN.sheaveMm / 2), facing: Y },
+    label: { at: plus(foreElbow, times(Y, -(foreMm / 2 + 2))), facing: Y },
   };
 
   const cuffs: WornPart[] = [];
   const bracket = (from: Vec, a: Vec, b: Vec): WornMesh => tube([from, nearestOn(a, b, from)], 5, 8);
-  const upper = upperCuffMesh(surface, wearer, design.upperCuff.layout, design.upperCuff.settings);
   const strapPart = (id: string, name: string, on: WornPart['on'], at: Vec, mesh: WornMesh | null): WornPart[] => mesh ? [{
     id, name, on, paddingMm: WEBBING_GIVE_MM, at, shapes: [{ color: COLORS.webbing, mesh }], label: { at },
   }] : [];
@@ -557,13 +762,11 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     const middle = plus(armJoints(wearer.posed, side).elbow, times(upper.axis, (fromMm + toMm) / 2));
     cuffs.push({
       id: 'upper-cuff', name: 'Upper arm cuff', on: 'body', paddingMm: 0, at: middle,
-      shapes: [{ color: COLORS.printed, mesh: upper.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, shoulder, elbow) }))],
+      shapes: [{ color: COLORS.printed, mesh: upper.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, top, barEnd) }))],
       label: { at: plus(middle, times(upper.up, stations[Math.floor(stations.length / 2)]!.oval.halfDepth)) },
     }, ...strapPart('upper-straps', 'Upper arm cuff straps', 'body', middle, upper.straps));
   }
-  const armFrame = wearer.armFrame;
-  if (armFrame) {
-    const { layout: cuffLayout, settings } = design.forearmCuff, fore = forearmCuffMesh(cuffLayout, settings, armFrame, side);
+  if (armFrame && fore) {
     const middleMm = (cuffLayout.fromMm + cuffLayout.toMm) / 2, over = cuffLayout.stations[Math.floor(cuffLayout.stations.length / 2)]!.oval.halfDepth;
     const foreMiddle = vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame));
     cuffs.push({
@@ -573,32 +776,30 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     }, ...strapPart('forearm-straps', 'Forearm cuff straps', 'arm', foreMiddle, fore.straps));
     // The bar takes hold of the cuff through the ring bearing's races, which turn round it: the cuff goes with the forearm as
     // the hand turns, the bar stays with the elbow's hinge. Its path is the races' axis, the cuff's own middle line.
-    const races = FOREARM_RING.at.map(share => fore.race(cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share));
     const holds = races.map(race => race.outer);
     cuffs.push({
       id: 'forearm-ring', name: 'Forearm ring bearing', on: 'arm', paddingMm: 0, at: races[0]!.axis, path: races.map(race => race.axis),
-      shapes: [...races.map(race => ({ color: COLORS.hinge, mesh: race.mesh })), ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, elbow, hook) }))],
+      shapes: [...races.map(race => ({ color: COLORS.hinge, mesh: race.mesh })), ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, foreElbow, beside(hookAt, foreBeside)) }))],
       label: { at: holds[0]!, facing: Y },
     });
   }
 
   const handParts: WornPart[] = [];
-  const palmDown = times(forearmFrame(wearer.posed, side).backOfHand, -1);
-  if (design.hand && armFrame) {
-    const { shapes, top } = handAssistShapes(design.hand, armFrame);
-    handParts.push({ id: 'hand-assist', name: 'Hand assist', on: 'arm', paddingMm: 0, shapes, label: { at: top } });
+  const palmDown = times(forearmFrame(wearer.posed, side).backOfHand, -1), hook = beside(hookAt, foreBeside);
+  if (handAssist) {
+    handParts.push({ id: 'hand-assist', name: 'Hand assist', on: 'arm', paddingMm: 0, shapes: handAssist.shapes, label: { at: handAssist.top } });
   } else {
     handParts.push({
       id: 'powered-grip', name: 'Powered grip (allowance)', on: 'body', paddingMm: 0, at: hook,
-      shapes: [{ color: COLORS.hinge, mesh: block(lane(hook, foreMm / 2 + 12), [X, Z, Y], [40, 30, 24]) }],
-      label: { at: lane(hook, foreMm / 2 + 24), facing: Y },
+      shapes: [{ color: COLORS.hinge, mesh: block(plus(hook, times(Y, foreMm / 2 + 12)), [X, Z, Y], [40, 30, 24]) }],
+      label: { at: plus(hook, times(Y, foreMm / 2 + 24)), facing: Y },
     });
   }
   // The palm hook hangs where the layout has it, under the middle of the hand, from the end of the forearm's bar.
-  const own: Vec = [hookAt[0], hookAt[1], hookAt[2]], dropMm = (design.hand?.layout.model.palm.depthMm ?? 30) / 2 + 12;
-  const under = plus(own, times(palmDown, dropMm)), hookLine = [hook, plus(hook, times(palmDown, dropMm)), under, plus(under, plus(times(Y, -14), times(palmDown, -8)))];
+  const dropMm = (design.hand?.layout.model.palm.depthMm ?? 30) / 2 + 12;
+  const under = plus(hookAt, times(palmDown, dropMm)), hookLine = [hook, plus(hook, times(palmDown, dropMm)), under, plus(under, plus(times(Y, -14), times(palmDown, -8)))];
   handParts.push({
-    id: 'palm-hook', name: 'Palm hook', on: 'arm', paddingMm: 0, at: own, path: hookLine,
+    id: 'palm-hook', name: 'Palm hook', on: 'arm', paddingMm: 0, at: hookAt, path: hookLine,
     shapes: [{ color: COLORS.hook, mesh: tube(filled(hookLine, 10), 4, 8) }],
     label: { at: under },
     leftAsIs: 'The palm hook is left where the layout has it: its place is being decided separately, so no check here judges it.',
@@ -628,7 +829,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const webbing = ['chest-strap', 'waist-belt', `shoulder-strap-${side}`, `shoulder-strap-${side === 'left' ? 'right' : 'left'}`].flatMap(id => harness.filter(part => part.id === id));
   const ordered = [
     ...onPlate, ...webbing, ...[shoulderMotor, elbowMotor].flatMap(part => part ? [part] : []), ...drumParts, ...cuffs, hingePart, ...handParts,
-    ...pulleys, ...cableParts, ...harness.filter(part => !webbing.includes(part)), ...power, anchorPart, framePart, ...bars, shoulderJoint,
+    ...pulleys, ...shoulderParts, ...cableParts, ...sheathParts, ...harness.filter(part => !webbing.includes(part)), ...power, framePart, ...bars,
   ];
-  return { parts: ordered, besideMm: beside };
+  return { parts: ordered, besideMm: bar(cuffMiddle), foreBesideMm: foreBeside };
 }
