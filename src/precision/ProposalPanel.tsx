@@ -51,7 +51,7 @@ const quantityOf = ({ unit, value }: ProposalParameter): { quantity: Quantity; s
   (unit === 'N' || unit === 'N·m') && typeof value === 'number' ? { quantity: quantities[unit], stored: value } : null;
 
 /** A value picked from a list is kept as the list's label, which is written in metric, as a hand assist's spring is:
- * "0.89 N constant-force spring". It is shown in the project's units, as the list shows it, and kept as it is written. */
+ * "0.89 N constant-force spring". It is shown in the project's units; the option's value keeps the label as written. */
 const choiceText = (choice: string, system: Units): string => system.prose(choice);
 
 function valueText(proposal: Proposal, parameter: ProposalParameter, units: AuthoringUnit, system: Units): string {
