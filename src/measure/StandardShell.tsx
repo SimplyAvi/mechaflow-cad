@@ -14,12 +14,12 @@ export const attempt = <T,>(work: () => T): { value: T | null; problem: string }
 };
 
 /** A decided figure in the user's units, to the three figures a tape or calipers read. Words are written in metric, as
- * the design code reads them, and their figures converted as they are shown. The design sheet keeps the millimetres to
- * the places the standard gives. */
+ * the design code reads them, and their figures converted as they are shown; a typed figure's shown words in place of
+ * them. The design sheet keeps the millimetres and the words to the places the standard gives. */
 export function shown(value: Value, units: Units): string {
   if ('mm' in value) return units.text('length', value.mm);
   if ('mmRange' in value) return `${units.figure('length', value.mmRange[0])} to ${units.text('length', value.mmRange[1])}`;
-  return units.prose(value.text);
+  return units.prose(value.shown ?? value.text);
 }
 
 /** Another step opens at its top, with its heading focused for a screen reader; the first time it opens, nothing moves. */
