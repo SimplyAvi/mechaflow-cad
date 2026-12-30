@@ -735,9 +735,10 @@ async function openInUse(context: StepContext, sampleArm: string): Promise<void>
   await panel.getByRole('button', { name: 'Try it in use' }).click();
 }
 
-type Moment = { s: number; deg: number; phase: string };
-/** What the bar showed from a moment on: the arm's angle and phase at each change, and each press in the bar, with the
- * page's clock. */
+/** A change of the bar: the arm's angle and phase, when the change reached the page (`s`) and the time of the frame begun
+ * last then (`frameS`), both on the page's clock. */
+type Moment = { s: number; frameS: number; deg: number; phase: string };
+/** What the bar showed from a moment on: each change, and each press in the bar, with the page's clock. */
 type Watched = { seen: Moment[]; pressedS: number[] };
 
 /** Starts reading the bar; what it gives stops reading and returns what was read. */
@@ -745,14 +746,21 @@ async function watchArm(context: StepContext): Promise<() => Promise<Watched>> {
   await context.page.evaluate(() => {
     const bar = document.querySelector('[aria-label="Arm assist in use"]')!;
     const watched: Watched = { seen: [], pressedS: [] };
-    const read = () => watched.seen.push({ s: performance.now() / 1000, deg: Number(bar.getAttribute('data-shoulder-deg')), phase: bar.getAttribute('data-phase')! });
+    // A moving arm's figures are worked out for a frame's time and reach the page after that frame is drawn, a tenth of a
+    // second and more later on a busy computer, and not always equally late: so each change keeps the frame's time too.
+    let frameS = performance.now() / 1000, watching = true;
+    requestAnimationFrame(function frame(time) {
+      frameS = time / 1000;
+      if (watching) requestAnimationFrame(frame);
+    });
+    const read = () => watched.seen.push({ s: performance.now() / 1000, frameS, deg: Number(bar.getAttribute('data-shoulder-deg')), phase: bar.getAttribute('data-phase')! });
     // Read as the press reaches the bar, before the app's own handler takes the clock for the stop.
     const press = () => watched.pressedS.push(performance.now() / 1000);
     read();
     const watch = new MutationObserver(read);
     watch.observe(bar, { attributes: true, attributeFilter: ['data-shoulder-deg', 'data-phase'] });
     bar.addEventListener('click', press, true);
-    Object.assign(window, { armWatched: { watched, stop: () => { watch.disconnect(); bar.removeEventListener('click', press, true); } } });
+    Object.assign(window, { armWatched: { watched, stop: () => { watching = false; watch.disconnect(); bar.removeEventListener('click', press, true); } } });
   });
   return () => context.page.evaluate(() => {
     const { watched, stop } = (window as unknown as { armWatched: { watched: Watched; stop: () => void } }).armWatched;
@@ -762,25 +770,27 @@ async function watchArm(context: StepContext): Promise<() => Promise<Watched>> {
 }
 
 /** After a stop: held where it was for 2 s, then the shoulder coming down from level to the side at no more than 10° a
- * second over any second of the way, and still at the side. Read from the bar's figures at each change, a frame apart. */
+ * second over any second of the way, and still at the side. Read from the bar's figures at each change, timed by the frame
+ * they were worked out for. */
 function expectLowered(context: StepContext, { seen, pressedS }: Watched, what: string): void {
   const { expect } = context;
   const holding = seen.filter(moment => moment.phase === 'holding'), lowering = seen.filter(moment => moment.phase === 'lowering');
   expect(holding.length, `${what}: the arm is held first`).toBeGreaterThan(0);
   expect(holding.every(moment => moment.deg === 90), `${what}: held where it was, level`).toBe(true);
   expect(lowering.length, `${what}: then it lowers`).toBeGreaterThan(5);
-  // The 2 s hold, from the press that stopped it to the first frame the bar shows it lowering: never shorter, and longer
-  // only by the frames it takes to show.
-  const stoppedS = pressedS.filter(s => s <= holding[0]!.s).at(-1)!, heldS = lowering[0]!.s - stoppedS;
+  // The 2 s hold, from the press that stopped it to the first frame the bar shows it lowering for: never shorter, and
+  // longer only by the wait for that frame.
+  const stoppedS = pressedS.filter(s => s <= holding[0]!.s).at(-1)!, heldS = lowering[0]!.frameS - stoppedS;
   expect(heldS, `${what}: held 2 s before it starts down`).toBeGreaterThanOrEqual(1.99);
   expect(heldS, `${what}: held 2 s before it starts down`).toBeLessThan(3);
   const degrees = lowering.map(moment => moment.deg);
   expect(degrees, `${what}: it only comes down`).toEqual([...degrees].sort((a, b) => b - a));
-  // 10° a second over every stretch of a second or more, the angle rounded to a degree at either end and each read up to a
-  // frame late: so a lowering that starts fast and ends slow, whatever its average, fails.
+  // 10° a second over every stretch of a second or more between the frames the figures are for, the 2° allowing the
+  // angle rounded to a degree at either end and a frame's time up to a tenth of a second from the one its figures were
+  // worked out for: so a lowering that starts fast and ends slow, whatever its average, fails.
   let fastest = 0;
   for (const [i, from] of lowering.entries()) for (const to of lowering.slice(i + 1)) {
-    const s = to.s - from.s;
+    const s = to.frameS - from.frameS;
     if (s >= 1) fastest = Math.max(fastest, (from.deg - to.deg - 2) / s);
   }
   expect(fastest, `${what}: at the set speed`).toBeLessThanOrEqual(10);
