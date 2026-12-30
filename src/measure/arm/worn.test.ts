@@ -468,7 +468,7 @@ describe('the worn picture against the layout the figures are worked from', () =
       const { part, wearer, layout, ids } = wornFor(id, side), ring = part('forearm-ring'), toArm = wearer.armFrame!.clone().invert();
       // The races turn about the cuff's own middle line. On arm 01's short forearm the bracket from the race nearer the
       // elbow would be under the elbow guard's upper arm plate, so that race stands nearer the wrist, its bracket just past
-      // the plate's reach; on the others that bracket is 112 mm or more out.
+      // the plate's reach; on the others both races stand where they were.
       const axis = ring.path!.map(point => new Vector3(...point).applyMatrix4(toArm));
       if (id !== 'arm-01') expect(axis.map(point => point.x)).toEqual(RACES[id]!.map(mm => expect.closeTo(mm, 3)));
       else {

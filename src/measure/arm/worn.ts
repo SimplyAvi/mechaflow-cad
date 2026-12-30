@@ -837,8 +837,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const guardParts: WornPart[] = [];
   if (guard && guardIn !== null) {
     const upperWay = unitOf(minus(shoulderAt, elbowAt)), foreWay = unitOf(minus(anchorAt, elbowAt));
-    // Bending the elbow turns the forearm in the layout's plane from forward toward up, so it closes on the upper bar from
-    // the side a quarter turn back from the bar, against that sense.
+    // Square to the upper bar in the layout's plane, on the side the forearm lies at every bend: the upper arm's plate
+    // spreads from its bar that way.
     const bendWay: Vec = [upperWay[2], 0, -upperWay[0]];
     // Square to the forearm bar, toward the upper arm's side of it: bending turns the forearm toward the upper bar.
     const foreTurn = Math.atan2(dotOf(foreWay, bendWay), dotOf(foreWay, upperWay));
