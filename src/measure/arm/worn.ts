@@ -131,9 +131,9 @@ function itemShapes(itemId: string, origin: Vec, axis: Vec, across: Vec, colors:
 }
 
 /** A bought part's body along its own z, its widest slab, and the whole part's reach along z. */
-function reachOf(itemId: string): { body: { z0: number; z1: number }; z0: number; z1: number } {
+function reachOf(itemId: string): { body: { z0: number; z1: number; widthMm: number }; z0: number; z1: number } {
   const item = itemById(itemId), slabs = item ? outlineOf(item).slabs : [];
-  if (!slabs.length) return { body: { z0: -40, z1: 0 }, z0: -40, z1: 0 };
+  if (!slabs.length) return { body: { z0: -40, z1: 0, widthMm: 40 }, z0: -40, z1: 0 };
   const body = slabs.reduce((best, slab) => slab.widthMm > best.widthMm ? slab : best);
   return { body, z0: Math.min(...slabs.map(slab => slab.z0)), z1: Math.max(...slabs.map(slab => slab.z1)) };
 }
