@@ -28,7 +28,7 @@ function Harness({ start, calls, units = METRIC }: { start: AssemblyDocument; ca
     onClinician={(code, ticked) => setDocument(current => withClinicianCheck(current, code, ticked))}
     onSimulated={id => setDocument(current => withSimulatedArm(current, arm(id)))} onMeasure={() => {}} onSettings={() => {}} onEndField={() => {}}
     onHandEnd={handEnd => setDocument(current => withHandEnd(current, handEnd))} onDraw={() => setDocument(current => drawArm(current, 2))}
-    onOpenLayout={calls.onOpenLayout} onExport={calls.onExport} onClose={() => {}} everyday={null} activitiesOpen={false} onActivities={() => {}} /></>;
+    onOpenLayout={calls.onOpenLayout} onExport={calls.onExport} onClose={() => {}} everyday={null} activitiesOpen={false} onActivities={() => {}} inUseOpen={false} onInUse={() => {}} /></>;
 }
 const panel = () => screen.getByRole('complementary', { name: 'Arm assist standard' });
 const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });

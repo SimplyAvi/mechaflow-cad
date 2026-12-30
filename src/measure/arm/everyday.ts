@@ -274,6 +274,15 @@ export function everydayPose(prep: Prepared, activity: Activity, share: number):
   return poseOf(prep, activity, share, activityBody(prep.input.wearer.posed.body, activity, share, prep.side, prep.shoulderAt).posed);
 }
 
+/** The person standing at rest with the worn arm at `arm`, and the other arm at `free` or hanging as it does at rest, and
+ * the device on them: the arm in use, as it lifts, is held and lowers. */
+export function standingPose(prep: Prepared, arm: ArmPose, free?: ArmPose): EverydayPose {
+  const rest = prep.activities.find(activity => activity.id === 'rest') ?? prep.activities[0]!, frame = frameAt(rest, 0);
+  const other: BodySide = prep.side === 'left' ? 'right' : 'left';
+  const joints: JointPose = { arms: { [prep.side]: arm, [other]: free ?? frame.free } as JointPose['arms'], legs: frame.legs };
+  return poseOf(prep, rest, 0, poseAtJoints(prep.input.wearer.posed.body, joints, { shoulder: { side: prep.side, at: prep.shoulderAt } }));
+}
+
 /* ---- The checks ---- */
 
 export type EverydayCheckId =

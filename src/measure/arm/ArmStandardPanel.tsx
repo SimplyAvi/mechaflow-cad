@@ -45,6 +45,10 @@ interface Props {
   /** Whether the activities are being played in the view, and the way to open them there. */
   activitiesOpen: boolean;
   onActivities: () => void;
+  /** Whether the arm assist is being used in the view, its faults made to happen, stopped and repaired, and the way to
+   * open that there. */
+  inUseOpen: boolean;
+  onInUse: () => void;
   onClose: () => void;
 }
 
@@ -201,16 +205,19 @@ function Hand({ document, units, locked, onHandEnd, onSettings, onEndField }: Wo
   </>;
 }
 
-function Everyday({ everyday, activitiesOpen, onActivities }: WorkProps) {
+function Everyday({ everyday, activitiesOpen, onActivities, inUseOpen, onInUse }: WorkProps) {
   const ready = everyday?.status === 'ready';
   const stops = ready ? everyday.everyday.readings.filter(reading => reading.stop) : [];
   return <>
     <div className="standard-actions">
-      <button type="button" className={activitiesOpen ? undefined : 'is-primary'} disabled={!ready || activitiesOpen} onClick={onActivities}>Play the activities</button>
+      <button type="button" className={activitiesOpen || inUseOpen ? undefined : 'is-primary'} disabled={!ready || activitiesOpen} onClick={onActivities}>Play the activities</button>
+      <button type="button" disabled={!ready || inUseOpen} onClick={onInUse}>Try it in use</button>
     </div>
     <p className="measure-note">{activitiesOpen
       ? 'The activities play in the view: pick one to see the person wearing the arm assist go through it, the part nearest the skin marked.'
-      : 'Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs. Play them to see where a check fails.'}</p>
+      : inUseOpen
+        ? 'The arm assist is in use in the view: make a fault happen, look as the wearer and as a helper, stop it, repair it and look over its use.'
+        : 'Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs. Play them to see where a check fails. Try it in use to make a fault happen, stop the arm and repair it.'}</p>
     {ready && stops.length > 0 && <div className="standard-stops" role="group" aria-label="Reaches stopped short">
       <p className="measure-note">The person stops these reaches where the hand, or what is worn on the forearm or the hand, first meets the body, short of the angles the studies give:</p>
       <ul>{stops.map(reading => <li key={reading.activity.id}><strong>{reading.activity.label}.</strong> {stopWords(reading.stop!)}</li>)}</ul>
