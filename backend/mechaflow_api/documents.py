@@ -2334,10 +2334,6 @@ BodyRegion = Literal[
     "head-neck", "shoulder", "upper-arm", "elbow", "forearm", "wrist", "hand", "trunk", "hip", "thigh", "knee", "lower-leg", "foot",
 ]
 _BODY_REGIONS: tuple[str, ...] = get_args(BodyRegion)
-# The body regions there is one of: every other has a left and a right.
-_UNPAIRED_REGIONS = ("head-neck", "trunk")
-
-
 # The regions that are an arm and those that are a leg: each group takes its own side.
 _ARM_REGIONS = ("shoulder", "upper-arm", "elbow", "forearm", "wrist", "hand")
 _LEG_REGIONS = ("hip", "thigh", "knee", "lower-leg", "foot")
@@ -2834,6 +2830,8 @@ def _upgrade_person(person: Any) -> None:
     person["arms"] = side if any(region in _ARM_REGIONS for region in regions) else None
     person["legs"] = side if any(region in _LEG_REGIONS for region in regions) else None
     ordered = {key: person[key] for key in ("regions", "arms", "legs", "heightMm") if key in person}
+    # Any other key stays after those four, so both readers refuse the same malformed person.
+    ordered.update({key: value for key, value in person.items() if key not in ordered})
     person.clear()
     person.update(ordered)
 

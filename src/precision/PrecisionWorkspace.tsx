@@ -1144,8 +1144,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     askNext();
   };
   /* The sample is kept per design for the first arm measured, and the second arm's is read from its own reference's notes. */
-  const onSecondArm = activeDocument?.kind === 'assembly' && workArm !== null && armSlot(activeDocument, workArm) === 'other';
-  const sampledArm = onSecondArm ? sampleOf(measure.reference)?.id : activeDocument && sampled.get(activeDocument.id);
+  /* A design for both arms reads each arm's sample from that arm's own reference, since taking one arm's readings off can make the other the main one. */
+  const sampledArm = armSides(person).length > 1 ? sampleOf(measure.reference)?.id : activeDocument && sampled.get(activeDocument.id);
   const [armStartId, setArmStartId] = useState<string | null>(null);
   const beginArmStandard = useEffectEvent(() => { setArmStartId(null); openArmStandard(); });
   useEffect(() => {

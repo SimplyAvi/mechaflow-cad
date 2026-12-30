@@ -91,6 +91,10 @@ describe('a design for both arms', () => {
     const first = withoutReferenceFor(both(), 'left');
     expect(first.measuredReference?.arm).toBe('right');
     expect(first.otherReference).toBeUndefined();
+    // The first arm keeps its records, in the other slot, and its machine goes with them out of the remaining arm's view.
+    expect(first.metadata.armStandardOther).toEqual(left.metadata.armStandard);
+    expect(first.metadata.armStandard).toBeUndefined();
+    expect(machine(armView(first, 'right'))).toEqual({ points: 0, standIns: 0, cables: 0, instances: 0 });
     expect(referenceFor(first, 'right')?.arm).toBe('right');
     expect(referenceFor(first, 'left')).toBeNull();
   });

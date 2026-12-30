@@ -169,8 +169,8 @@ export function withArmsChosen(assembly: AssemblyDocument, arms: BodySide | null
   });
 }
 
-/** The design with one arm's measurements taken off. Taking the first arm's off a design for both moves the other arm's reference and
- * records into the main slot, so each stays with its own arm. */
+/** The design with one arm's measurements taken off, its records kept. Taking the first arm's off a design for both swaps the slots, so the
+ * other arm's reference and records are the main ones and the first arm's records are in the other slot. */
 export function withoutReferenceFor(assembly: AssemblyDocument, side: Side): AssemblyDocument {
   if (armSlot(assembly, side) === 'other') return withReferenceFor(assembly, side, null);
   const other = assembly.otherReference;
@@ -179,7 +179,11 @@ export function withoutReferenceFor(assembly: AssemblyDocument, side: Side): Ass
     draft.measuredReference = other;
     delete draft.otherReference;
     const moved: Metadata = withoutRecords(assembly.metadata);
-    for (const key of RECORDS) if (assembly.metadata[`${key}Other`] !== undefined) moved[key] = assembly.metadata[`${key}Other`];
+    // The removed arm keeps its records, now in the other slot, so its design code and its drawn machine stay owned by it.
+    for (const key of RECORDS) {
+      if (assembly.metadata[`${key}Other`] !== undefined) moved[key] = assembly.metadata[`${key}Other`];
+      if (assembly.metadata[key] !== undefined) moved[`${key}Other`] = assembly.metadata[key];
+    }
     draft.metadata = moved;
   });
 }
