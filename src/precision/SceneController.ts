@@ -405,7 +405,7 @@ export class SceneController {
     this.scene.add(this.worn.group);
     this.surroundings = new SurroundingsLayer(canvas);
     this.scene.add(this.surroundings.group);
-    this.resizeObserver = new ResizeObserver(this.resize);
+    this.resizeObserver = new ResizeObserver(this.resized);
     this.resizeObserver.observe(canvas);
     this.resize();
   }
@@ -439,6 +439,17 @@ export class SceneController {
     if (aspectChanged && this.fitted) this.refit();
     else resizeCamera(this.camera, width / height);
     this.invalidate();
+  };
+
+  /** Setting the renderer's size clears the canvas, and the browser paints the page after its resize observers run and
+   * before the next animation frame. Drawn only on that frame, the view would show blank each time its size changes, as
+   * when a side panel closes, with only the names left over it. */
+  private resized = () => {
+    this.resize();
+    if (this.disposed) return;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.render();
   };
 
   private invalidate = () => {
