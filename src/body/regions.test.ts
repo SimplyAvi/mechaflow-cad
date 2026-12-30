@@ -22,14 +22,19 @@ describe('the regions of the body', () => {
 
   it('have a left and a right unless there is only one of them', () => {
     expect(REGIONS.filter(region => !isPaired(region.id)).map(region => region.id)).toEqual(['head-neck', 'trunk']);
-    expect(regionsTitle(['forearm'], 'left')).toBe('Left forearm');
-    expect(regionsTitle(['hand'], 'right')).toBe('Right hand and fingers');
-    expect(regionsTitle(['trunk'], null)).toBe('Chest and back');
+    expect(regionsTitle(['forearm'], { arms: 'left', legs: null })).toBe('Left forearm');
+    expect(regionsTitle(['hand'], { arms: 'right', legs: null })).toBe('Right hand and fingers');
+    expect(regionsTitle(['trunk'], { arms: null, legs: null })).toBe('Chest and back');
   });
 
   it('are named together in a list, the side before the first there are two of', () => {
-    expect(regionsTitle(['forearm', 'wrist', 'hand'], 'left')).toBe('Left forearm, wrist and hand and fingers');
-    expect(regionsTitle(['head-neck', 'shoulder'], 'right')).toBe('Head and neck and right shoulder');
+    expect(regionsTitle(['forearm', 'wrist', 'hand'], { arms: 'left', legs: null })).toBe('Left forearm, wrist and hand and fingers');
+    expect(regionsTitle(['head-neck', 'shoulder'], { arms: 'right', legs: null })).toBe('Head and neck and right shoulder');
+  });
+
+  it('say each limb\'s own side, and both where the design is for both', () => {
+    expect(regionsTitle(['forearm', 'hip', 'knee'], { arms: 'left', legs: 'right' })).toBe('Left forearm, right hip and knee');
+    expect(regionsTitle(['shoulder', 'elbow', 'trunk', 'hip'], { arms: 'both', legs: 'both' })).toBe('Both-side shoulder, elbow, chest and back and both-side hip');
   });
 
   it('give each length once when several are sized together', () => {
@@ -73,12 +78,13 @@ describe('the checks of a region', () => {
 });
 
 describe('a person in a design', () => {
-  it('has a side only where there are two of a region, and a standing height', () => {
-    expect(personBrief(['forearm'], 'left')).toEqual({ regions: ['forearm'], side: 'left', heightMm: 1750 });
-    expect(personBrief(['forearm'], null).side).toBe('right');
-    expect(personBrief(['trunk'], 'left')).toEqual({ regions: ['trunk'], side: null, heightMm: 1750 });
-    expect(personBrief(['trunk', 'shoulder'], 'left').side).toBe('left');
-    expect(personBrief(['knee'], 'right', 1600).heightMm).toBe(1600);
+  it('has a side for the arms where an arm region is picked, one for the legs where a leg region is, and a standing height', () => {
+    expect(personBrief(['forearm'], 'left')).toEqual({ regions: ['forearm'], arms: 'left', legs: null, heightMm: 1750 });
+    expect(personBrief(['forearm'], null).arms).toBe('right');
+    expect(personBrief(['trunk'], 'left')).toEqual({ regions: ['trunk'], arms: null, legs: null, heightMm: 1750 });
+    expect(personBrief(['trunk', 'shoulder'], 'left').arms).toBe('left');
+    expect(personBrief(['knee'], 'right', 1600)).toEqual({ regions: ['knee'], arms: null, legs: 'right', heightMm: 1600 });
+    expect(personBrief(['hand', 'hip'], { arms: 'both', legs: 'left' })).toEqual({ regions: ['hand', 'hip'], arms: 'both', legs: 'left', heightMm: 1750 });
   });
 
   it('keeps the regions each once, from the head down, whatever order they were picked in', () => {
@@ -90,10 +96,11 @@ describe('a person in a design', () => {
     const named = withPerson(newAssembly('Assembly'), person, personTitle(person));
     expect(named).toMatchObject({ name: 'Left wrist', person });
     expect('person' in withPerson(named, null)).toBe(false);
-    expect(() => withPerson(newAssembly('A'), { regions: ['trunk'], side: 'left', heightMm: 1750 })).toThrow();
-    expect(() => withPerson(newAssembly('A'), { regions: ['hand', 'trunk'], side: null, heightMm: 1750 })).toThrow();
-    expect(() => withPerson(newAssembly('A'), { regions: ['hand', 'forearm'], side: 'left', heightMm: 1750 })).toThrow();
-    expect(() => withPerson(newAssembly('A'), { regions: [], side: null, heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: ['trunk'], arms: 'left', legs: null, heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: ['hand', 'trunk'], arms: null, legs: null, heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: ['hand', 'forearm'], arms: 'left', legs: null, heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: ['hip'], arms: null, legs: null, heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: [], arms: null, legs: null, heightMm: 1750 })).toThrow();
   });
 
   it('says how it is sized', () => {

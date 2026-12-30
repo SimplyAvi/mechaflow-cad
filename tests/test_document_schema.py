@@ -1009,7 +1009,7 @@ def test_an_earlier_file_with_a_load_set_for_lifting_keeps_it_and_takes_the_curr
     assert opened["document"]["liftLoadKg"] == 9.0718474
 
 
-@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47", "2.48", "2.49", "2.50", "2.51", "2.52"])
+@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47", "2.48", "2.49", "2.50", "2.51", "2.52", "2.53", "2.54"])
 def test_an_earlier_layout_opens_unchanged_as_the_current_version(version: str) -> None:
     """2.52 adds only the assembly's optional lifting load, so a 2.51 file changes its number alone."""
     saved = load("laid-out.mfassembly.json")
@@ -1039,14 +1039,51 @@ def test_a_design_for_a_person_round_trips_and_the_head_and_trunk_have_no_side()
     saved = load("personed.mfassembly.json")
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
-    assert saved["document"]["person"] == {"regions": ["forearm", "wrist", "hand"], "side": "left", "heightMm": 1750}
+    assert saved["document"]["person"] == {"regions": ["forearm", "wrist", "hand"], "arms": "left", "legs": None, "heightMm": 1750}
     for regions in (["head-neck"], ["trunk"], ["head-neck", "trunk"]):
-        alone = patched(saved, {"/document/person/regions": regions, "/document/person/side": None})
+        alone = patched(saved, {"/document/person/regions": regions, "/document/person/arms": None})
         schema_validator().validate(alone)
-        assert dump_document(read_document(alone))["document"]["person"] == {"regions": regions, "side": None, "heightMm": 1750}
-    # A side is kept for every region when any of them is one there are two of.
+        assert dump_document(read_document(alone))["document"]["person"] == {"regions": regions, "arms": None, "legs": None, "heightMm": 1750}
+    # The arms' side is kept for the arm regions beside the trunk.
     mixed = patched(saved, {"/document/person/regions": ["shoulder", "trunk"]})
-    assert dump_document(read_document(mixed))["document"]["person"]["side"] == "left"
+    assert dump_document(read_document(mixed))["document"]["person"]["arms"] == "left"
+
+
+def test_one_design_holds_both_arms_both_legs_or_the_whole_body() -> None:
+    saved = load("personed.mfassembly.json")
+    for arms, legs, regions in (
+        ("both", None, ["shoulder", "elbow", "hand"]),
+        (None, "both", ["hip", "thigh", "knee"]),
+        ("both", "both", ["shoulder", "hand", "trunk", "hip", "knee"]),
+        ("left", "right", ["forearm", "hip"]),
+    ):
+        design = patched(saved, {"/document/person/regions": regions, "/document/person/arms": arms, "/document/person/legs": legs})
+        schema_validator().validate(design)
+        assert dump_document(read_document(design))["document"]["person"] == {"regions": regions, "arms": arms, "legs": legs, "heightMm": 1750}
+
+
+@pytest.mark.parametrize("name, arms, legs", [
+    ("v253-personed.mfassembly.json", "left", None),
+    ("v253-arm-designed.mfassembly.json", "left", None),
+    ("v253-hand-designed.mfassembly.json", "right", None),
+    ("v253-hips-designed.mfassembly.json", None, "right"),
+    ("v253-whole-body.mfassembly.json", "left", "left"),
+    ("v253-trunk-only.mfassembly.json", None, None),
+    ("v254-personed.mfassembly.json", "left", None),
+])
+def test_a_2_53_or_2_54_design_opens_with_its_one_side_given_to_the_arms_and_legs_it_has(name: str, arms: str | None, legs: str | None) -> None:
+    """Expected sides are typed from the saved designs: the 2.53 and 2.54 person had one side for every region there are two of."""
+    saved = load(name)
+    assert saved["schema_version"] in ("2.53", "2.54") and "side" in saved["document"]["person"]
+    opened = dump_document(read_document(saved))
+    schema_validator().validate(opened)
+    person = opened["document"]["person"]
+    assert (person["arms"], person["legs"], "side" in person) == (arms, legs, False)
+    assert person["regions"] == saved["document"]["person"]["regions"] and person["heightMm"] == saved["document"]["person"]["heightMm"]
+    # Nothing else of the design changes: it opens as the current version and reads back as itself.
+    rest = lambda file: {**file, "document": {key: value for key, value in file["document"].items() if key != "person"}}
+    assert rest(opened) == {**rest(saved), "schema_version": DOCUMENT_SCHEMA_VERSION}
+    assert dump_document(read_document(opened)) == opened
 
 
 @pytest.mark.parametrize("case", load("invalid-person-cases.json"), ids=lambda case: case["name"])

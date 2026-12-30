@@ -4,7 +4,7 @@
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
 /** Oldest first: an upgrade step applies to every version before the one that made it unnecessary. */
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9', '2.10', '2.11', '2.12', '2.13', '2.14', '2.15', '2.16', '2.17', '2.18', '2.19', '2.20', '2.21', '2.22', '2.23', '2.24', '2.25', '2.26', '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52', '2.53'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9', '2.10', '2.11', '2.12', '2.13', '2.14', '2.15', '2.16', '2.17', '2.18', '2.19', '2.20', '2.21', '2.22', '2.23', '2.24', '2.25', '2.26', '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52', '2.53', '2.54'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -68,6 +68,14 @@ function tagNodes(value: Json): Json {
   return { ...value, nodes: each(value.nodes, tagged), proposals: each(value.proposals, item => isRecord(item) ? { ...item, changes: each(item.changes, change) } : item) };
 }
 
+const ARM_REGIONS = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'wrist', 'hand'], LEG_REGIONS = ['hip', 'thigh', 'knee', 'lower-leg', 'foot'];
+/** Before 2.55 a person had one side for every region there are two of; it becomes the side of the arms and of the legs, each only where the design has such a region. */
+function person(value: unknown): unknown {
+  if (!isRecord(value) || !('side' in value)) return value;
+  const { side, regions, ...rest } = value, picked = Array.isArray(regions) ? regions : [];
+  return { regions, arms: picked.some(id => ARM_REGIONS.includes(id as string)) ? side : null, legs: picked.some(id => LEG_REGIONS.includes(id as string)) ? side : null, ...rest };
+}
+
 function document(value: unknown, version: unknown): unknown {
   if (!isRecord(value)) return value;
   // Since 2.4 nothing has been added but optional fields, feature kinds and new assembly records.
@@ -77,7 +85,8 @@ function document(value: unknown, version: unknown): unknown {
   const assembly: Json = { ...(before(version, '2.7') ? { nodes: [] } : {}), nets: [], routes: [], ...filled,
     mates: before(version, '2.8') ? each(filled.mates, mate) : filled.mates,
     proposals: before(version, '2.8') ? each(filled.proposals, proposal) : filled.proposals };
-  return before(version, '2.26') ? tagNodes(assembly) : assembly;
+  const tagged = before(version, '2.26') ? tagNodes(assembly) : assembly;
+  return before(version, '2.55') && 'person' in tagged ? { ...tagged, person: person(tagged.person) } : tagged;
 }
 
 /** Faces had no defined names before 2.6, and extrusion caps were written as `start-cap`

@@ -17,7 +17,7 @@ There are thirteen parts to pick: head and neck, shoulder, upper arm, elbow, for
 - **The hip with the thigh, knee or lower leg** also offer **Try a simulated wearer** under the standing height: the simulated wearer nearest that height wears the passive suit on the [lifelike simulated body](lifelike-body.md) and the [hip assist standard](hips-assist-standard.md) opens.
 - **Every other part** is sized from the standard proportions at a standing height, 175 cm unless changed (50 to 250 cm). Each length is listed once however many parts share it (the forearm and wrist list the forearm, elbow to wrist, and the hand, wrist to fingertip). The sizes are lengths only: how round a part is has to be taken by hand, and the screen says so. The height can be changed later in the panel, and Undo takes it back.
 
-One side is asked for the whole design when any part picked comes in pairs; the head and neck and the chest and back alone do not ask.
+A side is asked for the arms and a side for the legs, each **Left**, **Right** or **Both**, whenever a part of that limb is picked (**Which arms?** and **Which legs?**, radios as the measure page's **Which arm**); the head and neck and the chest and back alone do not ask. So one design can hold one arm, two arms, one leg, two legs or the whole body. A click on the figure picks a part on the side clicked, and a click on the other side of a limb already picked adds that side, so the limb is for both; the design is then named "Both-side forearm", "Left forearm, right hip and knee" and so on. With both arms the arm assist standard and the hand assist standard have a **Which arm** choice and are run once for each arm on its own sizes, with a simulated arm taken for each. The hip assist suit is worn on both legs whichever side is named.
 
 ## What a design for the forearm, wrist or hand leaves out
 
@@ -25,7 +25,7 @@ A design for the forearm, wrist or hand shows the simulated body and what it wea
 
 ## What the design keeps
 
-An assembly keeps `person` (`regions`, `side`, `heightMm`) as described under [Person](document-schema.md#person). It is saved with the design, round-trips through export and import, and is absent from every design started under standard robotics.
+An assembly keeps `person` (`regions`, `arms`, `legs`, `heightMm`) as described under [Person](document-schema.md#person). It is saved with the design, round-trips through export and import, and is absent from every design started under standard robotics.
 
 The **For a person** panel, opened from the chip in the view, shows the figure with every part picked lit, the sizes from the proportions (once the arm is measured, its sizes are in Measurements and only the other parts are listed), the standing height, the tools that fit and how the Checks are narrowed. Anything placed for the person belongs on this body, so the figure stays beside the design.
 

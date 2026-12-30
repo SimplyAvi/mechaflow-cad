@@ -288,6 +288,10 @@
         "measuredReference": {
           "$ref": "#/$defs/MeasuredReference",
           "default": null
+        },
+        "otherReference": {
+          "$ref": "#/$defs/MeasuredReference",
+          "default": null
         }
       },
       "required": [
@@ -6743,7 +6747,7 @@
     },
     "PersonBrief": {
       "additionalProperties": false,
-      "description": "The person a design is for, picked on the body outline: the regions of the body, their side and the standing height.\n\n``regions`` names each region once, from the head down. The standard body proportions are scaled to ``height_mm``.\n``side`` is ``left`` or ``right`` when any region is one there are two of, and null when every one is the head and\nneck or the trunk.",
+      "description": "The person a design is for, picked on the body outline: the regions of the body, the side of the arms, the side of the legs and the standing height.\n\n``regions`` names each region once, from the head down. The standard body proportions are scaled to ``height_mm``.\n``arms`` is ``left``, ``right`` or ``both`` when any region is an arm region, and null otherwise. ``legs`` is the same\nfor the leg regions. The head and neck and the chest and back have no side (2.55; before it one ``side`` served both).",
       "properties": {
         "regions": {
           "items": {
@@ -6770,12 +6774,13 @@
           "type": "array",
           "uniqueItems": true
         },
-        "side": {
+        "arms": {
           "anyOf": [
             {
               "enum": [
                 "left",
-                "right"
+                "right",
+                "both"
               ],
               "type": "string"
             },
@@ -6783,7 +6788,23 @@
               "type": "null"
             }
           ],
-          "title": "Side"
+          "title": "Arms"
+        },
+        "legs": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Legs"
         },
         "heightMm": {
           "maximum": 2500,
@@ -6794,7 +6815,8 @@
       },
       "required": [
         "regions",
-        "side",
+        "arms",
+        "legs",
         "heightMm"
       ],
       "title": "PersonBrief",
@@ -9624,7 +9646,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.54",
+      "const": "2.55",
       "title": "Schema Version",
       "type": "string"
     },

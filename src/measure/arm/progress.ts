@@ -2,6 +2,7 @@
  * standard.ts from what the document holds; this reads those inputs back from the document and keeps what the standard drew
  * into it: the machine in the layout, and a record of how it was drawn so that a later change to the person's sizes, or to the
  * layout by hand, can be told apart. See docs/arm-assist-standard.md. */
+import { armSideOf } from '../../body/sides';
 import { layoutOf } from '../../layout/geometry';
 import { mountOf } from '../../layout/mounts';
 import { canonicalJson, type AssemblyDocument, type MeasuredReference, type PersonBrief } from '../../precision/documents';
@@ -66,18 +67,18 @@ export const layoutDigest = (assembly: AssemblyDocument): string => digest(canon
 /** The cuff the standard makes: the forearm's own settings, open along the palm side where the hand assist's springs ride on
  * its back, its hard shell on the outer side and soft straps round the rest, ending clear of the elbow. */
 const cuffOf = (reference: MeasuredReference, person: PersonBrief): CuffSettings =>
-  clearOfElbow(forearmShelled(startingSettings(reference), person.side ?? 'left'), reference, person.heightMm);
+  clearOfElbow(forearmShelled(startingSettings(reference), armSideOf(person) ?? 'left'), reference, person.heightMm);
 
 /** What the machine is drawn from: the readings, the forearm's and the hand's lengths, the person's height and the safety factor.
  * The cuffs follow from the readings, and the hand end and the hand's breadth change nothing the drawing reads, so changing
  * either does not make the drawing out of date. */
 const machineKey = (inputs: Pick<ArmInputs, 'reference' | 'person' | 'safetyFactor'>): string => digest(canonicalJson({
   readings: drawableReadings(inputs.reference.readings).map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
-  handLengthMm: inputs.reference.hand?.lengthMm ?? null, forearmLengthMm: inputs.reference.forearmLengthMm ?? null, side: inputs.person.side, heightMm: inputs.person.heightMm, safetyFactor: inputs.safetyFactor,
+  handLengthMm: inputs.reference.hand?.lengthMm ?? null, forearmLengthMm: inputs.reference.forearmLengthMm ?? null, side: armSideOf(inputs.person), heightMm: inputs.person.heightMm, safetyFactor: inputs.safetyFactor,
 }));
 
 /** The points of a drawn machine that the standard reads back; a drawing missing any is no longer the machine it drew. */
-const pointIds = (ids: MachineIds): string[] => [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.shoulderDrum, ids.elbowDrum, ids.guide, ids.hinge,
+export const pointIds = (ids: MachineIds): string[] => [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.shoulderDrum, ids.elbowDrum, ids.guide, ids.hinge,
   ...[ids.sheathStop, ids.sectorEnd, ids.elbowEnd].filter((id): id is string => Boolean(id))];
 /** Whether the machine the standard drew has lost a point of its layout since. */
 const lostPoint = (assembly: AssemblyDocument): boolean => { const made = savedOf(assembly).made; return Boolean(made) && !pointIds(made!.ids).every(id => hasPoint(assembly, id)); };

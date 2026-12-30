@@ -1,0 +1,91 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.53",
+  "document": {
+    "kind": "assembly",
+    "id": "d22dd2a3-99b3-453b-ab83-63177eb2fb16",
+    "revision": 1,
+    "versionId": "ab08de5d-0fd4-463e-a139-747207242acd",
+    "name": "Right hand assist",
+    "units": "mm",
+    "metadata": {},
+    "parts": [],
+    "instances": [],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": [],
+    "person": {
+      "regions": [
+        "forearm",
+        "wrist",
+        "hand"
+      ],
+      "side": "right",
+      "heightMm": 1750
+    },
+    "measuredReference": {
+      "id": "simulated-arm-02",
+      "kind": "forearm",
+      "arm": "right",
+      "readings": [
+        {
+          "id": "arm-02-0",
+          "distanceMm": 15,
+          "circumferenceMm": 165,
+          "widthMm": 62,
+          "method": "calipers"
+        },
+        {
+          "id": "arm-02-1",
+          "distanceMm": 60,
+          "circumferenceMm": 191,
+          "widthMm": 70,
+          "method": "calipers"
+        },
+        {
+          "id": "arm-02-2",
+          "distanceMm": 105,
+          "circumferenceMm": 227,
+          "widthMm": 82,
+          "method": "calipers"
+        },
+        {
+          "id": "arm-02-3",
+          "distanceMm": 150,
+          "circumferenceMm": 257,
+          "widthMm": 92,
+          "method": "calipers"
+        },
+        {
+          "id": "arm-02-4",
+          "distanceMm": 195,
+          "circumferenceMm": 275,
+          "widthMm": 96,
+          "method": "calipers"
+        }
+      ],
+      "points": [
+        {
+          "id": "arm-02-point-0",
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "posture": "Palm down, relaxed",
+      "takenOn": "2026-01-01",
+      "notes": "Sample arm 02: Man’s right arm, very short, very slim. A simulated arm, not a real person: its photos are drawn by computer from published body sizes.",
+      "hand": {
+        "lengthMm": 177,
+        "breadthMm": 81
+      },
+      "forearmLengthMm": 244
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}

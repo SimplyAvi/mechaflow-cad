@@ -2,8 +2,10 @@
  * taken. Nothing is made until the second step is answered. See docs/body-outline.md. */
 import { useEffect, useId, useRef, useState } from 'react';
 import { BodyOutline } from './BodyOutline';
+import { SideChoose } from './SideChoose';
 import { personBrief } from './person';
-import { inBodyOrder, isPaired, leadsToArmStandard, leadsToHandStandard, leadsToHipsStandard, measuresFromPhotos, REGIONS, regionOf, regionsNoun, regionsTitle, sizesOf, type BodyRegionId } from './regions';
+import { ARM_REGIONS, LEG_REGIONS, hasArms, hasLegs, sidesOf, type Side, type SideChoice } from './sides';
+import { inBodyOrder, leadsToArmStandard, leadsToHandStandard, leadsToHipsStandard, measuresFromPhotos, REGIONS, regionOf, regionsNoun, regionsTitle, sizesOf, type BodyRegionId } from './regions';
 import { DEFAULT_HEIGHT_MM, HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import { SAMPLE_ARMS } from '../measure/sample/arms';
@@ -23,7 +25,10 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
   const [chosen, setChosen] = useState<BodyRegionId[]>([]);
   const [sizing, setSizing] = useState(false);
   const [active, setActive] = useState<BodyRegionId | null>(null);
-  const [side, setSide] = useState<'left' | 'right'>('right');
+  // null until a click on the figure or a radio names it, so a part picked from the list is not taken as a chosen side.
+  const [armsAsked, setArms] = useState<SideChoice | null>(null);
+  const [legsAsked, setLegs] = useState<SideChoice | null>(null);
+  const arms = armsAsked ?? 'right', legs = legsAsked ?? 'right';
   const [height, setHeight] = useState(centimetres(DEFAULT_HEIGHT_MM));
   const root = useRef<HTMLDivElement>(null);
   const wasSizing = useRef(false);
@@ -35,11 +40,20 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
     wasSizing.current = sizing;
   }, [sizing]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of step moves the focus.
 
-  const sided = chosen.some(isPaired);
-  const toggle = (region: BodyRegionId, from: 'left' | 'right' | null) => {
-    const switchingSide = from !== null && isPaired(region) && from !== side;
-    if (from) setSide(from);
-    setChosen(current => current.includes(region) && !switchingSide ? current.filter(item => item !== region) : inBodyOrder([...current, region]));
+  const armsPicked = hasArms(chosen), legsPicked = hasLegs(chosen);
+  const sides = { arms: armsPicked ? arms : null, legs: legsPicked ? legs : null };
+  /** A click on the figure picks or drops a region, on the side of the figure it was on: the first of a limb picked sets its side, and
+   * a click on the other side of a limb already picked adds that side, so the limb is for both. */
+  const toggle = (region: BodyRegionId, from: Side | null) => {
+    const group = ARM_REGIONS.includes(region) ? 'arms' : LEG_REGIONS.includes(region) ? 'legs' : null;
+    const held = group === 'arms' ? armsAsked : group === 'legs' ? legsAsked : null, set = group === 'arms' ? setArms : setLegs;
+    const first = group !== null && !chosen.some(id => (group === 'arms' ? ARM_REGIONS : LEG_REGIONS).includes(id));
+    const other = group !== null && from !== null && held !== null && !sidesOf(held).includes(from);
+    if (group && from) {
+      if (first || held === null) set(from);
+      else if (other) set('both');
+    }
+    setChosen(current => current.includes(region) && !(other || (group !== null && from !== null && held === null)) ? current.filter(item => item !== region) : inBodyOrder([...current, region]));
   };
   const wrapped = chosen.length === WRAP.length && WRAP.every(region => chosen.includes(region));
 
@@ -50,18 +64,13 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
     const [lowest, highest] = HEIGHT_RANGE_MM.map(mm => mm / 10);
     const heightMm = Number(height) * 10;
     const heightOk = Number.isFinite(heightMm) && heightMm >= HEIGHT_RANGE_MM[0] && heightMm <= HEIGHT_RANGE_MM[1];
-    const person = () => personBrief(chosen, side, heightOk ? heightMm : DEFAULT_HEIGHT_MM);
+    const person = () => personBrief(chosen, sides, heightOk ? heightMm : DEFAULT_HEIGHT_MM);
     return <div ref={root} className="start start-person start-sizing" role="group" aria-labelledby={`${id}-region`}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSizing(false); } }}>
-      <h3 id={`${id}-region`}>{regionsTitle(chosen, sided ? side : null)}</h3>
+      <h3 id={`${id}-region`}>{regionsTitle(chosen, sides)}</h3>
       {only && <p className="start-note">{only.hint}</p>}
-      {sided && <fieldset className="person-side">
-        <legend>Which side?</legend>
-        {(['left', 'right'] as const).map(value => <label key={value}>
-          <input type="radio" name={`${id}-side`} value={value} checked={side === value} onChange={() => setSide(value)} />
-          {value === 'left' ? 'Left' : 'Right'}
-        </label>)}
-      </fieldset>}
+      {armsPicked && <SideChoose id={`${id}-arms`} legend="Which arms?" value={arms} onChange={setArms} />}
+      {legsPicked && <SideChoose id={`${id}-legs`} legend="Which legs?" value={legs} onChange={setLegs} />}
       {photos ? <>
         <p className="person-how" id={`${id}-how`}>How should we get their size?</p>
         <ul className="start-choices person-choices" aria-labelledby={`${id}-how`}>
@@ -71,7 +80,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
           </button></li>
           <li><button type="button" className="start-choice" onClick={() => onStart(person(), 'sample')}>
             <span className="start-title">Try a simulated arm</span>
-            <span className="start-hint">{SAMPLE_ARMS.filter(arm => arm.side === side).length} simulated {side} forearms, no photos needed.</span>
+            <span className="start-hint">{arms === 'both' ? 'A simulated left forearm and a simulated right forearm, one for each arm, no photos needed.' : `${SAMPLE_ARMS.filter(arm => arm.side === arms).length} simulated ${arms} forearms, no photos needed.`}</span>
           </button></li>
         </ul>
         {leadsToArmStandard(chosen) && <p className="start-note">Then the arm assist standard takes it, in nine steps, from their sizes to a lift rating, a motor check and the parts of a cable-tension arm.</p>}
@@ -102,7 +111,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
       <h3 id={`${id}-pick`}>Which parts of the body is it for?</h3>
     </div>
     <div className="person-pick">
-      <BodyOutline selected={chosen} side={sided ? side : null} active={active} onHover={setActive} onPick={toggle} />
+      <BodyOutline selected={chosen} sides={sides} active={active} onHover={setActive} onPick={toggle} />
       <div className="person-side-by">
       <button type="button" className="person-wrap" aria-pressed={wrapped} onClick={() => setChosen([...WRAP])}>
         <span className="start-title">Forearm, wrist and fingers</span>
@@ -119,7 +128,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
         </li>)}
       </ul>
       <p className="person-aim" aria-hidden="true">{active ? <><strong>{regionOf(active).label}.</strong> {regionOf(active).hint}</>
-        : chosen.length ? <><strong>{regionsTitle(chosen, sided ? side : null)}.</strong> Pick more, or continue.</> : 'Pick the parts of the body to design for, on the figure or from the list.'}</p>
+        : chosen.length ? <><strong>{regionsTitle(chosen, sides)}.</strong> Pick more, or continue.</> : 'Pick the parts of the body to design for, on the figure or from the list.'}</p>
       <button type="button" className="person-go" disabled={!chosen.length} onClick={() => setSizing(true)}>Continue</button>
       </div>
     </div>

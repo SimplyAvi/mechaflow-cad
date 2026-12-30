@@ -32,6 +32,13 @@ import invalidWristCases from '../../tests/fixtures/documents/invalid-wrist-case
 import wound from '../../tests/fixtures/documents/wound.mfassembly.json';
 import wristed from '../../tests/fixtures/documents/wristed.mfassembly.json';
 import personed from '../../tests/fixtures/documents/personed.mfassembly.json';
+import v254Personed from '../../tests/fixtures/documents/v254-personed.mfassembly.json';
+import v253Arm from '../../tests/fixtures/documents/v253-arm-designed.mfassembly.json';
+import v253Hand from '../../tests/fixtures/documents/v253-hand-designed.mfassembly.json';
+import v253Hips from '../../tests/fixtures/documents/v253-hips-designed.mfassembly.json';
+import v253Personed from '../../tests/fixtures/documents/v253-personed.mfassembly.json';
+import v253Trunk from '../../tests/fixtures/documents/v253-trunk-only.mfassembly.json';
+import v253Whole from '../../tests/fixtures/documents/v253-whole-body.mfassembly.json';
 import invalidPersonCases from '../../tests/fixtures/documents/invalid-person-cases.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
@@ -245,12 +252,46 @@ describe('documents shared with the backend', () => {
   it('round trips an assembly designed for a person, whose head and trunk have no side', () => {
     expect(saveDocument(openDocument(personed).document)).toEqual(personed);
     for (const regions of [['head-neck'], ['trunk'], ['head-neck', 'trunk']]) {
-      const alone = patched(personed, { '/document/person/regions': regions, '/document/person/side': null });
+      const alone = patched(personed, { '/document/person/regions': regions, '/document/person/arms': null });
       expect(saveDocument(openDocument(alone).document)).toEqual(alone);
     }
     // A side is kept for every region when any of them is one there are two of.
     const mixed = patched(personed, { '/document/person/regions': ['shoulder', 'trunk'] });
     expect(saveDocument(openDocument(mixed).document)).toEqual(mixed);
+  });
+
+  it('holds one design for both arms, both legs or the whole body', () => {
+    for (const [regions, arms, legs] of [
+      [['shoulder', 'elbow', 'hand'], 'both', null], [['hip', 'thigh', 'knee'], null, 'both'],
+      [['shoulder', 'hand', 'trunk', 'hip', 'knee'], 'both', 'both'], [['forearm', 'hip'], 'left', 'right'],
+    ] as const) {
+      const design = patched(personed, { '/document/person/regions': regions, '/document/person/arms': arms, '/document/person/legs': legs });
+      expect(openDocument(design).document).toMatchObject({ person: { regions, arms, legs, heightMm: 1750 } });
+      expect(saveDocument(openDocument(design).document)).toEqual(design);
+    }
+  });
+
+  // Each design below was saved by 2.53 or 2.54, which kept one side for every region there are two of. The sides expected are typed from the files.
+  it.each([
+    ['a hand and forearm design', v253Personed, 'left', null],
+    ['an arm assist design with its machine drawn', v253Arm, 'left', null],
+    ['a hand assist design on a simulated arm', v253Hand, 'right', null],
+    ['a hip assist design', v253Hips, null, 'right'],
+    ['a whole-body design', v253Whole, 'left', 'left'],
+    ['a design for the head and the chest', v253Trunk, null, null],
+    ['a hand and forearm design saved at 2.54', v254Personed, 'left', null],
+  ] as const)('opens %s saved before the sides were split, and saves it back with nothing lost', (_name, saved, arms, legs) => {
+    expect(['2.53', '2.54']).toContain(saved.schema_version);
+    const opened = openDocument(saved);
+    if (opened.document.kind !== 'assembly') throw new Error('expected an assembly');
+    const { side: _side, ...kept } = saved.document.person as { regions: string[]; side: string | null; heightMm: number };
+    expect(opened.document).toMatchObject({ person: { ...kept, arms, legs } });
+    expect('side' in opened.document.person!).toBe(false);
+    const { person: _before, ...restBefore } = saved.document;
+    const { person: _after, ...restAfter } = opened.document;
+    expect(restAfter).toEqual(restBefore);
+    expect(opened.schema_version).toBe(DOCUMENT_SCHEMA_VERSION);
+    expect(saveDocument(opened.document, opened)).toEqual(opened);
   });
 
   it.each(invalidPersonCases)('rejects $name', ({ set }) => {

@@ -14,6 +14,10 @@ It is a design draft, not a medical device. A clinician must check fit, skin and
 
 **Hand standard** in the Body group of the Assembly tab, and **Open the hand assist standard** in the person panel, open it again. Both are there only for a design whose parts of the body include the hand and fingers or the wrist.
 
+## Both arms
+
+A design for both arms has a **Which arm** choice in the hand standard's panel: each arm keeps its own hand assist settings and record (`handAssistSettings`, and `handAssistSettingsOther` for the second arm measured), as [the arm assist standard](arm-assist-standard.md#both-arms) keeps its own.
+
 ## The steps
 
 The panel shows the seven steps as a line of dots: done, to do next, not yet, needs an update, passes or fails. Each step opens on what it is for, then its one action, then **Decided** (each figure in the units on screen) and **Why**. The steps go in order: a piece waits for the one it hangs from. The line at the panel's foot says how far an export has got and, while the cup grab is open, whether it is playing, paused, waiting at its start or at its end.

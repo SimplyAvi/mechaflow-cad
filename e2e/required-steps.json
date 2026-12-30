@@ -257,7 +257,12 @@
     "soap-plant.spill",
     "soap-plant.unknown-plant",
     "soap-plant.warning",
-    "soap-plant.work-permit"
+    "soap-plant.work-permit",
+    "two-arms-body.hips-return",
+    "two-arms-body.whole-body",
+    "two-arms.both",
+    "two-arms.legs-sides",
+    "two-hands.both"
   ],
   "retired": {}
 }

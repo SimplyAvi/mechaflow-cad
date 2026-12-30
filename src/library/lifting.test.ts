@@ -50,14 +50,14 @@ describe('lifting for a person of another height', () => {
   it('works a design’s motor check with the arm of the person it is for, so the arm’s own weight about a joint follows the person’s height', () => {
     const armNm = (heightMm: number | null) => {
       const base = humanArm();
-      const design = heightMm === null ? base : { ...base, person: { regions: ['shoulder', 'elbow', 'forearm'], side: 'left', heightMm } } as AssemblyDocument;
+      const design = heightMm === null ? base : { ...base, person: { regions: ['shoulder', 'elbow', 'forearm'], arms: 'left', legs: null, heightMm } } as AssemblyDocument;
       return jointLoads(design, contextWith(0))[0]!.need!.lift!.armNm;
     };
     expect(Math.abs(armNm(1900) - armNm(1700))).toBeGreaterThan(0.1);
     expect(armNm(1700)).toBeCloseTo(armNm(null), 9);
   });
   it('reads the height from the person the design is for, and 1.7 m where it is for no one', () => {
-    expect(statureOf({ person: { regions: ['shoulder'], side: 'left', heightMm: 1900 } })).toBe(1.9);
+    expect(statureOf({ person: { regions: ['shoulder'], arms: 'left', legs: null, heightMm: 1900 } })).toBe(1.9);
     expect(statureOf({})).toBe(1.7);
   });
 });

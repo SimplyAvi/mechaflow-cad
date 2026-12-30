@@ -344,7 +344,7 @@ async function armAndHips(context: StepContext): Promise<Locator> {
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
   for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) await dialog.getByRole('button', { name: region, exact: true }).click();
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await dialog.getByRole('radio', { name: 'Left' }).check();
+  await dialog.getByRole('group', { name: 'Which arms?' }).getByRole('radio', { name: 'Left' }).check();
   await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
   await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: /^Sample arm 12:/ }).click();
   const arm = page.getByRole('complementary', { name: 'Arm assist standard' });

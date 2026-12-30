@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.54",
+  "schema_version": "2.55",
   "document": {
     "kind": "assembly",
     "id": "for-a-person",
@@ -23,7 +23,8 @@
         "wrist",
         "hand"
       ],
-      "side": "left",
+      "arms": "left",
+      "legs": null,
       "heightMm": 1750
     }
   },

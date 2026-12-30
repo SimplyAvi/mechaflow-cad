@@ -171,3 +171,4 @@
 .precision-app .hand-bar-note { margin: 2px 0 0; color: var(--pw-muted); font-size: 11px; text-align: center; }
 @container (max-width: 890px) { .hand-bar { top: 54px; } }
 @media (max-width: 760px) { .hand-bar { top: 100px; width: calc(100% - 16px); min-width: 0; } }
+.standard-arms { padding: 6px 14px 0; }

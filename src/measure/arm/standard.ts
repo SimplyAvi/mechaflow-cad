@@ -6,6 +6,7 @@
  * standard's own design.
  *
  * Nothing here is random and nothing reads the clock, so the same inputs always give the same design. See docs/arm-assist-standard.md. */
+import { armSideOf } from '../../body/sides';
 import { SEGMENTS, nioshLimitKg, personArm, poundsText, pounds, RATED_BENT_LB, RATED_REACH_LB, NIOSH_FAR_M } from '../../library/lifting';
 import { candidateMass, GEAR_RATIOS, type TorqueNeed } from '../../library/motorTorque';
 import { itemById } from '../../library/catalog';
@@ -153,7 +154,7 @@ const lb = (kg: number) => poundsText(kg);
 const nm = (value: number) => `${round(value, 2)} N·m`;
 const g = (kg: number) => `${Math.round(kg * 1000)} g`;
 const kgText = (kg: number) => `${round(kg, 2)} kg`;
-const sideName = (person: PersonBrief) => person.side === 'left' ? 'Left' : 'Right';
+const sideName = (person: PersonBrief) => armSideOf(person) === 'left' ? 'Left' : 'Right';
 const motorName = (itemId: string) => itemById(itemId)?.name ?? itemId;
 const list = (names: string[]): string => names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(' and ');
 
@@ -323,7 +324,7 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
   const decided = {
     body: bodyStep(inputs, sizes), cuffs: cuffsStep(inputs, forearm, upper, upperRef, upperSet), hand: handStep(inputs, hand),
     motors: motorsStep(machine, ids, loads, sizes, safetyFactor), lift: liftStep(lift), motor: motorStep(loads, ids, advice, safetyFactor),
-    mass: massStep(budget, strengths, target, layout), everyday: everydayStep(person.side ?? 'left'), summary: summaryStep(checks, parts),
+    mass: massStep(budget, strengths, target, layout), everyday: everydayStep(armSideOf(person) ?? 'left'), summary: summaryStep(checks, parts),
   } satisfies Record<StepId, Made>;
   const steps = STEPS.map((info, index): StepDesign => ({ ...info, number: index + 1, ...decided[info.id] }));
   const code = designCode(steps, checks, parts, hand?.code ?? null);

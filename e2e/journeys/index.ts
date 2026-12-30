@@ -8,6 +8,7 @@ import { humanHand } from './human-hand';
 import { plant } from './plant';
 import { robotArm, robotArmCheck, robotArmMake, robotArmWire } from './robot-arm';
 import { soapPlant, soapPlantShift } from './soap-plant';
+import { twoArmsBodyJourney, twoArmsJourney, twoHandsJourney } from './two-arms';
 import { carDrive, carDriveStall, carGuide, carLab, carParts, carService, vehicle } from './vehicle';
 
-export const journeys: Journey[] = [robotArm, robotArmCheck, robotArmWire, robotArmMake, humanHand, vehicle, carLab, carParts, carDrive, carDriveStall, carService, carGuide, forearm, forearmSample, bodyStart, handStandardJourney, handStandardLargeJourney, handStandardRightJourney, armStandardJourney, armStandardLargeJourney, armStandardRightJourney, armEverydayRightJourney, armEverydayUsJourney, armEverydayJourney, armOversightJourney, plant, soapPlant, soapPlantShift, hipsStandardJourney];
+export const journeys: Journey[] = [robotArm, robotArmCheck, robotArmWire, robotArmMake, humanHand, vehicle, carLab, carParts, carDrive, carDriveStall, carService, carGuide, forearm, forearmSample, bodyStart, handStandardJourney, handStandardLargeJourney, handStandardRightJourney, armStandardJourney, armStandardLargeJourney, armStandardRightJourney, armEverydayRightJourney, armEverydayUsJourney, armEverydayJourney, armOversightJourney, plant, soapPlant, soapPlantShift, hipsStandardJourney, twoArmsJourney, twoArmsBodyJourney, twoHandsJourney];

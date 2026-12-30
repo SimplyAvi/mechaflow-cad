@@ -428,6 +428,10 @@ The figures are typed from these publications, each with its source in the code 
 
 The design is worked out only from the measured arm (with its forearm and hand lengths where it holds them), the person's side and standing height, the hand end and its figures, and the safety factor. Nothing is random and nothing reads the clock; no layout or part id goes into the code. The code digests every step's decisions, every check's verdict and how every part is drawn. A failed hand grip check's words go into it with the grip to a tenth of a newton, as they always have, while step 9 shows the grip as it was typed. The checks of step 8 are not in it: they are worked out on the lifelike body in the app. Nor are the day-to-day checks' verdicts or the stated limits; the limits step 8 lists under **Decided** are, as every step's decisions are. The arm drawn into a design is the arm the standard would draw, so drawing it does not change the code; moving it by hand does.
 
+## Both arms
+
+A design for both arms (`person.arms` is `both`) is worked one arm at a time: **Which arm** in the panel picks the arm, and the standard then reads that arm's own measured reference and keeps that arm's own record, so each arm has its own sizes, strength, lift rating and design code. The first arm measured is held in `measuredReference` and `armStandard`, the other in `otherReference` and `armStandardOther` (`src/measure/arm/arms.ts`, which gives the standard the design as one arm sees it and puts its edits back). Both machines are drawn at the person's one shoulder, each in the layout from its own points; the view shows the arm being worked on. The hand assist standard attaches to each chosen arm in the same way, or stands alone. The test rings, forearm cuff and hand assist in Measurements are made for the first arm measured only. A design saved for one arm before `2.55` opens as it was.
+
 ## The simulated arms
 
 | Arm | Hand end | Result |

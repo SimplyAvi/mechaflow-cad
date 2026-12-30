@@ -1,0 +1,33 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.53",
+  "document": {
+    "kind": "assembly",
+    "id": "e7717a73-f40a-4a89-b4e7-156ad2dcbfa8",
+    "revision": 1,
+    "versionId": "6b6114b7-e0e7-4401-9904-9ad55ea3fee9",
+    "name": "Right hip assist",
+    "units": "mm",
+    "metadata": {},
+    "parts": [],
+    "instances": [],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": [],
+    "person": {
+      "regions": [
+        "hip",
+        "thigh",
+        "knee",
+        "lower-leg"
+      ],
+      "side": "right",
+      "heightMm": 1650
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}

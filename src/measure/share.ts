@@ -23,13 +23,17 @@ export function withParts<T extends CadDocument>(document: T, update: (part: Par
   };
 }
 
+/** The references a document keeps: a design for both arms keeps the second arm's beside the first's. */
+export const referencesOf = (document: CadDocument): MeasuredReference[] =>
+  [document.measuredReference, document.kind === 'assembly' ? document.otherReference : undefined].flatMap(reference => reference ?? []);
+
 /** Whether anything was measured or noted: a table with nothing typed in it is not a measured arm. */
 export const isMeasured = (reference: MeasuredReference | undefined): boolean => reference !== undefined
   && (reference.readings.some(reading => reading.distanceMm !== null || reading.circumferenceMm !== null || reading.widthMm !== null)
     || reference.points.length > 0 || (reference.hand !== undefined && (reference.hand.lengthMm !== null || reference.hand.breadthMm !== null)) || Boolean(reference.posture.trim()) || Boolean(reference.notes.trim()));
 
 export const holdsMeasurements = (document: CadDocument): boolean =>
-  [document, ...partsIn(document)].some(item => isMeasured(item.measuredReference));
+  [document, ...partsIn(document)].some(item => referencesOf(item).some(reference => isMeasured(reference)));
 
 /** In the metadata of a copy that went without what makes it worn, so the clinician note goes on showing where it is opened. */
 const WORN_MARK = 'worn';
@@ -58,13 +62,14 @@ export function carryMarks<T extends CadDocument>(document: T, from: CadDocument
 
 /** The document itself without the measured reference, marked as worn when anything was measured. */
 export function unmeasured<T extends CadDocument>(document: T): T {
-  if (!document.measuredReference) return document;
-  const { measuredReference, ...rest } = document;
-  return isMeasured(measuredReference) ? markWorn(rest as T) : rest as T;
+  const references = referencesOf(document);
+  if (!references.length) return document;
+  const { measuredReference: _first, otherReference: _second, ...rest } = document as T & { otherReference?: MeasuredReference };
+  return references.some(reference => isMeasured(reference)) ? markWorn(rest as T) : rest as T;
 }
 
 /** The file without any measured reference; the file itself when it has none. */
 export function withoutMeasurements(file: DocumentFile): DocumentFile {
-  if (![file.document, ...partsIn(file.document)].some(item => item.measuredReference)) return file;
+  if (![file.document, ...partsIn(file.document)].some(item => referencesOf(item).length)) return file;
   return { ...file, document: withParts(unmeasured(file.document), unmeasured) };
 }

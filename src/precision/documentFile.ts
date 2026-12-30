@@ -2,7 +2,7 @@ import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layo
 import { fittingProblem, spiderGrades } from '../library/fittingStandards';
 import { referenceProblem } from '../library/standards';
 import { sealSize } from '../library/seals';
-import { BODY_REGIONS, DOCUMENT_SCHEMA_VERSION, ORIGIN, UNPAIRED_REGIONS, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
+import { ARM_REGIONS, BODY_REGIONS, DOCUMENT_SCHEMA_VERSION, LEG_REGIONS, ORIGIN, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
@@ -322,6 +322,7 @@ function layout({ points, standIns, cables }: Layout): void {
 function assembly(doc: AssemblyDocument): void {
   json(doc.metadata);
   measured(doc.measuredReference);
+  measured(doc.otherReference);
   doc.managedDependencies?.forEach(validateManagedReference);
   const requirementIds = unique(doc.brief?.requirements ?? []);
   unique(doc.referenceLinks ?? []);
@@ -385,9 +386,10 @@ function assembly(doc: AssemblyDocument): void {
     if (!(openAboveRad > closeBelowRad)) fail('The wrist angle that opens the hand is above the one that closes it.');
   }
   if (doc.person) {
-    const { regions, side } = doc.person;
+    const { regions, arms, legs } = doc.person;
     if (regions.some((region, index) => index > 0 && BODY_REGIONS.indexOf(region) <= BODY_REGIONS.indexOf(regions[index - 1]))) fail('The regions of the body are each named once, from the head down.');
-    if ((side === null) !== regions.every(region => UNPAIRED_REGIONS.includes(region))) fail('A design for a person has a side when any of its regions is one there are two of, and only then.');
+    if ((arms === null) !== !regions.some(region => ARM_REGIONS.includes(region))) fail('A design for a person has a side for the arms when any of its regions is an arm region, and only then.');
+    if ((legs === null) !== !regions.some(region => LEG_REGIONS.includes(region))) fail('A design for a person has a side for the legs when any of its regions is a leg region, and only then.');
   }
   if (doc.liftLoadKg !== undefined && !(doc.liftLoadKg > 0 && doc.liftLoadKg <= 1000)) fail('The load in the hand is more than nothing and at most a tonne.');
   if (doc.layout) layout(doc.layout);

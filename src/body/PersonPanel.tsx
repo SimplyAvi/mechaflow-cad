@@ -2,13 +2,15 @@
  * are there for it and which checks are shown. See docs/body-outline.md. */
 import { useState } from 'react';
 import { BodyOutline } from './BodyOutline';
+import { SideChoose } from './SideChoose';
+import { hasArms, hasLegs, type SideChoice } from './sides';
 import { measuresFromPhotos, regionOf, regionsNoun, sizesOf } from './regions';
 import { measuresArm, personSetup, personTitle } from './person';
 import { HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import './body.css';
 
-export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOpenMeasure, onOpenStandard, onOpenArmStandard, onOpenHipsStandard, hasMeasurements, onClose }: {
+export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onSides, onOpenMeasure, onOpenStandard, onOpenArmStandard, onOpenHipsStandard, hasMeasurements, onClose }: {
   person: PersonBrief;
   /** How many checks the person's region leaves out of the Checks panel. */
   hidden: number;
@@ -16,6 +18,8 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
   showAll: boolean;
   onShowAll: (on: boolean) => void;
   onHeight: (heightMm: number) => void;
+  /** The side of the arms or of the legs is changed: the design then holds those limbs. */
+  onSides?: (sides: { arms?: SideChoice; legs?: SideChoice }) => void;
   onOpenMeasure: () => void;
   /** For the hand or wrist: open the hand assist standard. */
   onOpenStandard?: () => void;
@@ -49,8 +53,10 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
     </div>
     <div className="person-scroll">
       <section aria-label="Who it is for">
-        <BodyOutline selected={person.regions} side={person.side} shows />
+        <BodyOutline selected={person.regions} sides={person} shows />
         <p className="person-region">{title}</p>
+        {onSides && hasArms(person.regions) && <SideChoose id="person-arms" legend="Which arms?" value={person.arms} onChange={arms => onSides({ arms })} />}
+        {onSides && hasLegs(person.regions) && <SideChoose id="person-legs" legend="Which legs?" value={person.legs} onChange={legs => onSides({ legs })} />}
         <p className="person-hint">{hint}{personSetup(person)}</p>
       </section>
 

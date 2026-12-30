@@ -1,0 +1,624 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.53",
+  "document": {
+    "kind": "assembly",
+    "id": "ecf42e6f-054b-4417-a446-de7eec229bae",
+    "revision": 1,
+    "versionId": "1d92aba5-f318-4d4e-97ff-a3df3dbb26c1",
+    "name": "Left arm assist",
+    "units": "mm",
+    "metadata": {
+      "armStandard": {
+        "handEnd": "hand-standard",
+        "made": {
+          "ids": {
+            "shoulder": "8d336c93-34f8-425c-9b08-aa0870231de0",
+            "elbow": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+            "anchor": "01731daa-bdc3-402f-aa9f-96c299aa96c9",
+            "hook": "3c3feeb8-2e7f-450e-a721-1628306043c1",
+            "upperLink": "a56fbd24-179b-44f2-9510-d8694ad206ce",
+            "foreLink": "e79e1236-b2e4-4063-b773-63037dc089c0",
+            "handLink": "76594bc1-c1b9-480c-ace0-0d189ede9cb2",
+            "elbowDrum": "a68c5055-3dee-4749-a263-c46e1281b786",
+            "shoulderDrum": "4ad291f8-c961-4475-8ea7-27ebcfb8beed",
+            "hinge": "ae4fa1e7-66f1-4a2f-8ddb-59e90f7f9d81",
+            "guide": "aa395d7a-5fdb-4c7d-99a3-0da1c455d930",
+            "elbowCable": "83db0d44-28e1-4632-9de2-5f804c9c8147",
+            "shoulderCable": "d56b0075-706c-4453-b12d-34df7e00ffc1",
+            "elbowMotor": "760da628-7f44-4157-8802-401e1ab5e809",
+            "shoulderMotor": "f7a126de-670b-4c80-ada8-7bb98b86dfbb",
+            "elbowBox": "402529f4-af4e-4fb7-9749-03e39239af12",
+            "handBox": "502db2f2-2b6c-427d-8a56-1e2ac66a0c3e",
+            "upperCuffBox": "42a921e9-e0e9-4779-b9a8-298ac5ef2bc2",
+            "foreCuffBox": "fc78f03a-4eb7-41e3-9f85-23ef1630ff50"
+          },
+          "key": "71ffb7ef0444d921",
+          "layout": "e7c0b33723fc5a9d",
+          "drawing": 3
+        }
+      }
+    },
+    "parts": [
+      {
+        "kind": "part",
+        "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:part",
+        "definitionId": "mechaflow-standard:motor-nema17-17hs19-2004s1",
+        "revision": 1,
+        "versionId": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:version",
+        "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:envelope",
+            "kind": "imported-primitive",
+            "name": "Library envelope",
+            "primitive": {
+              "kind": "stack",
+              "baseMm": -48,
+              "sections": [
+                {
+                  "shape": "square",
+                  "sizeMm": 42.3,
+                  "boreMm": null,
+                  "lengthMm": 48
+                },
+                {
+                  "shape": "circle",
+                  "sizeMm": 5,
+                  "boreMm": null,
+                  "lengthMm": 24
+                }
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:body",
+          "featureId": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:envelope",
+          "color": "#465365"
+        },
+        "ports": [
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:leads",
+            "name": "Motor leads",
+            "kind": "electrical",
+            "face": null,
+            "frame": {
+              "originMm": [
+                0,
+                0,
+                -48
+              ],
+              "zAxis": [
+                0,
+                0,
+                -1
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            },
+            "pins": [
+              "A+",
+              "A-",
+              "B+",
+              "B-"
+            ],
+            "connector": "Stepper lead plug, supplied with the motor",
+            "metadata": {
+              "pinout": "generic",
+              "basis": "Two coils, A and B, as on any 4-wire bipolar stepper. Wire colors and the plug style are not recorded; check the maker's datasheet before wiring.",
+              "pinRoles": {
+                "A+": "phase-a-plus",
+                "A-": "phase-a-minus",
+                "B+": "phase-b-plus",
+                "B-": "phase-b-minus"
+              }
+            }
+          }
+        ],
+        "material": null,
+        "source": {
+          "kind": "library",
+          "libraryId": "mechaflow-standard",
+          "itemId": "motor-nema17-17hs19-2004s1",
+          "version": "5"
+        },
+        "proposals": []
+      }
+    ],
+    "instances": [
+      {
+        "id": "760da628-7f44-4157-8802-401e1ab5e809",
+        "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)",
+        "reference": {
+          "documentId": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:part",
+          "definitionId": "mechaflow-standard:motor-nema17-17hs19-2004s1",
+          "revision": 1,
+          "versionId": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:version"
+        },
+        "positionMm": [
+          326,
+          0,
+          1432
+        ],
+        "rotationRad": [
+          -1.570796327,
+          0,
+          0
+        ],
+        "grounded": true,
+        "metadata": {
+          "layoutMount": {
+            "pointId": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+            "drawn": {
+              "positionMm": [
+                326,
+                0,
+                1432
+              ],
+              "rotationRad": [
+                -1.570796327,
+                0,
+                0
+              ]
+            }
+          },
+          "motorDrive": {
+            "mateId": "",
+            "gearRatio": 100,
+            "efficiency": 0.9,
+            "checked": null
+          }
+        }
+      },
+      {
+        "id": "f7a126de-670b-4c80-ada8-7bb98b86dfbb",
+        "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1) (2)",
+        "reference": {
+          "documentId": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:part",
+          "definitionId": "mechaflow-standard:motor-nema17-17hs19-2004s1",
+          "revision": 1,
+          "versionId": "mechaflow-standard:motor-nema17-17hs19-2004s1@5:version"
+        },
+        "positionMm": [
+          0,
+          0,
+          1432
+        ],
+        "rotationRad": [
+          -1.570796327,
+          0,
+          0
+        ],
+        "grounded": true,
+        "metadata": {
+          "layoutMount": {
+            "pointId": "8d336c93-34f8-425c-9b08-aa0870231de0",
+            "drawn": {
+              "positionMm": [
+                0,
+                0,
+                1432
+              ],
+              "rotationRad": [
+                -1.570796327,
+                0,
+                0
+              ]
+            }
+          },
+          "motorDrive": {
+            "mateId": "",
+            "gearRatio": 100,
+            "efficiency": 0.9,
+            "checked": null
+          }
+        }
+      }
+    ],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": [],
+    "person": {
+      "regions": [
+        "shoulder",
+        "upper-arm",
+        "elbow",
+        "forearm",
+        "hand"
+      ],
+      "side": "left",
+      "heightMm": 1750
+    },
+    "measuredReference": {
+      "id": "simulated-arm-12",
+      "kind": "forearm",
+      "arm": "left",
+      "readings": [
+        {
+          "id": "arm-12-0",
+          "distanceMm": 15,
+          "circumferenceMm": 180,
+          "widthMm": 66,
+          "method": "calipers"
+        },
+        {
+          "id": "arm-12-1",
+          "distanceMm": 60,
+          "circumferenceMm": 205,
+          "widthMm": 74,
+          "method": "calipers"
+        },
+        {
+          "id": "arm-12-2",
+          "distanceMm": 105,
+          "circumferenceMm": 245,
+          "widthMm": 87,
+          "method": "calipers"
+        },
+        {
+          "id": "arm-12-3",
+          "distanceMm": 150,
+          "circumferenceMm": 280,
+          "widthMm": 99,
+          "method": "calipers"
+        },
+        {
+          "id": "arm-12-4",
+          "distanceMm": 195,
+          "circumferenceMm": 305,
+          "widthMm": 106,
+          "method": "calipers"
+        }
+      ],
+      "points": [
+        {
+          "id": "arm-12-point-0",
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "posture": "Palm down, relaxed",
+      "takenOn": "2026-01-01",
+      "notes": "Sample arm 12: Man’s left arm, average length, average girth. A simulated arm, not a real person: its photos are drawn by computer from published body sizes.",
+      "hand": {
+        "lengthMm": 193,
+        "breadthMm": 88
+      },
+      "forearmLengthMm": 267
+    },
+    "layout": {
+      "points": [
+        {
+          "id": "8d336c93-34f8-425c-9b08-aa0870231de0",
+          "name": "Shoulder",
+          "atMm": [
+            0,
+            0,
+            1432
+          ],
+          "fixed": true,
+          "joint": {
+            "kind": "turns",
+            "axis": [
+              0,
+              1,
+              0
+            ]
+          }
+        },
+        {
+          "id": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+          "name": "Elbow",
+          "atMm": [
+            326,
+            0,
+            1432
+          ],
+          "joint": {
+            "kind": "turns",
+            "axis": [
+              0,
+              1,
+              0
+            ]
+          }
+        },
+        {
+          "id": "01731daa-bdc3-402f-aa9f-96c299aa96c9",
+          "name": "Cable anchor",
+          "atMm": [
+            454,
+            0,
+            1432
+          ]
+        },
+        {
+          "id": "3c3feeb8-2e7f-450e-a721-1628306043c1",
+          "name": "Palm hook",
+          "atMm": [
+            691,
+            0,
+            1432
+          ]
+        },
+        {
+          "id": "a68c5055-3dee-4749-a263-c46e1281b786",
+          "name": "Elbow drum",
+          "atMm": [
+            -80,
+            0,
+            1562
+          ],
+          "fixed": true
+        },
+        {
+          "id": "ae4fa1e7-66f1-4a2f-8ddb-59e90f7f9d81",
+          "name": "Hinge pulley",
+          "atMm": [
+            -90,
+            0,
+            1462
+          ],
+          "fixed": true
+        },
+        {
+          "id": "4ad291f8-c961-4475-8ea7-27ebcfb8beed",
+          "name": "Shoulder drum",
+          "atMm": [
+            -60,
+            0,
+            1732
+          ],
+          "fixed": true
+        },
+        {
+          "id": "aa395d7a-5fdb-4c7d-99a3-0da1c455d930",
+          "name": "Guide pulley",
+          "atMm": [
+            -90,
+            0,
+            1682
+          ],
+          "fixed": true
+        }
+      ],
+      "standIns": [
+        {
+          "id": "a56fbd24-179b-44f2-9510-d8694ad206ce",
+          "name": "Upper arm",
+          "shape": {
+            "kind": "link",
+            "from": "8d336c93-34f8-425c-9b08-aa0870231de0",
+            "to": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+            "widthMm": 40,
+            "thicknessMm": 10,
+            "hollow": {
+              "outerMm": 32,
+              "wallMm": 1
+            }
+          },
+          "materialId": "mat-aluminum-6061-t6"
+        },
+        {
+          "id": "e79e1236-b2e4-4063-b773-63037dc089c0",
+          "name": "Forearm to the anchor",
+          "shape": {
+            "kind": "link",
+            "from": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+            "to": "01731daa-bdc3-402f-aa9f-96c299aa96c9",
+            "widthMm": 40,
+            "thicknessMm": 10,
+            "hollow": {
+              "outerMm": 28,
+              "wallMm": 1
+            }
+          },
+          "materialId": "mat-aluminum-6061-t6"
+        },
+        {
+          "id": "76594bc1-c1b9-480c-ace0-0d189ede9cb2",
+          "name": "Forearm frame to the palm hook",
+          "shape": {
+            "kind": "link",
+            "from": "01731daa-bdc3-402f-aa9f-96c299aa96c9",
+            "to": "3c3feeb8-2e7f-450e-a721-1628306043c1",
+            "widthMm": 40,
+            "thicknessMm": 10,
+            "hollow": {
+              "outerMm": 28,
+              "wallMm": 1
+            }
+          },
+          "materialId": "mat-aluminum-6061-t6"
+        },
+        {
+          "id": "402529f4-af4e-4fb7-9749-03e39239af12",
+          "name": "Elbow joint hardware",
+          "shape": {
+            "kind": "box",
+            "atId": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+            "sizeMm": [
+              2,
+              2,
+              2
+            ]
+          },
+          "massKg": 0.125,
+          "allowance": true
+        },
+        {
+          "id": "502db2f2-2b6c-427d-8a56-1e2ac66a0c3e",
+          "name": "Hand end",
+          "shape": {
+            "kind": "box",
+            "atId": "3c3feeb8-2e7f-450e-a721-1628306043c1",
+            "sizeMm": [
+              2,
+              2,
+              2
+            ]
+          },
+          "massKg": 0.135,
+          "allowance": true
+        },
+        {
+          "id": "42a921e9-e0e9-4779-b9a8-298ac5ef2bc2",
+          "name": "Upper arm cuff",
+          "shape": {
+            "kind": "box",
+            "atId": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+            "sizeMm": [
+              2,
+              2,
+              2
+            ]
+          },
+          "massKg": 0.11843244142507453,
+          "allowance": true
+        },
+        {
+          "id": "fc78f03a-4eb7-41e3-9f85-23ef1630ff50",
+          "name": "Forearm cuff",
+          "shape": {
+            "kind": "box",
+            "atId": "01731daa-bdc3-402f-aa9f-96c299aa96c9",
+            "sizeMm": [
+              2,
+              2,
+              2
+            ]
+          },
+          "massKg": 0.11484699856778328,
+          "allowance": true
+        },
+        {
+          "id": "97aa223b-ab0a-4cc4-a1ca-88104b2e2b0d",
+          "name": "Forearm ring bearing",
+          "shape": {
+            "kind": "box",
+            "atId": "01731daa-bdc3-402f-aa9f-96c299aa96c9",
+            "sizeMm": [
+              2,
+              2,
+              2
+            ]
+          },
+          "massKg": 0.007745245743317837,
+          "allowance": true
+        }
+      ],
+      "cables": [
+        {
+          "id": "83db0d44-28e1-4632-9de2-5f804c9c8147",
+          "name": "Elbow cable",
+          "via": [
+            "a68c5055-3dee-4749-a263-c46e1281b786",
+            "ae4fa1e7-66f1-4a2f-8ddb-59e90f7f9d81",
+            "8d336c93-34f8-425c-9b08-aa0870231de0",
+            "428fe14d-f7cb-45f9-ae84-741ca331074f",
+            "01731daa-bdc3-402f-aa9f-96c299aa96c9"
+          ],
+          "tensionN": 1,
+          "rope": {
+            "itemId": "cable-amsteel-blue-1-8",
+            "itemVersion": "1",
+            "construction": "hmpe",
+            "diameterMm": 3.18,
+            "breakingN": 10231
+          },
+          "kgPerMetre": 0.0074,
+          "fittings": [
+            {
+              "pointId": "ae4fa1e7-66f1-4a2f-8ddb-59e90f7f9d81",
+              "diameterMm": 40
+            },
+            {
+              "pointId": "8d336c93-34f8-425c-9b08-aa0870231de0",
+              "diameterMm": 110,
+              "otherSide": true
+            },
+            {
+              "pointId": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+              "diameterMm": 100
+            }
+          ],
+          "drive": {
+            "pointId": "428fe14d-f7cb-45f9-ae84-741ca331074f",
+            "drumDiameterMm": 50
+          }
+        },
+        {
+          "id": "d56b0075-706c-4453-b12d-34df7e00ffc1",
+          "name": "Shoulder cable",
+          "via": [
+            "4ad291f8-c961-4475-8ea7-27ebcfb8beed",
+            "aa395d7a-5fdb-4c7d-99a3-0da1c455d930",
+            "8d336c93-34f8-425c-9b08-aa0870231de0",
+            "428fe14d-f7cb-45f9-ae84-741ca331074f"
+          ],
+          "tensionN": 1,
+          "rope": {
+            "itemId": "cable-amsteel-blue-1-8",
+            "itemVersion": "1",
+            "construction": "hmpe",
+            "diameterMm": 3.18,
+            "breakingN": 10231
+          },
+          "kgPerMetre": 0.0074,
+          "fittings": [
+            {
+              "pointId": "aa395d7a-5fdb-4c7d-99a3-0da1c455d930",
+              "diameterMm": 40,
+              "efficiency": 0.96
+            },
+            {
+              "pointId": "8d336c93-34f8-425c-9b08-aa0870231de0",
+              "diameterMm": 110,
+              "otherSide": true
+            }
+          ],
+          "drive": {
+            "pointId": "8d336c93-34f8-425c-9b08-aa0870231de0",
+            "drumDiameterMm": 50
+          }
+        }
+      ]
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}
