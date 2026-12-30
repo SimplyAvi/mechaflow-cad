@@ -14,7 +14,7 @@ import { backRest, chestStrap, HARNESS, shoulderStrap, trunkOf, waistBelt, type 
 import { activitiesFor } from '../../body/activities';
 import { armJoints, forearmFrame, outwardOf, shoulderTurn, turnVec, ZERO_ARM, type BodySide, type Vec } from '../../body/lifelike/joints';
 import {
-  band, between, block, crossOf, dotOf, filled, lengthOf, mergeMeshes, minus, plus, shell, times, tube, unitOf, wheel,
+  band, between, block, crossOf, dotOf, filled, lengthOf, mergeMeshes, minus, plus, sector, shell, times, tube, unitOf, wheel,
   type WornMesh, type WornPart,
 } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
@@ -110,6 +110,8 @@ export function besideMm(design: Pick<ArmDesign, 'upperCuff'>): number {
 const X: Vec = [1, 0, 0], Z: Vec = [0, 0, 1];
 /** The radius, mm, of a cuff bracket's tube: from a cuff's side, or a race's outside, to its bar. */
 const BRACKET_MM = 5;
+/** A cable's tie on its sector, mm across, and the radius of the flexion link's pin the shoulder's sector turns on, mm. */
+const TIE_MM = 10, PIN_MM = 8;
 const vec = (v: Vector3): Vec => [v.x, v.y, v.z];
 /** The place between `a` and `b` nearest to a point, never past either end. Where the two are one place it is that
  * place, so what is fixed on a bar dragged to no length still has somewhere to be. */
@@ -773,21 +775,37 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     });
   }
 
-  const pulley = (id: string, name: string, pointId: string, at: Vec, facing: Vec, extra: WornPart['shapes'] = []): WornPart | null => {
+  const pulley = (id: string, name: string, pointId: string, at: Vec, facing: Vec, extra: WornPart['shapes'] = [], drawn = (centre: Vec, radiusMm: number) => wheel(centre, Y, radiusMm, WORN.sheaveMm)): WornPart | null => {
     const sheaves = cables.flatMap(({ cable, pulleyMm }) => {
       const fitting = cable.fittings?.find(item => item.pointId === pointId);
-      return fitting?.diameterMm ? [{ color: COLORS.pulley, mesh: wheel(beside(at, pulleyMm), Y, fitting.diameterMm / 2, WORN.sheaveMm) }] : [];
+      return fitting?.diameterMm ? [{ color: COLORS.pulley, mesh: drawn(beside(at, pulleyMm), fitting.diameterMm / 2) }] : [];
     });
     if (!sheaves.length) return null;
     const middle = beside(at, cables.find(({ cable }) => cable.fittings?.some(item => item.pointId === pointId && item.diameterMm))!.pulleyMm);
     return { id, name, on: 'body', paddingMm: 0, at: middle, shapes: [...sheaves, ...extra], label: { at: plus(middle, times(Y, WORN.sheaveMm)), facing } };
   };
+  // The shoulder's sector is drawn only where its cable can lie on it: from its tie over the top and round behind, as far
+  // as the cable comes onto it with the arm swung furthest back in the activities, which turns the sector back under the
+  // cable. Below the tie, down the arm in front, where a coat sleeve goes round the upper arm, there is nothing for it to
+  // carry. Its hub is the flexion link's pin.
+  const upward = unitOf(minus(Z, times(armward, dotOf(Z, armward))));
+  const degOf = (point: Vec) => Math.atan2(dotOf(minus(point, shoulderAt), upward), alongOf(point)) * 180 / Math.PI;
+  const designFlexion = wearer.posed.joints.arms[side].flexionDeg;
+  const backDeg = designFlexion - Math.min(designFlexion, ...activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.flexionDeg)));
+  const shoulderSector = (centre: Vec, radiusMm: number): WornMesh => {
+    const line = cableParts.find(part => part.id === 'shoulder-cable')?.path ?? [];
+    const onRim = line.filter(point => Math.hypot(alongOf(point), dotOf(minus(point, shoulderAt), upward)) <= radiusMm + 1);
+    if (!endAt || !onRim.length) return wheel(centre, Y, radiusMm, WORN.sheaveMm);
+    // From under the tie's middle, so the tie sits on it.
+    const fromDeg = degOf(endAt) - TIE_MM / 2 / radiusMm * 180 / Math.PI;
+    return sector(centre, armward, upward, radiusMm, PIN_MM, WORN.sheaveMm, fromDeg, Math.max(...onRim.map(degOf)) + backDeg);
+  };
   const pin = (at: Vec, fromMm: number, toMm: number, radiusMm: number) => ({ color: COLORS.hinge, mesh: wheel(beside(at, (fromMm + toMm) / 2), Y, radiusMm, Math.abs(toMm - fromMm)) });
-  const tie = (at: Vec | null, planeMm: number): WornPart['shapes'] => at ? [{ color: COLORS.hinge, mesh: block(beside(at, planeMm), [X, Z, Y], [10, 10, WORN.sheaveMm + 2], 10) }] : [];
+  const tie = (at: Vec | null, planeMm: number): WornPart['shapes'] => at ? [{ color: COLORS.hinge, mesh: block(beside(at, planeMm), [X, Z, Y], [TIE_MM, TIE_MM, WORN.sheaveMm + 2], TIE_MM) }] : [];
   const pulleys = [
     // Each sector's cable is tied on it just past the rim: the shoulder's turns with the flexion link, the elbow's with the
     // forearm.
-    pulley('shoulder-pulley', 'Shoulder sector', ids.shoulder, shoulderAt, Y, tie(endAt, planes.shoulder)),
+    pulley('shoulder-pulley', 'Shoulder sector', ids.shoulder, shoulderAt, Y, tie(endAt, planes.shoulder), shoulderSector),
     pulley('elbow-pulley', 'Elbow sector', ids.elbow, elbowAt, Y, tie(elbowEndAt, stopBeside)),
     pulley('guide-pulley', 'Guide pulley', ids.guide, guideAt, backward, [pin(guideAt, mastMm, planes.shoulder + WORN.sheaveMm / 2, 6)]),
   ].flatMap(item => item ? [item] : []);
@@ -855,7 +873,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     label: { at: plus(flexionBearingAt, times(Y, SHOULDER.bearingWidthMm / 2)), facing: Y },
   }, {
     id: 'flexion-link', name: 'Shoulder flexion link', on: 'body', paddingMm: 0, path: arc(flexionMm, 0, 90),
-    shapes: [{ color: COLORS.frame, mesh: tube(arc(flexionMm, 0, 90), linkMm, 8) }, pin(shoulderAt, flexionMm, planes.shoulder, 8)],
+    shapes: [{ color: COLORS.frame, mesh: tube(arc(flexionMm, 0, 90), linkMm, 8) }, pin(shoulderAt, flexionMm, planes.shoulder, PIN_MM)],
     label: { at: round(flexionMm, 45), facing: unitOf(minus(round(flexionMm, 45), shoulderAt)) },
   }, {
     id: 'abduction-bearing', name: 'Shoulder abduction bearing', on: 'body', paddingMm: 0, at: abductionAt,

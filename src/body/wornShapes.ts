@@ -145,6 +145,17 @@ export function wheel(centre: Vec, axis: Vec, radiusMm: number, lengthMm: number
   return mesh;
 }
 
+/** A sector of a wheel `lengthMm` thick about the axis square to `start` and `toward`, which are square to each other: the
+ * ring between `innerMm` and `radiusMm` from `centre`, from `fromDeg` to `toDeg`, measured from `start` toward `toward`. */
+export function sector(centre: Vec, start: Vec, toward: Vec, radiusMm: number, innerMm: number, lengthMm: number, fromDeg: number, toDeg: number, stepDeg = 5): WornMesh {
+  const [u, v] = [unitOf(start), unitOf(toward)], axis = crossOf(u, v), steps = Math.max(1, Math.ceil(Math.abs(toDeg - fromDeg) / stepDeg));
+  const row = (mm: number, side: number) => Array.from({ length: steps + 1 }, (_, i) => {
+    const turn = (fromDeg + (toDeg - fromDeg) * i / steps) * Math.PI / 180;
+    return plus(plus(centre, times(axis, side * lengthMm / 2)), plus(times(u, mm * Math.cos(turn)), times(v, mm * Math.sin(turn))));
+  });
+  return shell([row(innerMm, -1), row(radiusMm, -1)], [row(innerMm, 1), row(radiusMm, 1)]);
+}
+
 /** A block: `sizeMm` along each of its three directions, which are square to each other, with `centre` at its middle.
  * Each face has corners no further apart than `stepMm`, so a wide face is asked about across it and not only at its
  * edges. */
