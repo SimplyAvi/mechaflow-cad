@@ -157,8 +157,8 @@ const bandAngles = (edge: number) => Array.from({ length: AROUND + 1 }, (_, i) =
 /** The forearm's cuff, as the standard lays it out round the measured arm: the shell's inner face the liner's
  * thickness off the skin's oval, its outer face a wall further. A palm-side cuff is turned over about the arm's middle
  * line, as its part is placed (cuffPlacement). */
-function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, side: BodySide): {
-  mesh: WornMesh; straps: WornMesh | null; race: (atMm: number) => { mesh: WornMesh; outer: Vec; axis: Vec };
+function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, side: BodySide, thumb: Vec): {
+  mesh: WornMesh; straps: WornMesh | null; closure: WornPart['fastens'] | null; race: (atMm: number) => { mesh: WornMesh; outer: Vec; axis: Vec };
 } {
   const turned = layout.openOn === 'palm' ? -1 : 1;
   const place = (atMm: number, oval: Oval, direction: number, outMm: number): Vec => {
@@ -185,9 +185,22 @@ function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: M
     const rows = (outMm: number) => [-0.5, 0, 0.5].map(off => strapAngles.map(direction => place(strap.atMm + off * settings.strapWidthMm, here.oval, direction, here.flareMm + outMm)));
     return shell(rows(0), rows(STRAP_MM));
   };
+  // The strap nearest the elbow closes on the forearm's thumb side, which faces the body's middle as the forearm lies palm
+  // down on an armrest or a table: the other hand comes across the body to it there. The cuff turns with the forearm, so
+  // the closure stays on that side of it in every pose.
+  const strapped = layout.straps.length && settings.shellSpanDeg !== undefined;
+  const closure = (): WornPart['fastens'] | null => {
+    if (!strapped) return null;
+    const strap = layout.straps.reduce((a, b) => b.atMm > a.atMm ? b : a);
+    const here = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
+    const middle = vec(new Vector3(strap.atMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame));
+    const around = strapAngles.map(direction => { const at = place(strap.atMm, here.oval, direction, here.flareMm + STRAP_MM); return { at, facing: unitOf(minus(at, middle)) }; });
+    return around.reduce((best, item) => dotOf(item.facing, thumb) > dotOf(best.facing, thumb) ? item : best);
+  };
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
-    straps: layout.straps.length && settings.shellSpanDeg !== undefined ? mergeMeshes(layout.straps.map(strapBand)) : null,
+    straps: strapped ? mergeMeshes(layout.straps.map(strapBand)) : null,
+    closure: closure(),
     race: atMm => ({
       mesh: shell(raceFace(atMm, onShell), raceFace(atMm, onShell + FOREARM_RING.thickMm)),
       outer: place(atMm, middle.oval, raceMiddle, onShell + FOREARM_RING.thickMm),
@@ -253,7 +266,9 @@ const EVERY_GROUP: GroupFilter = [''];
  * opening, its liner's thickness and its wall, and follows the body's skin, so that the picture shows it lying on the
  * arm it is drawn on.
  */
-function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout, settings: CuffSettings): { mesh: WornMesh; straps: WornMesh | null; side: (atMm: number) => Vec; axis: Vec; up: Vec } | null {
+function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout, settings: CuffSettings): {
+  mesh: WornMesh; straps: WornMesh | null; closure: WornPart['fastens'] | null; side: (atMm: number) => Vec; axis: Vec; up: Vec;
+} | null {
   const joints = armJoints(wearer.posed, wearer.side), axis = unitOf(minus(joints.shoulder, joints.elbow));
   if (lengthOf(axis) < 0.5) return null;
   // Up when the arm is level, as the layout draws it; turned with the arm from there.
@@ -305,7 +320,11 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
   const face = (outMm: number) => rings.map(ring => ring.round.map((_, i) => ring.at(i, outMm)));
   // The soft straps go from each edge of the shell round the rest of the arm on the skin of the upper arm, each as far as
   // the arm is clear of the chest: where the arm presses into the body they stop, and the two ends meet on the strap's
-  // own fastening there.
+  // own fastening there. The strap nearest the elbow closes where the other hand comes to it across the body: on the arm's
+  // inner side, toward the body, or where the arm presses into the body before that, at the end of the piece that comes
+  // round the front from the shell.
+  const nearest = layout.straps.length ? layout.straps.reduce((a, b) => b.atMm < a.atMm ? b : a) : null;
+  let closure: WornPart['fastens'] | null = null;
   const strapPieces = (): { inner: Vec[][]; outer: Vec[][] }[] => settings.shellSpanDeg === undefined ? [] : layout.straps.flatMap(strap => {
     const station = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
     const own = skinRound(surface, [`upperarm.${wearer.side === 'left' ? 'L' : 'R'}`], plus(joints.elbow, times(axis, strap.atMm)), axis, across, up, NEAR_THE_ARM * station.oval.halfWidth);
@@ -321,8 +340,18 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
     let a = 0, b = AROUND;
     while (a < AROUND && clear[a + 1]) a++;
     while (b > 0 && clear[b - 1]) b--;
-    const runs = a >= b ? [[0, AROUND]] : [[0, a], [b, AROUND]];
-    return runs.filter(([from, to]) => to! - from! >= 1).map(([from, to]) => {
+    const runs = (a >= b ? [[0, AROUND]] : [[0, a], [b, AROUND]]).filter(([from, to]) => to! - from! >= 1);
+    if (strap === nearest) {
+      // The shell's front edge is whichever end of the strap faces the arm's front, `up`, more.
+      const frontEnd = Math.sin(direction(0)) > Math.sin(direction(AROUND)) ? 0 : AROUND, inner = outsideDirection + Math.PI;
+      const front = runs.find(([from, to]) => from! <= frontEnd && frontEnd <= to!);
+      const fromInner = (i: number) => Math.abs(Math.atan2(Math.sin(direction(i) - inner), Math.cos(direction(i) - inner)));
+      if (front) {
+        const i = Array.from({ length: front[1]! - front[0]! + 1 }, (_, k) => front[0]! + k).reduce((best, k) => fromInner(k) < fromInner(best) ? k : best);
+        closure = { at: rowAt(0, STRAP_MM)[i]!, facing: unitOf(plus(times(across, Math.cos(direction(i))), times(up, Math.sin(direction(i))))) };
+      }
+    }
+    return runs.map(([from, to]) => {
       const rows = (outMm: number) => [-0.5, 0, 0.5].map(off => rowAt(off, outMm).slice(from, to! + 1));
       return { inner: rows(0), outer: rows(STRAP_MM) };
     });
@@ -332,7 +361,7 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
   const turned = (direction: number) => Math.abs(Math.atan2(Math.sin(direction - outside), Math.cos(direction - outside)));
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
-    straps: strapMesh,
+    straps: strapMesh, closure,
     side: atMm => {
       const ring = rings.reduce((best, item) => Math.abs(item.station.atMm - atMm) < Math.abs(best.station.atMm - atMm) ? item : best);
       return ring.at(ring.round.reduce((best, direction, i) => turned(direction) < turned(ring.round[best]!) ? i : best, 0), settings.gapMm + settings.wallMm);
@@ -571,7 +600,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // The cuffs first: each bar stands just outside its own cuff, the forearm's outside the ring bearing's races too.
   const upper = upperCuffMesh(surface, wearer, design.upperCuff.layout, design.upperCuff.settings);
   const armFrame = wearer.armFrame, cuffLayout = design.forearmCuff.layout;
-  const fore = armFrame ? forearmCuffMesh(cuffLayout, design.forearmCuff.settings, armFrame, side) : null;
+  const fore = armFrame ? forearmCuffMesh(cuffLayout, design.forearmCuff.settings, armFrame, side, forearmFrame(wearer.posed, side).towardThumb) : null;
   // The forearm bar holds each race through a bracket from the race's outside to the bar, and the elbow guard's upper arm
   // plate stands between the two within its reach of the hinge, so a race whose bracket would be within that reach stands
   // just past it instead, toward the wrist: on a short forearm the race nearer the elbow.
@@ -890,8 +919,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
 
   const cuffs: WornPart[] = [];
   const bracket = (from: Vec, a: Vec, b: Vec): WornMesh => tube([from, nearestOn(a, b, from)], BRACKET_MM, 8);
-  const strapPart = (id: string, name: string, on: WornPart['on'], at: Vec, mesh: WornMesh | null): WornPart[] => mesh ? [{
-    id, name, on, paddingMm: WEBBING_GIVE_MM, at, shapes: [{ color: COLORS.webbing, mesh }], label: { at },
+  const strapPart = (id: string, name: string, on: WornPart['on'], at: Vec, mesh: WornMesh | null, fastens: WornPart['fastens'] | null): WornPart[] => mesh ? [{
+    id, name, on, paddingMm: WEBBING_GIVE_MM, at, shapes: [{ color: COLORS.webbing, mesh }], label: { at }, ...(fastens ? { fastens } : {}),
   }] : [];
   if (upper) {
     const { fromMm, toMm, stations } = design.upperCuff.layout, holds = [0.25, 0.75].map(share => upper.side(fromMm + (toMm - fromMm) * share));
@@ -900,7 +929,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       id: 'upper-cuff', name: 'Upper arm cuff', on: 'body', paddingMm: 0, at: middle,
       shapes: [{ color: COLORS.printed, mesh: upper.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, top, barEnd) }))],
       label: { at: plus(middle, times(upper.up, stations[Math.floor(stations.length / 2)]!.oval.halfDepth)) },
-    }, ...strapPart('upper-straps', 'Upper arm cuff straps', 'body', middle, upper.straps));
+    }, ...strapPart('upper-straps', 'Upper arm cuff straps', 'body', middle, upper.straps, upper.closure));
   }
   if (armFrame && fore) {
     const middleMm = (cuffLayout.fromMm + cuffLayout.toMm) / 2, over = cuffLayout.stations[Math.floor(cuffLayout.stations.length / 2)]!.oval.halfDepth;
@@ -909,7 +938,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       id: 'forearm-cuff', name: 'Forearm cuff', on: 'arm', paddingMm: 0, at: foreMiddle,
       shapes: [{ color: COLORS.printed, mesh: fore.mesh }],
       label: { at: vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM + over).applyMatrix4(armFrame)) },
-    }, ...strapPart('forearm-straps', 'Forearm cuff straps', 'arm', foreMiddle, fore.straps));
+    }, ...strapPart('forearm-straps', 'Forearm cuff straps', 'arm', foreMiddle, fore.straps, fore.closure));
     // The bar takes hold of the cuff through the ring bearing's races, which turn round it: the cuff goes with the forearm as
     // the hand turns, the bar stays with the elbow's hinge. Its path is the races' axis, the cuff's own middle line.
     const holds = races.map(race => race.outer);
