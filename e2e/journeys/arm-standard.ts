@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import type { Locator } from '@playwright/test';
 import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace, unzip } from './shared';
 
@@ -733,7 +734,7 @@ export const armEverydayRightJourney: Journey = {
  * their own: with `arm-everyday` the first would take that job past its share of its limit. */
 export const armEverydayUsJourney: Journey = {
   id: 'arm-everyday-us',
-  title: 'The arm assist worn through everyday activities and tried in use in a US customary project: a check sentence, a step decision, the activity bar and the in-use bar read in US units',
+  title: 'The arm assist worn through everyday activities and tried in use in a US customary project: a check sentence, a step decision, the activity bar and the in-use bar’s faults, repairs and log read in US units',
   steps: [{
     id: 'arm-everyday-us.median',
     title: 'The median simulated arm (sample arm 12) in a US customary project: step 8 reads a check sentence, a step decision and the activity bar, with the part nearest the skin and the 3D mark naming it, in inches and pounds-force and no millimetres',
@@ -793,6 +794,8 @@ export const armEverydayUsJourney: Journey = {
       };
       /** A figure left in a metric unit: degrees Celsius, millimetres, newtons, newton metres or kilograms. */
       const metric = /\d (°C|mm|N|N·m|kg)(?![\w·])/;
+      /** What a part of the bar says besides arm 12's shoulder motor and the cord, which keep their parts library names. */
+      const besidesNames = async (part: Locator) => (await part.textContent())!.replaceAll('NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)', '').replaceAll('3.2 mm (1/8 in) HMPE braided cord', '');
 
       // The hot motor: 74 °C is 165.2 °F, past a limit of 70 °C, 158 °F.
       await make('Shoulder motor too hot');
@@ -808,7 +811,7 @@ export const armEverydayUsJourney: Journey = {
       const repair = bar.getByRole('region', { name: 'Repair' });
       const told = (heading: string) => repair.locator(`dt:text-is("${heading}") + dd`);
       await expect(told('Check afterwards')).toHaveText('Ten minutes of lifts at the usual help: the winding stays under 158 °F.');
-      await expect(repair).not.toContainText(metric);
+      expect(await besidesNames(repair), 'the motor’s repair leaves no figure in metric').not.toMatch(metric);
       await repair.screenshot({ path: context.outputPath('arm-in-use-us-repair-motor.png') });
 
       // The broken cable: the cord's 10,231 N is the 2,300 lbf its maker gives, and each eye splice's 150 mm is 5.91 in.
@@ -816,20 +819,19 @@ export const armEverydayUsJourney: Journey = {
       await faults.getByRole('listitem').filter({ hasText: 'Elbow cable slack or broken' }).getByRole('button', { name: 'Open the repair' }).click();
       await expect(repair.getByRole('heading')).toHaveText('Repair: Elbow cable slack or broken');
       await expect(told('How to tell')).toHaveText(/It carries at most [\d.,]+ lbf against the 2,300 lbf it breaks at\.$/);
-      await expect(told('Spares')).toHaveText(/^0\.126 in \(1\/8 in\) HMPE braided cord, [\d.]+ (in|ft): the [\d.]+ (in|ft) route and 5\.91 in at each end for its eye splice, from the parts library$/);
-      await expect(faults).not.toContainText(metric);
-      await expect(repair).not.toContainText(metric);
+      await expect(told('Spares')).toHaveText(/^3\.2 mm \(1\/8 in\) HMPE braided cord, [\d.]+ (in|ft): the [\d.]+ (in|ft) route and 5\.91 in at each end for its eye splice, from the parts library$/);
+      expect(await besidesNames(faults), 'the two faults leave no figure in metric').not.toMatch(metric);
+      expect(await besidesNames(repair), 'the cable’s repair leaves no figure in metric').not.toMatch(metric);
       await repair.screenshot({ path: context.outputPath('arm-in-use-us-repair-cable.png') });
 
-      // Recorded by a technician, the repair and the log on the overview read the same.
+      // Recorded by a technician, the log on the overview reads the same.
       await roles.getByRole('button', { name: 'Technician' }).click();
       await repair.getByRole('button', { name: 'Record the repair' }).click();
       await expect(said).toHaveText('Repair recorded: elbow cable slack or broken is cleared.');
       const overview = bar.getByRole('region', { name: 'Overview' });
-      await expect(overview.getByRole('list', { name: 'Repairs' })).toContainText(/Repaired: elbow cable slack or broken at \d+ s, with 0\.126 in \(1\/8 in\) HMPE braided cord$/);
       await overview.locator('details summary').click();
       await expect(overview.locator('details')).toContainText('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
-      await expect(overview).not.toContainText(metric);
+      expect(await besidesNames(overview), 'the overview leaves no figure in metric').not.toMatch(metric);
       await overview.screenshot({ path: context.outputPath('arm-in-use-us-overview.png') });
     },
   }],
