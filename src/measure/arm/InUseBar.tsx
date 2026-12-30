@@ -14,7 +14,7 @@ import { lowerFirst } from '../../library/holeFit';
 import '../measure.css';
 import './arm.css';
 import { standingPose, type Everyday } from './everyday';
-import { ALERT_SOURCES, faultsOf, HOLD_UP_SOURCE, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, worstOf, type Fault, type JointLimits } from './faults';
+import { ALERT_SOURCES, faultsOf, HOLD_UP_SOURCE, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, type Fault, type JointLimits } from './faults';
 import { act, alertOf, openFaults, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
 import type { ArmDesign } from './standard';
 import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, STOP, STOP_SOURCES, stopReach, takingOff, type Phase } from './stopping';
@@ -114,7 +114,6 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
   const [making, setMaking] = useState(faults[0]?.id ?? '');
   const open = openFaults(session, faults);
   const repair = state.repairOf ? faults.find(fault => fault.id === state.repairOf) ?? null : null;
-  const worst = worstOf(open);
   const free = everyday.prep.side === 'left' ? 'right' : 'left';
   const lowering = session.motion.kind === 'lower' ? session.motion : null;
   const lightWords = `${alert.colour[0]!.toUpperCase()}${alert.colour.slice(1)}, ${alert.flashHz ? `flashing ${alert.flashHz} times a second` : 'steady'}`;
@@ -160,7 +159,7 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
 
     {sees(role, 'notice') && <section className="in-use-section" aria-label="What the wearer notices">
       <h4>What you notice</h4>
-      <p>{worst ? `${SEVERITY[worst.severity].name}: the light on your shoulder strap is ${lightWords.toLowerCase()}, and it buzzes ${alert.pulses} time${alert.pulses > 1 ? 's' : ''}. ${SEVERITY[worst.severity].feel}`
+      <p>{alert.severity ? `${SEVERITY[alert.severity].name}: the light on your shoulder strap is ${lightWords.toLowerCase()}, and it buzzes ${alert.pulses} time${alert.pulses > 1 ? 's' : ''}. ${SEVERITY[alert.severity].feel}`
         : session.stopped ? 'The light on your shoulder strap is red and steady: the arm is stopped. It holds, lowers slowly to your side and lets go.'
           : 'The light on your shoulder strap is green: the arm helps as you lift.'}</p>
       {reach && <p>Your stop is the red button on the front of your belt, toward your {free} hand. Checked on the body, your {free} hand reaches it with the shoulder {Math.round(reach.arm.flexionDeg)}° forward and {Math.round(reach.arm.abductionDeg)}° out, the elbow bent {Math.round(reach.arm.elbowDeg)}°.</p>}

@@ -103,6 +103,14 @@ describe('a fault, its repair and the restart', () => {
     expect(alertOf(session, faults)).toEqual({ colour: 'red', flashHz: null, pulses: 1, severity: null });
   });
 
+  it('keeps a stopped arm’s light red and steady when a fault that leaves the arm working happens meanwhile', () => {
+    // The bug this guards: a warning's yellow light, which tells the wearer the arm still helps at half, shown on a stopped arm.
+    const working = run([['helper', { action: 'make-fault', faultId: 'motor-hot:elbow' }, 4]]);
+    expect(alertOf(working.session, faults)).toEqual({ colour: 'yellow', flashHz: 0.6, pulses: 3, severity: 'warning' });
+    const stopped = run([['wearer', { action: 'stop' }, 0], ['helper', { action: 'make-fault', faultId: 'motor-hot:elbow' }, 4]]);
+    expect(alertOf(stopped.session, faults)).toEqual({ colour: 'red', flashHz: null, pulses: 1, severity: null });
+  });
+
   it('never restarts on one press: the stop is reset, then the arm restarted, once it is down at the side', () => {
     // Stopped at 0 s from held out: held 2 s, then 9 s down at 10° a second, so down at 11 s.
     const { session, said } = run([

@@ -218,11 +218,11 @@ const ACTION_WORDS: Readonly<Record<ActionId, string>> = {
 export const openFaults = (session: Pick<Session, 'open'>, faults: readonly Fault[]): Fault[] =>
   session.open.map(item => faults.find(fault => fault.id === item.faultId)).filter((fault): fault is Fault => Boolean(fault));
 
-/** The light and buzz on the shoulder strap now: the worst fault's, or, with none, red and steady while stopped and green
- * and steady while working. */
+/** The light and buzz on the shoulder strap now: the worst fault's, or red and steady while stopped and green and steady
+ * while working. A stopped arm shows its stop over a lesser fault, whose yellow would tell the wearer it still helps. */
 export function alertOf(session: Session, faults: readonly Fault[]): { colour: 'red' | 'yellow' | 'green'; flashHz: number | null; pulses: number; severity: Fault['severity'] | null } {
   const worst = worstOf(openFaults(session, faults));
-  if (worst) return { ...SEVERITY[worst.severity].light, pulses: SEVERITY[worst.severity].pulses, severity: worst.severity };
+  if (worst && (worst.severity === 'stop' || !session.stopped)) return { ...SEVERITY[worst.severity].light, pulses: SEVERITY[worst.severity].pulses, severity: worst.severity };
   return session.stopped ? { colour: 'red', flashHz: null, pulses: 1, severity: null } : { colour: 'green', flashHz: null, pulses: 0, severity: null };
 }
 
