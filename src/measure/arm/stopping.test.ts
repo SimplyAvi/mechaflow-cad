@@ -115,7 +115,7 @@ describe('taking the arm assist off', () => {
     expect(steps[0]!.frees).toEqual(['elbow-cable', 'shoulder-cable']);
     // Everything that holds on to the wearer: each strap, belt and cuff the drawing has, and the hand assist.
     const holding = parts.filter(part => /strap|belt|cuff/i.test(part.name) || part.id === 'hand-assist').map(part => part.id);
-    expect(holding.sort()).toEqual(['chest-strap', 'forearm-cuff', 'hand-assist', 'shoulder-strap-left', 'shoulder-strap-right', 'upper-cuff', 'waist-belt']);
+    expect(holding.sort()).toEqual(['chest-strap', 'forearm-cuff', 'forearm-straps', 'hand-assist', 'shoulder-strap-left', 'shoulder-strap-right', 'upper-cuff', 'upper-straps', 'waist-belt']);
     for (const id of holding) expect(freed, id).toContain(id);
     expect(steps.reduce((sum, step) => sum + step.seconds, 0)).toBeLessThan(30);
   });

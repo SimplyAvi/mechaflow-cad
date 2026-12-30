@@ -104,10 +104,10 @@ export function takingOff(parts: readonly Pick<WornPart, 'id'>[]): ReleaseStep[]
   const has = (id: string) => parts.some(part => part.id === id);
   const steps: (ReleaseStep | null)[] = [
     { text: 'Pull the red cable release on the back plate: both drums let go, and the arm hangs free of the motors.', frees: ['elbow-cable', 'shoulder-cable'].filter(has), seconds: 1 },
-    has('forearm-cuff') ? { text: 'Open the forearm cuff’s strap and lift the forearm out of the cuff.', frees: ['forearm-cuff'], seconds: 2 } : null,
+    has('forearm-cuff') ? { text: 'Open the forearm cuff’s soft straps and lift the forearm out of the cuff.', frees: ['forearm-cuff', 'forearm-straps'].filter(has), seconds: 3 } : null,
     has('hand-assist') ? { text: 'Slip the finger rings off, open the thumb strap and slide the hand out of the hand assist.', frees: ['hand-assist'], seconds: 4 } : null,
     has('palm-hook') ? { text: 'Lift the hand up off the palm hook.', frees: ['palm-hook'], seconds: 1 } : null,
-    has('upper-cuff') ? { text: 'Open the upper arm cuff’s strap and lift the upper arm out of the cuff.', frees: ['upper-cuff'], seconds: 2 } : null,
+    has('upper-cuff') ? { text: 'Open the upper arm cuff’s soft straps and lift the upper arm out of the cuff.', frees: ['upper-cuff', 'upper-straps'].filter(has), seconds: 3 } : null,
     has('chest-strap') ? { text: 'Press the chest strap’s buckle open.', frees: ['chest-strap'], seconds: 1 } : null,
     has('waist-belt') ? { text: 'Press the waist belt’s buckle open.', frees: ['waist-belt'], seconds: 1 } : null,
     { text: 'Slip both shoulder straps off and lift the back plate and the arm away backwards.', frees: ['shoulder-strap-left', 'shoulder-strap-right', 'back-plate'].filter(has), seconds: 4 },
