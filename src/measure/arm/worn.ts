@@ -52,11 +52,11 @@ export const WORN = {
    * needs: putting on a coat, the skin at the shoulder's front swells toward it, and bending the elbow fully brings the
    * hand up to it, so a wider bearing or one further out or in meets one or the other. The shoulder cable's plane is
    * `laneMm` beyond the flexion bearing. The ring bearing's rail goes round the upper arm's line `railAlongMm` down it from
-   * the shoulder's middle, above the cuff's upper bracket, `railClearMm` off the skin and the cuff under it as the arm is
-   * drawn: washing under the other arm, the skin of the arm's inside bunches up 6.5 mm toward it. Nearer the shoulder the
-   * skin where the arm meets it swells over the rail as the arm goes back, putting on a coat; further down the folded
-   * forearm reaches the abduction link at the arm's front as the elbow bends fully. */
-  shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 60, railClearMm: 8 },
+   * the shoulder's middle, so the rail, the abduction link's yoke round it and the bar's carriage on it end 46 mm down the
+   * arm, before the upper arm's cuff, where a coat sleeve goes round the arm. It stands `railClearMm` off the skin and the
+   * cuff under it as the arm is drawn: putting on a coat, the upper arm swells toward the abduction link as the arm goes
+   * back, into it from 8 mm off; washing under the other arm, the skin of the arm's inside bunches up toward the rail. */
+  shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 38, railClearMm: 10 },
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
