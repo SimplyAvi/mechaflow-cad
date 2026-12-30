@@ -43,7 +43,8 @@ export interface ReachPlace { at: Vec; facing: Vec; base: Vec }
 export function reachFor(posed: PosedBody, side: BodySide, { at: place, facing, base }: ReachPlace, at: BodyPlace, from: ArmPose = posed.joints.arms[side]): Reach {
   const poseWith = (arm: ArmPose) => poseAtJoints(posed.body, { ...posed.joints, arms: { ...posed.joints.arms, [side]: arm } }, at);
   // Four angles for three places' worth of reach leave many poses that come onto it; a hundredth of a millimetre for each
-  // degree moved from `from` picks the one that moves the arm least, at under 2 mm of the miss for any pose in range.
+  // degree moved from `from` picks the one that moves the arm least. From the arm as it hangs, the furthest pose in range
+  // is 414° away, so the choice costs at most 4.1 mm of the miss, inside the 10 mm that counts as on the place.
   const cost = (arm: ArmPose) => {
     const joints = armJoints(poseWith(arm), side), moved = SEARCHED.reduce((sum, key) => sum + Math.abs(arm[key] - from[key]), 0);
     return length(minus(joints.fingertip, place)) + Math.max(0, -dot(minus(joints.wrist, base), facing)) + moved / 100;
