@@ -15,8 +15,9 @@ export const WEARER_FIGURES: readonly WearerFigure[] = [
   { key: 'graspsPerDay', name: 'Grasps a day' },
 ];
 
-/** A figure as typed: the text, the system it was typed in, and the stored number it reads as, NaN when it reads as none. */
-export interface Typed { text: string; system: UnitSystem; value: number }
+/** A figure as typed: the text, the system it was typed in, the stored number it reads as (NaN when it reads as none), and
+ * the stored number the field held when typing in that system began. */
+export interface Typed { text: string; system: UnitSystem; value: number; from: number }
 /** The figures typed so far; a figure not in it is the one saved. */
 export type Typing = Partial<Record<FigureKey, Typed>>;
 
@@ -42,17 +43,32 @@ export function figureText(figure: WearerFigure, saved: HandAssistSettings, typi
   return figure.quantity ? units.value(figure.quantity, value) : String(value);
 }
 
-/** The typing with this text in a field: a bare number is in the unit on its label, and the text the field showed reads
- * as the number it held, to the last figure. */
+/** The typing with this text in a field: a bare number is in the unit on its label, and the text the field showed when
+ * typing in this system began reads as the number it held then, to the last figure, however it was edited on the way. */
 export function typeFigure(figure: WearerFigure, text: string, saved: HandAssistSettings, typing: Typing, units: Units): Typing {
+  const typed = typing[figure.key];
+  const from = typed && typed.system === units.system ? typed.from : figureValue(figure, saved, typing);
   let value = Number.NaN;
-  if (text.trim() && !figure.quantity) value = Number(text);
+  const plain = Number(text);
+  if (text.trim() && !figure.quantity) value = plain;
   else if (text.trim()) {
-    const held = figureValue(figure, saved, typing);
-    const read = units.read(figure.quantity!, text, Number.isFinite(held) ? held : undefined);
-    if (read.ok) value = read.value;
+    const quantity = figure.quantity!, original = Number.isFinite(from) ? from : undefined;
+    let read = units.read(quantity, text, original);
+    // The units' reader takes no exponent, which a bare number here always could.
+    if (!read.ok && Number.isFinite(plain)) read = units.read(quantity, String(plain), original);
+    if (read.ok) value = atLimit(figure, read.value, units);
   }
-  return { ...typing, [figure.key]: { text, system: units.system, value } };
+  return { ...typing, [figure.key]: { text, system: units.system, value, from } };
+}
+
+/** The limits are exact in the stored unit, and in another they are shown to three figures, so a figure typed as the
+ * shown limit can fall just outside the stored one: 0.00885 lbf·in is 0.000999916 N·m. One outside that reads as a
+ * limit at those figures is that limit. */
+function atLimit(figure: WearerFigure, value: number, units: Units): number {
+  const [low, high] = ASSIST_LIMITS[figure.key];
+  if (value >= low && value <= high) return value;
+  const end = value < low ? low : high, shown = units.figure(figure.quantity!, end);
+  return Number(shown) !== end && units.figure(figure.quantity!, value) === shown ? end : value;
 }
 
 /** The saved settings with every typed figure in place of its saved one. */

@@ -8,7 +8,7 @@ import type { AssemblyDocument, MeasuredReference } from '../../precision/docume
 import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import type { MeasureSession } from '../useMeasure';
 import { withReference } from '../reference';
-import { ASSIST_DEFAULTS } from './assist';
+import { ASSIST_DEFAULTS, type HandAssistSettings } from './assist';
 import { withHandAssistSettings } from './parts';
 import { StandardPanel, type CupGrab } from './StandardPanel';
 import { fitCuff, makeStep, updateToStandard } from './standard';
@@ -33,7 +33,7 @@ function open(document: AssemblyDocument, { checked = false, sampleHand = null a
 const panel = () => screen.getByRole('complementary', { name: 'Hand assist standard' });
 const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
 
-function Harness({ start, units = METRIC }: { start: AssemblyDocument; units?: Units }) {
+function Harness({ start, units = METRIC, onStored }: { start: AssemblyDocument; units?: Units; onStored?: (settings: HandAssistSettings) => void }) {
   const [document, setDocument] = useState(start);
   const session = {
     change: (update: (draft: MeasuredReference) => void) => setDocument(current => {
@@ -45,7 +45,7 @@ function Harness({ start, units = METRIC }: { start: AssemblyDocument; units?: U
   } as unknown as MeasureSession;
   return <StandardPanel document={document} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
     sampleHand={{ lengthMm: 218, breadthMm: 99 }} exporting={null} worn={null} cupGrab={null} onMeasure={() => {}}
-    onSettings={settings => setDocument(current => withHandAssistSettings(current, settings))} onEndField={() => {}}
+    onSettings={settings => { onStored?.(settings); setDocument(current => withHandAssistSettings(current, settings)); }} onEndField={() => {}}
     onFitCuff={() => setDocument(fitCuff)} onMake={step => setDocument(current => makeStep(current, step))}
     onUpdate={() => setDocument(current => updateToStandard(current, []))} onPlay={() => {}} onExport={() => {}} onClose={() => {}} />;
 }
@@ -122,7 +122,8 @@ describe('the hand assist standard panel', () => {
 
   // Asked: in a US customary project the wearer's stiffness and grip are shown and typed in lbf·in and lbf, and the design
   // is unchanged. The figures are worked out from the saved ones: the starting 0.03 N·m is 0.265522 lbf·in, a grip of
-  // 0.5 N is 0.112404 lbf, 0.75 lbf is 3.33617 N, and the limits of 0.2 to 50 N are 0.045 to 11.2 lbf.
+  // 0.5 N is 0.112404 lbf, 0.75 lbf is 3.33616621145 N to twelve figures, and the limits of 0.2 to 50 N are 0.045 to
+  // 11.2 lbf.
   it('shows and takes the wearer’s stiffness and grip in US customary, keeping the saved figures as they are', () => {
     const calls = open(built(withHandAssistSettings(assemblyFor(arm('arm-24')), { ...ASSIST_DEFAULTS, gripN: 0.5 })), { units: US_CUSTOMARY });
     const stiffness = screen.getByRole('textbox', { name: 'Finger stiffness at each knuckle (lbf·in)' });
@@ -134,7 +135,7 @@ describe('the hand assist standard panel', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Wrist raised in use (°)' }), { target: { value: '25' } });
     expect(calls.onSettings).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 0.5, wristRaiseDeg: 25 }, 'figures.wristRaiseDeg');
     fireEvent.change(grip, { target: { value: '0.75' } });
-    expect(calls.onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: expect.closeTo(3.33617, 5), stiffnessNm: ASSIST_DEFAULTS.stiffnessNm }), 'figures.gripN');
+    expect(calls.onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: 3.33616621145, stiffnessNm: ASSIST_DEFAULTS.stiffnessNm }), 'figures.gripN');
     fireEvent.change(grip, { target: { value: '3 N' } });
     expect(calls.onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: 3 }), 'figures.gripN');
     fireEvent.change(grip, { target: { value: '20' } });
@@ -142,19 +143,36 @@ describe('the hand assist standard panel', () => {
     expect(grip).toHaveValue('20');
   });
 
-  // The figures typed keep their numbers when the project changes system: 0.75 lbf is 3.33617 N.
+  // The figures typed keep their numbers as each keystroke is saved and when the project changes system: 0.11240 lbf is
+  // 0.499980109555 N and 0.75 lbf is 3.33616621145 N, to twelve figures.
   it('keeps a figure typed in US customary when the project goes back to metric, with the same design code', () => {
     const start = built(withHandAssistSettings(assemblyFor(arm('arm-24')), { ...ASSIST_DEFAULTS, gripN: 0.5 }));
-    const { rerender } = render(<Harness start={start} units={US_CUSTOMARY} />);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' }), { target: { value: '0.75' } });
+    const stored = vi.fn();
+    const { rerender } = render(<Harness start={start} units={US_CUSTOMARY} onStored={stored} />);
+    const grip = () => screen.getByRole('textbox', { name: /^Grip at a middle ring/ });
+    const code = () => screen.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent;
+    // A figure edited and put back as it was shown is the number saved before, though the edit on the way was saved.
+    fireEvent.change(grip(), { target: { value: '0.11240' } });
+    expect(stored).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: 0.499980109555 }));
+    fireEvent.change(grip(), { target: { value: '0.112404' } });
+    expect(stored).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: 0.5 }));
+
+    fireEvent.change(grip(), { target: { value: '0.75' } });
+    expect(stored).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: 3.33616621145 }));
     expect(panel()).toHaveTextContent('All 13 checks pass. This design is to the standard.');
-    const code = screen.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent;
-    rerender(<Harness start={start} units={METRIC} />);
-    expect(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' })).toHaveValue('3.33617');
-    expect(screen.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent).toBe(code);
-    rerender(<Harness start={start} units={US_CUSTOMARY} />);
-    expect(screen.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' })).toHaveValue('0.75');
-    expect(screen.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent).toBe(code);
+    const typed = code();
+    stored.mockClear();
+    rerender(<Harness start={start} units={METRIC} onStored={stored} />);
+    expect(grip()).toHaveValue('3.33617');
+    expect(code()).toBe(typed);
+    rerender(<Harness start={start} units={US_CUSTOMARY} onStored={stored} />);
+    expect(grip()).toHaveValue('0.75');
+    expect(code()).toBe(typed);
+    expect(stored, 'a change of system saves nothing').not.toHaveBeenCalled();
+    // Another figure typed in metric leaves the grip typed in lbf at its number, not at the six figures its field shows.
+    rerender(<Harness start={start} units={METRIC} onStored={stored} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Wrist raised in use (°)' }), { target: { value: '25' } });
+    expect(stored).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: 3.33616621145, wristRaiseDeg: 25 }));
   });
 
   // The approved plan: a hand too stiff for the springs gets its figures shown plainly, with nothing powered offered.

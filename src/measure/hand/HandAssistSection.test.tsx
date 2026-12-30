@@ -31,7 +31,7 @@ const asked = (term: string) => within(screen.getByRole('region', { name: 'Hand 
 describe('the hand assist in the Measure arm panel', () => {
   // Asked: in a US customary project the wearer's stiffness and grip are shown and typed in lbf·in and lbf, and the design
   // is unchanged. The figures are worked out from the starting ones: 0.03 N·m is 0.265522 lbf·in and 3 N is 0.674427 lbf;
-  // 1 lbf is 4.44822 N, and the limits of 0.001 to 1 N·m are 0.00885 to 8.85 lbf·in.
+  // 1 lbf is 4.4482216152605 N, kept to twelve figures; the limits of 0.001 to 1 N·m are 0.00885 to 8.85 lbf·in.
   it('shows and takes the stiffness and the grip in US customary, and proposes the figures saved when they are left as they are', () => {
     const { onPropose } = section(US_CUSTOMARY);
     const stiffness = field('Finger stiffness at each knuckle (lbf·in)');
@@ -40,16 +40,24 @@ describe('the hand assist in the Measure arm panel', () => {
     expect(stiffness).toHaveAccessibleDescription('From 0.00885 to 8.85');
     expect(grip).toHaveValue('0.674427');
     expect(asked('Grip to close the hand')).toMatch(/, against 0\.674 lbf$/);
+    // A figure edited and put back as it was shown is the number saved, not the six figures shown.
+    fireEvent.change(grip, { target: { value: '0.67442' } });
+    fireEvent.change(grip, { target: { value: '0.674427' } });
     fireEvent.click(screen.getByRole('button', { name: 'Propose hand assist' }));
     expect(onPropose).toHaveBeenLastCalledWith(ASSIST_DEFAULTS);
 
     fireEvent.change(grip, { target: { value: '1' } });
     expect(asked('Grip to close the hand')).toMatch(/, against 1 lbf$/);
     fireEvent.click(screen.getByRole('button', { name: 'Propose hand assist' }));
-    expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: expect.closeTo(4.44822, 5) });
+    expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 4.44822161526 });
 
     fireEvent.change(stiffness, { target: { value: '9' } });
     expect(screen.getByRole('alert')).toHaveTextContent('A finger’s stiffness at its knuckle is 0.00885 to 8.85 lbf·in.');
+    // The least stiffness as the range shows it is that least, though 0.00885 lbf·in is a little under 0.001 N·m.
+    fireEvent.change(stiffness, { target: { value: '0.00885' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Propose hand assist' }));
+    expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 4.44822161526, stiffnessNm: 0.001 });
   });
 
   // A grip typed in lbf keeps its number when the project goes back to metric, and the figure typed comes back after.
@@ -60,19 +68,22 @@ describe('the hand assist in the Measure arm panel', () => {
     expect(field('Grip at a middle ring (N)')).toHaveValue('4.44822');
     expect(asked('Grip to close the hand')).toMatch(/, against 4\.44822 N$/);
     fireEvent.click(screen.getByRole('button', { name: 'Propose hand assist' }));
-    expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: expect.closeTo(4.44822, 5) });
+    expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 4.44822161526 });
     switchTo(US_CUSTOMARY);
     expect(field('Grip at a middle ring (lbf)')).toHaveValue('1');
   });
 
+  // A metric field takes any plain number, as it did before it took units: an exponent too.
   it('shows and takes the figures in metric as it always has', () => {
     const { onPropose } = section(METRIC);
-    expect(field('Finger stiffness at each knuckle (N·m)')).toHaveValue('0.03');
+    const stiffness = field('Finger stiffness at each knuckle (N·m)');
+    expect(stiffness).toHaveValue('0.03');
     const grip = field('Grip at a middle ring (N)');
     expect(grip).toHaveValue('3');
     fireEvent.change(grip, { target: { value: '2.5' } });
+    fireEvent.change(stiffness, { target: { value: '2e-2' } });
     expect(asked('Grip to close the hand')).toMatch(/, against 2\.5 N$/);
     fireEvent.click(screen.getByRole('button', { name: 'Propose hand assist' }));
-    expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 2.5 });
+    expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 2.5, stiffnessNm: 0.02 });
   });
 });

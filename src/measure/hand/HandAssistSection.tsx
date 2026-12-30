@@ -175,7 +175,8 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
   // units.text's digits are significant figures, so they cannot ask for this.
   const mm = (value: number) => units.text('length', Math.round(value));
   // Forces in newtons to two places, as the checks' sentences give them, then converted as those sentences are. The
-  // wearer's grip is given to the six figures its field shows: one typed in lbf is stored in newtons to twelve.
+  // wearer's grip is given to six figures: one typed in lbf is stored in newtons to twelve, and fewer would read back
+  // converted as another number, 1 lbf as 0.989 lbf.
   const force = units.prose;
   return <div className="measure-hand-figures">
     <dl aria-label="What the design asks">
