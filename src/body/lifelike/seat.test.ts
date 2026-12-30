@@ -117,7 +117,7 @@ describe.each(WEARERS.map(wearer => [wearer.name, wearer] as const))('the %s wea
   // front edge.
   it('follows the body leaving the seat and landing on it with no point jumping from one frame to the next', () => {
     let worst = 0;
-    for (const id of ['stand-up', 'sit-down']) {
+    for (const id of ['stand-up', 'sit-down'] as const) {
       const scenario = onChair.find(found => found.id === id)!;
       let last: Float32Array | null = null;
       for (const frame of play(design, id).frames) {
