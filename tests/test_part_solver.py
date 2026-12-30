@@ -720,9 +720,10 @@ def launched(log: Path) -> int:
 def test_solvers_that_never_answer_are_asked_three_times_and_no_more(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Dec 30 review of the version read: a program that hangs on its version flag must not hold every status
     read and solve for the whole timeout."""
-    launches = stand_in_solvers(tmp_path / "bin", monkeypatch, "exec sleep 600")
-    # The stand-ins never answer, so the wait only sets how long the test takes.
-    monkeypatch.setattr(tools, "VERSION_TIMEOUT_S", 0.5)
+    # Not exec: a wrapper script whose child hangs, as a packaged launcher's would.
+    launches = stand_in_solvers(tmp_path / "bin", monkeypatch, "sleep 600")
+    # Long enough for each stand-in to record its launch on a busy runner before it is stopped.
+    monkeypatch.setattr(tools, "VERSION_TIMEOUT_S", 2)
     api = client(tmp_path)
 
     for _ in range(5):

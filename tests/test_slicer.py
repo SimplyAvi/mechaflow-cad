@@ -162,8 +162,8 @@ def test_a_slicer_that_never_answers_is_asked_three_times_until_it_is_replaced(c
     )
     hung.chmod(0o755)
     monkeypatch.setenv(prusa.PROGRAM_VARIABLE, str(hung))
-    # The stand-in never answers, so the wait only sets how long the test takes.
-    monkeypatch.setattr(prusa, "VERSION_TIMEOUT_S", 0.5)
+    # Long enough for the stand-in to record its launch on a busy runner before it is stopped.
+    monkeypatch.setattr(prusa, "VERSION_TIMEOUT_S", 2)
 
     for _ in range(5):
         status = client.get("/api/slicer/status").json()
