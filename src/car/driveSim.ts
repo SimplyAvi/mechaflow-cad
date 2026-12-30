@@ -845,9 +845,10 @@ function step(state: DriveState, car: DriveCar, dt: number): void {
   if (state.running && (state.rpm < STALL_RPM || state.tankL <= 0)) {
     state.running = false;
     note(state, state.tankL <= 0 ? { kind: 'out-of-fuel' } : { kind: 'stall', speedMs: state.speedMs });
-    if (state.cruise.mode !== 'off') {
-      if (state.cruise.mode === 'holding') note(state, { kind: 'cruise-cancel', by: 'stall' });
-      state.cruise = { mode: 'off', setMs: null, correctionN: 0 };
+    // A stall and an empty tank let go of the car as the brake does: the set speed stays for RES + once the engine runs.
+    if (state.cruise.mode === 'holding') {
+      note(state, { kind: 'cruise-cancel', by: 'stall' });
+      state.cruise = { mode: 'ready', setMs: state.cruise.setMs, correctionN: 0 };
     }
   }
 
