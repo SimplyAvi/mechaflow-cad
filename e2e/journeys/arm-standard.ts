@@ -601,6 +601,49 @@ export const armEverydayJourney: Journey = {
       await playEveryday(context, 'right', false, ACTIVITIES.filter(activity => ['across', 'behind', 'shelf', 'mouth'].includes(activity.id)), ['across', 'behind', 'mouth'], stops);
       await expectStanding(context, 'right');
     },
+  }, {
+    id: 'arm-everyday.us',
+    title: 'The median simulated arm (sample arm 12) in a US customary project: step 8 reads a check sentence, a step decision and the activity bar, with the part nearest the skin and the 3D mark naming it, in inches and pounds-force and no millimetres',
+    run: async (context) => {
+      const { page, expect } = context;
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await startDesign(context, 'Left', '12');
+      const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+      const step = (number: number) => panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: new RegExp(`^Step ${number}:`) });
+      await panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+      await step(8).click();
+      await expect(panel.getByRole('heading', { level: 3 })).toHaveText('Out of the wearer’s way');
+      const checks = panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem');
+      await expect(checks).toHaveCount(14, { timeout: 60_000 });
+      await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
+      // A check sentence: its figures in inches, none left in millimetres.
+      const chair = checks.filter({ hasText: 'Clear of the chair' });
+      await expect(chair).toContainText(/\d in\b/);
+      await expect(chair).not.toContainText(/\bmm\b/);
+      // What a step decided, read in the step before it: its lengths in inches too.
+      await step(5).click();
+      const decided = panel.locator('.standard-decided dd');
+      await expect(decided.first()).toBeVisible();
+      const words = (await decided.allTextContents()).join(' | ');
+      expect(words, 'a step decision is in inches or pounds-force').toMatch(/\d (in|lbf|ft)\b/);
+      expect(words, 'a step decision leaves no figure in millimetres').not.toMatch(/\bmm\b/);
+      await step(8).click();
+      await panel.getByRole('button', { name: 'Play the activities' }).click();
+      const bar = page.getByRole('region', { name: 'Everyday activities' });
+      await expect(bar).toBeVisible();
+      for (const label of ['Sit back', 'Wash under the arm', 'Reach forward']) {
+        await bar.getByRole('group', { name: 'Activity' }).getByRole('button', { name: label, exact: true }).click();
+        const nearest = bar.getByRole('definition').filter({ hasText: / (from|into) the skin$/ });
+        await expect(nearest, `${label}: the part nearest the skin`).toHaveText(/^.+, \d+(\.\d+)? in (from|into) the skin$/);
+        // The 3D mark names the same part in the same units.
+        await expect(page.locator('.measure-label.is-marked')).toHaveText((await nearest.textContent())!.replace(/, (\S+ in (from|into) the skin)$/, ' · nearest, $1'));
+        await expect(bar).not.toContainText(/\bmm\b/);
+      }
+      // A failing check on the bar, where an activity has one, gives how far in inches.
+      const fails = bar.getByRole('region', { name: 'Checks in this activity' }).locator('li');
+      for (const text of await fails.allTextContents()) expect(text).not.toMatch(/\bmm\b/);
+      await page.screenshot({ path: context.outputPath('arm-everyday-us-bar.png') });
+    },
   }],
 };
 

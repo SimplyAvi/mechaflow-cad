@@ -1793,8 +1793,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const wornSide = wearer?.side;
   // With the layout open its own names are over the person, so what is worn goes unnamed until it closes.
   const nearId = activityNear?.partId, nearGap = activityNear?.gapMm;
-  const wornView = useMemo(() => activityPose ? { parts: () => activityPose.parts, named: false, follow: true, marked: nearId !== undefined && nearGap !== undefined ? { id: nearId, note: nearestNote(nearGap) } : null }
-    : wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [activityPose, nearId, nearGap, wornParts, wornSide, layoutOpen]);
+  const wornView = useMemo(() => activityPose ? { parts: () => activityPose.parts, named: false, follow: true, marked: nearId !== undefined && nearGap !== undefined ? { id: nearId, note: nearestNote(nearGap, quantities) } : null }
+    : wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [activityPose, nearId, nearGap, quantities, wornParts, wornSide, layoutOpen]);
   const showWorn = useEffectEvent(() => {
     const next = wornView || null;
     if (next === wornShown.current) return;
@@ -2382,7 +2382,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {/* While an activity plays, it chooses where the person is seen from, and its bar takes the view's left, where the
           * chips about the person would be half covered. */}
         {worn && !error && !acting && <WornBar onTurn={turnPerson} />}
-        {!error && acting && <ActivityBar everyday={acting.everyday} play={acting.play} reducedMotion={prefersReducedMotion()}
+        {!error && acting && <ActivityBar everyday={acting.everyday} play={acting.play} units={quantities} reducedMotion={prefersReducedMotion()}
           onChoose={id => activities.choose(id, !prefersReducedMotion())} onPlay={activities.setPlaying} onSeek={activities.seek}
           onClose={() => { setActivitiesOpen(false); focusViewport(); }} />}
         {(carried?.snapping ?? assembling.snapping) && <p className="snap-chip" role="status" aria-label="Mate preview">{carried?.snapping ?? assembling.snapping}</p>}

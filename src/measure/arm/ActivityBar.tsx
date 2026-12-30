@@ -12,6 +12,7 @@ import type { ActivityId } from '../../body/activities';
 import '../measure.css';
 import './arm.css';
 import { poseWords, stopWords, type ActivityReading, type Everyday } from './everyday';
+import type { Units } from '../../units/units';
 import type { ArmCheck } from './standard';
 import { frameAt } from '../../body/activities';
 
@@ -20,7 +21,10 @@ const ICONS: Readonly<Record<ActivityId, LucideIcon>> = {
   shelf: ArrowUpToLine, behind: Undo2, chair: Armchair, doorway: DoorOpen, bed: BedSingle, coat: Shirt, bend: BicepsFlexed, lift: Weight,
 };
 
+/** Whole millimetres from 10, a tenth below, as the checks' sentences give them: the project's units convert these
+ * rounded figures, so the bar reads as the check beside it does. */
 const round = (mm: number) => (Math.abs(mm) >= 10 ? Math.round(mm) : Math.round(mm * 10) / 10);
+const length = (units: Units, mm: number) => units.prose(`${round(mm)} mm`);
 
 /** The part nearest the skin at the checked moment nearest `share`, or null where the activity has none. */
 export function nearestAt(reading: ActivityReading, share: number): ActivityReading['nearest'][number] | null {
@@ -28,7 +32,7 @@ export function nearestAt(reading: ActivityReading, share: number): ActivityRead
 }
 
 /** What is worn nearest the skin, in words for the mark in the view. */
-export const nearestNote = (gapMm: number) => gapMm >= 0 ? `nearest, ${round(gapMm)} mm from the skin` : `nearest, ${round(-gapMm)} mm into the skin`;
+export const nearestNote = (gapMm: number, units: Units) => gapMm >= 0 ? `nearest, ${length(units, gapMm)} from the skin` : `nearest, ${length(units, -gapMm)} into the skin`;
 
 export interface ActivityPlay { activity: ActivityId; share: number; playing: boolean }
 
@@ -63,14 +67,14 @@ export function useActivityPlay(everyday: Everyday | null) {
   };
 }
 
-export function ActivityBar({ everyday, play, reducedMotion, onChoose, onPlay, onSeek, onClose }: {
-  everyday: Everyday; play: ActivityPlay; reducedMotion: boolean;
+export function ActivityBar({ everyday, play, units, reducedMotion, onChoose, onPlay, onSeek, onClose }: {
+  everyday: Everyday; play: ActivityPlay; units: Units; reducedMotion: boolean;
   onChoose: (id: ActivityId) => void; onPlay: (on: boolean) => void; onSeek: (share: number) => void; onClose: () => void;
 }) {
   const id = useId();
   const reading = everyday.readings.find(item => item.activity.id === play.activity)!, activity = reading.activity;
   const near = nearestAt(reading, play.share);
-  const failing = failingIn(reading, everyday.checks);
+  const failing = failingIn(reading, everyday.checks, units);
   const percent = Math.round(play.share * 100);
   return <section className="hand-bar activity-bar" aria-label="Everyday activities" data-workspace-overlay="true" data-covers-left="true" data-activity={activity.id}>
     <div className="hand-bar-head">
@@ -99,7 +103,7 @@ export function ActivityBar({ everyday, play, reducedMotion, onChoose, onPlay, o
     <dl className="activity-bar-now" aria-label="What is going on">
       <div><dt>The worn arm</dt><dd>{poseWords(frameAt(activity, play.share).arm)}</dd></div>
       {reading.stop && <div data-stop="true"><dt>Stops short of the study</dt><dd>{stopWords(reading.stop, true)}</dd></div>}
-      <div data-marked={near?.partId}><dt>Nearest the skin</dt><dd>{near ? `${near.partName}, ${round(Math.abs(near.gapMm))} mm ${near.gapMm < 0 ? 'into' : 'from'} the skin` : 'Nothing near'}</dd></div>
+      <div data-marked={near?.partId}><dt>Nearest the skin</dt><dd>{near ? `${near.partName}, ${length(units, Math.abs(near.gapMm))} ${near.gapMm < 0 ? 'into' : 'from'} the skin` : 'Nothing near'}</dd></div>
     </dl>
     <section aria-label="Checks in this activity" className="activity-bar-checks">
       {failing.length === 0 ? <p className="hips-bar-note">Every out-of-the-way check passes in this activity.</p> : <ul>
@@ -112,7 +116,7 @@ export function ActivityBar({ everyday, play, reducedMotion, onChoose, onPlay, o
 }
 
 /** The everyday checks that fail in an activity, each with its worst part there. */
-function failingIn(reading: ActivityReading, checks: readonly ArmCheck[]): { check: ArmCheck; what: string }[] {
+function failingIn(reading: ActivityReading, checks: readonly ArmCheck[], units: Units): { check: ArmCheck; what: string }[] {
   const worst = new Map<string, ActivityReading['findings'][number]>();
   for (const finding of reading.findings) {
     if (!finding.fails) continue;
@@ -121,13 +125,13 @@ function failingIn(reading: ActivityReading, checks: readonly ArmCheck[]): { che
   }
   return [...worst.values()].flatMap(finding => {
     const check = checks.find(item => item.id === `everyday-${finding.check}`);
-    return check ? [{ check, what: failureWords(finding) }] : [];
+    return check ? [{ check, what: failureWords(finding, units) }] : [];
   });
 }
 
 /** A failure in this activity, in a few words: what goes how far into what. */
-function failureWords(finding: ActivityReading['findings'][number]): string {
-  const mm = `${round(finding.mm)} mm`, part = finding.partName.toLowerCase();
+function failureWords(finding: ActivityReading['findings'][number], units: Units): string {
+  const mm = length(units, finding.mm), part = finding.partName.toLowerCase();
   if (finding.check === 'joints') return `The two halves of the device’s joint ${finding.against} come ${mm} apart.`;
   if (finding.check === 'doorway-width') return `With the device, the person is ${mm} wider than the doorway; the ${part} sets it.`;
   if (finding.check === 'sleeve') return `${finding.against[0]!.toUpperCase()}${finding.against.slice(1)}, ${mm} past a sleeve’s ease; the ${part} stands furthest out.`;
