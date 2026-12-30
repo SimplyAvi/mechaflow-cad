@@ -219,6 +219,12 @@ describe('the device’s joints following the arm’s', () => {
     expect(worst({ flexion: shift, abduction: shift, upper: shift })).toMatchObject({ partId: 'flexion-bearing', against: 'at the shoulder, raising the arm forward', mm: expect.closeTo(10, 6), fails: true });
     expect(worst({ abduction: shift, upper: shift })).toMatchObject({ partId: 'abduction-bearing', against: 'at the shoulder, swinging the arm out', mm: expect.closeTo(10, 6), fails: true });
     expect(worst({ upper: shift })).toMatchObject({ partId: 'shoulder-joint', against: 'at the shoulder, turning the arm about its length', mm: expect.closeTo(10, 6), fails: true });
+    // Failing, the check's fix names the bearing that comes apart and the turn it fails at, not the elbow's hinge.
+    const prep = prepared(parts), pose = poseOf(prep, activity('rest'), 0, posed);
+    const apartAtAbduction = { trunk: IDENTITY, flexion: IDENTITY, abduction: shift, upper: shift, elbow: shift, fore: shift };
+    const reading = { activity: activity('rest'), stop: null, findings: findingsAt(prep, { ...pose, carry: apartAtAbduction }, surface, NOTHING), nearest: [], surroundings: NOTHING };
+    expect(finish(prep, [reading]).checks.find(check => check.id === 'everyday-joints')!.fix)
+      .toBe('Put the shoulder abduction bearing’s axis back through the person’s shoulder, so its two halves stay together swinging the arm out: today they come 10 mm apart.');
     // Turned 30° about its own line, the upper arm takes the carriage 30° along the rail and no joint apart.
     const s = new Vector3(...joints.shoulder);
     const turned = new Matrix4().makeTranslation(s.x, s.y, s.z).multiply(new Matrix4().makeRotationAxis(line, Math.PI / 6)).multiply(new Matrix4().makeTranslation(-s.x, -s.y, -s.z));

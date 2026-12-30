@@ -4,8 +4,8 @@
  * gives the limits, their sources and why the checks are their own step.
  *
  * Each part is strapped to one piece of the person and goes with it: what is on the trunk with the chest, the upper arm's
- * cuff, bar, hinge and pulley with the upper arm, the forearm's bar, its anchor and the ring bearing's races with the
- * forearm bent at the elbow, and the forearm's cuff, the hand assist and the palm hook with the forearm turned as the hand
+ * cuff, bar, sheath stop and hinge with the upper arm, the forearm's bar, the elbow's sector and the ring bearing's races
+ * with the forearm bent at the elbow, and the forearm's cuff, the hand assist and the palm hook with the forearm turned as the hand
  * is (as the lifelike hand is placed, wearer.ts). The shoulder's flexion and abduction links are the device's own: each
  * turns about the shoulder's middle as far as the arm's flexion, or its flexion and abduction, take it. A cable keeps each
  * place it wraps a drum or a pulley, with that fitting, and runs straight between them, pulled tight. What the device's
@@ -21,6 +21,7 @@ import { DOOR_CLEAR_MM, intoSlab, SURROUNDING_SOURCES, surroundingsOf, type Slab
 import { filled, tube, type WornMesh, type WornPart } from '../../body/wornShapes';
 import type { ArmCheck } from './standard';
 import type { Wearer } from './wearer';
+import { WORN } from './worn';
 
 /** The piece of the person a part is strapped to, or the device's link it rides on: `flexion` the shoulder's flexion link,
  * turned about the line across the shoulders as the arm is raised forward; `abduction` the abduction link, turned on it as
@@ -43,8 +44,8 @@ const FITTINGS: Record<typeof CABLES[number], readonly string[]> = {
   'shoulder-cable': ['shoulder-drum', 'guide-pulley', 'shoulder-pulley'],
   'elbow-sheath': ['sheath-end', 'upper-bar', 'sheath-stop'],
 };
-/** A cable's radius, mm, as worn.ts draws it. */
-const CABLE_RADIUS_MM = 2;
+/** Each cable's radius, mm, as worn.ts draws it: the elbow cable's sheath is wider than the bare cables. */
+const CABLE_RADIUS_MM: Record<typeof CABLES[number], number> = { 'elbow-cable': 2, 'shoulder-cable': 2, 'elbow-sheath': WORN.sheathMm / 2 };
 /** How far from a cable the skin is looked for, mm: further than this a cable is clear of it. */
 const CABLE_REACH_MM = 40;
 /** What lies flat on the skin, and so is what a chair, a table or a bed meets first: the webbing, the back plate on its
@@ -226,8 +227,9 @@ function shoulderCarry(prep: Prepared, arm: ArmPose, trunk: Matrix4, keep: (pose
   const turn = turnMatrix(shoulderTurn(keep(arm), prep.side)).multiply(turnMatrix(shoulderTurn(keep(design), prep.side)).invert());
   return trunk.clone().multiply(new Matrix4().makeTranslation(x, y, z)).multiply(turn).multiply(new Matrix4().makeTranslation(-x, -y, -z));
 }
-/** The flexion link turns with the arm's flexion alone, the abduction link with its flexion and abduction: joints.ts turns
- * the arm about its length first, then out, then forward, so each link keeps the turns applied before it. */
+/** The flexion link turns with the arm's flexion alone, the abduction link with its flexion and abduction: in joints.ts's
+ * turn the forward turn is outermost and the turn about the arm's length innermost, so going out from the trunk the flexion
+ * link meets the forward turn, the abduction link that and the turn out, and the upper arm all three. */
 const flexionOnly = (pose: ArmPose): ArmPose => ({ ...ZERO_ARM, flexionDeg: pose.flexionDeg });
 const flexionAndAbduction = (pose: ArmPose): ArmPose => ({ ...ZERO_ARM, flexionDeg: pose.flexionDeg, abductionDeg: pose.abductionDeg });
 
@@ -242,7 +244,7 @@ function poseWith(prep: Prepared, posed: PosedBody): { carry: Record<Carrier, Ma
   const parts = prep.input.parts.map((part): WornPart => {
     const line = CABLES.includes(part.id as typeof CABLES[number]) ? cableLine(prep, part.id, carry) : null;
     if (line) {
-      return { ...part, path: line, at: undefined, shapes: [{ color: part.shapes[0]?.color ?? '#2563eb', mesh: tube(filled(line, 12), CABLE_RADIUS_MM, 6) }], label: { at: line[Math.floor(line.length / 2)]! } };
+      return { ...part, path: line, at: undefined, shapes: [{ color: part.shapes[0]?.color ?? '#2563eb', mesh: tube(filled(line, 12), CABLE_RADIUS_MM[part.id as typeof CABLES[number]], 6) }], label: { at: line[Math.floor(line.length / 2)]! } };
     }
     const m = carry[carrierOf(part.id)];
     return {
@@ -346,7 +348,7 @@ function cablesAcross(prep: Prepared, pose: EverydayPose, surface: BodySurface):
     for (const point of filled(part.path, 8)) {
       const near = skinNearest(surface, point, CABLE_REACH_MM);
       if (near.triangle < 0) continue;
-      const bits = regionOfTriangle(prep, surface, near.triangle), gap = near.distanceMm - CABLE_RADIUS_MM;
+      const bits = regionOfTriangle(prep, surface, near.triangle), gap = near.distanceMm - CABLE_RADIUS_MM[id];
       for (const region of Object.keys(REGION_BIT) as SkinRegion[]) if (bits & REGION_BIT[region]) nearest[region] = Math.min(nearest[region] ?? Infinity, gap);
     }
     for (const region of Object.keys(REGION_BIT) as SkinRegion[]) {
@@ -362,7 +364,8 @@ function cablesAcross(prep: Prepared, pose: EverydayPose, surface: BodySurface):
  * from the flexion link it carries, the abduction bearing on that link from the abduction link, the carriage on the upper
  * bar from the nearest of the ring bearing's rail on the abduction link, the forearm's bar from the hinge on the upper
  * arm's, and the forearm's ring bearing races, along their axis, from the forearm cuff they turn round. One reading for each
- * joint. A machine drawn before the shoulder's links has its bar's top read against the frame's pivot instead. */
+ * joint. Parts without the shoulder's bearings, as a few placed points, have the bar's top read against the frame's pivot
+ * instead. */
 function jointsApart(prep: Prepared, pose: EverydayPose): Finding[] {
   const parts = prep.input.parts, part = (id: string) => parts.find(item => item.id === id);
   const upper = part('upper-bar')?.path, fore = part('forearm-bar')?.path, ring = part('forearm-ring')?.path, rail = part('shoulder-joint');
@@ -755,7 +758,9 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
     limit: 'the cuffs’ liner',
     fix: (worst) => worst.against === 'at the shoulder'
       ? `Let the device’s shoulder turn out to the side and about the arm’s length as well as forward and back, about the person’s own shoulder, so its two halves stay together: today they come ${round(worst.mm)} mm apart.`
-      : worst.against === 'at the forearm'
+      : worst.against.startsWith('at the shoulder, ')
+        ? `Put the ${worst.partName.toLowerCase()}’s axis back through the person’s shoulder, so its two halves stay together ${worst.against.slice('at the shoulder, '.length)}: today they come ${round(worst.mm)} mm apart.`
+        : worst.against === 'at the forearm'
         ? `Turn the ring bearing’s races about the line the forearm turns about, so they stay round the cuff: today they come ${round(worst.mm)} mm off it.`
         : `Let the hinge turn the way the arm takes it, so its two halves stay together: today they come ${round(worst.mm)} mm apart.`,
   },
@@ -769,7 +774,7 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
 function cableSpec(region: SkinRegion): CheckSpec {
   return {
     label: `Cables clear of ${REGION_NAMES[region]}`,
-    basis: `A tight cable that touches ${REGION_NAMES[region]} presses across it, and the cable is 4 mm across with nothing round it, so it may come near but not touch: 0 mm.`,
+    basis: `A tight cable that touches ${REGION_NAMES[region]} presses across it, and a cable is 4 mm across, the elbow cable’s sheath 6 mm, with nothing round it, so it may come near but not touch: 0 mm.`,
     limit: '0 mm',
     fix: (worst) => `Run the ${worst.partName.toLowerCase()} ${round(worst.mm)} mm further from ${REGION_NAMES[region]}, over a pulley or a guide that holds it off the skin there.`,
   };
