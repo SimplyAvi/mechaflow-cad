@@ -11,8 +11,9 @@
  * person to see their back. From the ask for the shoulder's links and sheathed cables: the shoulder turns about three
  * axes that meet at its middle, with its flexion and abduction links drawn and the abduction link standing clear of the
  * upper bar as the arm turns, and the elbow cable runs in a sheath from the back frame along the upper bar to a stop
- * before the elbow. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and 06 (right) at
- * the default standing height of 1750 mm. */
+ * before the elbow. From the ask to draw the forearm cuff's straps as two straps: each is a band of its own, a strap
+ * wide, with no webbing on the skin between them. The designs are the standard's for the simulated sample arms 01, 12
+ * and 24 (left) and 06 (right) at the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -174,6 +175,23 @@ describe('where the arm assist takes hold of the body', () => {
         expect(nearest, `at ${local.x.toFixed(0)} mm`).toBeGreaterThan(LINER_MM - 0.3);
         expect(nearest, `at ${local.x.toFixed(0)} mm`).toBeLessThan(LINER_MM + FLARE_MM + 1);
       }
+    });
+
+    it(`draws each of ${id}'s two forearm cuff straps as a band of its own, a strap wide, with no webbing on the skin between them`, () => {
+      const { part, wearer, design } = wornFor(id, side), toArm = wearer.armFrame!.clone().invert();
+      const { straps } = design.forearmCuff.layout, widthMm = design.forearmCuff.settings.strapWidthMm, mesh = part('forearm-straps').shapes[0]!.mesh;
+      expect(straps).toHaveLength(2);
+      const along = cornersOf(mesh).map(corner => new Vector3(...corner).applyMatrix4(toArm).x);
+      const strapAt = (alongMm: number) => straps.findIndex(strap => Math.abs(alongMm - strap.atMm) <= widthMm / 2 + 1e-6);
+      for (let t = 0; t < mesh.indices.length; t += 3) {
+        const of = [0, 1, 2].map(k => strapAt(along[mesh.indices[t + k]!]!));
+        expect(of[0], `triangle ${t / 3} lies on a strap`).toBeGreaterThanOrEqual(0);
+        expect(of, `triangle ${t / 3} lies on one strap`).toEqual([of[0], of[0], of[0]]);
+      }
+      straps.forEach((strap, s) => {
+        const own = along.filter(mm => strapAt(mm) === s);
+        expect(Math.max(...own) - Math.min(...own), `strap at ${strap.atMm} mm`).toBeCloseTo(widthMm, 3);
+      });
     });
 
     for (const pose of POSES) {
