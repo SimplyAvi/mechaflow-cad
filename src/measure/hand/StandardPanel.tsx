@@ -1,6 +1,7 @@
 /* The hand assist standard, step by step: where the design is on the way, and for the step on show what it decided,
  * why, and the one thing to do next. Nothing here decides anything itself: standard.ts does, the same way every time.
  * See docs/hand-assist-standard.md. */
+import { capital, type Side } from '../../body/sides';
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { canonicalJson, type AssemblyDocument, type CadDocument } from '../../precision/documents';
 import type { Units } from '../../units/units';
@@ -25,6 +26,8 @@ export interface CupGrab { playing: boolean; seconds: number; durationS: number 
 
 interface Props {
   document: AssemblyDocument;
+  /** The arms the design is for, where it is for both: the standard is worked on one at a time, each with its own measurements and design code. */
+  armTabs?: { sides: readonly Side[]; active: Side; onChange: (side: Side) => void };
   documents: readonly CadDocument[];
   session: MeasureSession;
   units: Units;
@@ -85,6 +88,13 @@ export function StandardPanel(props: Props) {
       <span>{STANDARD.id}</span>
       <button type="button" className="panel-close" aria-label="Close the hand assist standard" onClick={onClose}>×</button>
     </div>
+    {props.armTabs && <fieldset className="measure-arm standard-arms" disabled={props.locked}>
+      <legend>Which arm</legend>
+      {props.armTabs.sides.map(arm => <label key={arm}>
+        <input type="radio" name={`${id}-arm`} checked={props.armTabs!.active === arm} onChange={() => props.armTabs!.onChange(arm)} />
+        {capital(arm)}
+      </label>)}
+    </fieldset>}
     <div className="standard-head">
       <p className="standard-for">{title}</p>
       <p className="standard-code" role="status" aria-live="polite">

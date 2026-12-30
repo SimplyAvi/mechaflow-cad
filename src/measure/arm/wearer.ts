@@ -2,6 +2,7 @@
  * standing height and to the arm measured or simulated for the design, the designed arm posed along the arm's layout from
  * the shoulder through the elbow to the palm hook, and the lifelike forearm and hand that the hand assist is fitted to
  * joined on at its wrist. docs/lifelike-body.md says why the hand is joined rather than the body's own used. */
+import { armSideOf } from '../../body/sides';
 import { Matrix4, Vector3 } from 'three';
 import { leadsToArmStandard } from '../../body/regions';
 import {
@@ -110,7 +111,7 @@ function madeOnTheArm(assembly: AssemblyDocument, reference: MeasuredReference):
 export function wearerOf(assembly: AssemblyDocument, reference: MeasuredReference | null): Wearer | null {
   const person = assembly.person;
   if (!person || !leadsToArmStandard(person.regions) || (reference && madeOnTheArm(assembly, reference))) return null;
-  const side: BodySide = person.side ?? 'right', size = wearerSize(reference, person);
+  const side: BodySide = armSideOf(person) ?? 'right', size = wearerSize(reference, person);
   const shoulderAt: Vec = [0, 0, HEIGHT_OF.shoulder * person.heightMm];
   let arm = LEVEL, shoulder = shoulderAt;
   const ids = savedOf(assembly).made?.ids, points = assembly.layout?.points ?? [];

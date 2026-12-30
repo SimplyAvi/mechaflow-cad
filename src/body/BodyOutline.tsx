@@ -3,6 +3,7 @@
  * for the keyboard, so the figure itself is not a tab stop. */
 import { useId } from 'react';
 import { type BodyRegionId } from './regions';
+import { ARM_REGIONS, LEG_REGIONS, sidesOf, type SideChoice } from './sides';
 import { HEIGHT_OF, LENGTH_OF, NAVEL_HEIGHT, joints, type Point } from './proportions';
 
 /** The drawing is in thousandths of the standing height, with the floor at y 1210 so the circle's top stays in view. */
@@ -73,8 +74,8 @@ function Drawn({ shape }: { shape: Shape }) {
 export interface BodyOutlineProps {
   /** The regions picked, none before any is. */
   selected: readonly BodyRegionId[];
-  /** Which of a pair is the one selected; both are when this is left out. */
-  side?: 'left' | 'right' | null;
+  /** Which side of the arms and of the legs is selected; both sides are when this is left out. */
+  sides?: { arms: SideChoice; legs: SideChoice } | null;
   /** The region under the pointer or the list's focus, lit on the figure. */
   active?: BodyRegionId | null;
   onHover?: (region: BodyRegionId | null) => void;
@@ -84,7 +85,7 @@ export interface BodyOutlineProps {
   shows?: boolean;
 }
 
-export function BodyOutline({ selected, side: only = null, active = null, onHover, onPick, shows = false }: BodyOutlineProps) {
+export function BodyOutline({ selected, sides = null, active = null, onHover, onPick, shows = false }: BodyOutlineProps) {
   const id = useId();
   const [navelX, navelY] = at([0, NAVEL_HEIGHT]);
   const [left, top] = at([-0.5, 1]);
@@ -95,7 +96,7 @@ export function BodyOutline({ selected, side: only = null, active = null, onHove
     <g className="body-figure">
       {PIECES.map((piece, index) => {
         const { region, side } = piece;
-        const chosen = selected.includes(region) && (!only || !side || side === only);
+        const chosen = selected.includes(region) && (!sides || !side || sidesOf(ARM_REGIONS.includes(region) ? sides.arms : LEG_REGIONS.includes(region) ? sides.legs : null).includes(side));
         return <g key={index} className="body-part" data-region={region} data-side={side ?? undefined}
           data-joint={JOINTS.includes(region) || undefined} data-lit={(active ? active === region : chosen) || undefined} data-selected={chosen || undefined}
           onPointerEnter={() => onHover?.(region)} onPointerLeave={() => onHover?.(null)} onClick={() => onPick?.(region, side)}>

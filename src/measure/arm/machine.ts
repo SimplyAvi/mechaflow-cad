@@ -4,6 +4,7 @@
  * at the shoulder, the elbow's in a sheath across the shoulder and along the upper arm, then onto a sector at the elbow.
  * It is only drawing: every figure the standard reads off it comes from the layout, load and mass code already in the app.
  * See docs/arm-assist-standard.md. */
+import { armSideOf } from '../../body/sides';
 import { HEIGHT_OF } from '../../body/proportions';
 import { itemById, type LibraryItem } from '../../library/catalog';
 import { personArm, SEGMENTS } from '../../library/lifting';
@@ -132,7 +133,7 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
   const { reference, person } = inputs, sizes = sizesOf(reference, person);
   const shoulderAt: [number, number, number] = [0, 0, sizes.shoulderZMm];
   const sides = { ...DRAWN_SIDES, ...inputs.sides };
-  let a = inputs.base ?? withReference(editDocument(newAssembly(`Arm assist, ${person.side ?? 'right'} arm`), draft => { draft.person = person; }), reference);
+  let a = inputs.base ?? withReference(editDocument(newAssembly(`Arm assist, ${armSideOf(person) ?? 'right'} arm`), draft => { draft.person = person; }), reference);
 
   // The upper arm's bar is two links in line: to the sheath's stop, and on to the elbow.
   const upper = addLink(a, { atMm: shoulderAt }, { atMm: [sizes.upperMm - SHEATH.stopBeforeElbowMm, 0, shoulderAt[2]] });

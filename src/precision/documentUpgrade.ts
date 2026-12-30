@@ -68,6 +68,14 @@ function tagNodes(value: Json): Json {
   return { ...value, nodes: each(value.nodes, tagged), proposals: each(value.proposals, item => isRecord(item) ? { ...item, changes: each(item.changes, change) } : item) };
 }
 
+const ARM_REGIONS = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'wrist', 'hand'], LEG_REGIONS = ['hip', 'thigh', 'knee', 'lower-leg', 'foot'];
+/** Before 2.54 a person had one side for every region there are two of; it becomes the side of the arms and of the legs, each only where the design has such a region. */
+function person(value: unknown): unknown {
+  if (!isRecord(value) || !('side' in value)) return value;
+  const { side, regions, ...rest } = value, picked = Array.isArray(regions) ? regions : [];
+  return { regions, arms: picked.some(id => ARM_REGIONS.includes(id as string)) ? side : null, legs: picked.some(id => LEG_REGIONS.includes(id as string)) ? side : null, ...rest };
+}
+
 function document(value: unknown, version: unknown): unknown {
   if (!isRecord(value)) return value;
   // Since 2.4 nothing has been added but optional fields, feature kinds and new assembly records.
@@ -77,7 +85,8 @@ function document(value: unknown, version: unknown): unknown {
   const assembly: Json = { ...(before(version, '2.7') ? { nodes: [] } : {}), nets: [], routes: [], ...filled,
     mates: before(version, '2.8') ? each(filled.mates, mate) : filled.mates,
     proposals: before(version, '2.8') ? each(filled.proposals, proposal) : filled.proposals };
-  return before(version, '2.26') ? tagNodes(assembly) : assembly;
+  const tagged = before(version, '2.26') ? tagNodes(assembly) : assembly;
+  return before(version, '2.54') && 'person' in tagged ? { ...tagged, person: person(tagged.person) } : tagged;
 }
 
 /** Faces had no defined names before 2.6, and extrusion caps were written as `start-cap`

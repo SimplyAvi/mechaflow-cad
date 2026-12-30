@@ -171,7 +171,7 @@ describe('designing for a person', () => {
     await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Left forearm, wrist and hand and fingers'));
     const saved = [...memory.files.entries()].find(([path]) => path.endsWith('.mfassembly.json') && !path.includes('recovery'))!;
     const stored = parseDocument(new TextDecoder().decode(saved[1])).document;
-    expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['forearm', 'wrist', 'hand'], side: 'left', heightMm: 1750 });
+    expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['forearm', 'wrist', 'hand'], arms: 'left', legs: null, heightMm: 1750 });
   });
 
   it('keeps the arm Layout out of a design for the hand', async () => {
@@ -249,7 +249,7 @@ describe('designing for a person', () => {
     await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Left hand and fingers'));
     const saved = [...memory.files.entries()].find(([path]) => path.endsWith('.mfassembly.json') && !path.includes('recovery'))!;
     const stored = parseDocument(new TextDecoder().decode(saved[1])).document;
-    expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['hand'], side: 'left', heightMm: 1750 });
+    expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['hand'], arms: 'left', legs: null, heightMm: 1750 });
   });
 
   it('measures an arm of its own from photos or a tape, for the side picked', async () => {
@@ -296,7 +296,7 @@ describe('designing for a person', () => {
     press('Design for a person');
     for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) press(region, parts());
     next();
-    fireEvent.click(screen.getByRole('radio', { name: 'Left' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Which arms?' })).getByRole('radio', { name: 'Left' }));
     fireEvent.click(screen.getByRole('button', { name: /Try a simulated arm/ }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Try with a sample arm' })).getByRole('button', { name: /^Sample arm 12:/ }));
     await screen.findByRole('complementary', { name: 'Arm assist standard' });
@@ -353,7 +353,7 @@ describe('designing for a person', () => {
     await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Left upper arm'));
     const saved = [...memory.files.entries()].find(([path]) => path.endsWith('.mfassembly.json') && !path.includes('recovery'))!;
     const stored = parseDocument(new TextDecoder().decode(saved[1])).document;
-    expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['upper-arm'], side: 'left', heightMm: 1600 });
+    expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['upper-arm'], arms: 'left', legs: null, heightMm: 1600 });
   });
 
   it('has no side for the head and neck or the chest and back', async () => {

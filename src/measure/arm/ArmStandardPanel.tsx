@@ -3,6 +3,7 @@
  * See docs/arm-assist-standard.md. */
 import { useDeferredValue, useId, useMemo, useState } from 'react';
 import type { AssemblyDocument } from '../../precision/documents';
+import { capital, type Side } from '../../body/sides';
 import type { Units } from '../../units/units';
 import type { SampleArm } from '../sample/arms';
 import type { HandAssistSettings } from '../hand/assist';
@@ -27,6 +28,8 @@ interface Props {
   title: string;
   /** The simulated arms of the design's side, which its measurements can be taken from. */
   arms: readonly SampleArm[];
+  /** The arms the design is for, where it is for both: the standard is worked on one at a time, each with its own measurements and design code. */
+  armTabs?: { sides: readonly Side[]; active: Side; onChange: (side: Side) => void };
   safetyFactor: number;
   exporting: ArmExport | null;
   /** The design code a clinician was told to check, if any, and the tick for another. */
@@ -96,6 +99,13 @@ export function ArmStandardPanel(props: Props) {
       <span>{ARM_STANDARD.id}</span>
       <button type="button" className="panel-close" aria-label="Close the arm assist standard" onClick={onClose}>×</button>
     </div>
+    {props.armTabs && <fieldset className="measure-arm standard-arms" disabled={props.locked}>
+      <legend>Which arm</legend>
+      {props.armTabs.sides.map(arm => <label key={arm}>
+        <input type="radio" name={`${id}-arm`} checked={props.armTabs!.active === arm} onChange={() => props.armTabs!.onChange(arm)} />
+        {capital(arm)}
+      </label>)}
+    </fieldset>}
     <div className="standard-head">
       <p className="standard-for">{title}</p>
       <p className="standard-code" role="status" aria-live="polite">

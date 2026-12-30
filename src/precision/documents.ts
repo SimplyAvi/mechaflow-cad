@@ -865,6 +865,8 @@ export interface Layout {
   massTargetKg?: number;
 }
 export interface AssemblyDocument extends DocumentBase {
+  /** The other arm's reference where a design holds both arms (2.54): `measuredReference` is the first one measured, and each says which arm it is in `arm`. */
+  otherReference?: MeasuredReference;
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];
   assumptions?: Assumption[];
@@ -896,12 +898,19 @@ export const BODY_REGIONS = ['head-neck', 'shoulder', 'upper-arm', 'elbow', 'for
 export type BodyRegionId = typeof BODY_REGIONS[number];
 /** The regions there is one of: every other has a left and a right. */
 export const UNPAIRED_REGIONS: readonly BodyRegionId[] = ['head-neck', 'trunk'];
+/** The regions that are an arm and those that are a leg: each group takes its own side. */
+export const ARM_REGIONS: readonly BodyRegionId[] = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'wrist', 'hand'];
+export const LEG_REGIONS: readonly BodyRegionId[] = ['hip', 'thigh', 'knee', 'lower-leg', 'foot'];
+/** Which side of the body: one, or both. */
+export type BodySide = 'left' | 'right' | 'both';
 /** What a design for a person starts from: the regions picked on the body outline, each once and from the head down, the side
- * of the body when any of them is one there are two of (null when every one is the head and neck or the chest and back), and
- * the standing height the standard proportions are scaled to, in millimetres. */
+ * of the arms when any region is an arm region and the side of the legs when any is a leg region (each null where none is),
+ * and the standing height the standard proportions are scaled to, in millimetres. The head and neck and the chest and back
+ * have no side. Before 2.54 one `side` served both. */
 export interface PersonBrief {
   regions: BodyRegionId[];
-  side: 'left' | 'right' | null;
+  arms: BodySide | null;
+  legs: BodySide | null;
   heightMm: number;
 }
 /** Two motion sensors, one on the back of the hand and one on the forearm, whose angle between them is the wrist's.

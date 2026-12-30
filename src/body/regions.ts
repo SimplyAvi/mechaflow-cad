@@ -1,7 +1,7 @@
 /* The regions of the body a design can be for: what each is called, how big it is on a standard body, how this
  * person's size is taken for it, and which checks matter on it. See docs/body-outline.md. */
 
-import { BODY_REGIONS, UNPAIRED_REGIONS, type BodyRegionId } from '../precision/documents';
+import { ARM_REGIONS, BODY_REGIONS, LEG_REGIONS, UNPAIRED_REGIONS, type BodyRegionId, type BodySide } from '../precision/documents';
 import { LENGTH_OF, HEIGHT_OF, millimetres } from './proportions';
 
 export { BODY_REGIONS, type BodyRegionId };
@@ -65,16 +65,23 @@ export const inBodyOrder = (ids: Iterable<BodyRegionId>): BodyRegionId[] => {
   return BODY_REGIONS.filter(id => chosen.has(id));
 };
 
-/** "forearm, wrist and hand and fingers", in a sentence, with the side before the first region there are two of. */
-export function regionsNoun(ids: readonly BodyRegionId[], side: 'left' | 'right' | null): string {
-  const sided = ids.find(isPaired);
-  const nouns = ids.map(id => side && id === sided ? `${side} ${regionOf(id).noun}` : regionOf(id).noun);
+/** The side of the arms and of the legs a design is for: what its regions are called is said with these. */
+export interface PersonSides { arms: BodySide | null; legs: BodySide | null }
+
+/** "forearm, wrist and hand and fingers", in a sentence, with the side before the first region of each limb there are two of:
+ * "left forearm, wrist and hand and fingers", or "both-side hip and knee" where the design is for both. */
+export function regionsNoun(ids: readonly BodyRegionId[], sides: PersonSides | null): string {
+  const firstArm = ids.find(id => ARM_REGIONS.includes(id)), firstLeg = ids.find(id => LEG_REGIONS.includes(id));
+  const nouns = ids.map(id => {
+    const side = id === firstArm ? sides?.arms : id === firstLeg ? sides?.legs : null;
+    return side ? `${side === 'both' ? 'both-side' : side} ${regionOf(id).noun}` : regionOf(id).noun;
+  });
   return nouns.length > 1 ? `${nouns.slice(0, -1).join(', ')} and ${nouns.at(-1)}` : nouns[0] ?? '';
 }
 
 /** "Left forearm", "Head and neck", "Left forearm, wrist and hand and fingers": what the design is called. */
-export function regionsTitle(ids: readonly BodyRegionId[], side: 'left' | 'right' | null): string {
-  const noun = regionsNoun(ids, side);
+export function regionsTitle(ids: readonly BodyRegionId[], sides: PersonSides | null): string {
+  const noun = regionsNoun(ids, sides);
   return noun.charAt(0).toUpperCase() + noun.slice(1);
 }
 
@@ -116,7 +123,7 @@ export const checksForAll = (ids: readonly BodyRegionId[]): Set<string> => new S
 export const leadsToHandStandard = (ids: readonly BodyRegionId[]): boolean => ids.some(id => id === 'hand' || id === 'wrist');
 
 /** Whether a design for these regions leads on to the hip assist standard: the hip, with the thigh, knee or lower leg its
- * cords reach down to. The suit is worn on both legs, whichever side is picked. See docs/hips-assist-standard.md. */
+ * cords reach down to. The suit is worn on both legs, whichever side of the legs is picked. See docs/hips-assist-standard.md. */
 export const leadsToHipsStandard = (ids: readonly BodyRegionId[]): boolean =>
   ids.includes('hip') && ids.some(id => id === 'thigh' || id === 'knee' || id === 'lower-leg');
 
