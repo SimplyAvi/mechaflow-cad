@@ -477,8 +477,8 @@ export class SceneController {
     this.labels.update(this.camera, this.width, this.height);
     this.revolve.update(this.camera, this.width, this.height);
     for (const [element, pin] of this.pins) this.placePin(element, pin);
-    // The part nearest the skin, marked while an everyday activity plays, is named before anything else goes over the
-    // view, so it is named wherever the measured arm's names or a chip would otherwise take its room.
+    // The part nearest the skin, marked while an everyday activity plays, is named before the chips and the names that
+    // keep clear of each other here, so it is named wherever the measured arm's names or a chip would take its room.
     const marked = this.worn.placeMarked(this.camera);
     // The motion chips go down next, off the layout's points, and the layout's names keep out from under them.
     const chips = this.glyphs.update(this.centerOnScreen, [...marked, ...this.layout.markerBoxes(this.camera)]);

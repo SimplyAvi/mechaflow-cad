@@ -162,9 +162,10 @@ export class WornLayer {
     this.height = height;
   }
 
-  /** Names the marked part, the part nearest the skin, before any other name or chip goes over the view, so none takes
-   * its room: over its place, or under it where over would leave the top of the view, and from whichever side it is
-   * seen. Answers the box it took, for what is placed after it to keep clear of. After the view is drawn, before `place`. */
+  /** Names the marked part, the part nearest the skin, before the chips and the other names that keep clear of each
+   * other, so none takes its room: over its place, or under it where over would leave the top of the view, and from
+   * whichever side it is seen. Answers the box it took, for what is placed after it to keep clear of. After the view is
+   * drawn, before `place`. */
   placeMarked(camera: Camera): ScreenBox[] {
     this.markedNamed = null;
     const marked = this.view?.marked?.id, i = this.parts.findIndex(part => part.id === marked);

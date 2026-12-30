@@ -113,7 +113,7 @@ export class MeasureLayer {
   place(camera: Camera, taken: readonly { x: number; y: number; width: number; height: number }[] = []): { x: number; y: number; width: number; height: number }[] {
     if (!this.view) return [];
     const placed: { x: number; y: number; width: number; height: number }[] = [...taken];
-    // The row in hand is placed first, so it is never the one left out.
+    // The row in hand is placed first, so no other of the arm's names leaves it out.
     const order = this.view.labels.map((label, i) => ({ label, i })).sort((a, b) => Number(b.label.tone === 'focused') - Number(a.label.tone === 'focused'));
     for (const { label, i } of order) {
       const element = this.root.children[i] as HTMLElement;
