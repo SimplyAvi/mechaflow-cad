@@ -341,7 +341,7 @@ export const armStandardRightJourney: Journey = {
       await expectNamed(context, 'back', onTheBack, [...onTheFront, 'waist-belt']);
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-back.png') });
       await turn.getByRole('button', { name: 'Side of the person' }).click();
-      await expectNamed(context, 'side', ['shoulder-motor', 'elbow-motor', 'upper-cuff'], [...onTheFront, ...onTheBack]);
+      await expectNamed(context, 'side', ['shoulder-motor', 'elbow-motor', 'upper-cuff', 'shoulder-release'], [...onTheFront, ...onTheBack]);
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-side.png') });
       await turn.getByRole('button', { name: 'Front of the person' }).click();
       await expectNamed(context, 'front', onTheFront, onTheBack);

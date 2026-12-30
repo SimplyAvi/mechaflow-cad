@@ -1060,15 +1060,16 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     shapes: frame.map(mesh => ({ color: COLORS.frame, mesh })),
     label: { at: between(mast[0], mast[1], 0.5), facing: backward },
   };
-  // In the order their labels are kept where two would overlap: what holds the machine on the person and what stops
-  // it first, then what drives it, what is on the arm, the cables and the frame between them, then the elbow guard's
-  // plates, which cover the hinge's parts from the side. The shoulder release on the frame comes after all of them, so its
-  // label gives way to every label drawn before it.
+  // In the order their labels are kept where two would overlap: what holds the machine on the person, what stops it and
+  // the shoulder release that takes it off first, then what drives it, what is on the arm, the cables and the frame
+  // between them, and last the elbow guard's plates, which cover the hinge's parts from the side. A helper has to find the release to start CPR, and seen from the side it sits among the drums',
+  // cuffs' and sector's names round the shoulder: placed after them, its name had no room and went unnamed.
   const [shoulderMotor, elbowMotor] = [motorParts.find(part => part.id === 'shoulder-motor'), motorParts.find(part => part.id === 'elbow-motor')];
   const webbing = ['chest-strap', 'waist-belt', `shoulder-strap-${side}`, `shoulder-strap-${side === 'left' ? 'right' : 'left'}`].flatMap(id => harness.filter(part => part.id === id));
   const ordered = [
-    ...onPlate, ...webbing, ...[shoulderMotor, elbowMotor].flatMap(part => part ? [part] : []), ...drumParts, ...cuffs, hingePart, ...handParts,
-    ...pulleys, ...shoulderParts, ...cableParts, ...sheathParts, ...harness.filter(part => !webbing.includes(part)), ...power, framePart, ...bars, ...guardParts, releasePart,
+    ...onPlate, ...webbing, releasePart, ...[shoulderMotor, elbowMotor].flatMap(part => part ? [part] : []), ...drumParts, ...cuffs, hingePart,
+    ...handParts, ...pulleys, ...shoulderParts, ...cableParts, ...sheathParts, ...harness.filter(part => !webbing.includes(part)), ...power, framePart,
+    ...bars, ...guardParts,
   ];
   return { parts: ordered, besideMm: bar(cuffMiddle) };
 }
