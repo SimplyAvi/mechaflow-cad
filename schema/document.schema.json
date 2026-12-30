@@ -6747,7 +6747,7 @@
     },
     "PersonBrief": {
       "additionalProperties": false,
-      "description": "The person a design is for, picked on the body outline: the regions of the body, the side of the arms, the side of the legs and the standing height.\n\n``regions`` names each region once, from the head down. The standard body proportions are scaled to ``height_mm``.\n``arms`` is ``left``, ``right`` or ``both`` when any region is an arm region, and null otherwise. ``legs`` is the same\nfor the leg regions. The head and neck and the chest and back have no side (2.54; before it one ``side`` served both).",
+      "description": "The person a design is for, picked on the body outline: the regions of the body, the side of the arms, the side of the legs and the standing height.\n\n``regions`` names each region once, from the head down. The standard body proportions are scaled to ``height_mm``.\n``arms`` is ``left``, ``right`` or ``both`` when any region is an arm region, and null otherwise. ``legs`` is the same\nfor the leg regions. The head and neck and the chest and back have no side (2.55; before it one ``side`` served both).",
       "properties": {
         "regions": {
           "items": {
@@ -9646,7 +9646,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.54",
+      "const": "2.55",
       "title": "Schema Version",
       "type": "string"
     },

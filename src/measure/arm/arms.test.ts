@@ -1,5 +1,5 @@
 /* Intent (the captain's words, MEC-353): "one design can hold one arm, two arms, ..." with "one arm standard record per chosen arm",
- * each arm's own measurements. Fixture: a design for the left arm saved before 2.54 with its machine drawn (v253-arm-designed). */
+ * each arm's own measurements. Fixture: a design for the left arm saved before 2.55 with its machine drawn (v253-arm-designed). */
 import { describe, expect, it } from 'vitest';
 import saved from '../../../tests/fixtures/documents/v253-arm-designed.mfassembly.json';
 import { openDocument } from '../../precision/documentFile';

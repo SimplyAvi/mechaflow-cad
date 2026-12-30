@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.54';
+export const DOCUMENT_SCHEMA_VERSION = '2.55';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -865,7 +865,7 @@ export interface Layout {
   massTargetKg?: number;
 }
 export interface AssemblyDocument extends DocumentBase {
-  /** The other arm's reference where a design holds both arms (2.54): `measuredReference` is the first one measured, and each says which arm it is in `arm`. */
+  /** The other arm's reference where a design holds both arms (2.55): `measuredReference` is the first one measured, and each says which arm it is in `arm`. */
   otherReference?: MeasuredReference;
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];
@@ -906,7 +906,7 @@ export type BodySide = 'left' | 'right' | 'both';
 /** What a design for a person starts from: the regions picked on the body outline, each once and from the head down, the side
  * of the arms when any region is an arm region and the side of the legs when any is a leg region (each null where none is),
  * and the standing height the standard proportions are scaled to, in millimetres. The head and neck and the chest and back
- * have no side. Before 2.54 one `side` served both. */
+ * have no side. Before 2.55 one `side` served both. */
 export interface PersonBrief {
   regions: BodyRegionId[];
   arms: BodySide | null;

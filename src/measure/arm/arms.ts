@@ -1,7 +1,7 @@
 /* A design for both arms keeps one measured reference and one arm assist record for each arm, and the arm assist standard is
  * worked on one arm at a time. `armView` is the design as one arm sees it, which is the design the standard has always read:
  * that arm's person, reference and record, and its machine alone in the layout. `armMerge` puts the edited view back. The
- * first arm measured is held in `measuredReference` and `armStandard`, so a design saved with one arm before 2.54 is read as it was.
+ * first arm measured is held in `measuredReference` and `armStandard`, so a design saved with one arm before 2.55 is read as it was.
  * See docs/arm-assist-standard.md, "Both arms". */
 import { armSideOf, armSides, type Side } from '../../body/sides';
 import { mountOf } from '../../layout/mounts';

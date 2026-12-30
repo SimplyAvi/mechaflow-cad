@@ -32,6 +32,7 @@ import invalidWristCases from '../../tests/fixtures/documents/invalid-wrist-case
 import wound from '../../tests/fixtures/documents/wound.mfassembly.json';
 import wristed from '../../tests/fixtures/documents/wristed.mfassembly.json';
 import personed from '../../tests/fixtures/documents/personed.mfassembly.json';
+import v254Personed from '../../tests/fixtures/documents/v254-personed.mfassembly.json';
 import v253Arm from '../../tests/fixtures/documents/v253-arm-designed.mfassembly.json';
 import v253Hand from '../../tests/fixtures/documents/v253-hand-designed.mfassembly.json';
 import v253Hips from '../../tests/fixtures/documents/v253-hips-designed.mfassembly.json';
@@ -270,7 +271,7 @@ describe('documents shared with the backend', () => {
     }
   });
 
-  // Each design below was saved by 2.53, which kept one side for every region there are two of. The sides expected are typed from the files.
+  // Each design below was saved by 2.53 or 2.54, which kept one side for every region there are two of. The sides expected are typed from the files.
   it.each([
     ['a hand and forearm design', v253Personed, 'left', null],
     ['an arm assist design with its machine drawn', v253Arm, 'left', null],
@@ -278,8 +279,9 @@ describe('documents shared with the backend', () => {
     ['a hip assist design', v253Hips, null, 'right'],
     ['a whole-body design', v253Whole, 'left', 'left'],
     ['a design for the head and the chest', v253Trunk, null, null],
+    ['a hand and forearm design saved at 2.54', v254Personed, 'left', null],
   ] as const)('opens %s saved before the sides were split, and saves it back with nothing lost', (_name, saved, arms, legs) => {
-    expect(saved.schema_version).toBe('2.53');
+    expect(['2.53', '2.54']).toContain(saved.schema_version);
     const opened = openDocument(saved);
     if (opened.document.kind !== 'assembly') throw new Error('expected an assembly');
     const { side: _side, ...kept } = saved.document.person as { regions: string[]; side: string | null; heightMm: number };

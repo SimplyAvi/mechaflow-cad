@@ -1009,7 +1009,7 @@ def test_an_earlier_file_with_a_load_set_for_lifting_keeps_it_and_takes_the_curr
     assert opened["document"]["liftLoadKg"] == 9.0718474
 
 
-@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47", "2.48", "2.49", "2.50", "2.51", "2.52", "2.53"])
+@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47", "2.48", "2.49", "2.50", "2.51", "2.52", "2.53", "2.54"])
 def test_an_earlier_layout_opens_unchanged_as_the_current_version(version: str) -> None:
     """2.52 adds only the assembly's optional lifting load, so a 2.51 file changes its number alone."""
     saved = load("laid-out.mfassembly.json")
@@ -1069,11 +1069,12 @@ def test_one_design_holds_both_arms_both_legs_or_the_whole_body() -> None:
     ("v253-hips-designed.mfassembly.json", None, "right"),
     ("v253-whole-body.mfassembly.json", "left", "left"),
     ("v253-trunk-only.mfassembly.json", None, None),
+    ("v254-personed.mfassembly.json", "left", None),
 ])
-def test_a_2_53_design_opens_with_its_one_side_given_to_the_arms_and_legs_it_has(name: str, arms: str | None, legs: str | None) -> None:
-    """Expected sides are typed from the saved designs: the 2.53 person had one side for every region there are two of."""
+def test_a_2_53_or_2_54_design_opens_with_its_one_side_given_to_the_arms_and_legs_it_has(name: str, arms: str | None, legs: str | None) -> None:
+    """Expected sides are typed from the saved designs: the 2.53 and 2.54 person had one side for every region there are two of."""
     saved = load(name)
-    assert saved["schema_version"] == "2.53" and "side" in saved["document"]["person"]
+    assert saved["schema_version"] in ("2.53", "2.54") and "side" in saved["document"]["person"]
     opened = dump_document(read_document(saved))
     schema_validator().validate(opened)
     person = opened["document"]["person"]
