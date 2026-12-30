@@ -62,7 +62,7 @@ describe('cruise control', () => {
   });
 
   it('keeps the set speed for RES + through a stall, and through running out of fuel, and forgets it only on CRUISE', () => {
-    // docs/car.md: "The brake, the clutch pressed past 10 %, CANCEL, neutral or a stall let go of the car and keep the set speed".
+    // docs/car.md: a stall lets go of the car and keeps the set speed, and RES + brings it back once the engine runs.
     // Stopped dead in 6th with cruise control already let go by the brake, the engine stalls.
     let stalled = over(press(startDrive(car), 'brake', 1), 20);
     expect([stalled.running, stalled.speedMs, last(stalled).kind]).toEqual([false, 0, 'stall']);

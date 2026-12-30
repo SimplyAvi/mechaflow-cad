@@ -227,7 +227,7 @@ Where the preview of this step turned out wrong:
 - **Accessories.** Nothing but the engine runs from the engine: no alternator load, no air conditioning.
 - **The rule's corrections.** Annex 2's paragraph 4 holds each gear at least 3 s while the car speeds up or slows, skips no gear while it speeds up, changes no gear where speeding up turns to slowing, and replaces a gear used for 1 to 5 s between two spells of one other gear with that gear. Those are left out, so a gear can change every second.
 - **A transient engine.** Every second is read from the map of steady running, warm, with no lag in the air path, the fuel film or the spark.
-- **The fuel cut's speed.** Cutting the fuel above 1000 rpm on the overrun is an assumption; a real controller also waits a moment and brings the fuel back above idle speed.
+- **The fuel cut's speed.** Cutting the fuel above 1000 rpm on the overrun is an assumption, kept only while the road asks for less braking than the engine's own; a real controller also waits a moment and brings the fuel back above idle speed.
 - **The test's own settings.** The car is driven at its parts list's mass with a 75 kg driver, not at a test mass, and on the road model's own drag and rolling, not on road load coefficients from a coast-down.
 - **The EPA label.** The window sticker lowers the test results by a formula to stand for real driving; these are the test results, unadjusted.
 

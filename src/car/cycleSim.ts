@@ -140,13 +140,14 @@ export function ruleGear(car: RoadCar, map: EngineMap, rule: GearRule, speedKmh:
 
 /* Driving the cycle. */
 
-/** Above this engine speed, in gear with the wheels turning the engine, no fuel is injected. An assumption. */
+/** Above this engine speed, in gear with the wheels turning the engine, no fuel is injected unless the road asks for less
+ * braking than the engine's own motoring torque. An assumption. */
 export const FUEL_CUT_ABOVE_RPM = 1000;
 
 /** What the car does in one second. `stopped` and `rolling` idle the engine out of gear; `slipping` is a start in 1st
  * with the clutch slipping and the engine at idle speed; `pulling` is in gear with the engine driving the wheels;
- * `coasting` is in gear with the wheels turning the engine, on no fuel above `FUEL_CUT_ABOVE_RPM` and otherwise on
- * just enough to keep it turning. */
+ * `coasting` is in gear with the wheels turning the engine: above `FUEL_CUT_ABOVE_RPM` on no fuel unless the road asks
+ * for less braking than the engine's motoring torque, and otherwise on just enough to keep it turning. */
 export type CycleState = 'stopped' | 'rolling' | 'slipping' | 'pulling' | 'coasting';
 
 export interface CycleSecond {
@@ -197,7 +198,7 @@ export function runCycle(car: RoadCar, engine: EngineSpec, map: EngineMap, cycle
     if (pushN <= 0) {
       // The wheels turn the engine through the driveline's losses, so the engine gives up less than the road asks. Above
       // the cut speed the fuel stops only once that is no more than the engine's own braking: a push-free second can
-      // still need the engine to push, and then it burns what the drive sim's Willans line gives.
+      // still need the engine to push, and then it burns what the Willans line in `fuelFor` gives.
       const torqueNm = pushN * car.wheelRadiusM * model.drivelineEfficiency / overall(car, geared);
       const fuelKgS = rpm > FUEL_CUT_ABOVE_RPM ? fuelFor(engine, map, rpm, torqueNm) : mapFuelKgS(map, rpm, 0)!.fuelKgS;
       seconds.push({ t, speedKmh, state: 'coasting', gear: geared, rpm, torqueNm: 0, fuelKgS, short: false });

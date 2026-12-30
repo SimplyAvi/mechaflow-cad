@@ -4,7 +4,7 @@ import { convert, type Units } from '../units/units';
 import { Card, Reading, Simulated, clamp, display, figures, fixed, linear, percent, roundStep, rpmText, ticks, useWidth, whole, type Display } from './charts';
 import type { CarDesign, EngineSpec } from './design';
 import {
-  cycleDistanceKm, cycleFigures, cycleIds, driveCycle, epaCombined, gearRule, leastShiftUpRpm, litersOf, runCycle,
+  FUEL_CUT_ABOVE_RPM, cycleDistanceKm, cycleFigures, cycleIds, driveCycle, epaCombined, gearRule, leastShiftUpRpm, litersOf, runCycle,
   type CycleFigures, type CycleId, type CycleRun, type CycleSecond, type DriveCycle,
 } from './cycleSim';
 import { bestPoint, type EngineMap } from './engineSim';
@@ -56,7 +56,10 @@ function doing(second: CycleSecond): string {
     case 'rolling': return 'Rolling out of gear, the engine idling';
     case 'slipping': return 'Pulling away in 1st, the clutch slipping';
     case 'pulling': return `Driving in ${gear}`;
-    case 'coasting': return second.fuelKgS === 0 ? `Slowing in ${gear}, the fuel cut off` : `Slowing in ${gear}, on just enough fuel to keep turning`;
+    case 'coasting':
+      if (second.fuelKgS === 0) return `Slowing in ${gear}, the fuel cut off`;
+      // Above the cut speed a second still burns fuel only when the road asks the engine to push, not to keep turning.
+      return second.rpm > FUEL_CUT_ABOVE_RPM ? `Slowing in ${gear}, the engine still pushing, so it burns some fuel` : `Slowing in ${gear}, on just enough fuel to keep turning`;
   }
 }
 
@@ -123,7 +126,7 @@ function CycleTrace({ cycle, run, engine, width, t, onTime, shown }: TraceProps)
     {run && <>
       <p className="car-lab-chart-title">Fuel flow, {shown.fuel.unit}, against time, s</p>
       <svg width={width} height={flowHeight} viewBox={`0 0 ${width} ${flowHeight}`} role="img"
-        aria-label={`The fuel the engine burns each second over the ${cycle.name}: most while the car speeds up, none while it slows with the fuel cut off.`}>
+        aria-label={`The fuel the engine burns each second over the ${cycle.name}: most while the car speeds up, little or none while it slows.`}>
         {ticks(0, flowTop + flowStep, flowStep).filter(value => yFlow(value) >= flowUpper - 0.5).map(value => <g key={value}>
           <line className="car-lab-grid" x1={left} x2={width - right} y1={yFlow(value)} y2={yFlow(value)} />
           <text x={left - 6} y={yFlow(value) + 4} textAnchor="end">{figures(value)}</text>

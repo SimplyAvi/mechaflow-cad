@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { engineGeometry, mf1 } from './design';
 import {
-  bestPoint, cycleAtLoad, cycleModel, fullLoadCurve, fullLoadTorque, peak, percentShares, phasing, readMap, simulateCycle, simulateMap,
+  bestPoint, cycleAtLoad, cycleModel, fuelFor, fullLoadCurve, fullLoadTorque, motoringAtColumn, peak, percentShares, phasing, readMap, simulateCycle, simulateMap, type EngineMap,
 } from './engineSim';
 
 /* The captain asked for "an engine fully designed and simulated for what speeds it can get up to, as well as the gas fuel
@@ -281,5 +281,36 @@ describe('shares shown as percentages', () => {
     const parts = [491.1, 145.8, 89.6, 522.7, 596.8, 47.3];
     expect(percentShares(parts)).toEqual([26, 7.7, 4.7, 27.6, 31.5, 2.5]);
     expect(percentShares(parts, 0, 1893.2)).toEqual([25.9, 7.7, 4.8, 27.6, 31.5, 2.5]);
+  });
+});
+
+// Willans line of a hand-made two-speed map; bug fixed: MEC-393 found nothing tested motoringAtColumn or fuelFor directly.
+// Column 1000 rpm: part throttles (10 Nm, 2 g/s) and (30 Nm, 4 g/s) -> 10 000 Nm per kg/s; no fuel at 10 - 2e-3 * 10 000 = -10 Nm;
+//   fuel at no torque 2e-3 - 10 / 10 000 = 1 g/s; full load 30 Nm.
+// Column 3000 rpm: (20 Nm, 6 g/s) and (60 Nm, 12 g/s) -> 6 667 Nm per kg/s; no fuel at 20 - 6e-3 * 6 667 = -20 Nm;
+//   fuel at no torque 6e-3 - 20 / 6 667 = 3 g/s; full load 60 Nm.
+// At 2000 rpm, halfway between: motoring -15 Nm, full load 45 Nm, fuel at no torque 2 g/s (1 g/s and 3 g/s are the same
+// fuel per turn at 1000 and 3000 rpm).
+describe('the Willans line on a hand-made map', () => {
+  const column = (rpm: number, points: [number, number][], fullNm: number) =>
+    ({ rpm, points: points.map(([torqueNm, fuelKgS]) => ({ manifoldPa: 0, torqueNm, fuelKgS })), fullLoad: { torqueNm: fullNm } });
+  const small = { columns: [column(1000, [[10, 0.002], [30, 0.004]], 30), column(3000, [[20, 0.006], [60, 0.012]], 60)] } as unknown as EngineMap;
+  const spec = { idleRpm: 1000, redlineRpm: 3000 } as typeof engine;
+
+  it('puts the motoring torque where each speed\'s two lightest throttles reach no fuel', () => {
+    expect(motoringAtColumn(small.columns[0]!)).toBeCloseTo(-10, 9);
+    expect(motoringAtColumn(small.columns[1]!)).toBeCloseTo(-20, 9);
+  });
+
+  it('reads fuel from the map from no torque up, down the line to no fuel at the motoring torque, and none below it', () => {
+    expect(fuelFor(spec, small, 2000, 0)).toBeCloseTo(0.002, 9);
+    expect(fuelFor(spec, small, 2000, 20)).toBeCloseTo(0.0046667, 6);
+    expect(fuelFor(spec, small, 2000, -5)).toBeCloseTo(0.002 * 10 / 15, 9);
+    expect(fuelFor(spec, small, 2000, -15)).toBe(0);
+    expect(fuelFor(spec, small, 2000, -40)).toBe(0);
+  });
+
+  it('scales fuel by the turns when the speed is outside the map', () => {
+    expect(fuelFor(spec, small, 500, 0)).toBeCloseTo(0.001 * 0.5, 9);
   });
 });
