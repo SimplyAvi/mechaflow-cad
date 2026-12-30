@@ -331,7 +331,7 @@ function AlarmResponse({ sim, station, person, onAct }: { sim: Simulation; stati
   return <section className={`plant-panel plant-response priority-${alarm.priority}`} aria-label="Alarm response">
     <h3>Alarm response</h3>
     <dl>
-      <div><dt>Alarm</dt><dd className="plant-response-alarm"><PriorityMark priority={alarm.priority} /><span><strong>{alarm.id}</strong> · {PRIORITY_LOOK[alarm.priority].label} · {clockAt(sim, alarm.at)}: {alarm.text}{/[.!?]$/.test(alarm.text) ? '' : '.'} {alarm.acknowledged ? `Acknowledged by ${personOf(sim, alarm.acknowledged.person).name}.` : 'Not acknowledged.'}</span></dd></div>
+      <div><dt>Alarm</dt><dd className="plant-response-alarm"><PriorityMark priority={alarm.priority} /><span><strong>{alarm.id}</strong> · {PRIORITY_LOOK[alarm.priority].label} · {clockAt(sim, alarm.at)}: {alarm.text}{/[.!?]$/.test(alarm.text) ? '' : '.'} {alarm.acknowledged ? `Acknowledged by ${personOf(sim, alarm.acknowledged.person).name}.` : 'Unacknowledged.'}</span></dd></div>
       <div><dt>Likely cause</dt><dd>{meaning.cause}</dd></div>
       <div><dt>If nobody acts</dt><dd>{meaning.ifNobodyActs}</dd></div>
       <div><dt>Response</dt><dd>{alarm.next}</dd></div>

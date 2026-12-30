@@ -218,7 +218,7 @@ export const plant: Journey = {
         await expect(cell.getByRole('region', { name: 'Readings' })).toContainText('Readings are shown only to a maintenance technician, shift supervisor or plant engineer.');
         const response = cell.getByRole('region', { name: 'Alarm response' });
         const answer = (term: string): Locator => response.getByRole('term').filter({ hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
-        await expect(answer('Alarm')).toContainText('A-0001 · High · 06:12: Framing station stopped: Framing gate, clamp cylinder failure. Not acknowledged.');
+        await expect(answer('Alarm')).toContainText('A-0001 · High · 06:12: Framing station stopped: Framing gate, clamp cylinder failure. Unacknowledged.');
         await expect(answer('Likely cause')).toHaveText('Framing gate: clamp cylinder failure, a failure no reading warns of.');
         await expect(answer('If nobody acts')).toHaveText(/Each hour it stands, about 64 bodies are not made here\.$/);
         await expect(answer('Response')).toHaveText('Send a maintenance technician to repair it.');

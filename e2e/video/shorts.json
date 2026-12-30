@@ -506,7 +506,7 @@
         "id": "car-fault-roles",
         "title": "Who sees what",
         "narration": "Not everyone sees the same cell. Acting as Ken Ito, the plant engineer, the welding robots' electrode cap reading appears, beside its normal band. Alex Morgan, the administrator, sees the same cell with no alarm and no readings. Instead, Alex keeps the list of people on shift, and what each role does. Back as Luis, the alarm's still waiting to be acknowledged.",
-        "expected": "As Ken Ito the cell's Readings list the 8 spot welding robots' electrode cap face diameter against its normal band of 6 to 7.4; as Alex Morgan it has no readings and no alarm response, and People lists who is on shift with what each role does; as Luis Romero the alarm is not acknowledged and its Acknowledge button is there."
+        "expected": "As Ken Ito the cell's Readings list the 8 spot welding robots' electrode cap face diameter against its normal band of 6 to 7.4; as Alex Morgan it has no readings and no alarm response, and People lists who is on shift with what each role does; as Luis Romero the alarm is unacknowledged and its Acknowledge button is there."
       },
       {
         "id": "car-fault-ack",

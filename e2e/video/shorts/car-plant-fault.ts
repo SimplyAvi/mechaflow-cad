@@ -129,7 +129,7 @@ export const carPlantFault: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('tab', { selected: true })).toHaveText('Station');
-      await expect(answer(page, framing, 'Alarm')).toContainText('Not acknowledged.');
+      await expect(answer(page, framing, 'Alarm')).toContainText('Unacknowledged.');
       await expect(ownSteps(page, framing)).toHaveText(['Acknowledge A-0001 at Framing station']);
     },
   },
