@@ -44,16 +44,34 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
     expect(pitched).toBeGreaterThan(20);
   });
 
-  // The heel is lifted HEEL_UP about the ball as a foot leaves its step. A point of the sole behind the ankle is further
-  // from the ball than the ankle is, so it is lifted more than the ankle's distance from the ball times the sine of that.
+  /** The last moment worked before each foot leaves its step going up: its push-off's end, the heel as good as HEEL_UP
+   * and the foot's load already passed to the other. */
+  const pushOffs = () => {
+    const { move } = design.stairs.up;
+    return move.path.swings.map(swing => ({ leg: swing.leg, sample: move.samples[Math.floor(swing.start * 100 + 1e-6)]! }));
+  };
+
+  // A point of the sole behind the ankle is further from the ball than the ankle is, so the foot's pitch about the ball
+  // lifts it more than the ankle's distance from the ball times the sine of the pitch.
   it('at the end of each push-off going up, lifts the heel by the worked pitch with the toes still on the step', () => {
-    const { move } = design.stairs.up, { ankle, foot } = design.worn;
-    for (const swing of move.path.swings) {
-      const sample = move.samples[Math.round(swing.start * 100)]!, steps = draw('up', sample);
-      const behindAnkle = feet[swing.leg].filter(i => body.rest[i * 3]! < ankle[0] * 1000);
-      const aheadOfBall = feet[swing.leg].filter(i => body.rest[i * 3]! > foot.ball * 1000);
-      expect(soleAbove(drawn, behindAnkle, steps)).toBeGreaterThan((foot.ball - ankle[0]) * 1000 * Math.sin(HEEL_UP));
+    const { ankle, foot } = design.worn;
+    for (const { leg, sample } of pushOffs()) {
+      const steps = draw('up', sample), pitch = sample.tilts.legs[leg].foot!;
+      expect(pitch).toBeGreaterThan(0.99 * HEEL_UP);
+      const behindAnkle = feet[leg].filter(i => body.rest[i * 3]! < ankle[0] * 1000);
+      const aheadOfBall = feet[leg].filter(i => body.rest[i * 3]! > foot.ball * 1000);
+      expect(soleAbove(drawn, behindAnkle, steps)).toBeGreaterThan((foot.ball - ankle[0]) * 1000 * Math.sin(pitch));
       expect(Math.abs(soleAbove(drawn, aheadOfBall, steps))).toBeLessThan(0.5);
+    }
+  });
+
+  // What the bend is for, and that the measure sees it: the worked toes, three tenths of the foot's length ahead of the
+  // ball, would be 35 to 43 mm into the step on these wearers, and the skin's rounded toes at least 25 mm.
+  it('turned as one piece by the same pitch, would be drawn 25 mm or more into the step at the end of each push-off', () => {
+    for (const { leg, sample } of pushOffs()) {
+      const suit = wornAt(design, sample, [0, 0], ['loose', 'loose'], { chair: false, suit: false, stairs: 'up' }, METRIC);
+      poseBody(body, bodyFrames(body, suit.pose), drawn);
+      expect(soleAbove(drawn, feet[leg], suit.boxes)).toBeLessThan(-25);
     }
   });
 });

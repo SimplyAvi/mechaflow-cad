@@ -79,7 +79,8 @@ describe('the hip assist’s wearer in the view', () => {
   // it. The view says how far the lowest skin of each foot is above its step, mm, for the test that walks the whole app.
   it('says both drawn feet rest on their steps at the end of a push-off going up the stairs, and nothing with no wearer', async () => {
     load.mockResolvedValue(skin);
-    const { move } = design.stairs.up, pushOff = move.samples[Math.round(move.path.swings[1]!.start * 100)]!;
+    // The left foot's last worked moment on the first step, its heel up, with the right foot on the second.
+    const { move } = design.stairs.up, pushOff = move.samples[Math.floor(move.path.swings[2]!.start * 100 + 1e-6)]!;
     const { drawn, onBody } = layer();
     drawn.set({ ...view, suit: wornAt(design, pushOff, [0, 0], ['loose', 'loose'], { chair: false, suit: true, stairs: 'up' }, METRIC) });
     await vi.waitFor(() => expect(onBody).toHaveBeenLastCalledWith('shown'));

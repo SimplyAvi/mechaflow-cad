@@ -262,8 +262,8 @@ const stairs: Step = {
     await time(tablet).fill('3');
     await page.screenshot({ path: context.outputPath('hips-stairs-up.png') });
     // The drawn foot bends at the ball, so its toes rest on the step instead of sinking into it: with the left foot in the
-    // air the view reads its skin clear of its step, and at the end of the first push-off (2.82 s, the heel 30° up) both
-    // feet read on their steps.
+    // air the view reads its skin clear of its step, and as the left foot's push-off from the first step ends (2.82 s, the
+    // heel 30° up) both feet read on their steps.
     const wearer = page.locator('canvas[data-hips-shown="wearer"]');
     await expect(wearer).toHaveAttribute('data-hips-soles', IN_THE_AIR);
     await time(tablet).fill('2.82');
