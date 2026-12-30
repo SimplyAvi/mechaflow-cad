@@ -62,14 +62,18 @@ const play = async ({ page, expect }: StepContext, name: string, id: string, aro
 /** Takes the activity to a moment by its slider, over this long on film, so the person moves there instead of jumping. Each
  * position is set as a drag would set it, since a fill walks the pointer to the slider first every time, which would stutter.
  * Posing the person takes longer than a frame, so where the slider stands is read off the clock: a fixed count of positions
- * would run past the words they are filmed under. */
+ * would run past the words they are filmed under. An activity still playing is held where it is before the pointer goes to
+ * the slider: each step of a hover waits on a frame of the motion, and the motion would be over by the time it got there. */
 const seek = async ({ page, expect }: StepContext, to: number, seconds = 1.4): Promise<void> => {
   const slider = activities(page).getByRole('slider', { name: 'Moment of the activity' });
-  await slider.hover();
   const set = (share: number) => slider.evaluate((input: HTMLInputElement, value) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, share.toFixed(2));
+  const playing = Number(await slider.inputValue());
+  // The slider only tells the bar of a value that differs from the one it shows, so the hold moves it a hundredth on.
+  await set(playing + (to > playing ? 0.01 : -0.01));
+  await slider.hover();
   const from = Number(await slider.inputValue()), started = Date.now();
   for (let passed = 0; recording && passed < seconds * 1000; passed = Date.now() - started) {
     await set(from + (to - from) * passed / (seconds * 1000));
@@ -224,6 +228,8 @@ export const armEveryday: Actions = {
       await check(page, EVERYDAY, 'Clear of the chair').hover();
       await sentence(page, 3);
       await play(context, 'Doorway', 'doorway', 'doorway');
+      // Walked to the doorway and stood in it, where the words give its width.
+      await seek(context, 0.5, 2.2);
       await check(page, EVERYDAY, 'Narrower than an accessible doorway').hover();
       await sentence(page, 4);
       await play(context, 'Lie in bed', 'bed', 'bed');
@@ -463,9 +469,12 @@ export const armEveryday: Actions = {
   },
 
   'everyday-added': {
-    actions: async ({ page, expect }) => {
+    actions: async (context) => {
+      const { page, expect } = context;
       await inUse(page).getByRole('button', { name: 'Close the arm assist in use' }).click();
       await expect(inUse(page)).toHaveCount(0);
+      // The view is left close on the arm in use, under the card that turns the person: the turn frames the worn body again.
+      await turnPerson(context, 'Front', ['chest-strap', 'waist-belt', 'stop-button']);
       await sentence(page, 1);
       await check(page, EVERYDAY, 'Warm motors off the skin').hover();
       await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('The nearest a motor comes to the skin is 69 mm');
