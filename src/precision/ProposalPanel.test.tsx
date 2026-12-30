@@ -1,6 +1,7 @@
 /* The Proposals panel, without a workspace: a proposal's values as they are shown and typed in each unit system and
  * display length unit. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ASSIST_DEFAULTS } from '../measure/hand/assist';
 import { proposeHandAssist } from '../measure/hand/parts';
@@ -70,12 +71,13 @@ const card = (title: string) => {
     /** A value as the card's Values list shows it, without where it came from. */
     value: (term: string) => within(article()).getByText(term, { selector: 'dt' }).nextElementSibling!.firstChild!.textContent,
     field: (label: string) => within(article()).getByRole('textbox', { name: label }),
+    list: (label: string) => within(article()).getByRole('combobox', { name: label }),
     update: () => fireEvent.click(within(article()).getByRole('button', { name: 'Update proposal' })),
     edit: () => fireEvent.click(within(article()).getByRole('button', { name: 'Edit' })),
     alert: () => within(article()).getByRole('alert'),
   };
 };
-const { value, field, update, edit, alert } = card('Finger rings');
+const { value, field, list, update, edit, alert } = card('Finger rings');
 
 describe('the hand assist proposal in the Proposals panel', () => {
   // Asked: in a US customary project the hand assist proposal's values and its edit form show and take the finger
@@ -133,6 +135,29 @@ describe('the hand assist proposal in the Proposals panel', () => {
     update();
     expect(value('Wearer’s grip at a middle ring')).toBe('4.5 N');
     expect(kept('hand.grip').value).toBe(4.5);
+  });
+
+  // Asked: in a US customary project the Spring value and its edit choices name each constant-force spring in lbf, as the
+  // Measure arm panel's list does, and the document keeps the same spring. 0.89, 1.78 and 3.56 N are 0.200, 0.400 and
+  // 0.800 lbf to three figures; the spring is kept as its label, which names newtons.
+  it('names each spring in lbf in US customary and keeps the one picked as the label it is saved under', async () => {
+    const user = userEvent.setup();
+    const { kept, switchTo } = panel('us');
+    edit();
+    expect(within(list('Spring')).getAllByRole('option').map(option => option.textContent)).toEqual([
+      'Chosen by the design', '0.2 lbf constant-force spring', '0.4 lbf constant-force spring', '0.8 lbf constant-force spring',
+    ]);
+    await user.selectOptions(list('Spring'), '0.4 lbf constant-force spring');
+    // The pick is the same spring in the other system, with the form still open.
+    switchTo('metric');
+    expect(list('Spring')).toHaveDisplayValue('1.78 N constant-force spring');
+    switchTo('us');
+    expect(list('Spring')).toHaveDisplayValue('0.4 lbf constant-force spring');
+    update();
+    expect(value('Spring')).toBe('0.4 lbf constant-force spring');
+    expect(kept('hand.spring')).toMatchObject({ value: '1.78 N constant-force spring', unit: null, basis: 'edited' });
+    switchTo('metric');
+    expect(value('Spring')).toBe('1.78 N constant-force spring');
   });
 
   // A proposal saved before its values had units is shown as saved, its labels naming N·m and N; edited, it is made again
