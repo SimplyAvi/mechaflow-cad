@@ -66,6 +66,41 @@ describe('how far a point is from the skin', () => {
       }
     });
 
+    it(`reads a point just either side of ${id}'s skin on the side every triangle the line ahead of it crosses says`, () => {
+      // Points a millimetre or two off the skin, where the grid's boxes cannot say and a line is drawn: each reads as the
+      // count of every triangle of the skin the line along x crosses ahead of it says, odd inside and even outside, so
+      // the line is held to all of them, not only those it looks at.
+      const P = surface.positions, { indices } = surface.skin, triangles = indices.length / 3;
+      const crossedAhead = (point: Vec) => {
+        let count = 0;
+        for (let t = 0; t < triangles; t++) {
+          const [a, b, c] = [0, 1, 2].map(k => indices[t * 3 + k]! * 3) as [number, number, number];
+          const side = (from: number, to: number) => (P[to + 1]! - P[from + 1]!) * (point[2] - P[from + 2]!) - (P[to + 2]! - P[from + 2]!) * (point[1] - P[from + 1]!);
+          const [ab, bc, ca] = [side(a, b), side(b, c), side(c, a)];
+          if (!((ab > 0 && bc > 0 && ca > 0) || (ab < 0 && bc < 0 && ca < 0))) continue;
+          if ((bc * P[a]! + ca * P[b]! + ab * P[c]!) / (ab + bc + ca) > point[0]) count++;
+        }
+        return count;
+      };
+      // The middle of each 37th triangle of the skin, moved 1.5 mm off it each way, and by a few hundredths of a
+      // millimetre sideways so no line runs along an edge.
+      const read = { inside: 0, outside: 0 };
+      for (let t = 0; t < triangles; t += 37) {
+        const [a, b, c] = [0, 1, 2].map(k => [P[indices[t * 3 + k]! * 3]!, P[indices[t * 3 + k]! * 3 + 1]!, P[indices[t * 3 + k]! * 3 + 2]!] as Vec);
+        const u: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v: Vec = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const n: Vec = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(...n);
+        const middle: Vec = [(a[0] + b[0] + c[0]) / 3 + 0.0123, (a[1] + b[1] + c[1]) / 3 + 0.0071, (a[2] + b[2] + c[2]) / 3 - 0.0047];
+        for (const mm of [1.5, -1.5]) {
+          const point: Vec = [middle[0] + n[0] / length * mm, middle[1] + n[1] / length * mm, middle[2] + n[2] / length * mm];
+          const inside = insideBody(surface, point);
+          expect(inside, `${point}`).toBe(crossedAhead(point) % 2 === 1);
+          read[inside ? 'inside' : 'outside']++;
+        }
+      }
+      expect(read.inside).toBeGreaterThan(300);
+      expect(read.outside).toBeGreaterThan(300);
+    });
+
     it(`reads a point further off than it looks for as that limit, on its side of ${id}'s skin`, () => {
       const crown = crownOf(posed), leg = legJoints(posed, side), other = legJoints(posed, side === 'left' ? 'right' : 'left');
       expect(skinDistance(surface, [crown[0], crown[1], crown[2] + 500], 60)).toBe(60);
