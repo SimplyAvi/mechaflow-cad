@@ -57,23 +57,32 @@ export function stepSections(steps: readonly { number: number; title: string; ai
   return lines;
 }
 
-/** A print file for each printed part, meshed by the kernel and named for its part: `print/<name>.stl`, numbered where two names
- * agree. The entries are placed in `folder`; the files are the sheet's rows, in the same order as `items`. */
+/** Each printed part's file in the ZIP, in the parts' order: `print/<name>.stl`, and a number after it where two names agree. */
+export function printPaths(names: readonly string[]): string[] {
+  const used = new Set<string>();
+  return names.map(name => {
+    // "Index finger, first ring" as "Index finger first ring", not with the comma made a dash.
+    const stem = fileStem(name.replace(/,\s*/g, ' '));
+    let path = `print/${stem}.stl`;
+    for (let n = 2; used.has(path); n++) path = `print/${stem} ${n}.stl`;
+    used.add(path);
+    return path;
+  });
+}
+
+/** A print file for each printed part, meshed by the kernel and named as `printPaths` names it. The entries are placed in
+ * `folder`; the files are the sheet's rows, in the same order as `items`. */
 export async function printEntries(
   items: readonly { name: string; part: PartDocument; count: number }[], folder: string,
   meshSolid: (part: KernelPart, tolerance: MeshTolerance) => Promise<KernelEvaluation>,
   onProgress: (done: number, of: number) => void,
 ): Promise<{ entries: ZipEntry[]; files: { path: string; part: string; count: number }[] }> {
-  const used = new Set<string>();
+  const paths = printPaths(items.map(item => item.name));
   const entries: ZipEntry[] = [];
   const files: { path: string; part: string; count: number }[] = [];
   onProgress(0, items.length);
   for (const [index, item] of items.entries()) {
-    // "Index finger, first ring" as "Index finger first ring", not with the comma made a dash.
-    const stem = fileStem(item.name.replace(/,\s*/g, ' '));
-    let path = `print/${stem}.stl`;
-    for (let n = 2; used.has(path); n++) path = `print/${stem} ${n}.stl`;
-    used.add(path);
+    const path = paths[index]!;
     const file = printFile(item.part, await exportMesh(item.part, meshSolid));
     entries.push({ path: `${folder}/${path}`, bytes: stlBytes(file.mesh, file.placement, item.name, WORN_HEADER) });
     files.push({ path, part: item.name, count: item.count });
