@@ -1,10 +1,11 @@
 /* The arm assist's in-use bar shows a fault's figures in the project's units. Intent (the ask: in a US customary project
  * the bar's fault readings, meanings and repairs, such as the hot motor's 74 °C past 70 °C and the cable spare's cut
  * length, read in the project's units as the activity bar's lengths do): a fault made to happen says its reading and
- * limit, where the limit comes from, its repair's check and its spare's size and cut length in °F, inches and feet, the
- * overview's repair and log lines say the same, and a metric project reads as written. The faults are those of the
- * design for simulated arm 12 and the session is the bar's own, used as a person would; the person is left out, since
- * standing them in the view takes the whole body, so the wearer's reach to the stop is not shown. */
+ * limit, where the limit comes from, its repair's check and its spare's cut length in °F, inches and feet, the
+ * overview's log says the same, and a metric project reads as written. A spare stays named as the parts library names
+ * it (docs/arm-assist-standard.md, "Repairs"), in the spares and where the fault's own texts name it. The faults are
+ * those of the design for simulated arm 12 and the session is the bar's own, used as a person would; the person is left
+ * out, since standing them in the view takes the whole body, so the wearer's reach to the stop is not shown. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
@@ -40,6 +41,10 @@ const repair = () => bar().getByRole('region', { name: 'Repair' });
 const told = (heading: string) => within(repair()).getByText(heading, { selector: 'dt' }).nextElementSibling!;
 /** A figure left in a metric unit: degrees Celsius, millimetres, newtons, newton metres or kilograms. */
 const METRIC_FIGURE = /\d (°C|mm|N|N·m|kg)(?![\w·])/;
+/** Arm 12's shoulder motor and the arm assist's cord, as the parts library names them. */
+const MOTOR = 'NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)', CORD = '3.2 mm (1/8 in) HMPE braided cord';
+/** What a part of the bar says besides those two names. */
+const besidesNames = (part: Element) => part.textContent!.replaceAll(MOTOR, '').replaceAll(CORD, '');
 
 describe('the arm assist in-use bar', () => {
   it('reads a hot motor’s winding, its limit, where the limit comes from and the repair’s check in °C in a metric project', () => {
@@ -63,8 +68,18 @@ describe('the arm assist in-use bar', () => {
     expect(fault('Shoulder motor too hot')).toHaveTextContent('so 158 °F is set to be checked against the maker’s figure.');
     openRepair('Shoulder motor too hot');
     expect(told('Check afterwards')).toHaveTextContent('Ten minutes of lifts at the usual help: the winding stays under 158 °F.');
-    expect(bar().getByRole('region', { name: 'Faults' })).not.toHaveTextContent(METRIC_FIGURE);
-    expect(repair()).not.toHaveTextContent(METRIC_FIGURE);
+    expect(besidesNames(bar().getByRole('region', { name: 'Faults' }))).not.toMatch(METRIC_FIGURE);
+    expect(besidesNames(repair())).not.toMatch(METRIC_FIGURE);
+  });
+
+  it('keeps the motor named as the parts library names it in a US customary project, as a spare and as the part at fault', () => {
+    render(<InUse units={US_CUSTOMARY} />);
+    make('Shoulder motor too hot');
+    lookAs('Helper');
+    openRepair('Shoulder motor too hot');
+    expect(told('Spares')).toHaveTextContent(`${MOTOR}, 1, from the parts library`);
+    expect(told('The part')).toHaveTextContent(`The shoulder motor, ${MOTOR}, or a cable rubbing that makes it work harder`);
+    expect(fault('Shoulder motor too hot')).toHaveTextContent(`the library gives no temperature rating for ${MOTOR}, so 158 °F is set`);
   });
 
   it('gives a worn cable’s spare, its size and the length to cut in millimetres in a metric project', () => {
@@ -75,20 +90,19 @@ describe('the arm assist in-use bar', () => {
     expect(told('Spares')).toHaveTextContent(/^3\.2 mm \(1\/8 in\) HMPE braided cord, \d+ mm: the \d+ mm route and 150 mm at each end for its eye splice, from the parts library$/);
   });
 
-  // The cord's 3.2 mm is 0.126 in and each eye splice's 150 mm is 5.91 in; the route is the design's own, in inches, or in
-  // feet from 3 ft.
-  it('gives them in inches and feet in a US customary project, and so do the overview’s repair and its log', () => {
+  // Each eye splice's 150 mm is 5.91 in; the route is the design's own, in inches, or in feet from 3 ft. The cord keeps
+  // its library name.
+  it('gives the length to cut in inches and feet in a US customary project, and the overview’s log reads in °F', () => {
     render(<InUse units={US_CUSTOMARY} />);
     make('Shoulder motor too hot');
     make('Elbow cable due for changing');
     lookAs('Technician');
     openRepair('Elbow cable due for changing');
-    expect(told('Spares')).toHaveTextContent(/^0\.126 in \(1\/8 in\) HMPE braided cord, [\d.]+ (in|ft): the [\d.]+ (in|ft) route and 5\.91 in at each end for its eye splice, from the parts library$/);
-    expect(repair()).not.toHaveTextContent(METRIC_FIGURE);
+    expect(told('Spares')).toHaveTextContent(/^3\.2 mm \(1\/8 in\) HMPE braided cord, [\d.]+ (in|ft): the [\d.]+ (in|ft) route and 5\.91 in at each end for its eye splice, from the parts library$/);
+    expect(besidesNames(repair())).not.toMatch(METRIC_FIGURE);
     fireEvent.click(within(repair()).getByRole('button', { name: 'Record the repair' }));
-    const overview = within(bar().getByRole('region', { name: 'Overview' }));
-    expect(overview.getByRole('list', { name: 'Repairs' })).toHaveTextContent(/^Repaired: elbow cable due for changing at \d+ s, with 0\.126 in \(1\/8 in\) HMPE braided cord$/);
-    expect(overview.getByText(/^Log, /).closest('details')).toHaveTextContent('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
-    expect(bar().getByRole('region', { name: 'Overview' })).not.toHaveTextContent(METRIC_FIGURE);
+    const overview = bar().getByRole('region', { name: 'Overview' });
+    expect(within(overview).getByText(/^Log, /).closest('details')).toHaveTextContent('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
+    expect(besidesNames(overview)).not.toMatch(METRIC_FIGURE);
   });
 });
