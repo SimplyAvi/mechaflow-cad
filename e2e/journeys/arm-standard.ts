@@ -21,8 +21,9 @@ const ARMS: readonly Arm[] = [
   { arm: '12', name: 'median', fails: [], end: 'hand-standard' },
   { arm: '24', name: 'large', fails: [], end: 'hand-standard' },
 ];
-/** The checks of a design with the hand assist standard's hand, and with the powered grip: nine of the arm's and the hand assist standard's thirteen. */
-const CHECKS = { 'hand-standard': 22, 'powered-grip': 9 } as const;
+/** The checks of a design with the hand assist standard's hand, and with the powered grip: twelve of the arm's, one for each
+ * of its six links among them, and the hand assist standard's thirteen. */
+const CHECKS = { 'hand-standard': 25, 'powered-grip': 12 } as const;
 /** The print files: the upper arm's cuff shell and liner and the forearm's liner, with the hand's five rings, five linings, back-of-hand shell, cover and lining, forearm piece and coil carrier; or both cuffs. */
 const PRINTS = { 'hand-standard': 18, 'powered-grip': 4 } as const;
 
@@ -61,13 +62,14 @@ async function expectStanding({ page, expect }: StepContext, side: 'left' | 'rig
 }
 
 /** Every part of the arm assist the person wears whatever the hand end is: the harness, the back plate with what rides
- * on it, the stop button and its cable, both motors at their drums, the four pulleys, the two cuffs and their soft straps with the bars, the shoulder's ring bearing and the
- * hinge between them, the forearm bar's ring bearing, the palm hook, the two cables with their anchor, the power cable and
- * the frame at the back. */
+ * on it, the stop button and its cable, both motors at their drums, the guide pulley and the two sectors, the two cuffs and
+ * their soft straps with the bars, the shoulder's three bearings and two links, the elbow's hinge, the forearm bar's ring
+ * bearing, the palm hook, the two cables and the elbow cable's sheath, the power cable and the frame at the back. */
 const WORN_PARTS = [
   'shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'waist-belt', 'back-plate', 'battery', 'controller', 'stop-button', 'stop-cable',
-  'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley',
-  'upper-cuff', 'upper-straps', 'forearm-straps', 'shoulder-joint', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'forearm-ring', 'palm-hook', 'elbow-cable', 'shoulder-cable', 'cable-anchor',
+  'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley',
+  'upper-cuff', 'upper-straps', 'forearm-straps', 'shoulder-joint', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'forearm-ring', 'palm-hook', 'elbow-cable', 'shoulder-cable',
+  'flexion-bearing', 'flexion-link', 'abduction-bearing', 'abduction-link', 'sheath-end', 'elbow-sheath', 'sheath-stop',
   'power-cable', 'back-frame',
 ];
 /** What the hand end adds to them: the hand assist on the back of the hand, or the space the powered grip is given. */
@@ -322,7 +324,7 @@ export const armStandardRightJourney: Journey = {
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-front.png') });
 
       // A motor picked in the design tree: its card stops under the bar that turns the person, so neither covers the other.
-      await page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: /^NEMA 17/ }).first().click();
+      await page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: /^NEMA 23/ }).first().click();
       const card = await page.getByRole('region', { name: 'Selected solid' }).boundingBox();
       const bar = await turn.boundingBox();
       expect(card!.y, 'the selected motor\'s card starts below the bar that turns the person').toBeGreaterThanOrEqual(bar!.y + bar!.height);
@@ -374,8 +376,8 @@ const EVERYDAY_CHECKS = [
   'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Clear of the chair', 'Clear of the armrests', 'Clear of the table',
   'Clear of the door frame', 'Narrower than an accessible doorway', 'Clear of the bed', 'Fits under a coat sleeve',
 ];
-/** The checks the design passes on every simulated arm; the other two still fail (docs/arm-assist-standard.md). */
-const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => !['The device’s joints follow the arm’s', 'Fits under a coat sleeve'].includes(label));
+/** The checks the design passes on every simulated arm; the coat sleeve's still fails (docs/arm-assist-standard.md). */
+const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => label !== 'Fits under a coat sleeve');
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
 /** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
