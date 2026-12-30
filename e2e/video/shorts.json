@@ -283,8 +283,8 @@
       {
         "id": "everyday-fails",
         "title": "What still fails",
-        "narration": "Four checks still fail, and the step shows each one. In a car seat, the power cable on the back reaches thirteen millimetres into the seat back. Standing, the shoulder's drum is twelve millimetres higher than the top of the head. Putting on a coat, the device adds a hundred and sixty eight millimetres round the forearm, far more than a sleeve allows. The forearm bar stands furthest out there, because it has to clear the hand assist as the forearm turns. And a helper needs about eighteen seconds to take it all off for CPR, against a limit of ten. Each failed check says what would make it pass.",
-        "expected": "The car seat and the coat play, and the four failing checks read 13 mm, 12 mm, 168 mm round the forearm and 18 s against 10 s, each with what would make it pass."
+        "narration": "Four checks still fail, and the step shows each one. In a car seat, the power cable on the back reaches thirteen millimetres into the seat back. Standing, the shoulder's drum is twelve millimetres higher than the top of the head. Putting on a coat, the device adds a hundred and eighty six millimetres round the forearm near the wrist, far more than a sleeve allows. The forearm bar stands furthest out there, because it has to clear the hand assist as the forearm turns. And a helper needs about eighteen seconds to take it all off for CPR, against a limit of ten. Each failed check says what would make it pass.",
+        "expected": "The car seat and the coat play, and the four failing checks read 13 mm, 12 mm, 186 mm round the forearm and 18 s against 10 s, each with what would make it pass."
       },
       {
         "id": "everyday-changes",
