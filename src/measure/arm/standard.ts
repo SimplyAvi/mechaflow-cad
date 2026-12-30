@@ -29,9 +29,10 @@ import { PULLEYS, DRUM_MM, SHEATH, sizesOf, type MachineIds, type Sizes } from '
 import { LEAST_WALL_MM, lightestMotor, linksOf, proposeMachine } from './machineChoice';
 import { activitiesFor, frameAt, FULL_BEND_DEG } from '../../body/activities';
 import type { BodySide } from '../../body/lifelike/joints';
-import { DOOR_CLEAR_MM } from '../../body/surroundings';
-import { poseWords, SLEEVE_EASE_MM } from './everyday';
-import { dayChecks, dayLimits } from './dayToDay';
+import { DOOR_CLEAR_MM, HEAD_RESTRAINT } from '../../body/surroundings';
+import { CPR_S, CPR_SOURCE, EAR_DBA, EAR_SOURCE, poseWords, SKIN_C, SKIN_SOURCE, SLEEVE_EASE_MM } from './everyday';
+import { dayChecks, dayLimits, LOAD, LOAD_SOURCES } from './dayToDay';
+import { ON_IT_MM } from '../../body/reach';
 
 export type { Value, Decided, Table };
 
@@ -554,6 +555,12 @@ function everydayStep(side: BodySide): Made {
       { label: 'Full elbow bend', value: words(`${FULL_BEND_DEG}°`) },
       { label: 'Doorway clear width', value: mm(DOOR_CLEAR_MM) },
       { label: 'Coat sleeve ease', value: mm(SLEEVE_EASE_MM) },
+      { label: 'Car seat', value: words(`a head restraint ${HEAD_RESTRAINT.behindHeadMm} mm behind the head and ${HEAD_RESTRAINT.widthMm} mm wide; nothing above the top of the head`) },
+      { label: 'Motors off the skin', value: words(`${SKIN_C} °C the most skin may touch all day`) },
+      { label: 'Buckles and straps', value: words(`within ${ON_IT_MM} mm of the other hand, sitting`) },
+      { label: 'Shoulder strap pressure', value: words(`${LOAD.strapKpa} kPa at most, ${Math.round(LOAD.shoulderShare * 100)}% of the weight on the shoulders`) },
+      { label: 'Taken off for CPR', value: words(`${CPR_S} s`) },
+      { label: 'Motors at the ear', value: words(`${EAR_DBA} dBA at most, stated`) },
       { label: 'Verdict', value: words('beside the standard’s own, not yet part of its pass or fail') },
     ],
     tables: [{
@@ -565,6 +572,11 @@ function everydayStep(side: BodySide): Made {
       'Each activity is a motion of the lifelike body wearing the device, its joint angles from published studies of the arm in daily living; the device goes with the piece of the person it is strapped to, and each cable runs straight between its pulleys.',
       'This is a step of its own because it needs the worn body and the activities’ motions, which no earlier step has. Its checks are read in the app on the worn body once the body is loaded, and are not yet part of the design’s pass or fail or its code.',
       'The palm hook is left where it is and is not judged.',
+      'A day’s wear asks more of the device than the activities: getting into a car seat, the motors’ heat on the skin and their noise at the ear, the other hand alone working every buckle and strap, the straps’ pressure all day, and a helper taking it all off for CPR. Each is read on the worn body with the activities; the noise is a limit stated, as no maker of the motors gives a sound level.',
+      `Skin against the motors: ${SKIN_SOURCE}`,
+      `The straps’ load and pressure: ${LOAD_SOURCES.share} ${LOAD_SOURCES.limits}`,
+      `Taking it off for CPR: ${CPR_SOURCE}`,
+      `At the ear: ${EAR_SOURCE}`,
       ...activities.map(activity => `${activity.label}: ${activity.source}`),
     ],
   };

@@ -5,7 +5,7 @@ import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { SurroundingKind } from './activities';
 import type { Slab } from './surroundings';
 
-const COLOR: Readonly<Record<SurroundingKind, string>> = { chair: '#b98d62', armrests: '#a87c52', table: '#c9a77c', doorway: '#d8d2c8', bed: '#9fb4c8' };
+const COLOR: Readonly<Record<SurroundingKind, string>> = { chair: '#b98d62', armrests: '#a87c52', 'car-seat': '#5f6670', table: '#c9a77c', doorway: '#d8d2c8', bed: '#9fb4c8' };
 
 export class SurroundingsLayer {
   readonly group = new Group();

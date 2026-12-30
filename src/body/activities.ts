@@ -17,11 +17,12 @@ import {
 import type { MeasuredSkeleton } from './lifelike/measured';
 
 export type ActivityId =
-  | 'rest' | 'walk' | 'mouth' | 'comb' | 'wash' | 'reach' | 'across' | 'shelf' | 'behind' | 'chair' | 'doorway' | 'bed' | 'coat' | 'bend' | 'lift';
+  | 'rest' | 'walk' | 'mouth' | 'comb' | 'wash' | 'reach' | 'across' | 'shelf' | 'behind' | 'chair' | 'car' | 'doorway' | 'bed' | 'coat' | 'bend' | 'lift';
 /** How the whole body is held: on its feet, walking forward, sitting on a chair, or lying on its back. */
 export type Posture = 'standing' | 'walking' | 'sitting' | 'lying';
-/** What is round the person: a chair's seat and backrest, its armrests, a table, a doorway, a bed. */
-export type SurroundingKind = 'chair' | 'armrests' | 'table' | 'doorway' | 'bed';
+/** What is round the person: a chair's seat and backrest, its armrests, a car's seat with its head restraint, a table, a
+ * doorway, a bed. */
+export type SurroundingKind = 'chair' | 'armrests' | 'car-seat' | 'table' | 'doorway' | 'bed';
 
 /** A pose along a motion: the worn arm's angles, the other arm's, and the legs', at a share of the motion from 0 to 1. */
 export interface ActivityFrame { share: number; arm: ArmPose; free: ArmPose; legs: { left: LegPose; right: LegPose } }
@@ -52,6 +53,7 @@ export const SOURCES = {
   morrey: 'Morrey BF, Askew LJ, Chao EY. A biomechanical study of normal functional elbow motion. Journal of Bone and Joint Surgery (American) 63(6), 1981. https://pubmed.ncbi.nlm.nih.gov/7240327/',
   kahn: 'Kahn MB, Clark RA, Williams G, Bower KJ, Banky M, Olver J, Mentiplay BF. The nature and extent of upper limb associated reactions during walking in people with acquired brain injury. Journal of NeuroEngineering and Rehabilitation 16, 160, 2019, Table 2, the people without injury. https://doi.org/10.1186/s12984-019-0637-2',
   soucie: 'Soucie JM, Wang C, Forsyth A, et al. Range of motion measurements: reference values and a database for comparison studies. Haemophilia 17(3), 2011. https://doi.org/10.1111/j.1365-2516.2010.02399.x',
+  fmvss202a: 'US National Highway Traffic Safety Administration. Federal Motor Vehicle Safety Standard No. 202a, Head restraints, 49 CFR 571.202a (2024 edition): a front outboard head restraint’s top at least 800 mm above the seat’s H-point, at least 170 mm wide, and at most 55 mm behind the back of the head. https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.202a',
   namdari: 'Namdari S, Yagnik G, Ebaugh DD, et al. Defining functional shoulder range of motion for activities of daily living. Journal of Shoulder and Elbow Surgery 21(9), 2012. https://doi.org/10.1016/j.jse.2011.07.032',
 } as const;
 
@@ -189,6 +191,11 @@ export function activitiesFor(side: BodySide): Activity[] {
       id: 'chair', label: 'Sit back', purpose: 'Sitting back in a chair against its backrest, the forearms on the armrests.', posture: 'sitting', surroundings: ['chair', 'armrests'],
       frames: held(ON_ARMREST, SEATED_LEGS, ON_ARMREST), seconds: 1, looks: [0],
       source: 'The upper arms hanging and the forearms level, as the standard’s own lift rating with the elbow bent (docs/motor-torque.md); the chair is placed against the body.',
+    },
+    {
+      id: 'car', label: 'Car seat', purpose: 'Sitting in a car’s front seat, the back against the seat back and the head just before its head restraint, the forearms over the lap.', posture: 'sitting', surroundings: ['car-seat'],
+      frames: held(ON_ARMREST, SEATED_LEGS, ON_ARMREST), seconds: 1, looks: [0],
+      source: `The forearms level over the lap, as sitting back in a chair; the seat back is placed against the back, and the head restraint as far behind the head, as low and as narrow as a car’s may be: ${SOURCES.fmvss202a}`,
     },
     {
       id: 'doorway', label: 'Doorway', purpose: 'Walking through a doorway as narrow as an accessible door may be.', posture: 'walking', surroundings: ['doorway'],

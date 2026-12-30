@@ -22,6 +22,11 @@ export const DOOR_CLEAR_MM = 32 * 25.4;
 const DOOR_HEAD_MM = 80 * 25.4;
 /** A wall a door stands in: a 4.5 in stud wall with its boards, the common interior wall. */
 const WALL_MM = 4.5 * 25.4;
+/** A car's front head restraint at the limits FMVSS 202a sets: its top at least this far above the seat's H-point (taken
+ * here as the hip joints), at least this wide, and its front at most this far behind the back of the head, mm. At those
+ * limits it leaves a device worn on the back the most room. */
+export const HEAD_RESTRAINT = { aboveHipMm: 800, widthMm: 170, behindHeadMm: 55 } as const;
+
 /** The lowest and highest an accessible table's top may be: 28 and 34 in (2010 ADA Standards, 902.3). */
 export const TABLE_MM = { low: 28 * 25.4, high: 34 * 25.4 } as const;
 
@@ -42,6 +47,7 @@ export interface BodyCloud {
 
 const groupIndex = (prefixes: readonly string[]) => new Set(BODY.groups.flatMap((group, i) => prefixes.some(name => group.name.startsWith(name)) ? [i] : []));
 const TRUNK = groupIndex(['pelvis', 'spine', 'chest']);
+const HEAD = groupIndex(['head']);
 const THIGHS = groupIndex(['thigh']);
 const SUFFIX = { left: 'L', right: 'R' } as const;
 
@@ -66,6 +72,8 @@ const midY = (posed: PosedBody) => (armJoints(posed, 'left').shoulder[1] + armJo
  *  - chair: a seat under the thighs and a backrest against the back, from the seat to `BACK_SHARE` of standing height
  *    above it, as high as an office chair's, to the shoulder blades;
  *  - armrests: one under each forearm;
+ *  - car-seat: a cushion under the thighs, a seat back against the back up to the shoulder joints, and a head restraint
+ *    above it (HEAD_RESTRAINT);
  *  - table: its top under the worn forearm, its near edge at the elbow (the pose puts it within the heights an
  *    accessible table may be, TABLE_MM);
  *  - doorway: two jambs `DOOR_CLEAR_MM` apart either side of the body's middle, in a wall across the way it walks at
@@ -85,6 +93,17 @@ export function surroundingsOf(activity: Activity, cloud: BodyCloud): Surroundin
       slabs.push(
         { id: 'seat', name: 'Seat', kind, low: [back, middle - 230, seatTop - 40], high: [knees, middle + 230, seatTop] },
         { id: 'backrest', name: 'Backrest', kind, low: [back - 40, middle - 220, seatTop], high: [back, middle + 220, seatTop + BACK_SHARE * H] },
+      );
+    } else if (kind === 'car-seat') {
+      const seatTop = extreme(cloud, 2, false, THIGHS, p => p[0] < knees && Math.abs(p[1] - middle) < 250);
+      const shoulders = (armJoints(posed, 'left').shoulder[2] + armJoints(posed, 'right').shoulder[2]) / 2;
+      const hip = (hips[0]!.hip[2] + hips[1]!.hip[2]) / 2;
+      const back = extreme(cloud, 0, false, TRUNK, p => p[2] > seatTop && p[2] < shoulders);
+      const head = extreme(cloud, 0, false, HEAD, any) - HEAD_RESTRAINT.behindHeadMm, half = HEAD_RESTRAINT.widthMm / 2;
+      slabs.push(
+        { id: 'cushion', name: 'Seat cushion', kind, low: [back, middle - 250, seatTop - 80], high: [knees, middle + 250, seatTop] },
+        { id: 'seat-back', name: 'Seat back', kind, low: [back - 80, middle - 250, seatTop], high: [back, middle + 250, shoulders] },
+        { id: 'head-restraint', name: 'Head restraint', kind, low: [head - 100, middle - half, shoulders], high: [head, middle + half, hip + HEAD_RESTRAINT.aboveHipMm] },
       );
     } else if (kind === 'armrests') {
       for (const s of ['left', 'right'] as const) {

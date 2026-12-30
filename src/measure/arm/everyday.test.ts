@@ -1,14 +1,16 @@
 // @vitest-environment node
-/* The arm assist's out-of-the-way checks (docs/arm-assist-standard.md, "Out of the wearer's way"). Intent: each check
- * fails with a part placed where it presses or hits, by a depth typed or worked out from where it is placed, and passes
- * when the part is clear; each hard piece of a part is read, and webbing on it is not; the palm hook is left where it is
- * and not judged; a reach that would carry the hand, or what is worn on the forearm or the hand, into the body stops where
- * they first meet, as the ask chose over redrawing the hand assist, and says how far short of the study's angles; and on the simulated arms 01,
- * 12 and 24 and a right arm every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where
- * its limit comes from, and for a failure what would make it pass; and, from the ask for the shoulder's flexion and
- * abduction links, the joints check reads both halves of each of the shoulder's three bearings and passes on all six
- * arms. The parts here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where
- * every piece of the person is where the parts were placed. */
+/* The arm assist's out-of-the-way checks (docs/arm-assist-standard.md, "Out of the wearer's way" and "Day to day").
+ * Intent: each check fails with a part placed where it presses or hits, by a depth typed or worked out from where it is
+ * placed, and passes when the part is clear; each hard piece of a part is read, and webbing on it is not; the palm hook is
+ * left where it is and not judged; a reach that would carry the hand, or what is worn on the forearm or the hand, into the
+ * body stops where they first meet, as the ask chose over redrawing the hand assist, and says how far short of the study's
+ * angles; the day-to-day aspects the standard was asked to add (getting into a car seat, the motors' heat and noise,
+ * one-handed buckles, the straps' pressure, taking it off in an emergency) each read their figure from what is placed; on
+ * the simulated arms 01, 12 and 24 and right arms every check reads Pass or Fail with the part, the activity, the angle,
+ * the millimetres, where its limit comes from, and for a failure what would make it pass; and, from the ask for the
+ * shoulder's flexion and abduction links, the joints check reads both halves of each of the shoulder's three bearings and
+ * passes on all six arms. The parts here are points placed on the worn body of simulated arm 12 in the pose the design is
+ * drawn in, where every piece of the person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -18,14 +20,18 @@ import { BODY, parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, type ArmPose, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
 import { REGION_BIT, type SkinRegion } from '../../body/skinRegions';
+import { legJoints } from '../../body/lifelike/joints';
+import { trunkOf } from '../../body/harness';
 import type { Slab, Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
 import { parseHandAssets } from '../hand/lifelike';
 import { SAMPLE_ARMS } from '../sample/arms';
-import { bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, finish, poseOf, prepareEveryday, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, type EverydayInput, type Finding } from './everyday';
+import { carriedBy } from './dayToDay';
+import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
+import { takingOff } from './stopping';
 import { drawnForearm, drawnHand, wearerOf } from './wearer';
 import { wornArm } from './worn';
 
@@ -56,7 +62,9 @@ const IDENTITY = new Matrix4();
 const pointPart = (id: string, name: string, at: Vec, more: Partial<WornPart> = {}): WornPart => ({
   id, name, on: 'body', paddingMm: 0, at, label: { at }, shapes: [{ color: '#000000', mesh: { positions: [...at, ...at, ...at], indices: [0, 1, 2] } }], ...more,
 });
-const prepared = (parts: WornPart[]) => prepareEveryday({ skin, wearer, parts, linerMm: LINER_MM });
+/** The harness's load for the checks that do not weigh it, kg. */
+const CARRIED_KG = 2;
+const prepared = (parts: WornPart[], carriedKg = CARRIED_KG) => prepareEveryday({ skin, wearer, parts, linerMm: LINER_MM, carriedKg });
 /** What the checks read with `parts` on the person in the design's pose, read as `id`. */
 function findings(parts: WornPart[], id: ActivityId = 'rest', around: Surroundings = NOTHING): Finding[] {
   const prep = prepared(parts);
@@ -83,11 +91,15 @@ function skinPoint(group: string, near: (p: Vec) => number): number {
   return best;
 }
 
-describe('a part pressing into the body', () => {
-  // The middle of the upper back: the chest's skin furthest back, level with the shoulders' middle.
+// The middle of the upper back: the chest's skin furthest back, level with the shoulders' middle.
+const upperBack = (() => {
   const shoulders = [armJoints(posed, 'left').shoulder, armJoints(posed, 'right').shoulder];
   const middle: Vec = [(shoulders[0]![0] + shoulders[1]![0]) / 2, (shoulders[0]![1] + shoulders[1]![1]) / 2, shoulders[0]![2] - 120];
-  const back = skinPoint('chest', p => Math.hypot(p[1] - middle[1], p[2] - middle[2]) + (p[0] - middle[0]) * 0.2);
+  return skinPoint('chest', p => Math.hypot(p[1] - middle[1], p[2] - middle[2]) + (p[0] - middle[0]) * 0.2);
+})();
+
+describe('a part pressing into the body', () => {
+  const back = upperBack;
 
   it('fails by how far the part is in, and passes clear of the skin', () => {
     const inside = findings([pointPart('battery', 'Battery', along(vertex(back), normal(back), -15))]).filter(item => item.check === 'presses');
@@ -190,7 +202,7 @@ describe('the device’s joints following the arm’s', () => {
       const lift = new Matrix4().makeTranslation(0, 0, mm), pose = poseOf(prep, activity(id), 0, posed);
       return { activity: activity(id), stop: null, findings: findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, flexion: IDENTITY, abduction: IDENTITY, upper: lift, elbow: lift, fore: lift } }, surface, NOTHING), nearest: [], surroundings: NOTHING };
     };
-    const joints = finish(prep, [apartBy('rest', 1), apartBy('walk', 2.5)]).checks.find(check => check.id === 'everyday-joints')!;
+    const joints = finish(prep, [apartBy('rest', 1), apartBy('walk', 2.5)], []).checks.find(check => check.id === 'everyday-joints')!;
     expect(joints.pass).toBe(true);
     expect(joints.text).toMatch(/^The device’s joints stay together within the 3 mm liner in every activity: at most 2\.5 mm apart, at the shoulder, in walk /);
   });
@@ -253,7 +265,7 @@ describe('the powered grip on the forearm bar', () => {
     const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
     const gripped = { ...design, hand: null };
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: gripped, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
-    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM });
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
     const barEnd = (list: WornPart[]) => list.find(part => part.id === 'forearm-bar')!.path!.at(-1)!;
     const grip = (list: WornPart[]) => list.find(part => part.id === 'powered-grip')!.at!;
     const gap = (list: WornPart[]) => Math.hypot(...[0, 1, 2].map(k => grip(list)[k]! - barEnd(list)[k]!));
@@ -367,7 +379,7 @@ describe('a coat sleeve over the arm', () => {
   it('reads the forearm round the forearm the view draws, so a part lying on its skin adds nothing round it', () => {
     const { positions } = drawnFore!.skin, first: Vec = [positions[0]!, positions[1]!, positions[2]!];
     const onSkin: WornPart = { ...pointPart('forearm-cuff', 'Forearm cuff', first), shapes: [{ color: '#000000', mesh: drawnFore!.skin }] };
-    const prep = prepareEveryday({ skin, wearer, parts: [onSkin], linerMm: LINER_MM, forearm: drawnFore });
+    const prep = prepareEveryday({ skin, wearer, parts: [onSkin], linerMm: LINER_MM, forearm: drawnFore, carriedKg: CARRIED_KG });
     const read = sleeveAt(prep, poseOf(prep, activity('coat'), 0, posed)).find(finding => finding.against.startsWith('round the forearm'))!;
     expect(read).toMatchObject({ fails: false, mm: expect.closeTo(SLEEVE_EASE_MM, 6) });
   });
@@ -379,7 +391,7 @@ describe('a reach that meets the body', () => {
     if (!preps.has(arm)) {
       const { drawn, design, wearer, hand, forearm } = designFor(arm, 'left');
       const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts;
-      preps.set(arm, prepareEveryday({ skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm }));
+      preps.set(arm, prepareEveryday({ skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: CARRIED_KG }));
     }
     const prep = preps.get(arm)!;
     return readActivity(prep, prep.activities.find(item => item.id === id)!);
@@ -422,34 +434,146 @@ describe('a reach that meets the body', () => {
   });
 });
 
+/** The skin's points of a group in a pose. */
+function groupPoints(group: string, positions: ArrayLike<number> = P): Vec[] {
+  const g = groupOf(group), out: Vec[] = [];
+  for (let i = 0; i < count; i++) if (skin.groups[i * 4] === g) out.push([positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]);
+  return out;
+}
+describe('the motors’ heat against the skin', () => {
+  it('fails where a motor touches the skin, by how far it is in, and passes by how far it is clear', () => {
+    const warm = (mm: number) => findings([pointPart('elbow-motor', 'Elbow motor', along(vertex(upperBack), normal(upperBack), mm))]).find(item => item.check === 'warm')!;
+    expect(warm(-5)).toMatchObject({ fails: true, partId: 'elbow-motor', mm: expect.closeTo(5, 0) });
+    expect(warm(20)).toMatchObject({ fails: false, mm: expect.closeTo(20, 0) });
+  });
+});
+
+describe('getting into a car', () => {
+  const headTop = Math.max(...groupPoints('head').map(point => point[2]));
+  it('fails by how far a part stands above the top of the head, and passes by how far below it is', () => {
+    const top = (z: number) => aboveHead(prepared([pointPart('shoulder-drum', 'Shoulder drum', [0, 0, z])]))!;
+    expect(top(headTop + 30)).toMatchObject({ fails: true, partId: 'shoulder-drum', mm: expect.closeTo(30, 6) });
+    expect(top(headTop - 20)).toMatchObject({ fails: false, mm: expect.closeTo(20, 6) });
+  });
+
+  it('puts the head restraint where FMVSS 202a lets it be furthest from a device on the back', () => {
+    // At most 55 mm behind the back of the head, at least 170 mm wide, its top at least 800 mm above the hip joints.
+    const prep = prepared([]), car = activity('car'), around = surroundingsFor(prep, car), seated = everydayPose(prep, car, 0).posed;
+    const restraint = around.slabs.find(slab => slab.id === 'head-restraint')!;
+    const backOfHead = Math.min(...groupPoints('head', bodySurface(skin, seated).positions).map(point => point[0]));
+    expect(restraint.high[0]).toBeCloseTo(backOfHead - 55, 6);
+    expect(restraint.high[1] - restraint.low[1]).toBeCloseTo(170, 6);
+    expect(restraint.high[2]).toBeCloseTo((legJoints(seated, 'left').hip[2] + legJoints(seated, 'right').hip[2]) / 2 + 800, 6);
+  });
+
+  it('fails a part reaching into the seat back by how far it reaches, and passes one clear of it', () => {
+    const back = vertex(upperBack);
+    const seatBack: Slab = { id: 'seat-back', name: 'Seat back', kind: 'car-seat', low: [back[0] - 80, back[1] - 250, back[2] - 200], high: [back[0], back[1] + 250, back[2] + 200] };
+    const at = (x: number) => findings([pointPart('power-cable', 'Power cable', [x, back[1], back[2]])], 'car', { slabs: [seatBack], doorway: null }).find(item => item.check === 'car-seat')!;
+    expect(at(back[0] - 20)).toMatchObject({ fails: true, partId: 'power-cable', against: 'the seat back', mm: expect.closeTo(20, 6) });
+    expect(at(back[0] + 15)).toMatchObject({ fails: false, mm: expect.closeTo(15, 6) });
+  });
+});
+
+describe('putting it on and taking it off with one hand', () => {
+  it('reaches the buckles at the middle of the chest and the belt with the other hand', () => {
+    const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
+    const fastenings = fasteningsOf(prep);
+    expect(fastenings.map(item => item.name)).toEqual(['Chest strap buckle', 'Waist belt buckle', 'Upper arm cuff straps', 'Forearm cuff straps']);
+    const buckles = fastenings.slice(0, 2).map(buckle => reachFastening(prep, buckle));
+    expect(buckles.map(buckle => buckle.fails)).toEqual([false, false]);
+    for (const buckle of buckles) expect(buckle.mm, buckle.partName).toBeLessThanOrEqual(10);
+  });
+
+  it('fails a buckle the other hand cannot come to, at the middle of the back', () => {
+    const prep = prepared([pointPart('waist-belt', 'Waist belt', along(vertex(upperBack), normal(upperBack), 4))]);
+    const [buckle] = fasteningsOf(prep);
+    const reached = reachFastening(prep, buckle!);
+    expect(reached.fails).toBe(true);
+    expect(reached.mm).toBeGreaterThan(10);
+  });
+});
+
+describe('the shoulder straps’ pressure', () => {
+  it('reads the length a strap bears on as how far forward its line runs from the back over the shoulder', () => {
+    expect(bearingMm([[0, 0, 0], [10, 0, 10], [30, 0, 20], [40, 0, 10], [35, 0, 0]])).toBe(40);
+  });
+
+  it('spreads each strap’s share of the weight over its width and that length, and fails past 5.6 kPa', () => {
+    // A strap over a shoulder 120 mm front to back: half a circle of 60 mm radius from the back up over the top.
+    const arc = Array.from({ length: 37 }, (_, i): Vec => { const a = Math.PI * (1 - i / 36); return [60 * Math.cos(a), 0, 1400 + 60 * Math.sin(a)]; });
+    const strap = pointPart('shoulder-strap-left', 'Shoulder strap', arc[18]!, { path: arc, paddingMm: 1 });
+    const widthMm = 40 * trunkOf(posed).scale, press = (kg: number) => strapsPress(prepared([strap], kg))!;
+    // 70% of 5 kg on the shoulders, half on each strap: 5 × 9.81 × 0.7 / 2 = 17.1675 N.
+    expect(press(5)).toMatchObject({ fails: false, mm: expect.closeTo(120, 9), kpa: expect.closeTo(17.1675 / (widthMm * 120) * 1000, 9) });
+    // 8 kg: 27.468 N, 5.7 kPa.
+    expect(press(8)).toMatchObject({ fails: true, kpa: expect.closeTo(27.468 / (widthMm * 120) * 1000, 9) });
+  });
+});
+
+describe('taking it off for CPR', () => {
+  it('adds up the steps of taking it off, and fails past the 10 s before compressions start', () => {
+    const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const seconds = takingOff(parts).reduce((sum, step) => sum + step.seconds, 0);
+    expect(seconds).toBeGreaterThan(10);
+    expect(takenOff(prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG }))).toMatchObject({ seconds, fails: true });
+    // A back plate on a belt and its straps alone: the cable release, the belt's buckle and the straps, 1 + 1 + 4 s.
+    expect(takenOff(prepared([pointPart('back-plate', 'Back plate', [0, 0, 1400]), pointPart('waist-belt', 'Waist belt', [0, 0, 1100])]))).toMatchObject({ seconds: 6, fails: false });
+  });
+});
+
+describe('noise at the ear', () => {
+  // The worn side's ear: the head's skin furthest out to the left.
+  const ear = groupPoints('head').reduce((a, b) => (b[1] > a[1] ? b : a));
+  it('says what each motor may make a metre away for the two together to stay at 35 dBA at the ear', () => {
+    const motors = atTheEar(prepared([pointPart('shoulder-motor', 'Shoulder motor', along(ear, [0, 0, 1], 250)), pointPart('elbow-motor', 'Elbow motor', along(ear, [-1, 0, 0], 500))]));
+    // Two equal sounds add 10 log10 2 = 3.0103 dB; 250 mm is 20 log10 4 = 12.0412 dB louder than 1 m, 500 mm 6.0206 dB.
+    expect(motors).toEqual([
+      { partName: 'Shoulder motor', mm: expect.closeTo(250, 6), atMetreDba: expect.closeTo(35 - 3.0103 - 12.0412, 3) },
+      { partName: 'Elbow motor', mm: expect.closeTo(500, 6), atMetreDba: expect.closeTo(35 - 3.0103 - 6.0206, 3) },
+    ]);
+  });
+});
+
 describe('on the simulated arms', () => {
-  const ORDER = ['presses', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'cuffs', 'joints', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'sleeve'];
+  const ORDER = ['presses', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'cuffs', 'joints', 'warm', 'chair', 'armrests', 'car-seat', 'head-height', 'table', 'door-frame', 'doorway-width', 'bed', 'sleeve', 'fastenings', 'straps', 'emergency'];
+  /** Read standing as the design draws the person, in no activity, so with no angle; the emergency's figure is a time. */
+  const STANDING = ['head-height', 'straps', 'emergency'];
   it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('arm %s (%s) reads every check with its figures, its source and, failing, its fix', (id, side) => {
     const { drawn, design, wearer, hand, forearm } = designFor(id, side);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts;
-    const input: EverydayInput = { skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm };
+    const input: EverydayInput = { skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: carriedBy(design.budget.totalKg).kg };
     const everyday = everydayChecks(input);
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
-    // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The coat
-    // sleeve still fails (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
+    // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The others
+    // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
+    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'straps'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     // Nothing presses into the light and buzzer on the free arm's shoulder strap; on the chest strap the worn forearm,
     // washing under the other arm, pressed into it 4.6 to 8.8 mm (docs/arm-assist-standard.md, "Design decisions in use").
     expect(everyday.readings.flatMap(reading => reading.findings).filter(finding => finding.partId === 'alert-light' && finding.fails)).toEqual([]);
     for (const check of everyday.checks) {
+      const name = check.id.replace('everyday-', ''), figure = name === 'emergency' ? /\d s\b/ : /\d mm/;
       expect(check.step).toBe('everyday');
-      expect(check.text.split(' Limit:')[0], check.id).toMatch(/\d mm/);
+      expect(check.text.split(' Limit:')[0], check.id).toMatch(figure);
       // Each check reads with the part, the activity and the angle it is read at; a cable that comes nowhere near a place
-      // has no part or moment to name.
-      if (!check.text.startsWith('No tight cable comes within')) expect(check.text, check.id).toMatch(/\d+°/);
+      // has no part or moment to name, and one read standing no activity.
+      if (!check.text.startsWith('No tight cable comes within') && !STANDING.includes(name)) expect(check.text, check.id).toMatch(/\d+°/);
       expect(check.text, check.id).toMatch(/Limit: .+\.$/);
       // Where its limit and the activity's angles come from: a published study with its year and link, or the body's own doc.
       expect(check.basis, check.id).toMatch(/(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/);
       expect(check.text + check.basis + (check.fix ?? ''), check.id).not.toMatch(/palm hook/i);
       if (check.pass) expect(check.fix, check.id).toBeNull();
-      else expect(check.fix, check.id).toMatch(/\d mm/);
+      else expect(check.fix, check.id).toMatch(figure);
     }
+    // Each day-to-day aspect says why it matters to the wearer.
+    for (const check of everyday.checks.filter(item => ['warm', 'chair', 'armrests', 'car-seat', 'head-height', 'bed', 'fastenings', 'straps', 'emergency'].includes(item.id.replace('everyday-', '')))) expect(check.matters, check.id).toMatch(/^[A-Z].{30,}\.$/);
+    // The motors' noise at the ear is stated, with each motor's distance from it and what it may make a metre away.
+    expect(everyday.limits.map(limit => limit.id)).toEqual(['everyday-noise']);
+    expect(everyday.limits[0]!.text).toMatch(/motor \d+ mm .* at most \d+ dBA measured 1 m away/);
     // The stop button, on the front of the belt toward the free arm, is pressed into nothing: the worn arm reaching across
     // the body or washing under the other arm does not come onto it, and nor does a thigh sitting down.
     const all = everyday.readings.flatMap(reading => reading.findings);
@@ -500,7 +624,7 @@ describe('the forearm cuff short of the elbow', () => {
   it.each([['arm-01', 'left'], ['arm-03', 'right']] as const)('on %s (%s), nothing on the forearm is inside the upper arm sitting back at a chair', (id, side) => {
     const { drawn, design, wearer: armWearer } = designFor(id, side);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
-    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm });
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm, carriedKg: CARRIED_KG });
     const pose = everydayPose(prep, activitiesFor(side).find(item => item.id === 'chair')!, 0), posedSurface = bodySurface(skin, pose.posed);
     const upperArm = BODY.groups.findIndex(group => group.name === `upperarm.${side === 'left' ? 'L' : 'R'}`), into = new Set<string>();
     for (const part of pose.parts.filter(item => carrierOf(item.id) === 'fore')) for (const shape of part.shapes) {
