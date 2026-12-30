@@ -139,7 +139,7 @@ export function act(before: Session, faults: readonly Fault[], role: Role, { act
       let text = `${fault.name} made to happen: ${fault.reading.what.toLowerCase()} ${fault.reading.happened}, past ${fault.reading.limit}.`;
       if (fault.severity === 'stop' && !session.stopped) {
         next = stopAt(next, nowS, { cause: fault.powerLoss ? 'power' : 'fault', by: null, faultId: fault.id }, fault.powerLoss ? 'reserve' : 'motors');
-        text += fault.powerLoss ? ' The arm stops and lowers on the charge kept back for it.' : ' The arm stops and lowers.';
+        text += fault.powerLoss ? ' The arm stops and lowers on the hold-up bank.' : ' The arm stops and lowers.';
       }
       return log('done', text, next);
     }

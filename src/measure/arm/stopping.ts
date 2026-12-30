@@ -33,7 +33,8 @@ export const HELD_OUT: ArmPose = { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 }
 /** Where the arm comes to rest when it is lowered: by the wearer's side. */
 export const AT_THE_SIDE: ArmPose = RELAXED_ARM;
 
-/** What drives the arm down after a stop: the motors on the battery, or, the battery lost, on the controller's reserve. */
+/** What keeps the motors going while they lower the arm after a stop: the battery, or, the power going, the hold-up bank on
+ * the motor drivers' side of the fuse (faults.ts, HOLD_UP). */
 export type StopPower = 'motors' | 'reserve';
 
 /** The arm's motion from a moment: still, lifting from the side, or stopped and lowered. */

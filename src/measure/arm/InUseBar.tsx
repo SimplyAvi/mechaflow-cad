@@ -14,7 +14,7 @@ import { lowerFirst } from '../../library/holeFit';
 import '../measure.css';
 import './arm.css';
 import { standingPose, type Everyday } from './everyday';
-import { ALERT_SOURCES, faultsOf, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, worstOf, type Fault, type JointLimits } from './faults';
+import { ALERT_SOURCES, faultsOf, HOLD_UP_SOURCE, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, worstOf, type Fault, type JointLimits } from './faults';
 import { act, alertOf, openFaults, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
 import type { ArmDesign } from './standard';
 import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, STOP, STOP_SOURCES, stopReach, takingOff, type Phase } from './stopping';
@@ -137,7 +137,7 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
     <dl className="activity-bar-now" aria-label="What is going on">
       <div data-phase={phase}><dt>The arm</dt><dd>{PHASE_WORDS[phase]}{phase === 'still' && session.motion.kind === 'still' && session.motion.arm === AT_THE_SIDE ? ', at the side' : ''}</dd></div>
       <div><dt>Shoulder raised, elbow bent</dt><dd className="in-use-figure">{Math.round(arm.flexionDeg)}°, {Math.round(arm.elbowDeg)}°{phase === 'lowering' ? `, coming down at ${STOP.degPerS}° a second` : ''}</dd></div>
-      {session.stopped && lowering && <div><dt>Since the stop</dt><dd className="in-use-figure">{round1(Math.max(0, nowS - session.stopped.atS)).toFixed(1)} s, down after {round1(downAfter(lowering))} s{lowering.power === 'reserve' ? ', on the charge kept back' : ''}</dd></div>}
+      {session.stopped && lowering && <div><dt>Since the stop</dt><dd className="in-use-figure">{round1(Math.max(0, nowS - session.stopped.atS)).toFixed(1)} s, down after {round1(downAfter(lowering))} s{lowering.power === 'reserve' ? ', on the hold-up bank' : ''}</dd></div>}
       <div><dt>Light and buzzer</dt><dd><span className="in-use-light" data-colour={alert.colour} data-flash={alert.flashHz && !reducedMotion ? 'true' : undefined}
         style={alert.flashHz ? { animationDuration: `${1 / alert.flashHz}s` } : undefined} aria-hidden="true" />{lightWords}; {alert.pulses ? `${alert.pulses} buzz${alert.pulses > 1 ? 'es' : ''}` : 'no buzz'}</dd></div>
     </dl>
@@ -205,7 +205,7 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
     {sees(role, 'limits') && <Limits limits={session.limits} onSet={limits => inUse.act({ action: 'set-limit', limits })} />}
 
     <details className="activity-bar-source"><summary>Where the figures come from</summary>
-      <p>{STOP_SOURCES.category}</p><p>{STOP_SOURCES.speed}</p><p>{STOP_SOURCES.restart}</p><p>{ALERT_SOURCES.light}</p><p>{ALERT_SOURCES.buzz}</p><p>{REACH_SOURCE}</p><p>{LIMITS_SOURCE}</p>
+      <p>{STOP_SOURCES.category}</p><p>{STOP_SOURCES.speed}</p><p>{STOP_SOURCES.restart}</p><p>{HOLD_UP_SOURCE}</p><p>{ALERT_SOURCES.light}</p><p>{ALERT_SOURCES.buzz}</p><p>{REACH_SOURCE}</p><p>{LIMITS_SOURCE}</p>
     </details>
     <p className="hand-bar-note">Simulated person, arm assist and faults, not real ones. Nothing is saved.</p>
   </section>;

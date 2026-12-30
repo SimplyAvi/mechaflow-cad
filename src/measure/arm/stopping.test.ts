@@ -34,7 +34,7 @@ describe('stopping the arm held out', () => {
   // Stopped at 5 s of the session's clock, from flexion 90° and the forearm turned 90°, to the side's abduction 6° and
   // elbow 12°: the shoulder has 90° to come down, 9 s at 10°/s, so it is down at 5 + 2 + 9 = 16 s.
   for (const power of ['motors', 'reserve'] as const) {
-    it(`holds 2 s, then lowers at 10° a second to the side ${power === 'motors' ? 'after a stop' : 'after the battery is lost, on the charge kept back'}`, () => {
+    it(`holds 2 s, then lowers at 10° a second to the side ${power === 'motors' ? 'after a stop' : 'after the power is lost, on the hold-up bank'}`, () => {
       const stop = lowering(HELD_OUT, 5, power);
       expect(stop).toMatchObject({ kind: 'lower', power, seconds: 9 });
       expect(at(stop, 5)).toEqual({ arm: HELD_OUT, phase: 'holding' });

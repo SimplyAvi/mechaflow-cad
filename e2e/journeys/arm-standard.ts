@@ -846,7 +846,7 @@ export const armOversightJourney: Journey = {
     },
   }, {
     id: 'arm-oversight.stop-power',
-    title: 'The wearer\'s stop button reached by the other hand and pressed, the arm held then lowered at the set speed and restarted in two steps, the same from a helper\'s stop in the app, an empty battery lowering it on the charge kept back, and a helper freeing the cables and taking it off',
+    title: 'The wearer\'s stop button reached by the other hand and pressed, the arm held then lowered at the set speed and restarted in two steps, the same from a helper\'s stop in the app, an empty battery lowering it on the hold-up bank, and a helper freeing the cables and taking it off',
     run: async (context) => {
       const { page, expect } = context;
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -905,13 +905,13 @@ export const armOversightJourney: Journey = {
       await expect(viewport).toHaveAttribute('data-in-use-shoulder', '90', { timeout: 6_000 });
       await expect(viewport).toHaveAttribute('data-in-use-phase', 'still');
 
-      // A helper: the battery goes empty with the arm held out, and the charge kept back lowers it.
+      // A helper: the battery goes empty with the arm held out, and it lowers on the hold-up bank.
       await roles.getByRole('button', { name: 'Helper' }).click();
       const power = await watchArm(context);
       await bar.getByLabel('Make a fault happen').selectOption({ label: 'Battery empty or power lost' });
       await bar.getByRole('button', { name: 'Make it happen' }).click();
-      await expect(said).toHaveText('Battery empty or power lost made to happen: pack voltage 23.8 V, past 24 V (3 V a cell). The arm stops and lowers on the charge kept back for it.');
-      await expect(bar.getByRole('definition').filter({ hasText: 'on the charge kept back' })).toHaveCount(1);
+      await expect(said).toHaveText('Battery empty or power lost made to happen: pack voltage 23.8 V, past 24 V (3 V a cell). The arm stops and lowers on the hold-up bank.');
+      await expect(bar.getByRole('definition').filter({ hasText: 'on the hold-up bank' })).toHaveCount(1);
       await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
       expectLowered(context, await power(), 'the battery lost');
       await page.screenshot({ path: context.outputPath('arm-oversight-power.png') });

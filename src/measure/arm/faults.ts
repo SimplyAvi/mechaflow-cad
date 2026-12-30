@@ -11,6 +11,7 @@ import type { AssemblyDocument } from '../../precision/documents';
 import { printPaths } from '../hand/standardExport';
 import { ARM_CABLE_ITEM, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
+import { AT_THE_SIDE, STOP } from './stopping';
 import { BATTERY_ITEM, CONTROLLER_ITEM } from './worn';
 
 /* ---- How serious ---- */
@@ -74,7 +75,7 @@ export interface Fault {
   /** For a helper: what it means and what to do now. */
   meaning: string;
   toDo: string;
-  /** Whether it is the battery going, so the arm is lowered on the controller's reserve. */
+  /** Whether it is the power going, so the arm is lowered on the hold-up bank (HOLD_UP). */
   powerLoss: boolean;
   repair: Repair;
   /** Where the limit comes from. */
@@ -132,6 +133,53 @@ function currentsOf(itemId: string | null): { rated: number; peak: number | null
   if (actuator) return { rated: Number(actuator[1]), peak: Number(actuator[2]) };
   const stepper = facts.find(([label]) => label === 'Current')?.[1].match(/([\d.]+) A per phase/);
   return stepper ? { rated: Number(stepper[1]), peak: null } : null;
+}
+
+/* ---- The hold-up bank ---- */
+
+/** What lowers the arm when its supply is lost: the fuse open, the pack's lead out or the pack gone. Nothing behind the fuse
+ * holds charge, so a bank of supercapacitor cells on the motor drivers' side of it keeps the drivers and the controller
+ * going through the hold and the slowest lowering, behind a diode so that a short before the fuse cannot drain it. Neither
+ * the cells, their balancing board nor the diode is in the parts library. */
+export const HOLD_UP = {
+  cell: 'Eaton HV1840-2R7606-R supercapacitor cell',
+  /** In series: 13 × 2.7 V is 35.1 V, over a full pack's 33.6 V (8 cells charged to 4.2 V, the cell's library entry). */
+  cells: 13,
+  cellF: 60,
+  /** The share of its capacitance a cell keeps at the end of its life, which the bank is sized on. */
+  endOfLife: 0.7,
+  /** The standard's own allowance for the diode's drop, V. */
+  diodeV: 1,
+  /** The standard's own allowance for the controller, its sensors and the drivers' logic, W. */
+  controllerW: 2,
+  /** Each phase's resistance at 25 °C, ohms, for the motors whose maker gives it. */
+  phaseOhm: { 'motor-nema17-17hs19-2004s1': 1.6 } as Readonly<Record<string, number>>,
+  /** The supplies the bus must stay above: the library's stepper drivers' motor supply and the converter the controller is
+   * fed through. */
+  lowestOf: ['driver-pololu-a4988', 'driver-pololu-drv8825', 'converter-pololu-d36v50f6'],
+} as const;
+export const HOLD_UP_SOURCE = 'Eaton. HV1840-2R7606-R, HV cylindrical cell supercapacitor: 2.7 V, 60 F, 0.018 Ω, 13.63 g, 18.5 mm across and 42 mm high, keeping 70% of its capacitance at the end of its life. https://www.eaton.com/us/en-us/skuPage.HV1840-2R7606-R.html. StepperOnline. 17HS19-2004S1 datasheet, drawing A0842: 2.00 A and 1.60 Ω a phase at 25 °C. https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf';
+
+/** What the hold-up bank must give and what it holds, for the design's motors, or null where a motor's maker gives no
+ * phase resistance. It must last the hold and the lowering from the highest either joint may be set to, with both phases
+ * of each motor at their full rated current, more than a driver gives them as it shares the current between the phases.
+ * It holds what its cells keep at the end of their life between an empty pack's voltage, less the diode, and the lowest
+ * supply the drivers and the controller's converter run on. Energies in J. */
+export function holdUpOf(design: Pick<ArmDesign, 'machine' | 'ids'>): { watts: number; seconds: number; needJ: number; heldJ: number; fromV: number; toV: number } | null {
+  const motors = [design.ids.shoulderMotor, design.ids.elbowMotor].map(instanceId => itemOfInstance(design.machine, instanceId));
+  let motorW = 0;
+  for (const itemId of motors) {
+    const rated = currentsOf(itemId)?.rated, ohm = itemId ? HOLD_UP.phaseOhm[itemId] : undefined;
+    if (!rated || !ohm) return null;
+    motorW += 2 * rated ** 2 * ohm;
+  }
+  const watts = motorW + HOLD_UP.controllerW;
+  const furthest = Math.max(LIMIT_RANGE.shoulderDeg[1] - AT_THE_SIDE.flexionDeg, LIMIT_RANGE.elbowDeg[1] - AT_THE_SIDE.elbowDeg);
+  const seconds = STOP.holdS + furthest / STOP.degPerS;
+  const fromV = CELLS * SENSING.emptyCellV - HOLD_UP.diodeV;
+  const toV = Math.max(...HOLD_UP.lowestOf.map(id => itemById(id)?.ratings.find(rating => rating.quantity === 'voltageV' && (rating.role === 'motor-supply-range' || rating.role === 'input-range'))?.min ?? Infinity));
+  const farads = (HOLD_UP.cellF / HOLD_UP.cells) * HOLD_UP.endOfLife;
+  return { watts, seconds, needJ: watts * seconds, heldJ: 0.5 * farads * (fromV ** 2 - toV ** 2), fromV, toV };
 }
 
 /** The export's file for a printed part of the design, as standardExport.ts names it. */
@@ -252,7 +300,10 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
         : `The library has no rated current for ${motorName}, so the stall is told by the motor not turning for ${SENSING.stallS} s while asked to.`,
     });
   }
-  const pack = itemById(BATTERY_ITEM)?.name ?? 'Battery pack';
+  const pack = itemById(BATTERY_ITEM)?.name ?? 'Battery pack', holdUp = holdUpOf(design);
+  const held = holdUp
+    ? ` With the supply lost, the hold-up bank of ${HOLD_UP.cells} ${HOLD_UP.cell}s in series holds ${Math.round(holdUp.heldJ)} J at the end of their life, from ${volts(holdUp.fromV)} down to ${volts(holdUp.toV)}, against the ${Math.round(holdUp.needJ)} J of ${round(holdUp.seconds)} s holding the arm and lowering it from the highest either joint may be set to.`
+    : ' With the supply lost, the hold-up bank is to be sized for this design’s motors: their maker gives no phase resistance.';
   const battery = (empty: boolean): Fault => ({
     id: empty ? 'battery-empty' : 'battery-low', kind: empty ? 'battery-empty' : 'battery-low', place: 'pack',
     name: empty ? 'Battery empty or power lost' : 'Battery low', severity: empty ? 'stop' : 'warning',
@@ -263,25 +314,27 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
       happened: volts(CELLS * (empty ? SENSING.emptyCellV : SENSING.lowCellV) - 0.2),
     },
     meaning: empty
-      ? 'The battery is empty or its power is lost. The arm assist stops, and the charge kept back for it lowers the arm to the side before everything turns off.'
+      ? 'The battery is empty or its power is lost. The arm assist stops and lowers the arm to the side, kept going by the hold-up bank beside the motor drivers, before everything turns off.'
       : 'The battery is low: about a fifth of its charge is left. The arm assist eases its help to half to make it last.',
     toDo: empty ? 'Hold the wearer’s arm under the elbow while it lowers. Put in a charged pack before restarting.' : 'Finish what the wearer is doing and put in a charged pack within the hour.',
     powerLoss: empty,
     repair: {
-      howToTell: empty ? 'The pack reads under 24 V, or its fuse is open.' : 'The pack reads under 27.2 V.',
+      howToTell: empty ? 'The pack reads under 24 V, or its fuse is open or its lead loose.' : 'The pack reads under 27.2 V.',
       part: 'The battery pack on the back plate',
       spares: [bought(BATTERY_ITEM, '1, charged'), ...(empty ? [bought('fuse-eaton-atc-10')] : [])],
       tools: empty ? ['Charger for the pack', 'Fuse puller'] : ['Charger for the pack'],
       steps: [
         'Lower the arm and stop it.',
         'Unplug the pack at the back plate and lift it out of its holder.',
-        ...(empty ? ['Look at the fuse beside the pack: change it if it has opened.'] : []),
+        ...(empty ? ['Look at the fuse beside the pack: change it if it has opened. Push the pack’s lead home.'] : []),
         'Put in a charged pack and plug it in; charge the old one.',
       ],
-      checkAfter: `The pack reads over ${volts(CELLS * SENSING.fullCellV)} and the light on the shoulder strap is green.`,
-      inspectEvery: 'Charge the pack every night; look at its case and lead each week.',
+      checkAfter: `The pack reads over ${volts(CELLS * SENSING.fullCellV)}${empty ? `, the hold-up bank within ${volts(HOLD_UP.diodeV)} of it,` : ''} and the light on the shoulder strap is green.`,
+      inspectEvery: empty
+        ? 'Charge the pack every night; look at its case and lead each week. Each month, with the arm held out at a low help, unplug the pack: the arm holds, then comes down slowly on the hold-up bank.'
+        : 'Charge the pack every night; look at its case and lead each week.',
     },
-    basis: `The standard’s own, from the ${pack}: the cell’s maker ends discharge at 2.5 V (its library entry), so ${empty ? SENSING.emptyCellV : SENSING.lowCellV} V a cell leaves ${empty ? 'enough to lower the arm' : 'about a fifth of the charge'}.`,
+    basis: `The standard’s own, from the ${pack}: the cell’s maker ends discharge at 2.5 V (its library entry), so ${empty ? SENSING.emptyCellV : SENSING.lowCellV} V a cell leaves ${empty ? `enough to lower the arm.${held}` : 'about a fifth of the charge.'}`,
   });
   out.push(battery(false), battery(true));
   for (const cuff of ['upper-cuff', 'forearm-cuff'] as const) {

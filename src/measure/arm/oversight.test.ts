@@ -6,7 +6,7 @@
  * overview with hours of use, lifts, faults, repairs and sign-offs"): on the design for simulated arm 12, each role's
  * actions and views are its own and another role's are refused, saying who may, and logged; a broken cable made to happen
  * stops the arm, and a technician's repair clears it; one press never restarts the arm; an empty battery lowers it on the
- * charge kept back; and the overview adds up what happened. */
+ * hold-up bank; and the overview adds up what happened. */
 import { describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
 import { newAssembly } from '../../precision/documents';
@@ -143,7 +143,7 @@ describe('a fault, its repair and the restart', () => {
     expect(session.stopped).toBeNull();
   });
 
-  it('lowers the arm on the charge kept back when the battery goes empty, at the same speed', () => {
+  it('lowers the arm on the hold-up bank when the battery goes empty, at the same speed', () => {
     const { session } = run([['wearer', { action: 'make-fault', faultId: 'battery-empty' }, 4]]);
     expect(session.stopped).toMatchObject({ atS: 4, cause: 'power', faultId: 'battery-empty' });
     expect(session.motion).toMatchObject({ kind: 'lower', power: 'reserve', seconds: 9 });

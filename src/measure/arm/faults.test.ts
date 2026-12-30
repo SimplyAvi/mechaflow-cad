@@ -13,7 +13,7 @@ import { personBrief, withPerson } from '../../body/person';
 import { itemById } from '../../library/catalog';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
-import { faultsOf, LIMITS, SEVERITY, worstOf } from './faults';
+import { faultsOf, holdUpOf, LIMITS, SEVERITY, worstOf } from './faults';
 import { drawArm, inputsOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 
@@ -57,7 +57,7 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
     expect(faults.filter(fault => fault.severity === 'stop').map(fault => fault.id))
       .toEqual(['cable-slack:elbow', 'cable-slack:shoulder', 'motor-stall:shoulder', 'motor-stall:elbow', 'battery-empty', 'signal-lost']);
     expect(faults.filter(fault => fault.severity === 'service').map(fault => fault.id)).toEqual(['cable-fraying:elbow', 'cable-fraying:shoulder']);
-    // Only the battery going lowers the arm on the charge kept back.
+    // Only the power going lowers the arm on the hold-up bank.
     expect(faults.filter(fault => fault.powerLoss).map(fault => fault.id)).toEqual(['battery-empty']);
     expect(worstOf(faults.filter(fault => fault.kind === 'loose' || fault.kind === 'signal-lost'))!.id).toBe('signal-lost');
   });
@@ -90,6 +90,15 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
 
   it('reads the stall from the stepper’s rated current of 2 A a phase, its library entry', () => {
     expect(faults.find(fault => fault.id === 'motor-stall:elbow')!.reading).toMatchObject({ limit: '2 A for 2 s' });
+  });
+
+  // The goal: "on a stop or a power loss the arm holds and then lowers to the wearer's side at a slow set speed, with its
+  // source, and never drops".
+  it('keeps enough in the hold-up bank, at the end of its cells’ life, to hold the arm and lower it from its highest limit with the supply lost', () => {
+    // Both phases of both 2.0 A steppers through 1.6 Ω: 4 × 2.0² × 1.6 = 25.6 W, and 2 W for the controller. Held 2 s, then
+    // the shoulder's 142° down at 10° a second, 14.2 s. 13 cells of 60 F keeping 70% are 3.23 F, from 8 × 3.0 − 1 = 23 V
+    // to the DRV8825's 8.2 V: ½ × 42 / 13 × (23² − 8.2²) = 745.92 J.
+    expect(holdUpOf(design)).toEqual({ watts: expect.closeTo(27.6, 6), seconds: expect.closeTo(16.2, 6), needJ: expect.closeTo(447.12, 6), heldJ: expect.closeTo(745.92, 6), fromV: 23, toV: 8.2 });
   });
 
   it('warns at a joint past the limit the clinician set', () => {
