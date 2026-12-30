@@ -27,7 +27,7 @@ import type { GivenValues, Recipe } from '../../precision/recipes';
 import { arcFacing, AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import { CUFF_MATERIALS, cuffPart, cuffPlacement, cuffSettingsOf, isCuffEdited, openingNames, placedCuff, shellRecordFor } from '../cuff';
 import { drawnAs, madeAs } from '../handEdits';
-import { ASSIST_DEFAULTS, assistLayout, CABLE_ALLOWED_N, handAssist, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
+import { ASSIST_DEFAULTS, ASSIST_LIMITS, assistLayout, CABLE_ALLOWED_N, handAssist, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
 import {
   CABLE_ITEM_ID, coilMiddle, frameOf, HOUSING_CORNERS, PIECE, poseAt, PULLEY, PULLEY_ITEM_ID, pulleyEndsAt, pulleyMiddle, SHEAVE, SHEAVE_FORK_MM, SHEAVE_ITEM_ID,
   SHEAVE_POCKET_MM, sheaveRimMm,
@@ -773,17 +773,19 @@ export function posedMatrix(layout: DeviceLayout, instance: AssemblyInstance, po
 /** The numbers of a proposal, and where each came from. */
 function read(given: GivenValues) {
   const list: ProposalParameter[] = [];
-  const number = (name: string, label: string, fallback: number, unit: 'mm' | null, chosen = given[`hand.${name}`]): number => {
+  const number = (name: string, label: string, fallback: number, unit: ProposalParameter['unit'], chosen = given[`hand.${name}`]): number => {
     const typed = chosen?.value ?? fallback;
-    list.push({ name: `hand.${name}`, label, value: typed, unit, basis: chosen?.basis ?? 'defaulted' });
     const value = typeof typed === 'string' && !typed.trim() ? Number.NaN : Number(typed);
+    // A value with a unit is kept as the number it reads as, which the Proposals panel shows in the project's units:
+    // one typed as text into a proposal saved before it had a unit would be shown as typed, with no unit.
+    list.push({ name: `hand.${name}`, label, value: unit && Number.isFinite(value) ? value : typed, unit, basis: chosen?.basis ?? 'defaulted' });
     if (!Number.isFinite(value)) throw Error(`${label} must be a number.`);
     return value;
   };
   const pull = given['hand.openPull'];
-  const stiffnessNm = number('stiffness', 'Finger stiffness at each knuckle, N·m', ASSIST_DEFAULTS.stiffnessNm, null,
+  const stiffnessNm = number('stiffness', 'Finger stiffness at each knuckle', ASSIST_DEFAULTS.stiffnessNm, 'N·m',
     given['hand.stiffness'] ?? (pull && { ...pull, value: stiffnessFromPull(Number(pull.value)) }));
-  const gripN = number('grip', 'Wearer’s grip at a middle ring, N', ASSIST_DEFAULTS.gripN, null);
+  const gripN = number('grip', 'Wearer’s grip at a middle ring', ASSIST_DEFAULTS.gripN, 'N');
   const wristRaiseDeg = number('wristRaise', 'Wrist raised in use, degrees', ASSIST_DEFAULTS.wristRaiseDeg, null);
   const graspsPerDay = number('grasps', 'Grasps a day', ASSIST_DEFAULTS.graspsPerDay, null);
   const springName = given['hand.spring']?.value;
@@ -918,6 +920,7 @@ export const handAssistRecipe: Recipe = {
   target: 'assembly',
   documentName: 'Hand assist',
   read: () => ({}),
+  limits: { 'hand.stiffness': ASSIST_LIMITS.stiffnessNm, 'hand.grip': ASSIST_LIMITS.gripN },
   build(document, groupId, prompt, given) {
     if (document.kind !== 'assembly') throw Error('A hand assist is proposed on an assembly with a measured arm.');
     const { settings, list } = read(given);

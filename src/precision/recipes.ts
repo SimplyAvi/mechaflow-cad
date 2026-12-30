@@ -34,6 +34,8 @@ export interface Recipe {
   documentName: string;
   /** The values a request states. Anything it does not say is left to defaults. */
   read(prompt: string): Record<string, Value>;
+  /** The range a value with a unit must fall in, in its stored unit, by parameter name. */
+  limits?: Readonly<Record<string, readonly [number, number]>>;
   build(document: CadDocument, groupId: string, prompt: string | null, given: GivenValues): Proposal[];
 }
 
