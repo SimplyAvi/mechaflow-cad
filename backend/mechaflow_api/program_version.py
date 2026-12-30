@@ -36,8 +36,8 @@ def _output(command: list[str], timeout: float) -> str:
     try:
         out, err = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        # A wrapper script's hung child holds the output open, so killing the script alone would leave
-        # the read below waiting for as long as the child lives.
+        # Killing a wrapper script alone would leave its hung child running after every ask, holding
+        # the output open, so the read below would wait for as long as the child lives.
         try:
             if os.name == "posix":
                 os.killpg(process.pid, signal.SIGKILL)
