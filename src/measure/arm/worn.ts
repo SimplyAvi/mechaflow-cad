@@ -856,10 +856,10 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     };
     const onUpper = plate(upperWay, bendWay, guardIn), onFore = plate(foreWay, toUpper, guardIn + guard.plateMm + guard.gapMm);
     guardParts.push({
-      id: 'upper-guard', name: 'Elbow guard, upper arm plate', on: 'body', paddingMm: 0, at: onUpper.middle,
+      id: 'upper-guard', name: 'Upper arm guard plate', on: 'body', paddingMm: 0, at: onUpper.middle,
       shapes: [{ color: COLORS.guard, mesh: onUpper.mesh }], label: { at: onUpper.middle, facing: Y },
     }, {
-      id: 'forearm-guard', name: 'Elbow guard, forearm plate', on: 'body', paddingMm: 0, at: onFore.middle,
+      id: 'forearm-guard', name: 'Forearm guard plate', on: 'body', paddingMm: 0, at: onFore.middle,
       shapes: [{ color: COLORS.guard, mesh: onFore.mesh }], label: { at: onFore.middle, facing: Y },
     });
   }
