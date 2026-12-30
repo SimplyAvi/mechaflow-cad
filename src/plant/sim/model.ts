@@ -405,6 +405,9 @@ export interface SheetFailureMode {
   reading?: SheetReading;
   /** What its limits rest on; given whenever it has a reading. */
   basis?: Basis;
+  /** Where it runs, for a sheet that covers several stations or pieces of equipment: the ids of the stations or of the
+   * equipment it is about, when its words do not name them. */
+  on?: string[];
 }
 
 /** A planned maintenance task and when it comes due, whichever of its intervals is reached first. */
@@ -415,6 +418,8 @@ export interface SheetTask {
   /** Who does it; `automatic` for a task the machine does by itself. */
   by: Array<RoleId | 'automatic'>;
   basis: Basis;
+  /** Where it is done, as a failure mode's `on`. */
+  on?: string[];
 }
 
 /** Where a machine is in the simulation: a station or one piece of its equipment, a buffer, or a source. */

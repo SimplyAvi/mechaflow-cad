@@ -2,7 +2,7 @@
  * hardened, ground and balanced, the connecting rods split, the gears cut, case-hardened and ground, and the
  * differential built and its backlash set. */
 import type { AreaDef, BufferDef, SourceDef, StationDef } from '../../sim';
-import { crew, estimate, furnace, gripJam, kit, machineCell, machiningCentres, MODELS, robots, signal, source } from './kit';
+import { crew, drillBroken, estimate, furnace, gripJam, kit, machineCell, machiningCentres, MODELS, robots, signal, source } from './kit';
 
 const seatsKit = kit('head-machining', 'the valve seats and guides');
 
@@ -62,7 +62,7 @@ export const stations: StationDef[] = [
     equipment: [
       machiningCentres('turning', 2, 'turn-broach machines', 'Rough the journals and pins and drill the oil holes.', 'Crank journal out of tolerance', 600),
       furnace('induction', 'Induction hardener', 'Hardens each journal and pin to at least 650 HV at a quarter millimetre deep.', [['Fillet hardness', 'at least 650 HV at 250 µm']], 3000,
-        source('US patent 12180995: crankshaft process', 'https://patents.google.com/patent/US12180995B2')),
+        source('US patent 12180995: crankshaft process', 'https://patents.google.com/patent/US12180995B2'), 'induction'),
       {
         ...machiningCentres('grinders', 4, 'CBN crankshaft grinders', 'Finish-grind the journals, pins and fillets, about 60 s a grinder.', 'Crank journal out of round', 800),
         model: { name: 'CNC crankshaft grinder', basis: source('US patent 9321140: crankshaft grinding line', 'https://patents.google.com/patent/US9321140B2/en') },
@@ -71,7 +71,7 @@ export const stations: StationDef[] = [
         id: 'balancer', name: 'Balancing machine', kind: 'machine', does: 'Spins each shaft, measures its unbalance and drills the counterweights to correct it.',
         model: { name: 'Schenck RoTec SBRK-C', basis: source('Schenck RoTec SBRK-C balancing machines', 'https://schenck-rotec.com/products/product-finder/product-detail-page/en-320-sbrk-c-520-sbrk-c-720-sbrk-c.html') },
         spec: [['Workpiece', 'up to 30 kg and 650 mm']],
-        failureModes: [gripJam('Drill broken in a counterweight', 500)],
+        failureModes: [drillBroken(500)],
       },
     ],
   },
@@ -141,7 +141,7 @@ export const stations: StationDef[] = [
           priority: 'medium', repair: { minutes: 15, by: 'maintenance', steps: ['Measure the master differential', 'Recalibrate the probe'], resets: ['probe-drift'], lockout: false },
         }],
       },
-      crew('builders', 2, 'Fit the side and pinion gears and the shaft in the case.'),
+      crew('builders', 2, 'Fit the side and pinion gears and the shaft in the case.', 'builder'),
     ],
   },
   {

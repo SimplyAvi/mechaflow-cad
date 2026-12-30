@@ -119,6 +119,7 @@ export const stations: StationDef[] = [
       part('p-113', 'P-113 caustic pump', 'pump', 'A centrifugal pump from TK-113.'),
       part('tt-311', 'TT-311A and TT-311B temperature sensors', 'sensor', 'One for the controller, which slows the acid above 35 °C, and one for the safety controller, which trips at 40 °C.'),
       part('at-311', 'AT-311 pH probe', 'sensor', 'Confirms the premix ends slightly alkaline.'),
+      part('r-311', 'R-311 reactor vessel', 'vessel', 'The 4.5 m³ vessel that holds the charge; the radar level LT-311 and an independent high-high switch watch its fill.', [['Volume', '4.5 m³']]),
     ],
   },
   {
@@ -148,6 +149,7 @@ export const stations: StationDef[] = [
       part('p-312', 'P-312 premix pump', 'pump', 'A rotary lobe pump from R-311.'),
       part('p-111', 'P-111 SLES pump', 'pump', 'A rotary lobe pump from TK-111.'),
       part('p-114', 'P-114 CAPB pump', 'pump', 'A centrifugal pump from TK-114.', [['Rate', '10 m³/h'], ['Motor', '4 kW']]),
+      part('m-321', 'M-321 mixing vessel', 'vessel', 'The vessel that holds the 10,000 kg batch while it is blended; the load cells and an independent high-high switch watch its fill.'),
       part('dosing-pumps', 'Day tank dosing pumps', 'pump', 'A small pump on each of TK-121 to TK-124.', [['Motor', '0.37 kW each'], ['Rate', 'up to 5 kg/min']]),
     ],
   },

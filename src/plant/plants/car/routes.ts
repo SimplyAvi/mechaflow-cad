@@ -5,7 +5,7 @@ import { mf1 } from '../../../car/design';
 import type { PartRoute } from '../../sim';
 
 /** Where a made part's processes run, one station for each process the parts list names, and where it is fitted. */
-const MADE: Record<string, { at: string[]; fittedAt: string }> = {
+export const MADE: Record<string, { at: string[]; fittedAt: string }> = {
   // The body in white: the floor line presses the underbody's panels, line A the sides and roof, the hot stamping
   // line the hardened side inners; the roof bows go into the body at framing with the roof.
   'body.front-floor': { at: ['press-floor'], fittedAt: 'underbody' },

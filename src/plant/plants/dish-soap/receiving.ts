@@ -147,6 +147,8 @@ export const stations: StationDef[] = [
       part('agitator', 'Brine agitator', 'machine', 'Keeps the salt moving until it has dissolved.', [['Motor', '2.2 kW']]),
       part('p-131', 'P-131 brine pump', 'pump', 'A centrifugal pump through the cartridge filter.', [['Rate', '10 m³/h'], ['Motor', '3 kW'], ['Filter', '25 µm cartridge']]),
       part('at-131', 'AT-131 density meter', 'sensor', 'Reads the brine strength: 25% is about 1.19 g/mL.'),
+      part('tk-131', 'TK-131 brine dissolver vessel', 'vessel', 'The 5 m³ vessel in which bagged salt dissolves; the level transmitter LT-131 and an independent high-high switch watch its fill.', [['Volume', '5 m³']]),
+      part('cf-131', 'Brine cartridge filter', 'vessel', 'A 25 µm cartridge on the outlet of P-131, with a differential pressure transmitter PDT-131.', [['Filter', '25 µm cartridge']]),
     ],
   },
   {

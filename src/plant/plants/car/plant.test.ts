@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { mf1 } from '../../../car/design';
 import { advance, checkDefinition, createSimulation, plantFigures } from '../../sim';
 import { carPlant } from './index';
+import { MADE } from './routes';
 
 const route = (part: string) => carPlant.parts!.find(candidate => candidate.part === part);
 
@@ -20,6 +21,9 @@ describe('the car plant', () => {
   it('runs each made part through its processes at the stations that do them', () => {
     expect(checkDefinition(carPlant)).toEqual([]);
     for (const part of mf1.parts.filter(candidate => candidate.source === 'make')) {
+      // The steps are built from the list's processes and the places side by side, so only the places' own count
+      // shows a process left without a station or a station left without a process.
+      expect(MADE[part.id].at.length, part.id).toBe(part.process.length);
       expect(route(part.id)!.steps.map(step => step.process), part.id).toEqual(part.process);
     }
     expect(route('engine.crankshaft')).toMatchObject({
@@ -53,5 +57,31 @@ describe('the car plant', () => {
     expect(idle).toEqual([]);
     expect(sim.stations['ga-marriage'].made).toBeGreaterThanOrEqual(sim.finished.length);
     expect(sim.finished.length).toBeGreaterThanOrEqual(0.9 * figures.target);
+  });
+  const mode = (station: string, equipment: string, id: string) =>
+    carPlant.stations.find(candidate => candidate.id === station)!.equipment.find(candidate => candidate.id === equipment)!.failureModes.find(candidate => candidate.id === id)!;
+  const crewOf = (station: string, id: string) => carPlant.stations.find(candidate => candidate.id === station)!.equipment.find(candidate => candidate.id === id)!;
+
+  // Intent: the Dec 30 code review found every crew named "N assemblers", the inspectors, the driver and the
+  // technicians included.
+  it('names each crew by its work', () => {
+    expect(crewOf('eol-audit', 'inspectors').name).toBe('3 inspectors');
+    expect(crewOf('eol-roll', 'driver').name).toBe('1 driver');
+    expect(crewOf('eol-repair', 'technicians').name).toBe('3 technicians');
+    expect(crewOf('engine-repair', 'technician').name).toBe('1 technician');
+    expect(crewOf('ga-trim', 'team').name).toBe('14 assemblers');
+  });
+
+  // Intent: the Dec 30 code review found repair steps that belong to another fault: a clogged bell cup and urethane
+  // nozzle repaired by seating a part back in a gripper, a lost burner flame and a broken drill the same way, a door
+  // opener's lost grip repaired as a nozzle, and an induction hardener's trip repaired with an igniter.
+  it('gives each fault the repair steps of its own fault', () => {
+    expect(mode('fascia-paint', 'painters', 'nozzle').repair.steps).toContain('Change or clean the bell cup');
+    expect(mode('ga-glazing', 'urethane', 'nozzle').repair.steps).toContain('Change or clean the nozzle');
+    expect(mode('fascia-paint', 'flame', 'flame').repair.steps.join(' ')).toMatch(/Relight the burner/);
+    expect(mode('crank-line', 'balancer', 'drill').repair.steps.join(' ')).toMatch(/broken drill/);
+    expect(mode('topcoat', 'interior', 'grip').repair.steps).toContain('Seat the part back in its fixture or gripper');
+    expect(mode('crank-line', 'induction', 'inverter').repair.steps.join(' ')).not.toMatch(/igniter|flame/i);
+    expect(mode('paint-oven', 'oven', 'burner').repair.steps.join(' ')).toMatch(/igniter/);
   });
 });

@@ -94,7 +94,7 @@ export const stations: StationDef[] = [
           repair: { minutes: 30, by: 'maintenance', steps: ['Lock out the bench', 'Change the roller drive or its encoder', 'Run the bench empty'], spare: 'Roller drive', lockout: true },
         }],
       },
-      crew('driver', 1, 'Drives the car through the test the bench\'s screen gives.'),
+      crew('driver', 1, 'Drives the car through the test the bench\'s screen gives.', 'driver'),
     ],
   },
   {
@@ -132,7 +132,7 @@ export const stations: StationDef[] = [
       },
     },
     equipment: [
-      crew('inspectors', 3, 'Walk round and through each car with its build record.'),
+      crew('inspectors', 3, 'Walk round and through each car with its build record.', 'inspector'),
       robots('cobot', 1, 'measuring cobot', MODELS.cobot, 'Measures the door and hood gaps with a laser gauge beside the inspectors.', [gripJam('Gauge did not find its edge', 400)]),
     ],
   },
@@ -141,6 +141,6 @@ export const stations: StationDef[] = [
     does: 'Technicians put right what a test or the inspection found, then the car goes back through the roller test, the water test and the final inspection.',
     inputs: [{ buffer: 'eol-repair-queue', take: 1 }], output: { buffer: 'to-rollers', make: 1, unitName: 'Car' },
     quality: { rework: true },
-    equipment: [crew('technicians', 3, 'Repair with the fault the test or inspection recorded.')],
+    equipment: [crew('technicians', 3, 'Repair with the fault the test or inspection recorded.', 'technician')],
   },
 ];

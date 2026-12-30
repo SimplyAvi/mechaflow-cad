@@ -4,7 +4,7 @@
  * and its adhesive, the wheels and the seats. */
 import { mf1 } from '../../../car/design';
 import type { AreaDef, BufferDef, SourceDef, StationDef } from '../../sim';
-import { carPart, conveyor, crew, estimate, gripJam, kit, MODELS, nutrunners, robotCell, robots, servoFault, sharedSpace, source } from './kit';
+import { carPart, clog, conveyor, crew, estimate, gripJam, kit, MODELS, nutrunners, robotCell, robots, servoFault, sharedSpace, source } from './kit';
 
 const trimKit = kit('ga-trim', 'the harness, door hardware and windows, mirrors, seals, pedals, brake master cylinder, belts, curtain airbags, carpet, headliner and trim');
 const glassKit = kit('ga-glazing', 'the windscreen, rear and quarter glass');
@@ -91,7 +91,7 @@ export const stations: StationDef[] = [
     quality: { defectRate: 0.004, defect: 'Water leak at a glass bead' },
     equipment: [
       robots('glass', 2, 'glass setting robots', MODELS.largeHandler, 'Lift each glass with suction cups, centre it by camera and press it into place.', [gripJam('Glass not picked', 300)]),
-      robots('urethane', 2, 'adhesive robots', MODELS.mediumHandler, 'Run the urethane bead round each glass with a camera checking it unbroken.', [{ ...gripJam('Urethane nozzle clogged', 150), id: 'nozzle' }]),
+      robots('urethane', 2, 'adhesive robots', MODELS.mediumHandler, 'Run the urethane bead round each glass with a camera checking it unbroken.', [clog('Urethane nozzle clogged', 150)]),
     ],
   },
   {
