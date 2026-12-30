@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Journey, Step, StepContext } from '../gate/types';
-import { newDesign, openWorkspace, unzip } from './shared';
+import { documentCommand, newDesign, openWorkspace, unzip } from './shared';
 
 /** A simulated hand, what fails on it at the standard's starting figures, and the wearer's measured figure that
  * makes it pass, if any does (docs/hand-assist-standard.md, "The simulated hands"). */
@@ -22,6 +22,9 @@ interface Hand {
   /** A stiffer finger typed once its checks pass, the springs it takes, and the checks that then fail: the pieces are
    * made again to it, then to the starting stiffness again. */
   stiffer?: { value: string; spring: string; fails: string[] };
+  /** A figure typed on the Measure step and one outside its limits typed over it, which is not saved: the figure the
+   * field starts at, the two typed, and the limits the panel then states. */
+  mistyped?: { field: string; from: string; typed: string; outside: string; said: string };
 }
 
 /** Every check the standard holds a design to. */
@@ -47,9 +50,35 @@ const HANDS: readonly [Hand, Hand, Hand] = [
   },
 ];
 const [SMALL, MEDIAN, LARGE] = HANDS;
-const RIGHT_HAND: Hand = { arm: '14', side: 'Right', name: 'right', fails: [] };
+// The standard starts a wearer's grip at 3 N and takes 0.2 to 50 N.
+const RIGHT_HAND: Hand = {
+  arm: '14', side: 'Right', name: 'right', fails: [],
+  mistyped: { field: 'Grip at a middle ring (N)', from: '3', typed: '4', outside: '400', said: 'The wearer’s grip at a middle ring is 0.2 to 50 N.' },
+};
 
 const codeShown = async (panel: Locator): Promise<string> => (await panel.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
+
+/**
+ * A bug fixed: a figure typed outside its limits is never saved, and it came back with what its field said of it when
+ * Redo returned to the figures it was typed over. Undo and Redo show the figures saved, and a last Undo leaves the
+ * design at the figure it started with.
+ */
+async function mistypedFigure({ page, expect }: StepContext, panel: Locator, { field, from, typed, outside, said }: NonNullable<Hand['mistyped']>) {
+  const figure = panel.getByRole('textbox', { name: field });
+  const problem = panel.getByRole('alert').filter({ hasText: said });
+  await expect(figure).toHaveValue(from);
+  await figure.fill(typed);
+  await figure.fill(outside);
+  await expect(problem).toBeVisible();
+  await documentCommand(page, 'Undo').click();
+  await expect(figure).toHaveValue(from);
+  await expect(problem).toHaveCount(0);
+  await documentCommand(page, 'Redo').click();
+  await expect(figure).toHaveValue(typed);
+  await expect(problem).toHaveCount(0);
+  await documentCommand(page, 'Undo').click();
+  await expect(figure).toHaveValue(from);
+}
 
 /**
  * The start of the standard, as a person takes it: a design for the hand's side, the simulated arm's photos read and
@@ -79,6 +108,7 @@ async function measured(context: StepContext, hand: Hand, typed?: { field: strin
   const title = panel.getByRole('heading', { level: 3 });
   const rail = panel.getByRole('navigation', { name: 'Steps of the standard' });
   await expect(title).toHaveText('Measure the hand and forearm');
+  if (hand.mistyped) await mistypedFigure(context, panel, hand.mistyped);
   if (typed) await panel.getByRole('textbox', { name: typed.field }).fill(typed.value);
   await panel.getByRole('button', { name: /^Use the simulated hand, / }).click();
   await expect(rail.getByRole('button', { name: /^Step 1: .*, done$/ })).toBeVisible();
@@ -305,7 +335,7 @@ export const handStandardRightJourney: Journey = {
   title: 'The hand assist standard on a right hand, from its photos to its parts',
   steps: [{
     id: 'hand-standard-right.arm-14',
-    title: 'A right hand (sample arm 14) taken through the hand assist standard from its photos to its exported parts',
+    title: 'A right hand (sample arm 14) taken through the hand assist standard from its photos to its exported parts, with Undo then Redo showing its saved grip and not one typed outside the limits',
     run: async (context) => {
       const { zip, code } = await throughTheStandard(context, RIGHT_HAND, false);
       const files = unzip(zip);
