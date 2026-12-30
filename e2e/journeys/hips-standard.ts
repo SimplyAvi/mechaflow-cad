@@ -19,9 +19,15 @@ async function startWearer(context: StepContext, heightCm: number, by: 'list' | 
   await openWorkspace(context);
   const dialog = await newDesign(context);
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
-  const pick = (region: string) => by === 'list'
-    ? dialog.getByRole('button', { name: region, exact: true }).click()
-    : dialog.locator(`.body-part[data-region="${region.toLowerCase()}"][data-side="right"]`).click();
+  const pick = async (region: string) => {
+    if (by === 'list') return dialog.getByRole('button', { name: region, exact: true }).click();
+    // The thigh is drawn as an upright stroked line, whose box has no width, which Playwright takes as not visible: the
+    // pointer clicks the middle of the part instead, where it is drawn.
+    const part = dialog.locator(`.body-part[data-region="${region.toLowerCase()}"][data-side="right"]`);
+    const { x, y } = await part.evaluate(element => { const box = element.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; });
+    await page.mouse.click(x, y);
+    await expect(dialog.getByRole('button', { name: region, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  };
   for (const region of ['Thigh', 'Knee']) await pick(region);
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(dialog.getByRole('button', { name: /^Start designing for the/ })).toBeVisible();
