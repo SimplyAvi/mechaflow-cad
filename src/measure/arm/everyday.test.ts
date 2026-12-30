@@ -31,7 +31,6 @@ import { carriedBy } from './dayToDay';
 import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
-import { takingOff } from './stopping';
 import { drawnForearm, drawnHand, wearerOf } from './wearer';
 import { wornArm } from './worn';
 
@@ -519,9 +518,9 @@ describe('taking it off for CPR', () => {
   it('adds up the steps of taking it off, and fails past the 10 s before compressions start', () => {
     const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
-    const seconds = takingOff(parts).reduce((sum, step) => sum + step.seconds, 0);
-    expect(seconds).toBeGreaterThan(10);
-    expect(takenOff(prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG }))).toMatchObject({ seconds, fails: true });
+    // Arm 12's design has every part a step frees: the cable release 1 s, the forearm cuff 3, the hand assist 4, the palm
+    // hook 1, the upper arm cuff 3, the chest strap's and the belt's buckles 1 each and the shoulder straps 4, 18 s.
+    expect(takenOff(prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG }))).toMatchObject({ seconds: 18, partName: '8 steps', fails: true });
     // A back plate on a belt and its straps alone: the cable release, the belt's buckle and the straps, 1 + 1 + 4 s.
     expect(takenOff(prepared([pointPart('back-plate', 'Back plate', [0, 0, 1400]), pointPart('waist-belt', 'Waist belt', [0, 0, 1100])]))).toMatchObject({ seconds: 6, fails: false });
   });
