@@ -2568,6 +2568,8 @@ class AssemblyDocument(DocumentModel):
     unused_pins: list[UnusedPin] = Field(default=None, max_length=5000)
     # Optional (2.37): a measured limb to design around.
     measured_reference: MeasuredReference = Field(default=None)
+    # Optional (2.54): the second arm's measured limb, for a design for both arms; ``arm`` of each reference says which arm it is.
+    other_reference: MeasuredReference = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> AssemblyDocument:

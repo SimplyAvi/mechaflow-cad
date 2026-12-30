@@ -288,6 +288,10 @@
         "measuredReference": {
           "$ref": "#/$defs/MeasuredReference",
           "default": null
+        },
+        "otherReference": {
+          "$ref": "#/$defs/MeasuredReference",
+          "default": null
         }
       },
       "required": [

@@ -1,6 +1,7 @@
 /* The measurement sheet beside the model: a row for each cross-section of the arm, the points to
  * keep clear of, the test rings that check the numbers on the person, and the cuff made to them. The
  * arm in the view is drawn from it as it is typed. */
+import type { Side } from '../body/sides';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AroundArm, BodyPoint, BodyPointKind, CadDocument, PartDocument, ReadingMethod } from '../precision/documents';
@@ -43,6 +44,8 @@ interface Props {
   documents: readonly CadDocument[];
   units: Units;
   locked: boolean;
+  /** A design for both arms: the radios switch the arm whose readings are shown, instead of saying which arm the readings are of. */
+  armTabs?: { sides: readonly Side[]; active: Side; onChange: (side: Side) => void; /** The cuff, rings and hand beside the readings are of the first arm measured only. */ readingsOnly: boolean };
   /** The project's required safety factor and the solids built so far: what the cuff shell is checked and weighed by. */
   safetyFactor: number;
   rebuilt: Rebuilt;
@@ -64,7 +67,7 @@ interface Props {
   onStandard?: () => void;
 }
 
-export function MeasurePanel({ session, document, documents: given, units, locked, safetyFactor, rebuilt, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onProposeHand, onUpdateHand, onPlayHand, onRemove, onClose, sample, askPhotos, onStandard }: Props) {
+export function MeasurePanel({ session, document, documents: given, units, locked, armTabs, safetyFactor, rebuilt, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onProposeHand, onUpdateHand, onPlayHand, onRemove, onClose, sample, askPhotos, onStandard }: Props) {
   const { reference, change, endField, focused, setFocused } = session;
   const documents = useSteadyDocuments(given);
   const id = useId();
@@ -118,8 +121,9 @@ export function MeasurePanel({ session, document, documents: given, units, locke
 
       <fieldset className="measure-arm" disabled={locked}>
         <legend>Which arm</legend>
-        {(['left', 'right'] as const).map(arm => <label key={arm}>
-          <input type="radio" name={`${id}-arm`} checked={reference.arm === arm} onChange={() => change(draft => { draft.arm = arm; }, 'Choose arm')} />
+        {(armTabs ? armTabs.sides : ['left', 'right'] as const).map(arm => <label key={arm}>
+          <input type="radio" name={`${id}-arm`} checked={(armTabs ? armTabs.active : reference.arm) === arm}
+            onChange={() => armTabs ? armTabs.onChange(arm) : change(draft => { draft.arm = arm; }, 'Choose arm')} />
           {arm === 'left' ? 'Left' : 'Right'}
         </label>)}
       </fieldset>
@@ -220,6 +224,8 @@ export function MeasurePanel({ session, document, documents: given, units, locke
         </div>
       </>}
 
+      {armTabs?.readingsOnly && <p className="measure-note">The test rings, forearm cuff and hand assist are made for the first arm measured, {armTabs.sides.find(side => side !== armTabs.active)}. This arm has its readings, its arm assist standard and its hand standard.</p>}
+      {!armTabs?.readingsOnly && <>
       <Rings document={document} documents={documents} session={session} units={units} ready={ready} locked={locked} onMakeRings={onMakeRings} onOpenRing={onOpenRing} />
       <CuffSection reference={reference} document={document} documents={documents} units={units} locked={locked} ready={ready} safetyFactor={safetyFactor} rebuilt={rebuilt}
         onPropose={onProposeCuff} onReview={onReviewCuff} onUpdate={onUpdateCuff} onOpenPart={onOpenRing} />
@@ -227,6 +233,7 @@ export function MeasurePanel({ session, document, documents: given, units, locke
         sampleHand={arm ? { lengthMm: arm.handLengthMm, breadthMm: arm.handBreadthMm } : null}
         onPropose={onProposeHand} onReview={onReviewCuff} onUpdate={onUpdateHand} onPlay={onPlayHand} onOpenPart={onOpenRing}
         onPalmSide={() => { if (document.kind === 'assembly') onUpdateCuff({ ...cuffSettingsOf(document, placedCuff(document, reference.id, documents)), openOn: 'palm' }, false); }} />
+      </>}
 
       <section aria-labelledby={`${id}-points`}>
         <h3 id={`${id}-points`}>Marked points</h3>

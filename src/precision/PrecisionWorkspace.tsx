@@ -163,7 +163,7 @@ import { StandardPanel, type StandardExport } from '../measure/hand/StandardPane
 import { madeParts, standardFiles } from '../measure/hand/standardExport';
 import { fitCuff, makeStep, stepInfo, updateToStandard, type StandardDesign } from '../measure/hand/standard';
 import { ArmStandardPanel, type ArmExport } from '../measure/arm/ArmStandardPanel';
-import { armMerge, armView, withArmsChosen, withReferenceFor, workedArm } from '../measure/arm/arms';
+import { armMerge, armSlot, armView, withArmsChosen, withReferenceFor, workedArm } from '../measure/arm/arms';
 import { armSides, type Side } from '../body/sides';
 import { armDesignOf, drawArm, savedOf, simulatedReference, withClinicianCheck, withHandEnd, withSimulatedArm } from '../measure/arm/progress';
 import type { HipsBody } from '../measure/hips/HipsLayer';
@@ -1057,6 +1057,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     // On a small screen the two panels would cover each other.
     if (!roomForTree()) setTreeOpen(false);
   };
+  /* Switching to the other arm of a design for both while the table is open, when that arm has no readings yet, opens it empty. */
+  const beginMeasure = useEffectEvent(() => measure.begin(localDay()));
+  useEffect(() => {
+    if (side === 'measure' && workArm && measure.reference === null) beginMeasure();
+  }, [side, workArm, measure.reference]);
   const closeMeasure = () => { setSide(null); measure.setFocused(null); focusViewport(); };
   /** The person a design is for, picked on the body outline, and the design that was just made for one, until its panel is open. */
   const [personId, setPersonId] = useState<string | null>(null);
@@ -2634,6 +2639,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           'Choose the sides', `Designing for the ${personTitle({ ...person, ...sides }).toLowerCase()}.`)}
         onHeight={heightMm => documents.apply(withPerson(activeDocument as AssemblyDocument, { ...person, heightMm }), 'Set standing height', `Standing height is now ${(heightMm / 10).toFixed(0)} cm.`)} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching} safetyFactor={safetyFactor.value} rebuilt={assembling.rebuilt}
+        armTabs={workArm ? { sides: armSides(person), active: workArm, onChange: setArmAsked, readingsOnly: armSlot(activeDocument as AssemblyDocument, workArm) === 'other' } : undefined}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
         onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff}
         onProposeHand={proposeHand} onUpdateHand={updateHand} onPlayHand={playHand} onRemove={removeMeasured} onClose={closeMeasure}
