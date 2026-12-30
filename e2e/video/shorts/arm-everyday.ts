@@ -91,20 +91,23 @@ const zoomInOn = async ({ page, expect }: StepContext, near: string, part: strin
     await drawn();
     const [canvas, label] = [await view.boundingBox(), await page.locator('.worn-labels').getByText(near, { exact: true }).first().boundingBox()];
     if (!canvas || !label) throw new Error(`${near} is not named in the view to zoom in on.`);
-    return { across: label.x + label.width / 2 - canvas.x - canvas.width / 2, down: label.y + label.height / 2 - canvas.y - canvas.height / 2 };
+    return { across: label.x + label.width / 2 - canvas.x - canvas.width / 2, down: label.y + label.height / 2 - canvas.y - canvas.height / 2, high: label.height };
   };
-  // An arrow key pans the view by a fixed step, read off the first press, so the part is brought to within half a step.
-  let panPx = 0;
+  // An arrow key pans the view by a fixed step, read off the first press, so the part is brought to within half a step,
+  // or within half its name's height before any press. A step read off a press across is kept over one read up or down:
+  // a name can move from over its part to under it as others come into view, which moves it up or down only.
+  let panPx = 0, readAcross = true;
   const middle = async () => {
-    let { across, down } = await offset();
+    let at = await offset();
     for (let presses = 0; presses < 40; presses++) {
-      const sideways = Math.abs(across) >= Math.abs(down), off = sideways ? across : down;
-      if (panPx && Math.abs(off) <= panPx / 2) return;
-      await page.keyboard.press(sideways ? (across > 0 ? 'ArrowRight' : 'ArrowLeft') : (down > 0 ? 'ArrowDown' : 'ArrowUp'));
-      const now = await offset();
-      panPx ||= Math.abs(sideways ? now.across - across : now.down - down);
-      ({ across, down } = now);
+      const sideways = Math.abs(at.across) >= Math.abs(at.down), off = sideways ? at.across : at.down;
+      if (Math.abs(off) <= Math.max(panPx, at.high) / 2) return;
+      await page.keyboard.press(sideways ? (at.across > 0 ? 'ArrowRight' : 'ArrowLeft') : (at.down > 0 ? 'ArrowDown' : 'ArrowUp'));
+      const now = await offset(), moved = Math.abs(sideways ? now.across - at.across : now.down - at.down);
+      if (!panPx || sideways && !readAcross) [panPx, readAcross] = [moved, sideways];
+      at = now;
     }
+    throw new Error(`${near} did not come to the middle of the view with the arrow keys.`);
   };
   const named = async () => {
     await drawn();
@@ -377,7 +380,7 @@ export const armEveryday: Actions = {
       await pointAt(page, 'Shoulder release');
       await sentence(page, 11);
       await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
-      // The whole person again, as the next step starts from.
+      // Turned to their side again, framed as the next step starts from.
       await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop']);
     },
     check: async ({ page, expect }) => {

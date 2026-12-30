@@ -1050,7 +1050,7 @@ export const armOversightJourney: Journey = {
       const off = bar.getByRole('region', { name: 'Taking it off' });
       await expect(off.getByRole('heading')).toHaveText(/^Taking it off: 4 steps, about \d+ s$/);
       for (const part of ['shoulder release', 'chest strap', 'waist belt', 'shoulder strap', 'back plate']) await expect(off, part).toContainText(part);
-      // Off, the person lies back free of the trunk's parts, with what is strapped on the arm still on it.
+      // Off, the person stands free of the trunk's parts, with what is strapped on the arm still on it.
       await expect.poll(async () => names(await viewport.getAttribute('data-worn-parts')).sort(), 'only the arm\'s part is still worn').toEqual([
         'abduction-bearing', 'abduction-link', 'elbow-hinge', 'elbow-pulley', 'flexion-link', 'forearm-bar', 'forearm-cuff', 'forearm-guard', 'forearm-ring',
         'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-joint', 'shoulder-pulley', 'upper-bar', 'upper-cuff', 'upper-guard', 'upper-straps',
