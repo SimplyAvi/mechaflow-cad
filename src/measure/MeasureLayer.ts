@@ -108,11 +108,12 @@ export class MeasureLayer {
   }
 
   /** Puts each distance above its section and each point's name under its mark, leaving out one that
-   * would cover an earlier one. After the view is drawn. Answers the boxes they took, for names drawn after them. */
-  place(camera: Camera): { x: number; y: number; width: number; height: number }[] {
+   * would cover an earlier one or something already over the view (`taken`). After the view is drawn. Answers the boxes
+   * they took, for names drawn after them. */
+  place(camera: Camera, taken: readonly { x: number; y: number; width: number; height: number }[] = []): { x: number; y: number; width: number; height: number }[] {
     if (!this.view) return [];
-    const placed: { x: number; y: number; width: number; height: number }[] = [];
-    // The row in hand is placed first, so it is never the one left out.
+    const placed: { x: number; y: number; width: number; height: number }[] = [...taken];
+    // The row in hand is placed first, so no other of the arm's names leaves it out.
     const order = this.view.labels.map((label, i) => ({ label, i })).sort((a, b) => Number(b.label.tone === 'focused') - Number(a.label.tone === 'focused'));
     for (const { label, i } of order) {
       const element = this.root.children[i] as HTMLElement;
@@ -129,7 +130,7 @@ export class MeasureLayer {
       element.style.left = `${x}px`;
       element.style.top = `${y}px`;
     }
-    return placed;
+    return placed.slice(taken.length);
   }
 
   dispose(): void {

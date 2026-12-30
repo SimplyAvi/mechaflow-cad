@@ -51,6 +51,8 @@ export class WornLayer {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private materials = new Map<string, MeshStandardMaterial>();
   private root = document.createElement('div');
+  /** The marked part's id once `placeMarked` has named it in this frame, for the names `place` lists. */
+  private markedNamed: string | null = null;
   private width = 1;
   private height = 1;
   private disposed = false;
@@ -160,37 +162,60 @@ export class WornLayer {
     this.height = height;
   }
 
+  /** Names the marked part, the part nearest the skin, before the chips and the other names that keep clear of each
+   * other, so none takes its room: over its place, or under it where over would leave the top of the view, and from
+   * whichever side it is seen. Answers the box it took, for what is placed after it to keep clear of. After the view is
+   * drawn, before `place`. */
+  placeMarked(camera: Camera): ScreenBox[] {
+    this.markedNamed = null;
+    const marked = this.view?.marked?.id, i = this.parts.findIndex(part => part.id === marked);
+    if (i < 0) return [];
+    const element = this.root.children[i] as HTMLElement, at = this.onScreen(this.parts[i]!, camera);
+    element.hidden = !at;
+    if (!at) return [];
+    const width = element.offsetWidth, height = element.offsetHeight;
+    const top = at.y - height - GAP >= 0 ? at.y - height - GAP : at.y + GAP;
+    this.markedNamed = marked!;
+    element.style.left = `${at.x}px`;
+    element.style.top = `${top + height}px`;
+    return [{ x: at.x - width / 2, y: top, width, height }];
+  }
+
   /** Puts each name beside its part, for the parts that face the camera, leaving out one that would cover an earlier
-   * one, the parts coming in the order their names matter, or something already over the view (`taken`). After the
-   * view is drawn. */
+   * one, the parts coming in the order their names matter, or something already over the view (`taken`). The marked
+   * part is named by `placeMarked`, before. After the view is drawn. */
   place(camera: Camera, taken: readonly ScreenBox[] = []): void {
     if (!this.parts.length) return;
     const looking = camera.getWorldDirection(new Vector3()), named = this.view?.named ?? false, marked = this.view?.marked?.id;
     // The view is drawn without perspective, so every part is seen from the same direction.
     const toEye = [-looking.x, -looking.y, -looking.z] as const;
-    const placed: ScreenBox[] = [...taken], shown: string[] = [];
-    // The marked part is named first, so no other name takes its room, and named from whichever side it is seen.
-    const order = this.parts.map((part, i) => i).sort((a, b) => Number(this.parts[b]!.id === marked) - Number(this.parts[a]!.id === marked));
-    for (const i of order) {
-      const part = this.parts[i]!, element = this.root.children[i] as HTMLElement, isMarked = part.id === marked;
-      const at = new Vector3(...part.label.at).project(camera);
-      if ((!named && !isMarked) || at.z > 1 || Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || (!isMarked && !facesEye(part.label, toEye))) { element.hidden = true; continue; }
-      const x = (at.x + 1) * this.width / 2, y = (1 - at.y) * this.height / 2;
-      element.hidden = false;
-      const width = element.offsetWidth, height = element.offsetHeight;
+    const placed: ScreenBox[] = [...taken], shown: string[] = this.markedNamed ? [this.markedNamed] : [];
+    this.parts.forEach((part, i) => {
+      if (part.id === marked) return;
+      const element = this.root.children[i] as HTMLElement, at = named && facesEye(part.label, toEye) ? this.onScreen(part, camera) : null;
+      element.hidden = !at;
+      if (!at) return;
+      const { x, y } = at, width = element.offsetWidth, height = element.offsetHeight;
       // Over its place, or under it where a name is already over it.
       const box = [y - height - GAP, y + GAP].map(top => ({ x: x - width / 2, y: top, width, height }))
         .find(room => !placed.some(other => room.x < other.x + other.width && room.x + width > other.x && room.y < other.y + other.height && room.y + height > other.y));
       element.hidden = !box;
-      if (!box) continue;
+      if (!box) return;
       placed.push(box);
       shown.push(part.id);
       element.style.left = `${x}px`;
       element.style.top = `${box.y + height}px`;
-    }
+    });
     const names = shown.join(' '), seen = looking.x < -HEAD_ON ? 'front' : looking.x > HEAD_ON ? 'back' : 'side';
     if (this.canvas.dataset.wornNamed !== names) this.canvas.dataset.wornNamed = names;
     if (this.canvas.dataset.wornSeen !== seen) this.canvas.dataset.wornSeen = seen;
+  }
+
+  /** Where a part's name is pinned in the view's pixels, or null where that place is outside the view. */
+  private onScreen(part: WornPart, camera: Camera): { x: number; y: number } | null {
+    const at = new Vector3(...part.label.at).project(camera);
+    if (at.z > 1 || Math.abs(at.x) > 1 || Math.abs(at.y) > 1) return null;
+    return { x: (at.x + 1) * this.width / 2, y: (1 - at.y) * this.height / 2 };
   }
 
   dispose(): void {

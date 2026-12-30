@@ -457,6 +457,25 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
 }
 
 /**
+ * What keeps the name of the part nearest the skin from showing in the view, as a person sees it: not named there, not
+ * whole inside the view, or covered by a bar over the view or by another name or chip in it. Nothing, where it shows.
+ */
+const markedNameUnseen = (page: StepContext['page']) => page.evaluate(() => {
+  const name = document.querySelector<HTMLElement>('.measure-label.is-marked');
+  if (!name?.checkVisibility()) return ['the marked part is not named in the view'];
+  const box = name.getBoundingClientRect(), view = document.querySelector('canvas[aria-label="3D viewport"]')!.getBoundingClientRect();
+  const unseen: string[] = [];
+  if (box.left < view.left || box.right > view.right || box.top < view.top || box.bottom > view.bottom) unseen.push('its name is not whole inside the view');
+  for (const other of document.querySelectorAll('[data-workspace-overlay], .measure-label, .layout-label, .motion-glyph')) {
+    if (other === name || !other.checkVisibility()) continue;
+    // A drawing over the view, as the view cube is, covers what it draws, not the whole of its square.
+    const covering = other instanceof SVGSVGElement ? [...other.children].map(drawn => drawn.getBoundingClientRect()) : [other.getBoundingClientRect()];
+    if (covering.some(at => at.left < box.right && box.left < at.right && at.top < box.bottom && box.top < at.bottom)) unseen.push(`${other.getAttribute('aria-label') ?? other.textContent} covers its name`);
+  }
+  return unseen;
+});
+
+/**
  * The activity bar: opened from the step, each activity picked in turn on the person wearing the arm assist, with what
  * is round them in it drawn in the view and the part nearest the skin marked there and named on the bar. `motion` plays
  * each from its start to its end; under reduced motion nothing plays, and each is shown at its furthest moment. `pictures`
@@ -522,12 +541,14 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
       await expect(stop.locator('dt')).toHaveText('Stops short of the study');
       await expect(stop.locator('dd')).toHaveText(words.replace(/, so the person stops at .+?, short of /, ', short of '));
     } else await expect(stop).toHaveCount(0);
-    // The part nearest the skin: named on the bar, and marked and named in the view.
+    // The part nearest the skin: named on the bar, and marked and named in the view, its name showing even where the
+    // measured arm's names would sit over and under it, as on the small right arm in the doorway.
     const nearest = bar.getByRole('definition').filter({ hasText: / mm/ });
     await expect(nearest).toHaveText(/^.+, \d+(\.\d)? mm (from|into) the skin$/);
     const marked = await bar.locator('[data-marked]').getAttribute('data-marked');
     await expect(viewport).toHaveAttribute('data-worn-marked', marked!);
-    await expect(page.locator('.measure-label.is-marked')).toContainText(/nearest, \d+(\.\d)? mm (from|into) the skin/);
+    await expect(page.locator('.measure-label.is-marked')).toHaveText((await nearest.textContent())!.replace(/, (\S+ mm (from|into) the skin)$/, ' · nearest, $1'));
+    await expect.poll(() => markedNameUnseen(page), `${activity.label}: the name of the part nearest the skin shows in the view`).toEqual([]);
     await expect(bar.getByRole('region', { name: 'Checks in this activity' })).toContainText(/^(Every out-of-the-way check passes in this activity\.|Fails here: .+)$/);
     if (pictures.includes(activity.id)) await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-${activity.id}.png`) });
   }
