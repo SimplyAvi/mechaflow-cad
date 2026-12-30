@@ -111,9 +111,10 @@ const ACTIONS: readonly { id: ActionId; label: string; Icon: LucideIcon }[] = [
 ];
 
 /** What a fault's texts keep as written whatever the units: each spare by its name, so a library part reads as the
- * parts library lists it, and a printed spare's file by its path in the export. None is empty: an empty one would be
- * found everywhere. */
-const keptOf = (fault: Fault): string[] => fault.repair.spares.map(spare => spare.kind === 'printed' ? spare.file : spare.name).filter(Boolean);
+ * parts library lists it, and a printed spare's file by its path in the export. None is empty, since an empty one would
+ * be found everywhere, and the longest comes first, so a name inside a longer one does not split it. */
+const keptOf = (fault: Fault): string[] => fault.repair.spares.map(spare => spare.kind === 'printed' ? spare.file : spare.name).filter(Boolean)
+  .sort((a, b) => b.length - a.length);
 
 /** `text` in the project's units, with each of `kept` left as written. */
 function proseKeeping(units: Units, text: string, kept: readonly string[]): string {
@@ -125,7 +126,10 @@ function proseKeeping(units: Units, text: string, kept: readonly string[]): stri
 
 /** One of a fault's texts in the project's units, its spares named as written. */
 type Say = (text: string) => string;
-const sayOf = (fault: Fault, units: Units): Say => text => proseKeeping(units, text, keptOf(fault));
+const sayOf = (fault: Fault, units: Units): Say => {
+  const kept = keptOf(fault);
+  return text => proseKeeping(units, text, kept);
+};
 
 export function InUseBar({ inUse, everyday, design, units, reducedMotion, onClose }: {
   inUse: InUse; everyday: Everyday; design: ArmDesign; units: Units; reducedMotion: boolean; onClose: () => void;

@@ -91,7 +91,7 @@ describe('the arm assist in-use bar', () => {
   });
 
   // Each eye splice's 150 mm is 5.91 in; the route is the design's own, in inches, or in feet from 3 ft. The cord keeps
-  // its library name.
+  // its library name, in the spares and on the overview.
   it('gives the length to cut in inches and feet in a US customary project, and the overview’s log reads in °F', () => {
     render(<InUse units={US_CUSTOMARY} />);
     make('Shoulder motor too hot');
@@ -102,6 +102,7 @@ describe('the arm assist in-use bar', () => {
     expect(besidesNames(repair())).not.toMatch(METRIC_FIGURE);
     fireEvent.click(within(repair()).getByRole('button', { name: 'Record the repair' }));
     const overview = bar().getByRole('region', { name: 'Overview' });
+    expect(within(overview).getByRole('list', { name: 'Repairs' })).toHaveTextContent(/^Repaired: elbow cable due for changing at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord$/);
     expect(within(overview).getByText(/^Log, /).closest('details')).toHaveTextContent('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
     expect(besidesNames(overview)).not.toMatch(METRIC_FIGURE);
   });
