@@ -50,6 +50,18 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
     expect(ids.filter(id => !id.startsWith('chair-'))).toEqual([]);
   });
 
+  // Asked: the wearer's flesh presses onto the seat. It is pressed onto the seat that is drawn, with or without the suit,
+  // or the wearer would be drawn sitting in the chair's seat or over it.
+  it('gives the top of the chair’s seat as drawn for the wearer’s flesh to be pressed onto, and none without a chair', () => {
+    const suit = wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: true, suit: true }, METRIC);
+    const drawn = suit.boxes.find(box => box.id === 'chair-seat')!;
+    const top = [drawn.at[0] - drawn.sizeMm[0] / 2, drawn.at[1] - drawn.sizeMm[1] / 2, drawn.at[0] + drawn.sizeMm[0] / 2, drawn.at[1] + drawn.sizeMm[1] / 2, drawn.at[2] + drawn.sizeMm[2] / 2];
+    const given = (seat: WornSuit['seat']) => [...seat!.low, ...seat!.high, seat!.topMm];
+    given(suit.seat).forEach((value, i) => expect(value).toBeCloseTo(top[i]!, 6));
+    expect(given(wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: true, suit: false }, METRIC).seat)).toEqual(given(suit.seat));
+    expect(wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, METRIC).seat).toBeUndefined();
+  });
+
   // The stair is drawn where the wearer walks it: a foot standing on a step stands on the step drawn under it.
   it('draws the stair under each foot standing on it, going up and going down', () => {
     for (const way of ['up', 'down'] as const) {

@@ -56,7 +56,7 @@ async function toEnd(tablet: Locator): Promise<void> {
 
 const middling: Step = {
   id: 'hips-standard.middling',
-  title: 'The middling simulated wearer taken through the hip assist standard: the elastic suit worn on the lifelike body seated, out of the way of the seat, table and armrests, every strap under 4.2 kPa sitting upright hooked on, loose for walking, standing up by the natural technique within their strength under 160 N a cord, a knee caught in Steady, the tabs, Steady slide and hooking on from the overseer’s tablet, a cord breaking until its repair is signed off, a fall, putting it on seated, and every check passing',
+  title: 'The middling simulated wearer taken through the hip assist standard: the elastic suit worn on the lifelike body seated with its flesh pressed onto the seat, out of the way of the seat, table and armrests, every strap under 4.2 kPa sitting upright hooked on, loose for walking, standing up by the natural technique within their strength under 160 N a cord, a knee caught in Steady, the tabs, Steady slide and hooking on from the overseer’s tablet, a cord breaking until its repair is signed off, a fall, putting it on seated, and every check passing',
   run: async (context) => {
     const { page, expect, memory } = context;
     const { panel, tablet } = await startWearer(context, 175);
@@ -66,6 +66,11 @@ const middling: Step = {
     await expect(scenario(tablet)).toHaveValue('stand-up');
     const seated = await reading(tablet);
     expect(seated.left).toMatch(/^Pulling, \d+ N$/);
+    // The wearer's flesh lies on the seat: unpressed, the skin's deepest point would be more than 20 mm under the seat's
+    // top, and no part of the skin drawn is.
+    const view = page.locator('canvas[data-hips-shown="wearer"]');
+    expect(Number(await view.getAttribute('data-hips-seat-press'))).toBeGreaterThan(20);
+    await expect(view).toHaveAttribute('data-hips-in-seat', '0.0');
     await page.screenshot({ path: context.outputPath('hips-worn-seated.png') });
 
     // Out of the way: the seat, a table, a chair's arms, and light.
@@ -104,10 +109,13 @@ const middling: Step = {
     await panel.getByRole('button', { name: 'Show the technique' }).click();
     let most = 0, effort = 0;
     for (let t = 0.5; t <= 4.5; t += 0.25) {
+      // The reading of the moment before is taken off the view, so that only this moment's drawing can give the next.
+      await view.evaluate(canvas => canvas.removeAttribute('data-hips-in-seat'));
       await time(tablet).fill(t.toFixed(2));
       const now = await reading(tablet);
       most = Math.max(most, newtons(now.left), newtons(now.right));
       effort = Math.max(effort, ...percents(now.strength));
+      await expect(view, `no skin in the seat ${t} s into standing up`).toHaveAttribute('data-hips-in-seat', '0.0');
       if (Math.abs(t - 2) < 0.01) await page.screenshot({ path: context.outputPath('hips-rising.png') });
     }
     expect(most).toBeGreaterThan(0.8 * PULL_CAP_N);
@@ -116,6 +124,8 @@ const middling: Step = {
     expect(effort, 'with the suit and the technique the wearer stays within their strength').toBeLessThan(100);
     await toEnd(tablet);
     await expect(tablet.getByRole('definition').first()).toHaveText(/^Loose, \d+ N$/);
+    // Standing clear of the chair, the seat presses nothing.
+    await expect(view).toHaveAttribute('data-hips-seat-press', '0.0');
     await page.screenshot({ path: context.outputPath('hips-standing.png') });
 
     // Steadying the legs: a knee giving way is caught in Steady, and the tablet calls the overseer; without the suit it is not.
@@ -258,6 +268,8 @@ const stairs: Step = {
     // Up the stairs: the stair drawn under the wearer, each leg's muscles read apart, the cords under their links.
     await panel.getByRole('button', { name: 'Show going up the stairs' }).click();
     await expect(scenario(tablet)).toHaveValue('stairs-up');
+    // There is no chair on the stairs, so no seat presses the wearer.
+    await expect(page.locator('canvas[data-hips-shown="wearer"]')).not.toHaveAttribute('data-hips-seat-press');
     await expect(tablet.getByRole('term').nth(2)).toHaveText('Their own muscles');
     await time(tablet).fill('3');
     await page.screenshot({ path: context.outputPath('hips-stairs-up.png') });
