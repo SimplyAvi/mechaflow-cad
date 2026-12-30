@@ -43,9 +43,9 @@ describe('the battery', () => {
   });
 
   it('works a day’s draw out from the motors’ current and winding, and the hours of an active arm', () => {
-    // Arm 12 has two NEMA 17 17HS19-2004S1 motors, 2.0 A and 1.6 Ω a phase, both phases held: 2 × 2 × 2.0² × 1.6 = 25.6 W,
+    // Arm 12 has two NEMA 23 23HS22-2804S motors, 2.8 A and 0.92 Ω a phase, both phases held: 2 × 2 × 2.8² × 0.92 = 28.8512 W,
     // through the 9.1 h an arm is active, and the controller's 2 W through the 24 − 7 waking hours.
-    const motorW = 2 * 2 * 2.0 ** 2 * 1.6, needWh = 2 * 17 + motorW * 9.1;
+    const motorW = 2 * 2 * 2.8 ** 2 * 0.92, needWh = 2 * 17 + motorW * 9.1;
     expect(dayDraw(ARMS['arm-12'])).toMatchObject({ motorW: expect.closeTo(motorW, 9), wakingH: 17, activeH: 9.1, needWh: expect.closeTo(needWh, 9) });
     const day = check(ARMS['arm-12'], 'day-battery-day');
     expect(day.pass).toBe(false);
@@ -53,17 +53,19 @@ describe('the battery', () => {
     // What is left of the least capacity after the controller's day, through the motors' draw.
     expect(day.text).toContain(`enough for ${Number(((leastWh - 34) / motorW).toFixed(1))} hours of an active arm`);
     expect(day.fix).toMatch(/^Carry 3 packs/);
+    // Arm 01 has that motor at the shoulder and a NEMA 17 17HS19-2004S1 at the elbow, 2.0 A and 1.6 Ω a phase.
+    expect(dayDraw(ARMS['arm-01'])!.motorW).toBeCloseTo(2 * 2.8 ** 2 * 0.92 + 2 * 2.0 ** 2 * 1.6, 9);
   });
 
   it('says a day’s draw is not worked out where the motor’s maker gives no winding resistance', () => {
-    // Arm 01's design has RobStride RS03 actuators and arm 24's NEMA 23 motors, neither with a resistance in the library.
-    for (const [id, motor] of [['arm-01', 'RobStride RS03 actuator'], ['arm-24', 'NEMA 23 stepper motor']] as const) {
-      expect(dayDraw(ARMS[id])).toBeNull();
-      const day = check(ARMS[id], 'day-battery-day');
-      expect(day).toMatchObject({ pass: false, text: expect.stringMatching(new RegExp(`^Not worked out: the maker of the ${motor} gives no winding resistance`)) });
-      expect(day.fix).toBe(`Ask the maker of the ${motor} for its rated current and winding resistance, so a day’s draw can be worked out.`);
-      expect(day.text).toContain(`${Number(leastWh.toFixed(1))} Wh at the least`);
-    }
+    // Arm 12's machine with a RobStride RS03 actuator for each motor: its maker gives a rated current and no phase resistance.
+    const design = ARMS['arm-12'], motor = 'RobStride RS03 actuator';
+    const machine = { ...design.machine, parts: design.machine.parts.map(part => part.source.kind === 'library' && part.source.itemId === 'motor-nema23-23hs22-2804s' ? { ...part, source: { ...part.source, itemId: 'motor-robstride-rs03' } } : part) };
+    expect(dayDraw({ machine, ids: design.ids })).toBeNull();
+    const day = changed({ machine }).find(item => item.id === 'day-battery-day')!;
+    expect(day).toMatchObject({ pass: false, text: expect.stringMatching(new RegExp(`^Not worked out: the maker of the ${motor} gives no winding resistance`)) });
+    expect(day.fix).toBe(`Ask the maker of the ${motor} for its rated current and winding resistance, so a day’s draw can be worked out.`);
+    expect(day.text).toContain(`${Number(leastWh.toFixed(1))} Wh at the least`);
   });
 
   it('charges within a night at the cells’ standard charge', () => {
@@ -115,12 +117,12 @@ describe('washing the cuffs', () => {
 
 describe('a finger at the elbow hinge', () => {
   it('works out where the bars close to between a fingertip’s 4 mm and a finger’s 25 mm', () => {
-    // Bent to 150°, the 32 mm and 28 mm bars are 30° apart; their sides are 4 mm apart where (4 + 30) / sin 30° = 68 mm out,
-    // 25 mm apart at (25 + 30) / sin 30° = 110 mm.
-    expect(hingeGap(32, 28, 150)).toEqual({ angleDeg: 30, fromMm: expect.closeTo(68, 9), toMm: expect.closeTo(110, 9) });
+    // Bent to 150°, arm 12's 25 mm and 22 mm bars are 30° apart; their sides are 4 mm apart where (4 + 23.5) / sin 30° = 55 mm
+    // out, 25 mm apart at (25 + 23.5) / sin 30° = 97 mm.
+    expect(hingeGap(25, 22, 150)).toEqual({ angleDeg: 30, fromMm: expect.closeTo(55, 9), toMm: expect.closeTo(97, 9) });
     const pinch = check(ARMS['arm-12'], 'day-pinch');
     expect(pinch.pass).toBe(false);
-    expect(pinch.text).toContain('from 68 to 110 mm out from the hinge');
+    expect(pinch.text).toContain('the 25 mm and 22 mm bars close to 30° apart: from 55 to 97 mm out from the hinge');
     expect(pinch.fix).toContain('no opening wider than 4 mm');
   });
 });

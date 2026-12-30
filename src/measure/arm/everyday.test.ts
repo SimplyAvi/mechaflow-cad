@@ -235,7 +235,7 @@ describe('the device’s joints following the arm’s', () => {
     const prep = prepared(parts), pose = poseOf(prep, activity('rest'), 0, posed);
     const apartAtAbduction = { trunk: IDENTITY, flexion: IDENTITY, abduction: shift, upper: shift, elbow: shift, fore: shift };
     const reading = { activity: activity('rest'), stop: null, findings: findingsAt(prep, { ...pose, carry: apartAtAbduction }, surface, NOTHING), nearest: [], surroundings: NOTHING };
-    expect(finish(prep, [reading]).checks.find(check => check.id === 'everyday-joints')!.fix)
+    expect(finish(prep, [reading], []).checks.find(check => check.id === 'everyday-joints')!.fix)
       .toBe('Put the shoulder abduction bearing’s axis back through the person’s shoulder, so its two halves stay together swinging the arm out: today they come 10 mm apart.');
     // Turned 30° about its own line, the upper arm takes the carriage 30° along the rail and no joint apart.
     const s = new Vector3(...joints.shoulder);

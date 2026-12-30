@@ -153,12 +153,12 @@ export const HOLD_UP = {
   /** The standard's own allowance for the controller, its sensors and the drivers' logic, W. */
   controllerW: 2,
   /** Each phase's resistance at 25 °C, ohms, for the motors whose maker gives it. */
-  phaseOhm: { 'motor-nema17-17hs19-2004s1': 1.6 } as Readonly<Record<string, number>>,
+  phaseOhm: { 'motor-nema17-17hs19-2004s1': 1.6, 'motor-nema23-23hs22-2804s': 0.92 } as Readonly<Record<string, number>>,
   /** The supplies the bus must stay above: the library's stepper drivers' motor supply and the converter the controller is
    * fed through. */
   lowestOf: ['driver-pololu-a4988', 'driver-pololu-drv8825', 'converter-pololu-d36v50f6'],
 } as const;
-export const HOLD_UP_SOURCE = 'Eaton. HV1840-2R7606-R, HV cylindrical cell supercapacitor: 2.7 V, 60 F, 0.018 Ω, 13.63 g, 18.5 mm across and 42 mm high, keeping 70% of its capacitance at the end of its life. https://www.eaton.com/us/en-us/skuPage.HV1840-2R7606-R.html. StepperOnline. 17HS19-2004S1 datasheet, drawing A0842: 2.00 A and 1.60 Ω a phase at 25 °C. https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf';
+export const HOLD_UP_SOURCE = 'Eaton. HV1840-2R7606-R, HV cylindrical cell supercapacitor: 2.7 V, 60 F, 0.018 Ω, 13.63 g, 18.5 mm across and 42 mm high, keeping 70% of its capacitance at the end of its life. https://www.eaton.com/us/en-us/skuPage.HV1840-2R7606-R.html. StepperOnline. 17HS19-2004S1 datasheet, drawing A0842: 2.00 A and 1.60 Ω a phase at 25 °C. https://static.maritex.eu/file/display/5sXxpHH1SP-JwnhJEZ0lhfX-xdYKZRi3/17HS19-2004S1_Full_Datasheet.pdf. StepperOnline. 23HS22-2804S NEMA 23 stepper motor listing: 2.8 A and 0.92 Ω, give or take 10%, a phase. https://www.omc-stepperonline.com/nema-23-bipolar-1-8deg-1-26nm-178-4oz-in-2-8a-2-5v-57x57x56mm-4-wires-23hs22-2804s';
 
 /** What the hold-up bank must give and what it holds, for the design's motors, or null where a motor's maker gives no
  * phase resistance. It must last the hold and the lowering from the highest either joint may be set to, with both phases

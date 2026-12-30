@@ -77,7 +77,7 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
     expect(spare('cable-slack:elbow')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'cable-amsteel-blue-1-8', amount: expect.stringMatching(/^\d+ mm: the \d+ mm route and 150 mm at each end/) })]);
     const [cut, route] = (spare('cable-slack:elbow')[0] as { amount: string }).amount.match(/\d+/g)!.map(Number);
     expect(cut).toBe(route! + 2 * 150);
-    expect(spare('motor-stall:elbow')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'motor-nema17-17hs19-2004s1' })]);
+    expect(spare('motor-stall:elbow')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'motor-nema23-23hs22-2804s' })]);
     expect(spare('battery-empty').map(item => item.kind === 'bought' && item.itemId)).toEqual(['pack~cell-molicel-inr21700-p45b~8s1p', 'fuse-eaton-atc-10']);
     expect(spare('signal-lost')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'controller-arduino-uno-r3' })]);
   });
@@ -88,17 +88,17 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
     expect(printed('loose:forearm-cuff')).toEqual({ kind: 'printed', name: 'Forearm cuff liner', file: `arm-assist-${design.code}/print/Forearm cuff liner.stl` });
   });
 
-  it('reads the stall from the stepper’s rated current of 2 A a phase, its library entry', () => {
-    expect(faults.find(fault => fault.id === 'motor-stall:elbow')!.reading).toMatchObject({ limit: '2 A for 2 s' });
+  it('reads the stall from the stepper’s rated current of 2.8 A a phase, its library entry', () => {
+    expect(faults.find(fault => fault.id === 'motor-stall:elbow')!.reading).toMatchObject({ limit: '2.8 A for 2 s' });
   });
 
   // The goal: "on a stop or a power loss the arm holds and then lowers to the wearer's side at a slow set speed, with its
   // source, and never drops".
   it('keeps enough in the hold-up bank, at the end of its cells’ life, to hold the arm and lower it from its highest limit with the supply lost', () => {
-    // Both phases of both 2.0 A steppers through 1.6 Ω: 4 × 2.0² × 1.6 = 25.6 W, and 2 W for the controller. Held 2 s, then
-    // the shoulder's 142° down at 10° a second, 14.2 s. 13 cells of 60 F keeping 70% are 3.23 F, from 8 × 3.0 − 1 = 23 V
-    // to the DRV8825's 8.2 V: ½ × 42 / 13 × (23² − 8.2²) = 745.92 J.
-    expect(holdUpOf(design)).toEqual({ watts: expect.closeTo(27.6, 6), seconds: expect.closeTo(16.2, 6), needJ: expect.closeTo(447.12, 6), heldJ: expect.closeTo(745.92, 6), fromV: 23, toV: 8.2 });
+    // Both phases of both 2.8 A steppers through 0.92 Ω: 4 × 2.8² × 0.92 = 28.8512 W, and 2 W for the controller. Held 2 s,
+    // then the shoulder's 142° down at 10° a second, 14.2 s: 30.8512 × 16.2 = 499.78944 J. 13 cells of 60 F keeping 70% are
+    // 3.23 F, from 8 × 3.0 − 1 = 23 V to the DRV8825's 8.2 V: ½ × 42 / 13 × (23² − 8.2²) = 745.92 J.
+    expect(holdUpOf(design)).toEqual({ watts: expect.closeTo(30.8512, 6), seconds: expect.closeTo(16.2, 6), needJ: expect.closeTo(499.78944, 6), heldJ: expect.closeTo(745.92, 6), fromV: 23, toV: 8.2 });
   });
 
   it('warns at a joint past the limit the clinician set', () => {
