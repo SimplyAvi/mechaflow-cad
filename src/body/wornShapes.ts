@@ -11,7 +11,10 @@ export interface WornMesh { positions: number[]; indices: number[] }
 export interface WornPart {
   id: string;
   name: string;
-  shapes: { color: string; mesh: WornMesh }[];
+  /** Its pieces. `webbing` marks one of soft strap that lies on the skin and goes with it as it moves, as the thumb's strap
+   * on the hand assist: carried rigidly it would seem to press wherever the skin moves under it, so it is not judged for
+   * pressing. */
+  shapes: { color: string; mesh: WornMesh; webbing?: true }[];
   /** How far, mm, the part may press into the skin: the give of a strap or of the padding under a hard part. */
   paddingMm: number;
   /** Where its label points, and the way that place faces: seen from behind that, the label is left out. A part that

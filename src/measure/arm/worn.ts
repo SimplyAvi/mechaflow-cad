@@ -344,7 +344,7 @@ function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix
     const line = [...fingerCable(layout, finger, posed).points.slice(0, -1), ...pulleyRun(layout, finger, housing.restSlideMm[finger])].map(point => world(point.clone()));
     shapes.push({ color: COLORS.cable, mesh: tube(line, 0.8, 5) });
   }
-  shapes.push({ color: COLORS.webbing, mesh: tube(thumbStrap(layout, posed).map(point => world(point.clone())), 1.2, 5) });
+  shapes.push({ color: COLORS.webbing, mesh: tube(thumbStrap(layout, posed).map(point => world(point.clone())), 1.2, 5), webbing: true });
   return { shapes, top: onPiece(handPiece.lengthMm / 2, 90, shellOut) };
 }
 

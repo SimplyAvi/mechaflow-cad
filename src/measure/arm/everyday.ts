@@ -95,7 +95,11 @@ const spread = (points: readonly Vec[], most: number): Vec[] => {
   const step = points.length / most;
   return Array.from({ length: most }, (_, i) => points[Math.floor(i * step)]!);
 };
-const cornersOfPart = (part: WornPart): Vec[] => part.shapes.flatMap(shape => Array.from({ length: shape.mesh.positions.length / 3 }, (_, i) => [shape.mesh.positions[i * 3]!, shape.mesh.positions[i * 3 + 1]!, shape.mesh.positions[i * 3 + 2]!] as const));
+const cornersOf = (mesh: WornMesh): Vec[] => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [mesh.positions[i * 3]!, mesh.positions[i * 3 + 1]!, mesh.positions[i * 3 + 2]!] as const);
+const cornersOfPart = (part: WornPart): Vec[] => part.shapes.flatMap(shape => cornersOf(shape.mesh));
+/** The points of a part the checks ask about: up to PROBES of each of its hard pieces, so a small piece beside a large one,
+ * as a finger ring beside the hand piece, is read as well as the large one. Webbing is not asked about. */
+const probesOf = (part: WornPart): Vec[] => part.shapes.filter(shape => !shape.webbing).flatMap(shape => spread(cornersOf(shape.mesh), PROBES));
 
 /** Ready to pose and check the device on its wearer: what each piece of the person carries, and each cable's fittings. */
 export function prepareEveryday(input: EverydayInput): Prepared {
@@ -103,7 +107,7 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const design = carriersOf(wearer.posed, side);
   const undo = { trunk: design.trunk.clone().invert(), upper: design.upper.clone().invert(), elbow: design.elbow.clone().invert(), fore: design.fore.clone().invert() };
   const probes = new Map<string, Vec[]>();
-  for (const part of parts) probes.set(part.id, spread(part.path && CABLES.includes(part.id as typeof CABLES[number]) ? filled(part.path, 8) : cornersOfPart(part), PROBES));
+  for (const part of parts) probes.set(part.id, part.path && CABLES.includes(part.id as typeof CABLES[number]) ? spread(filled(part.path, 8), PROBES) : probesOf(part));
   // A fitting is what a cable's design line comes within its reach of, across the layout's plane (the cable runs a lane
   // to one side of it).
   const fittings = FITTINGS.flatMap(id => {
@@ -180,7 +184,7 @@ function poseWith(prep: Prepared, posed: PosedBody): { carry: Record<Carrier, Ma
     }
     const m = carry[carrierOf(part.id)];
     return {
-      ...part, shapes: part.shapes.map(shape => ({ color: shape.color, mesh: carriedMesh(shape.mesh, m) })),
+      ...part, shapes: part.shapes.map(shape => ({ ...shape, mesh: carriedMesh(shape.mesh, m) })),
       label: { at: moved(m, part.label.at), ...(part.label.facing ? { facing: turned(m, part.label.facing) } : {}) },
       ...(part.at ? { at: moved(m, part.at) } : {}), ...(part.path ? { path: part.path.map(point => moved(m, point)) } : {}),
     };
@@ -545,7 +549,7 @@ interface CheckSpec { label: string; basis: string; limit: string; fix: (worst: 
 const SPECS: Record<EverydayCheckId, CheckSpec> = {
   presses: {
     label: 'Presses only where it is worn',
-    basis: 'No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding; the webbing and the stop button’s cable lie on the skin and go with it, so they are not judged.',
+    basis: 'No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged.',
     limit: 'its padding',
     fix: (worst) => `Move the ${worst.partName.toLowerCase()} ${round(worst.mm)} mm clear of ${worst.against}, or shape it round ${worst.against} with padding there.`,
   },

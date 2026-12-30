@@ -1,10 +1,11 @@
 // @vitest-environment node
 /* The arm assist's out-of-the-way checks (docs/arm-assist-standard.md, "Out of the wearer's way"). Intent: each check
  * fails with a part placed where it presses or hits, by a depth typed or worked out from where it is placed, and passes
- * when the part is clear; the palm hook is left where it is and not judged; and on the simulated arms 01, 12 and 24 and a
- * right arm every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where its limit comes
- * from, and for a failure what would make it pass. The parts here are points placed on the worn body of simulated arm 12
- * in the pose the design is drawn in, where every piece of the person is where the parts were placed. */
+ * when the part is clear; each hard piece of a part is read, and webbing on it is not; the palm hook is left where it is
+ * and not judged; and on the simulated arms 01, 12 and 24 and a right arm every check reads Pass or Fail with the part,
+ * the activity, the angle, the millimetres, where its limit comes from, and for a failure what would make it pass. The
+ * parts here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every piece
+ * of the person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -93,6 +94,21 @@ describe('a part pressing into the body', () => {
   it('reads the whole depth of a part deep in the body', () => {
     const deep = findings([pointPart('battery', 'Battery', along(vertex(back), normal(back), -60))]).filter(item => item.check === 'presses');
     expect(deep[0]).toMatchObject({ partId: 'battery', fails: true, mm: expect.closeTo(60, 0) });
+  });
+
+  // A bug fixed: a part's points were spread over all its pieces together, so a finger ring beside the hand assist's large
+  // pieces had a few points or none, and one 6 to 8 mm in the hips was missed.
+  it('reads a small piece of a part beside a large one', () => {
+    const clear = along(vertex(back), normal(back), 10), large = Array.from({ length: 300 }, () => clear).flat();
+    const part = pointPart('battery', 'Battery', clear, { shapes: [{ color: '#000000', mesh: { positions: large, indices: [0, 1, 2] } }, pointPart('battery', 'Battery', along(vertex(back), normal(back), -15)).shapes[0]!] });
+    expect(findings([part]).filter(item => item.check === 'presses')[0]).toMatchObject({ partId: 'battery', fails: true, mm: expect.closeTo(15, 0) });
+  });
+
+  // The hand assist's thumb strap is webbing on the skin: it goes with the skin, so it is not judged for pressing.
+  it('leaves webbing on a hard part unjudged', () => {
+    const strap = { ...pointPart('battery', 'Battery', along(vertex(back), normal(back), -15)).shapes[0]!, webbing: true as const };
+    const part = pointPart('battery', 'Battery', along(vertex(back), normal(back), 10));
+    expect(findings([{ ...part, shapes: [...part.shapes, strap] }]).filter(item => item.check === 'presses')).toEqual([]);
   });
 
   it('leaves the palm hook where it is, unjudged', () => {
