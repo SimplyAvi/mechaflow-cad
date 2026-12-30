@@ -1,13 +1,15 @@
 /// <reference types="node" />
 /* What the person wears, as the view draws it (WornLayer.ts).
- * Intent: a bug fixed with this test. The arm assist's sixth video closes the everyday activities on "Put on a coat" and
- * turns the person to the front straight away. The parts worn standing were drawn only some time after the bar closed,
- * so a turn made before then framed the activity's parts, where the coat had the arm, and the view was left too small
- * for the names the video points at next. The parts are simulated arm 12's on its wearer, as that video draws them. */
+ * Intent: a bug fixed with these tests. The arm assist's sixth video closes the everyday activities on "Put on a coat"
+ * and turns the person to the front straight away. The parts worn standing were drawn only some time after the bar
+ * closed, so a turn made before then framed the activity's parts, where the coat had the arm, and the view was left too
+ * small for the names the video points at next. The fix reaches only a closing view that had drawn parts: the arm in
+ * use with the harness off draws none, and parts drawn at once after it would count as first appearing, which turns the
+ * view to them. The parts are simulated arm 12's on its wearer, as that video draws them. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Box3, Vector3 } from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { carriedBy } from '../measure/arm/dayToDay';
 import { everydayPose, prepareEveryday } from '../measure/arm/everyday';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from '../measure/arm/progress';
@@ -41,7 +43,7 @@ const reach = (parts: readonly WornPart[]) => {
   return [...box.min.toArray(), ...box.max.toArray()];
 };
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
 
 describe('what the person wears, drawn in the view', () => {
   it('draws the parts worn standing as soon as an activity’s parts give way to them, for a fit of the view made straight after', () => {
@@ -54,6 +56,20 @@ describe('what the person wears, drawn in the view', () => {
     layer.set(worn, skin);
     const fitted = [...layer.bounds.min.toArray(), ...layer.bounds.max.toArray()];
     // The layer keeps its points as 32-bit floats, which hold a millimetre figure of this size to well under 0.01 mm.
+    reach(standing).forEach((mm, i) => expect(fitted[i]).toBeCloseTo(mm, 2));
+    layer.dispose();
+  });
+
+  it('leaves the parts worn standing to their wait where the closing view had drawn none, as the arm in use with the harness off', () => {
+    vi.useFakeTimers();
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const layer = new WornLayer(canvas, () => {});
+    layer.set({ parts: () => [], named: true, follow: true }, skin);
+    layer.set({ parts: () => standing, named: true }, skin);
+    expect(layer.bounds.isEmpty()).toBe(true);
+    vi.runAllTimers();
+    const fitted = [...layer.bounds.min.toArray(), ...layer.bounds.max.toArray()];
     reach(standing).forEach((mm, i) => expect(fitted[i]).toBeCloseTo(mm, 2));
     layer.dispose();
   });
