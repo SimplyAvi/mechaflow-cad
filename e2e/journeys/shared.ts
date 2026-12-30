@@ -2368,7 +2368,7 @@ export const proposedJoint = (id: string): Step => ({
 
 export const proposedPlate = (id: string): Step => ({
   id: `${id}.proposals`,
-  title: 'A mounting plate with standard holes can be edited, accepted and undone',
+  title: 'A mounting plate with standard holes can be edited, its thickness typed in millimetres shown again in centimetres when the display units change with the form open, accepted and undone',
   run: async (context) => {
     const { page, expect } = context;
     const queue = await propose(context, 'A mounting plate 40 x 30 mm with M3 holes, 3 mm thick');
@@ -2378,8 +2378,13 @@ export const proposedPlate = (id: string): Step => ({
 
     await plate.press('Edit');
     await plate.card.getByRole('textbox', { name: 'Thickness (mm)' }).fill('4');
+    // The field once kept the 4 under a label in centimetres, and Update took it as 4 cm. 4 mm is 0.4 cm.
+    const display = page.getByRole('combobox', { name: 'Display units' });
+    await display.selectOption({ label: 'Centimeters' });
+    await expect(plate.card.getByRole('textbox', { name: 'Thickness (cm)' })).toHaveValue('0.4');
     await plate.press('Update proposal');
     await expect(plate.card).toContainText('You set');
+    await display.selectOption({ label: 'Millimeters' });
     await expect(tree).toContainText('No features yet');
 
     await plate.press('Accept');
