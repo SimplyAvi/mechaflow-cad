@@ -3,7 +3,7 @@
  * with when, who, what and how it ended, as the project's audit log does for the API (docs/access.md). The overview adds
  * up hours of use, lifts, faults, repairs and sign-offs. These are roles in the simulation, not a sign-in: anyone at the
  * window picks one. Nothing here is saved. docs/arm-assist-standard.md, "In use: faults, stop, repair and who may do what". */
-import { LIMIT_RANGE, LIMITS, SEVERITY, type Fault, type JointLimits } from './faults';
+import { LIMIT_RANGE, LIMITS, SEVERITY, worstOf, type Fault, type JointLimits } from './faults';
 import { armAt, AT_THE_SIDE, HELD_OUT, lifting, lowering, type Motion, type Phase } from './stopping';
 
 /* ---- Roles ---- */
@@ -214,11 +214,14 @@ const ACTION_WORDS: Readonly<Record<ActionId, string>> = {
   'sign-off': 'sign off the fit', 'set-limit': 'change the limits',
 };
 
+/** The faults happening now, in the order they were made to happen. */
+export const openFaults = (session: Pick<Session, 'open'>, faults: readonly Fault[]): Fault[] =>
+  session.open.map(item => faults.find(fault => fault.id === item.faultId)).filter((fault): fault is Fault => Boolean(fault));
+
 /** The light and buzz on the shoulder strap now: the worst fault's, or, with none, red and steady while stopped and green
  * and steady while working. */
 export function alertOf(session: Session, faults: readonly Fault[]): { colour: 'red' | 'yellow' | 'green'; flashHz: number | null; pulses: number; severity: Fault['severity'] | null } {
-  const open = session.open.map(item => faults.find(fault => fault.id === item.faultId)).filter((fault): fault is Fault => Boolean(fault));
-  const worst = open.reduce<Fault | null>((best, fault) => !best || SEVERITY[fault.severity].rank > SEVERITY[best.severity].rank ? fault : best, null);
+  const worst = worstOf(openFaults(session, faults));
   if (worst) return { ...SEVERITY[worst.severity].light, pulses: SEVERITY[worst.severity].pulses, severity: worst.severity };
   return session.stopped ? { colour: 'red', flashHz: null, pulses: 1, severity: null } : { colour: 'green', flashHz: null, pulses: 0, severity: null };
 }

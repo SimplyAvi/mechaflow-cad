@@ -8,16 +8,16 @@ import {
   ArrowUp, ClipboardCheck, Hand, HandHelping, OctagonX, Play, RotateCcw, Shirt, Stethoscope, TriangleAlert, Undo2, Unlink, Wrench,
   PersonStanding, type LucideIcon,
 } from 'lucide-react';
-import { REACH_SOURCE, type Reach } from '../../body/reach';
+import { REACH_SOURCE } from '../../body/reach';
 import type { ArmPose } from '../../body/lifelike/joints';
 import { lowerFirst } from '../../library/holeFit';
 import '../measure.css';
 import './arm.css';
 import { standingPose, type Everyday } from './everyday';
-import { ALERT_SOURCES, faultsOf, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, type Fault, type JointLimits } from './faults';
-import { act, alertOf, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
+import { ALERT_SOURCES, faultsOf, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, worstOf, type Fault, type JointLimits } from './faults';
+import { act, alertOf, openFaults, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
 import type { ArmDesign } from './standard';
-import { armAt, AT_THE_SIDE, HELD_OUT, pushBack, STOP, STOP_SOURCES, stopReach, takingOff, type Phase } from './stopping';
+import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, STOP, STOP_SOURCES, stopReach, takingOff, type Phase } from './stopping';
 
 const ROLE_ICONS: Readonly<Record<Role, LucideIcon>> = { wearer: PersonStanding, helper: HandHelping, clinician: Stethoscope, technician: Wrench };
 
@@ -83,7 +83,7 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 
 /** What is next, in a sentence, for the state the arm is in. */
 function nextStep(session: Session, phase: Phase, faults: readonly Fault[]): string {
-  const open = session.open.map(item => faults.find(fault => fault.id === item.faultId)).filter((fault): fault is Fault => Boolean(fault));
+  const open = openFaults(session, faults);
   if (session.harnessOff) return 'Next: put the arm assist back on, as a helper or a technician, then restart it in two steps.';
   if (session.stopped) {
     if (phase === 'holding' || phase === 'lowering') return `The arm is coming down at ${STOP.degPerS}° a second and cannot drop. Hold it under the elbow and wait until it is down.`;
@@ -112,9 +112,9 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
   const id = useId();
   const { state, nowS, phase, arm, faults, alert, reach } = inUse, { session, role } = state;
   const [making, setMaking] = useState(faults[0]?.id ?? '');
-  const open = session.open.map(item => faults.find(fault => fault.id === item.faultId)).filter((fault): fault is Fault => Boolean(fault));
+  const open = openFaults(session, faults);
   const repair = state.repairOf ? faults.find(fault => fault.id === state.repairOf) ?? null : null;
-  const worst = open.reduce<Fault | null>((best, fault) => !best || SEVERITY[fault.severity].rank > SEVERITY[best.severity].rank ? fault : best, null);
+  const worst = worstOf(open);
   const free = everyday.prep.side === 'left' ? 'right' : 'left';
   const lowering = session.motion.kind === 'lower' ? session.motion : null;
   const lightWords = `${alert.colour[0]!.toUpperCase()}${alert.colour.slice(1)}, ${alert.flashHz ? `flashing ${alert.flashHz} times a second` : 'steady'}`;
@@ -137,7 +137,7 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
     <dl className="activity-bar-now" aria-label="What is going on">
       <div data-phase={phase}><dt>The arm</dt><dd>{PHASE_WORDS[phase]}{phase === 'still' && session.motion.kind === 'still' && session.motion.arm === AT_THE_SIDE ? ', at the side' : ''}</dd></div>
       <div><dt>Shoulder raised, elbow bent</dt><dd className="in-use-figure">{Math.round(arm.flexionDeg)}°, {Math.round(arm.elbowDeg)}°{phase === 'lowering' ? `, coming down at ${STOP.degPerS}° a second` : ''}</dd></div>
-      {session.stopped && lowering && <div><dt>Since the stop</dt><dd className="in-use-figure">{round1(Math.max(0, nowS - session.stopped.atS)).toFixed(1)} s, down after {round1(STOP.holdS + lowering.seconds)} s{lowering.power === 'reserve' ? ', on the charge kept back' : ''}</dd></div>}
+      {session.stopped && lowering && <div><dt>Since the stop</dt><dd className="in-use-figure">{round1(Math.max(0, nowS - session.stopped.atS)).toFixed(1)} s, down after {round1(downAfter(lowering))} s{lowering.power === 'reserve' ? ', on the charge kept back' : ''}</dd></div>}
       <div><dt>Light and buzzer</dt><dd><span className="in-use-light" data-colour={alert.colour} data-flash={alert.flashHz && !reducedMotion ? 'true' : undefined}
         style={alert.flashHz ? { animationDuration: `${1 / alert.flashHz}s` } : undefined} aria-hidden="true" />{lightWords}; {alert.pulses ? `${alert.pulses} buzz${alert.pulses > 1 ? 'es' : ''}` : 'no buzz'}</dd></div>
     </dl>
@@ -286,4 +286,3 @@ export function litParts<T extends { id: string; shapes: readonly { color: strin
   return [...lit.filter(part => part.id === 'alert-light'), ...lit.filter(part => part.id !== 'alert-light')];
 }
 
-export type { Reach };
