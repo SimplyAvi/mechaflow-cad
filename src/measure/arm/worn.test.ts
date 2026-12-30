@@ -47,10 +47,10 @@ const SHOULDER_Z = 1431, HALF_SHOULDERS = 176;
 /** What the standard makes both cuffs with: a 3 mm liner under a 2.4 mm wall, the two ends flared 2 mm. */
 const LINER_MM = 3, WALL_MM = 2.4, FLARE_MM = 2;
 /** The cuffs' places: the forearm's from 15 to 195 mm from the wrist crease, the readings every sample arm has, except on
- * arm 01, whose 209.8 mm forearm leaves the cuff's end 40 mm short of the elbow at 169 mm; the upper arm's from 30% to 85%
- * of a 326 mm upper arm, 98 to 277 mm from the elbow. */
+ * arm 01, whose 209.8 mm forearm leaves the cuff's end 40 mm short of the elbow at 169 mm; the upper arm's from 32% to 85%
+ * of a 326 mm upper arm, 104 to 277 mm from the elbow. */
 const FOREARM_CUFF: Record<string, readonly [number, number]> = { 'arm-01': [15, 169], 'arm-12': [15, 195], 'arm-24': [15, 195], 'arm-06': [15, 195] };
-const UPPER_CUFF = [98, 277] as const;
+const UPPER_CUFF = [104, 277] as const;
 /** The forearm ring's races, a quarter and three quarters along the forearm cuff, mm from the wrist crease. */
 const RACES: Record<string, readonly [number, number]> = { 'arm-01': [53.5, 130.5], 'arm-12': [60, 150], 'arm-24': [60, 150], 'arm-06': [60, 150] };
 /** The layout's pulleys and drums, mm across, as the standard's study has them. */

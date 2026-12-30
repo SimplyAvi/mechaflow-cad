@@ -8,12 +8,13 @@
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { bodySurface, cutPoints, hullAround } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
-import { armJoints, crownOf, skinOf, trimmedIndices, type Vec } from '../../body/lifelike/joints';
+import { armJoints, crownOf, forearmFrame, skinOf, trimmedIndices, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
 import { movePoint } from '../../layout/edit';
 import { newAssembly } from '../../precision/documents';
-import { AXIS_HEIGHT_MM } from '../armShape';
+import { AXIS_HEIGHT_MM, drawableReadings } from '../armShape';
 import { fitCuff } from '../hand/standard';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { makeRings } from '../testRings';
@@ -32,6 +33,9 @@ const SHOULDER: Vec = [0, 0, 1432], UPPER_ARM_MM = 326;
 const TOLERANCE_MM = 1;
 /** How far the lifelike forearm must run over the body's own at the nearest point of the body's cut, so no gap shows. */
 const OVERLAP_MM = 10;
+/** How close the body's forearm must be to the measured arm's girth and width at each reading, as a share of it: within 2%,
+ * about 1 mm off the skin, where a forearm fitted to its biggest reading alone was up to 11% under round and 15% narrower. */
+const SECTION_SHARE = 0.02;
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -94,6 +98,24 @@ describe('the person an arm assist design is for', () => {
       // The lifelike forearm runs from the wrist, the forearm's length past the elbow, toward the elbow.
       const lifelikeEnd = forearmMm - wearer.forearmToMm!;
       expect(Math.min(...pastElbow) - lifelikeEnd).toBeGreaterThanOrEqual(OVERLAP_MM);
+    });
+
+    it(`fits ${id}'s body forearm to the measured arm at each reading, as big round and as wide palm down, cut as the everyday checks cut it`, () => {
+      // Turned palm down, the forearm's skin is twisted along it, which tilts its rows against a square cut: it reads a
+      // little under what it is fitted to standing untwisted (src/body/lifelike/measured.test.ts).
+      const design = drawnFor(id, side), reference = design.measuredReference!, wearer = wearerOf(design, reference)!;
+      const surface = bodySurface(skin, wearer.posed), joints = armJoints(wearer.posed, side), frame = forearmFrame(wearer.posed, side);
+      const wrist = new Vector3(...joints.wrist), toward = new Vector3(...joints.elbow).sub(wrist).normalize();
+      // The width is read as calipers read it, palm down: from the thumb's side to the little finger's.
+      const thumb = new Vector3(...frame.towardThumb), back = new Vector3(...frame.backOfHand);
+      for (const reading of drawableReadings(reference.readings)) {
+        const at = wrist.clone().addScaledVector(toward, reading.distanceMm);
+        const cut = cutPoints(surface, at.toArray(), toward.toArray(), [`forearm.${side === 'left' ? 'L' : 'R'}`]), taut = hullAround(cut, thumb.toArray(), back.toArray());
+        const girth = taut.reduce((sum, p, k) => sum + new Vector3(...p).distanceTo(new Vector3(...taut[(k + 1) % taut.length]!)), 0);
+        const across = cut.map(p => new Vector3(...p).dot(thumb)), width = Math.max(...across) - Math.min(...across);
+        expect(Math.abs(girth / reading.circumferenceMm - 1), `${reading.distanceMm} mm from the wrist: ${girth.toFixed(1)} mm round against ${reading.circumferenceMm.toFixed(1)}`).toBeLessThan(SECTION_SHARE);
+        expect(Math.abs(width / reading.widthMm - 1), `${reading.distanceMm} mm from the wrist: ${width.toFixed(1)} mm wide against ${reading.widthMm.toFixed(1)}`).toBeLessThan(SECTION_SHARE);
+      }
     });
   }
 

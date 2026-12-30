@@ -9,11 +9,11 @@ import {
   forearmFrame, forearmTurn, outwardOf, poseAtJoints, RELAXED_ARM, shoulderTurn, STANDING, turnVec, ZERO_ARM,
   type ArmPose, type BodySide, type PosedBody, type Turn, type Vec,
 } from '../../body/lifelike/joints';
-import { measuredSkeleton, proportionalArm, type PersonSize } from '../../body/lifelike/measured';
+import { measuredSkeleton, proportionalArm, type ForearmSection, type PersonSize } from '../../body/lifelike/measured';
 import { HEIGHT_OF, LENGTH_OF } from '../../body/proportions';
 import type { WornMesh } from '../../body/wornShapes';
 import type { AssemblyDocument, MeasuredReference, PersonBrief, Proposal } from '../../precision/documents';
-import { AXIS_HEIGHT_MM, drawableReadings } from '../armShape';
+import { armShape, AXIS_HEIGHT_MM, drawableReadings, ovalAround } from '../armShape';
 import { CUFF_RECIPE, placedCuff } from '../cuff';
 import { poseAt } from '../hand/device';
 import { handModel, handSizesOf, poseHand } from '../hand/handShape';
@@ -38,18 +38,37 @@ const unit = (a: Vec): Vec => { const n = Math.hypot(...a); return [a[0] / n, a[
 const clamp = (x: number) => Math.max(-1, Math.min(1, x));
 const transposed = (t: Turn): Turn => [[t[0][0], t[1][0], t[2][0]], [t[0][1], t[1][1], t[2][1]], [t[0][2], t[1][2], t[2][2]]];
 
-/** The body's size: the person's standing height, and the arm the layout is drawn to, as big round as the forearm's
- * biggest reading and the upper arm the upper-arm cuff's ratio bigger; with no arm measured, the standard proportions'. */
+/** Between the places the measured forearm's section is handed to the body, mm: the measured arm is drawn as a smooth curve
+ * through its readings, and read straight between places this close it is within a fraction of a millimetre of it. */
+const SECTION_STEP_MM = 5;
+
+/** How big round and how wide the measured forearm the view draws is, at each reading and every SECTION_STEP_MM between,
+ * from the wrist up; none with no reading drawn. */
+export function measuredSections(reference: MeasuredReference): ForearmSection[] {
+  const shape = armShape(reference.readings);
+  if (!shape) return [];
+  const at = new Set(shape.readings.map(item => item.distanceMm));
+  for (let mm = Math.ceil(shape.fromMm / SECTION_STEP_MM) * SECTION_STEP_MM; mm < shape.toMm; mm += SECTION_STEP_MM) at.add(mm);
+  return [...at].sort((a, b) => a - b).map(atMm => {
+    const oval = shape.sectionAt(atMm)!;
+    return { atMm, girthMm: ovalAround(oval), widthMm: 2 * oval.halfWidth };
+  });
+}
+
+/** The body's size: the person's standing height, and the arm the layout is drawn to, its forearm as big round and as
+ * wide as the measured forearm the view draws at each place along it from the first reading to the last and the upper arm
+ * the upper-arm cuff's ratio bigger than the biggest reading; with no arm measured, the standard proportions'. */
 export function wearerSize(reference: MeasuredReference | null, person: Pick<PersonBrief, 'heightMm'>): PersonSize {
   const H = person.heightMm;
   if (!reference) return { heightMm: H, arm: proportionalArm(H) };
   const sizes = sizesOf(reference, person), readings = drawableReadings(reference.readings), hand = handSizesOf(reference);
-  const widest = readings.length ? Math.max(...readings.map(item => item.circumferenceMm)) : undefined;
+  const widest = readings.length ? Math.max(...readings.map(item => item.circumferenceMm)) : undefined, sections = measuredSections(reference);
   return {
     heightMm: H,
     arm: {
       upperArmMm: sizes.upperMm, forearmMm: sizes.foreMm, handMm: hand?.lengthMm ?? LENGTH_OF.hand * H,
       forearmGirthMm: widest, upperArmGirthMm: widest === undefined ? undefined : widest * UPPER_ARM_RATIO, handBreadthMm: hand?.breadthMm,
+      ...(sections.length ? { forearmSections: sections } : {}),
     },
   };
 }

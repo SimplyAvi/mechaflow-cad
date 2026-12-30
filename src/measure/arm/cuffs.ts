@@ -12,8 +12,10 @@ import { CUFF_MATERIALS, CUFF_MIN_LENGTH_MM, cuffLayout, startingSettings, type 
 /** How much bigger round, and across, the upper arm is than the forearm's largest section: an average adult's relaxed upper arm
  * (about 30 cm round) against the widest part of the forearm (about 27 cm). */
 export const UPPER_ARM_RATIO = 1.1;
-/** Where along the upper arm, as shares of its length from the elbow, the stand-in readings are: from 30% to 85% of it, which keeps the cuff's end off the forearm at the elbow. */
-const UPPER_READINGS_AT = [0.3, 0.45, 0.6, 0.75, 0.85] as const;
+/** Where along the upper arm, as shares of its length from the elbow, the stand-in readings are: from 32% to 85% of it, which
+ * keeps the cuff's end off the forearm at the elbow. From 30%, bending fully, arm 24's forearm, as big round and as wide as
+ * it was measured, reached 1.8 mm into the shell's end. */
+const UPPER_READINGS_AT = [0.32, 0.45, 0.6, 0.75, 0.85] as const;
 
 /** The upper arm as the cuff tool reads an arm: five readings of one section, the forearm's largest scaled up, along the middle of
  * the upper arm from the elbow. */
