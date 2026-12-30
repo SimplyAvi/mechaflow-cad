@@ -8,6 +8,7 @@ import { mountOf } from '../../layout/mounts';
 import { editDocument } from '../../precision/documentFile';
 import type { AssemblyDocument, AssemblyInstance, BodySide, LayoutCable, MeasuredReference, StandIn } from '../../precision/documents';
 import type { MachineIds } from './machine';
+import { pointIds } from './progress';
 
 /** Where an arm's reference and record are held: the first arm measured in the main one, the other arm in the other. */
 export type Slot = 'main' | 'other';
@@ -44,12 +45,10 @@ export function withReferenceFor(assembly: AssemblyDocument, side: Side, referen
 /** What a drawn machine owns of the layout: its points, the stand-ins and cables on them, and what is mounted on them. */
 interface Owned { standIns: StandIn[]; cables: LayoutCable[]; points: string[]; instances: AssemblyInstance[]; mates: AssemblyDocument['mates'] }
 
-const pointsOf = (ids: MachineIds): string[] => [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.shoulderDrum, ids.elbowDrum, ids.guide, ids.hinge];
-
 function ownedBy(assembly: AssemblyDocument, slot: Slot): Owned | null {
   const ids = (assembly.metadata[nameIn('armStandard', slot)] as { made?: { ids?: MachineIds } } | undefined)?.made?.ids;
   if (!ids || !assembly.layout) return null;
-  const points = new Set(pointsOf(ids));
+  const points = new Set(pointIds(ids));
   const standIns = assembly.layout.standIns.filter(item => item.shape.kind === 'link' ? points.has(item.shape.from) || points.has(item.shape.to) : points.has(item.shape.atId));
   const owned = new Set(standIns.map(item => item.id));
   const instances = assembly.instances.filter(instance => { const mount = mountOf(instance); return mount !== null && (mount.pointId !== undefined ? points.has(mount.pointId) : owned.has(mount.standInId)); });

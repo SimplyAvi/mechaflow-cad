@@ -78,7 +78,7 @@ const machineKey = (inputs: Pick<ArmInputs, 'reference' | 'person' | 'safetyFact
 }));
 
 /** The points of a drawn machine that the standard reads back; a drawing missing any is no longer the machine it drew. */
-const pointIds = (ids: MachineIds): string[] => [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.shoulderDrum, ids.elbowDrum, ids.guide, ids.hinge,
+export const pointIds = (ids: MachineIds): string[] => [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.shoulderDrum, ids.elbowDrum, ids.guide, ids.hinge,
   ...[ids.sheathStop, ids.sectorEnd, ids.elbowEnd].filter((id): id is string => Boolean(id))];
 /** Whether the machine the standard drew has lost a point of its layout since. */
 const lostPoint = (assembly: AssemblyDocument): boolean => { const made = savedOf(assembly).made; return Boolean(made) && !pointIds(made!.ids).every(id => hasPoint(assembly, id)); };
