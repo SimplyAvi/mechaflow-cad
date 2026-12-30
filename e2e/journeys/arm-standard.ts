@@ -144,8 +144,19 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
   await step(6).click();
   await expect(title).toHaveText('Motor check and cable sides');
   await expect(checks('Checks of motor check and cable sides')).toContainText('Cable sides');
+  // What a day of wearing it asks of the motors and their battery, beside the step's checks, each saying why it matters;
+  // every sample arm carries the same 129.6 Wh pack.
+  const day = checks('Day to day checks');
+  await expect(day.getByRole('listitem')).toHaveCount(3);
+  await expect(day.getByRole('listitem').filter({ hasText: 'Flies without asking the airline' })).toContainText(/^FailFlies without asking the airlineThe pack holds 129\.6 Wh, over the 100 Wh .*Why it matters: /);
+  await expect(checks('Limits stated')).toContainText(/^LimitKeeps splashed water out.*IPX4/);
+  if (!rerun) {
+    await panel.getByRole('heading', { name: 'Day to day', level: 4 }).evaluate(heading => heading.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: context.outputPath(`arm-standard-${arm.name}-day-to-day.png`) });
+  }
   await step(7).click();
   await expect(checks('Checks of mass and the lightest walls')).toContainText('against 5 kg');
+  await expect(checks('Day to day checks')).toContainText(/^PassWeight on the shoulders and hipsThe harness carries \d+(\.\d+)? kg, .* N on the shoulders/);
 
   await step(9).click();
   await expect(title).toHaveText('Pass or fail, design code and parts');
@@ -220,6 +231,8 @@ const armStandard = (arm: Arm): Step => ({
     const sheet = files.get(`arm-assist-${first.code}/design-sheet.md`)?.toString() ?? '';
     expect(sheet).toMatch(new RegExp(`^# Arm assist ${first.code}\\n`));
     expect(sheet).toContain('every check passes, so the design is to the standard.');
+    expect(sheet).toContain('## Beside the result: day to day');
+    expect(sheet).toMatch(/\n\| Flies without asking the airline \| 6 \| Fail \| The pack holds 129\.6 Wh/);
     const prints = [...files.keys()].filter(name => name.endsWith('.stl'));
     expect(prints).toHaveLength(PRINTS[arm.end]);
     for (const name of prints) expect(files.get(name)!.subarray(0, 80).toString()).toContain('not a medical device');
@@ -364,6 +377,7 @@ const ACTIVITIES = [
   { id: 'shelf', label: 'Reach up', around: '', furthest: 0.5 },
   { id: 'behind', label: 'Behind the back', around: '', furthest: 0.5 },
   { id: 'chair', label: 'Sit back', around: 'chair armrests', furthest: 0 },
+  { id: 'car', label: 'Car seat', around: 'car-seat', furthest: 0 },
   { id: 'doorway', label: 'Doorway', around: 'doorway', furthest: 0.5 },
   { id: 'bed', label: 'Lie in bed', around: 'bed', furthest: 0 },
   { id: 'coat', label: 'Put on a coat', around: '', furthest: 0.5 },
@@ -373,13 +387,18 @@ const ACTIVITIES = [
 /** The step's checks, in the order the panel lists them. */
 const EVERYDAY_CHECKS = [
   'Presses only where it is worn', 'Cables clear of the inside of the elbow', 'Cables clear of the armpit', 'Cables clear of the neck', 'Cables clear of the face',
-  'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Clear of the chair', 'Clear of the armrests', 'Clear of the table',
-  'Clear of the door frame', 'Narrower than an accessible doorway', 'Clear of the bed', 'Fits under a coat sleeve',
+  'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Warm motors off the skin', 'Clear of the chair', 'Clear of the armrests',
+  'Clear of a car seat', 'No higher than the head', 'Clear of the table', 'Clear of the door frame', 'Narrower than an accessible doorway', 'Clear of the bed',
+  'Fits under a coat sleeve', 'Put on and taken off with one hand', 'Shoulder straps press lightly', 'Off for CPR within 10 s',
 ];
-/** The checks the design passes on every simulated arm; the coat sleeve's still fails (docs/arm-assist-standard.md). */
-const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => label !== 'Fits under a coat sleeve');
+/** The checks the design passes on every simulated arm; the others still fail on some or all of them (docs/arm-assist-standard.md). */
+const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => ![
+  'Fits under a coat sleeve', 'Clear of a car seat', 'No higher than the head', 'Put on and taken off with one hand', 'Off for CPR within 10 s',
+].includes(label));
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
+/** A check's figure: a depth or a gap in millimetres, or for taking it off, a time in seconds. */
+const FIGURE: Readonly<Record<string, RegExp>> = { 'Off for CPR within 10 s': /\d s\b/ };
 /** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
 const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
 
@@ -407,7 +426,7 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   await expect(panel).toContainText('The arm assist worn through everyday activities, from eating to lying in bed');
   // The step's own status, not the design code above the steps, which is a status too.
   const status = panel.getByRole('region', { name: 'Out of the wearer’s way' }).getByRole('status');
-  await expect(status).toHaveText(/^(\d+ of 14 checks of this step fail\. They are not yet part of the result in step 9\.|All 14 checks of this step pass\.)$/, { timeout: 60_000 });
+  await expect(status).toHaveText(/^(\d+ of 20 checks of this step fail\. They are not yet part of the result in step 9\.|All 20 checks of this step pass\.)$/, { timeout: 90_000 });
   const rows = panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem');
   const read = await rows.evaluateAll(items => items.map(item => ({
     verdict: item.querySelector('.measure-hand-verdict')?.textContent ?? '', label: item.querySelector('strong')?.textContent ?? '',
@@ -419,15 +438,15 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   for (const row of read) {
     expect(row.verdict, row.label).toMatch(/^(Pass|Fail)$/);
     // The figure, the activity it is read in, and the limit it is held to.
-    expect(row.text, row.label).toMatch(/\d mm/);
+    expect(row.text, row.label).toMatch(FIGURE[row.label] ?? /\d mm/);
     expect(row.text, row.label).toMatch(/ Limit: .+\.$/);
     expect(row.basis, row.label).toMatch(CITED);
     expect(`${row.text}${row.basis}${row.fix ?? ''}`, row.label).not.toMatch(/palm hook/i);
-    if (row.verdict === 'Fail') expect(row.fix, row.label).toMatch(/^To pass: .*\d mm/);
+    if (row.verdict === 'Fail') expect(row.fix, row.label).toMatch(/^To pass: .*\d (mm|s)\b/);
     else expect(row.fix, row.label).toBeNull();
   }
   const fails = read.filter(row => row.verdict === 'Fail').map(row => row.label);
-  await expect(status).toHaveText(fails.length ? `${fails.length} of 14 checks of this step fail. They are not yet part of the result in step 9.` : 'All 14 checks of this step pass.');
+  await expect(status).toHaveText(fails.length ? `${fails.length} of 20 checks of this step fail. They are not yet part of the result in step 9.` : 'All 20 checks of this step pass.');
   await expect(step(8)).toHaveAccessibleName(`Step 8: Out of the wearer’s way, ${fails.length ? 'fails' : 'passes'}`);
   await expect(panel.getByText('Left where it is and not judged: palm hook.')).toBeVisible();
   const stopped = await panel.getByRole('group', { name: 'Reaches stopped short' }).getByRole('listitem').evaluateAll(items => items.map(item => {
@@ -448,12 +467,26 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   await expect(first.locator('details p')).toBeVisible();
   writeFileSync(context.outputPath(`arm-everyday-${name}-checks.json`), JSON.stringify({ checks: read, stops }, null, 2));
   await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-checks.png`) });
+  // What a day of wearing it asks of this step, beside its checks: the elbow's pinch with why it matters, and the noise at
+  // the ear stated as a limit, worked out on the worn body.
+  const day = panel.getByRole('list', { name: 'Day to day checks' }).getByRole('listitem');
+  await expect(day).toHaveCount(1);
+  await expect(day).toContainText(/^(Pass|Fail)No finger caught at the elbow hinge.*\d mm.*Why it matters: /);
+  const stated = panel.getByRole('list', { name: 'Limits stated' }).getByRole('listitem');
+  await expect(stated).toHaveText(/^LimitQuiet at the earStanding, the .+ \d+ mm .*at most \d+(\.\d)? dBA measured 1 m away\./);
+  await panel.getByRole('heading', { name: 'Day to day', level: 4 }).evaluate(heading => heading.scrollIntoView({ block: 'start' }));
+  await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-day-to-day.png`) });
 
   await step(9).click();
   await expect(title).toHaveText('Pass or fail, design code and parts');
   await expect(panel.getByRole('region', { name: 'Pass or fail, design code and parts' }).getByRole('status')).toHaveText(result);
-  await expect(panel).toContainText(`Out of the wearer’s way, step 8: read beside the result, not yet part of it. ${fails.length} of 14 fail.`);
-  await expect(panel.getByRole('list', { name: 'Out of the wearer’s way', exact: true }).getByRole('listitem')).toHaveCount(14);
+  await expect(panel).toContainText(`Out of the wearer’s way, step 8: read beside the result, not yet part of it. ${fails.length} of 20 fail.`);
+  await expect(panel.getByRole('list', { name: 'Out of the wearer’s way', exact: true }).getByRole('listitem')).toHaveCount(20);
+  // Every step's day-to-day checks together, and the limits stated: the design's own, and the worn body's at the ear.
+  await expect(panel.getByRole('list', { name: 'Day to day checks' }).getByRole('listitem')).toHaveCount(6);
+  await expect(panel.getByRole('list', { name: 'Limits stated' }).getByRole('listitem')).toHaveText([/^LimitKeeps splashed water out/, /^LimitQuiet at the ear/]);
+  await panel.getByRole('list', { name: 'Day to day checks' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-summary.png`) });
   await step(8).click();
   return { fails, stops };
 }
@@ -583,12 +616,12 @@ export const armEverydayJourney: Journey = {
   title: 'The arm assist worn through everyday activities: the standard\'s out-of-the-way checks read on three simulated arms and a right arm, and each activity played on the person wearing it',
   steps: [{
     id: 'arm-everyday.median',
-    title: 'The median simulated arm (sample arm 12): its out-of-the-way checks read Pass or Fail with their figures and sources, beside a result they leave as it was, then each of the fifteen activities played on the person wearing the arm assist, with what is round them and the part nearest the skin marked',
+    title: 'The median simulated arm (sample arm 12): its out-of-the-way checks read Pass or Fail with their figures and sources, beside a result they leave as it was, then each of the sixteen activities played on the person wearing the arm assist, with what is round them and the part nearest the skin marked',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'no-preference' });
       const { fails, stops } = await readEveryday(context, 'Left', '12', 'median', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
       context.memory['arm-everyday-fails-median'] = fails.join('; ');
-      await playEveryday(context, 'median', true, ACTIVITIES, ['mouth', 'behind', 'wash', 'bend', 'chair', 'doorway', 'bed', 'lift'], stops);
+      await playEveryday(context, 'median', true, ACTIVITIES, ['mouth', 'behind', 'wash', 'bend', 'chair', 'car', 'doorway', 'bed', 'lift'], stops);
       await expectStanding(context, 'left');
       await expectWorn(context, 'left');
     },

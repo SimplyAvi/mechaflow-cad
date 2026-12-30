@@ -94,8 +94,8 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
   'hips-standard': 16,
   // Four simulated arms' out-of-the-way checks worked out in the browser, and the activities played on the person wearing
-  // the arm assist, fifteen of them in real time in the first step, each reach stopped where the hand meets the body:
-  // 48.6 s, 16.6 s and 9.7 s on a laptop, 25 s a step. Times 1.8, that is 45 s.
+  // the arm assist, sixteen of them in real time in the first step, each reach stopped where the hand meets the body:
+  // 48.6 s, 16.6 s and 9.7 s on a laptop before the car seat was added, 25 s a step. Times 1.8, that is 45 s.
   'arm-everyday': 45,
   // The small and the large right arms' out-of-the-way checks worked out in the browser, each with the doorway and the
   // bed shown: 17.2 s on a laptop. Times 1.8, that is 31 s.
