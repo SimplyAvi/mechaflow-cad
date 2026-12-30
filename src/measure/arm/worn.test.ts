@@ -13,9 +13,10 @@
  * upper bar as the arm turns, and the elbow cable runs in a sheath from the back frame along the upper bar to a stop
  * before the elbow. From the ask to draw the forearm cuff's straps as two straps: each is a band of its own, a strap
  * wide, with no webbing on the skin between them. From the ask to guard the elbow against pinching: the elbow guard's two
- * plates fill the angle between the bars, out to where they close on a finger, at every bend, and nothing that moves with
- * the arm comes between them. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and 06
- * (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing height of 1750 mm. */
+ * plates fill the angle between the bars, out to where they close on a finger, at bends from 10° to 150°, and nothing
+ * that moves with the arm but the hinge comes between them. The designs are the standard's for the simulated sample arms
+ * 01, 12 and 24 (left) and 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default
+ * standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -517,7 +518,7 @@ describe('the elbow guard over the hinge', () => {
   };
 
   for (const { id, side } of SIX) {
-    it(`fills the angle between ${id}'s bars from the hinge to where they close on a finger, at every bend, and nothing comes between its plates`, () => {
+    it(`fills the angle between ${id}'s bars from 10 mm out from the hinge to where they close on a finger, bent 10° to 150°, and nothing but the hinge comes between its plates`, () => {
       const { parts, wearer } = wornFor(id, side);
       const prep = prepareEveryday({ skin, wearer, parts, linerMm: LINER_MM, carriedKg: 0 }), bend = prep.activities.find(activity => activity.id === 'bend')!;
       for (const deg of BENDS) {
