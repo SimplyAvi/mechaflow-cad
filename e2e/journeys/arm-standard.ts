@@ -377,7 +377,7 @@ const EVERYDAY_CHECKS = [
 /** The checks the design passes on every simulated arm; the other two still fail (docs/arm-assist-standard.md). */
 const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => !['The device’s joints follow the arm’s', 'Fits under a coat sleeve'].includes(label));
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
-const STOP_WORDS = /^The (hand|hand assist) meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
+const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
 /** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
 const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
 
@@ -387,7 +387,7 @@ const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
  * activity at an angle, with where its limit comes from and, failing, what would make it pass; the palm hook listed as
  * left where it is and judged by none of them. The step's verdict is its own: the result in the last step is `result`,
  * as it was before this step was added, with the step's checks read beside it. The reaches the person stops short, where
- * the hand or the hand assist meets the body, are listed in words. Answers the labels of the checks that fail, and the
+ * the hand or what is worn on the forearm or the hand meets the body, are listed in words. Answers the labels of the checks that fail, and the
  * words of each reach stopped short by its activity's label.
  */
 async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string): Promise<{ fails: string[]; stops: Record<string, string> }> {

@@ -1,7 +1,7 @@
 /* The out-of-the-way checks of the arm assist standard's everyday step, worked out in the app once the body's skin has
  * loaded: each activity in turn, giving the page back between them, so the panel can say how far it has got. They take
- * about a second and a half for a design, most of it finding where the reaches stop short, too long to hold the page up
- * in one go. Nothing is saved. See everyday.ts and docs/arm-assist-standard.md, "Out of the wearer's way". */
+ * about two seconds for a design, most of it finding where the reaches stop short, too long to hold the page up in one
+ * go. Nothing is saved. See everyday.ts and docs/arm-assist-standard.md, "Out of the wearer's way". */
 import { useEffect, useState } from 'react';
 import { bodySurface } from '../../body/bodySurface';
 import { loadBodySkin } from '../../body/lifelike/body';
@@ -64,8 +64,8 @@ export function useEveryday(input: EverydayInput | null): EverydayState | null {
       };
       timer = setTimeout(next, 0);
     }, error => {
-      console.error('The body did not load', error);
-      set({ status: 'problem', problem: 'The lifelike body could not be loaded, so the everyday activities are not worked out. Reload the page to try again.' });
+      console.error('The body or the hand did not load', error);
+      set({ status: 'problem', problem: 'The lifelike body or hand could not be loaded, so the everyday activities are not worked out. Reload the page to try again.' });
     });
     return () => { stopped = true; if (timer !== null) clearTimeout(timer); };
   }, [input]);

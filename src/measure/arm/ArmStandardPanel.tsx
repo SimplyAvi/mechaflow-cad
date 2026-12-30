@@ -211,7 +211,7 @@ function Everyday({ everyday, activitiesOpen, onActivities }: WorkProps) {
       ? 'The activities play in the view: pick one to see the person wearing the arm assist go through it, the part nearest the skin marked.'
       : 'Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs. Play them to see where a check fails.'}</p>
     {ready && stops.length > 0 && <div className="standard-stops" role="group" aria-label="Reaches stopped short">
-      <p className="measure-note">The person stops these reaches where the hand, or what it wears, first meets the body, short of the angles the studies give:</p>
+      <p className="measure-note">The person stops these reaches where the hand, or what is worn on the forearm or the hand, first meets the body, short of the angles the studies give:</p>
       <ul>{stops.map(reading => <li key={reading.activity.id}><strong>{reading.activity.label}.</strong> {stopWords(reading.stop!)}</li>)}</ul>
     </div>}
     {ready && everyday.leftAsIs.length > 0 && <p className="measure-note" data-left-as-is="true">Left where it is and not judged: {everyday.leftAsIs.join(', ').toLowerCase()}.</p>}

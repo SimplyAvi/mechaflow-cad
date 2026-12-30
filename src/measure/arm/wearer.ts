@@ -135,8 +135,8 @@ export function drawnHand(wearer: Wearer, reference: MeasuredReference, assets: 
   const model = handModel(sizes, reference), fitted = fitBody(assets, model, forearmSections(model, reference, wearer.forearmToMm));
   const at = new Float32Array(fitted.vertexCount * 3), point = new Vector3(), out: Vec[] = [];
   poseSkin(fitted, groupFrames(poseHand(model, poseAt(model, 0, 0))), at);
-  // The arm's coordinates run from the wrist crease toward the elbow: the hand is on the other side of it, and the lifelike
-  // forearm on this side lies on the body's own.
+  // The arm's coordinates run from the wrist crease toward the elbow: the hand is on the other side of it. The lifelike
+  // forearm on this side is left out, as a reach stops where the hand meets the body, not the forearm.
   for (let i = 0; i < fitted.vertexCount; i++) {
     if (at[i * 3]! > 0) continue;
     point.set(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!).applyMatrix4(wearer.armFrame);
