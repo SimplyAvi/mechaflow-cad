@@ -149,6 +149,14 @@ describe('a part pressing into the body', () => {
     expect(findings([plate]).filter(item => item.check === 'presses')[0]).toMatchObject({ partId: 'battery', against: 'the head', fails: true, mm: expect.closeTo(2, 0) });
   });
 
+  // A bug fixed: a tight cable was read along its middle line only, so a cable 4 mm across lying with its middle line just
+  // outside the skin passed, though it was in it.
+  it('reads a cable out to its radius', () => {
+    const cableAt = (mm: number) => { const p = along(vertex(back), normal(back), mm); return pointPart('elbow-cable', 'Elbow cable', p, { path: [p, p] }); };
+    expect(findings([cableAt(0.5)]).filter(item => item.check === 'presses')[0]).toMatchObject({ partId: 'elbow-cable', against: 'the chest', fails: true, mm: expect.closeTo(1.5, 0) });
+    expect(findings([cableAt(3)]).filter(item => item.check === 'presses')).toEqual([]);
+  });
+
   // The hand assist's thumb strap is webbing on the skin: it goes with the skin, so it is not judged for pressing.
   it('leaves webbing on a hard part unjudged', () => {
     const strap = { ...pointPart('battery', 'Battery', along(vertex(back), normal(back), -15)).shapes[0]!, webbing: true as const };

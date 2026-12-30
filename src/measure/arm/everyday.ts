@@ -395,27 +395,31 @@ function skinOver(surface: BodySurface, point: Vec): ReturnType<typeof skinNeare
   return near;
 }
 
-/** The points of a part the presses check reads in a pose, three numbers each: a cable along its whole line, run again
- * between its fittings, and any other part's surface (surfaceOf) carried with what it is strapped to. */
+/** The points of a part the presses check reads in a pose, three numbers each: a cable's middle line, run again between
+ * its fittings, every SURFACE_MM along it, and any other part's surface (surfaceOf) carried with what it is strapped to. */
 function surfaceIn(prep: Prepared, pose: EverydayPose, part: WornPart): Float64Array {
   if (CABLES.includes(part.id as typeof CABLES[number])) return Float64Array.from(filled(part.path ?? [], SURFACE_MM).flat());
   const surface = prep.surfaces.get(part.id)!;
   return carriedPoints(surface, pose.carry[carrierOf(part.id)], new Float64Array(surface.length));
 }
 
-/** Where each part presses into the skin past its padding, other than where it is worn: read all over each hard piece. */
+/** Where each part presses into the skin past its padding, other than where it is worn: read all over each hard piece,
+ * and a cable as far out from its middle line as its radius, so one lying across the skin presses by how far its middle
+ * line is nearer the skin than that. */
 function pressesIn(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
   const out: Finding[] = [];
   for (const part of judged(pose.parts)) {
     if (LIES_ON_SKIN(part)) continue;
     const rests = restsOn(part.id, prep.side), points = surfaceIn(prep, pose, part);
+    const radius = CABLES.includes(part.id as typeof CABLES[number]) ? CABLE_RADIUS_MM[part.id as typeof CABLES[number]] : 0;
     let worst = SLACK_MM, against = '';
     for (let i = 0; i < points.length; i += 3) {
       const point: Vec = [points[i]!, points[i + 1]!, points[i + 2]!];
-      if (!insideBody(surface, point)) continue;
-      const near = skinOver(surface, point);
-      if (near.group >= 0 && rests.has(near.group)) continue;
-      const depth = -near.distanceMm;
+      const inside = insideBody(surface, point);
+      if (!inside && !radius) continue;
+      const near = inside ? skinOver(surface, point) : skinNearest(surface, point, radius);
+      if ((!inside && near.group < 0) || (near.group >= 0 && rests.has(near.group))) continue;
+      const depth = radius - near.distanceMm;
       if (depth > worst) { worst = depth; against = groupWords(near.group, prep.side); }
     }
     if (against) out.push({ check: 'presses', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: part.id, partName: part.name, against, mm: worst, fails: true });
@@ -993,7 +997,7 @@ interface CheckSpec { label: string; basis: string; limit: string; fix: (worst: 
 const SPECS: Record<EverydayCheckId, CheckSpec> = {
   presses: {
     label: 'Presses only where it is worn',
-    basis: `No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read all over, at every corner and across its faces no more than ${SURFACE_MM} mm apart; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged. A reach that would carry the hand, or anything hard worn on the forearm or the hand, into the rest of the body stops where they first meet, as a person’s does; the activity says how far short of the study’s angles that is.`,
+    basis: `No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read all over, at every corner and across its faces no more than ${SURFACE_MM} mm apart, and a cable out to its radius all along its line; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged. A reach that would carry the hand, or anything hard worn on the forearm or the hand, into the rest of the body stops where they first meet, as a person’s does; the activity says how far short of the study’s angles that is.`,
     limit: 'its padding',
     fix: (worst) => `Move the ${worst.partName.toLowerCase()} ${round(worst.mm)} mm clear of ${worst.against}, or shape it round ${worst.against} with padding there.`,
   },
