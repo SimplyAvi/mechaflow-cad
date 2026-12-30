@@ -38,9 +38,13 @@ const ARMS = [{ id: 'arm-01', side: 'left' }, { id: 'arm-12', side: 'left' }, { 
 const SHOULDER_Z = 1431, HALF_SHOULDERS = 176;
 /** What the standard makes both cuffs with: a 3 mm liner under a 2.4 mm wall, the two ends flared 2 mm. */
 const LINER_MM = 3, WALL_MM = 2.4, FLARE_MM = 2;
-/** The cuffs' places: the forearm's from 15 to 195 mm from the wrist crease, the readings every sample arm has; the upper
- * arm's from 30% to 85% of a 326 mm upper arm, 98 to 277 mm from the elbow. */
-const FOREARM_CUFF = [15, 195] as const, UPPER_CUFF = [98, 277] as const;
+/** The cuffs' places: the forearm's from 15 to 195 mm from the wrist crease, the readings every sample arm has, except on
+ * arm 01, whose 209.8 mm forearm leaves the cuff's end 40 mm short of the elbow at 169 mm; the upper arm's from 30% to 85%
+ * of a 326 mm upper arm, 98 to 277 mm from the elbow. */
+const FOREARM_CUFF: Record<string, readonly [number, number]> = { 'arm-01': [15, 169], 'arm-12': [15, 195], 'arm-24': [15, 195], 'arm-06': [15, 195] };
+const UPPER_CUFF = [98, 277] as const;
+/** The forearm ring's races, a quarter and three quarters along the forearm cuff, mm from the wrist crease. */
+const RACES: Record<string, readonly [number, number]> = { 'arm-01': [53.5, 130.5], 'arm-12': [60, 150], 'arm-24': [60, 150], 'arm-06': [60, 150] };
 /** The layout's pulleys and drums, mm across, as the standard's study has them. */
 const DIAMETERS = { 'shoulder-pulley': 120, 'elbow-pulley': 100, 'guide-pulley': 40, 'elbow-drum': 50, 'shoulder-drum': 50 } as const;
 /** Webbing pulled snug presses this far into the skin; a hard part not at all. */
@@ -425,8 +429,8 @@ describe('the worn picture against the layout the figures are worked from', () =
     it(`draws ${id}'s cuffs at the standard's places along the arm, as long, with its wall`, () => {
       const { part, wearer } = wornFor(id, side);
       const fore = facesOf(part('forearm-cuff')), toArm = wearer.armFrame!.clone().invert(), along = fore.inner.map(corner => new Vector3(...corner).applyMatrix4(toArm).x);
-      expect(Math.min(...along)).toBeCloseTo(FOREARM_CUFF[0], 3);
-      expect(Math.max(...along)).toBeCloseTo(FOREARM_CUFF[1], 3);
+      expect(Math.min(...along)).toBeCloseTo(FOREARM_CUFF[id]![0], 3);
+      expect(Math.max(...along)).toBeCloseTo(FOREARM_CUFF[id]![1], 3);
       fore.inner.forEach((corner, i) => expect(Math.hypot(corner[0] - fore.outer[i]![0], corner[1] - fore.outer[i]![1], corner[2] - fore.outer[i]![2])).toBeCloseTo(WALL_MM, 2));
       const joints = armJoints(wearer.posed, side), length = Math.hypot(joints.shoulder[0] - joints.elbow[0], joints.shoulder[1] - joints.elbow[1], joints.shoulder[2] - joints.elbow[2]);
       const axis: Vec = [(joints.shoulder[0] - joints.elbow[0]) / length, (joints.shoulder[1] - joints.elbow[1]) / length, (joints.shoulder[2] - joints.elbow[2]) / length];
@@ -438,10 +442,9 @@ describe('the worn picture against the layout the figures are worked from', () =
 
     it(`holds ${id}'s forearm bar on the forearm cuff through ring bearing races on its outer side, at a quarter and three quarters of it`, () => {
       const { part, wearer } = wornFor(id, side), ring = part('forearm-ring'), toArm = wearer.armFrame!.clone().invert();
-      // The races turn about the cuff's own middle line: 60 and 150 mm from the wrist crease, a quarter and three quarters
-      // of the cuff's 15 to 195 mm.
+      // The races turn about the cuff's own middle line.
       const axis = ring.path!.map(point => new Vector3(...point).applyMatrix4(toArm));
-      expect(axis.map(point => point.x)).toEqual([expect.closeTo(60, 3), expect.closeTo(150, 3)]);
+      expect(axis.map(point => point.x)).toEqual(RACES[id]!.map(mm => expect.closeTo(mm, 3)));
       for (const point of axis) { expect(point.y).toBeCloseTo(0, 3); expect(point.z).toBeCloseTo(AXIS_HEIGHT_MM, 3); }
       // Nothing of it is on the inner side of that line, toward the body.
       for (const corner of partCorners(ring)) expect((corner[1] - ring.path![0]![1]) * outOf(side)).toBeGreaterThan(0);

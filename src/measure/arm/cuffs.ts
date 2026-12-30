@@ -1,12 +1,13 @@
 /* The two cuffs of the arm assist standard. The forearm's is the forearm cuff tool's, made to the measured forearm. The upper arm
  * is not measured: its cuff is the same tool run on a stand-in reading that is the forearm's largest section scaled up by an
  * average adult's ratio, which the wearer's clinician replaces by measuring. See docs/arm-assist-standard.md. */
-import { ovalPoint } from '../armShape';
+import { armShape, ovalPoint } from '../armShape';
+import { personArm } from '../../library/lifting';
 import { materialById } from '../../layout/hollow';
 import { newReference } from '../reference';
 import type { BodyReading, MeasuredReference } from '../../precision/documents';
 import { drawableReadings } from '../armShape';
-import { CUFF_MATERIALS, cuffLayout, startingSettings, type CuffLayout, type CuffSettings } from '../cuff';
+import { CUFF_MATERIALS, CUFF_MIN_LENGTH_MM, cuffLayout, startingSettings, type CuffLayout, type CuffSettings } from '../cuff';
 
 /** How much bigger round, and across, the upper arm is than the forearm's largest section: an average adult's relaxed upper arm
  * (about 30 cm round) against the widest part of the forearm (about 27 cm). */
@@ -45,6 +46,28 @@ export const sideShelled = (settings: CuffSettings, span = SIDE_SHELL_DEG, turnD
  * toward the outer side, which for a left arm is toward the first side of the opening, and for a right arm the other. */
 export const forearmShelled = (settings: CuffSettings, side: 'left' | 'right'): CuffSettings =>
   sideShelled({ ...settings, openOn: 'palm' }, FOREARM_SHELL_DEG, side === 'left' ? FOREARM_TURN_DEG : -FOREARM_TURN_DEG);
+
+/** How far short of the elbow, along the forearm from the wrist crease, the forearm cuff ends at the least, mm. Nearer,
+ * the end of its shell over the top of the forearm, which with the palm down is the side the elbow folds toward, meets the
+ * upper arm as the elbow bends to 90°, as in sitting back with the forearms on a chair's armrests: on the simulated body,
+ * every corner read, 30 mm short of the elbow it reaches 2.5 mm into arm 01's upper arm and 35 mm short 4.7 mm into arm
+ * 03's, and 40 mm short it is clear on every arm. The distance is read off the simulated body, not a clinical source; a
+ * clinician fitting the cuff sets it. */
+export const ELBOW_CLEAR_MM = 40;
+
+/** The forearm cuff ending at the forearm's last reading, or, where the forearm is too short for that, ELBOW_CLEAR_MM or a
+ * little more short of the elbow, at a whole millimetre, but never shorter than the cuff tool's least, CUFF_MIN_LENGTH_MM.
+ * The elbow is where the body draws it: at the forearm's own length, or, for a forearm measured without one, as from
+ * photos, at its share of `heightMm`. */
+export function clearOfElbow(settings: CuffSettings, reference: MeasuredReference, heightMm: number): CuffSettings {
+  const shape = armShape(reference.readings);
+  if (!shape) return settings;
+  const lengthMm = personArm(reference, heightMm / 1000).segments.find(segment => segment.name === 'forearm')!.lengthM * 1000;
+  // A share of height lands a hair off a whole millimetre (0.146 × 1,500 is 218.99999…), which floor would take a whole
+  // millimetre further.
+  const endMm = Math.floor(lengthMm - ELBOW_CLEAR_MM + 1e-6);
+  return endMm < shape.toMm ? { ...settings, toMm: Math.max(shape.fromMm + CUFF_MIN_LENGTH_MM, endMm) } : settings;
+}
 
 /** What the upper arm's cuff is made with: the tool's starting settings for it, with the shell on the outer side. */
 export const upperSettings = (reference: MeasuredReference): CuffSettings => sideShelled(startingSettings(reference), SIDE_SHELL_DEG);

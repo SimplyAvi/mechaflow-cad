@@ -10,6 +10,7 @@ import {
 } from '../../body/lifelike/joints';
 import { measuredSkeleton, proportionalArm, type PersonSize } from '../../body/lifelike/measured';
 import { HEIGHT_OF, LENGTH_OF } from '../../body/proportions';
+import type { WornMesh } from '../../body/wornShapes';
 import type { AssemblyDocument, MeasuredReference, PersonBrief, Proposal } from '../../precision/documents';
 import { AXIS_HEIGHT_MM, drawableReadings } from '../armShape';
 import { CUFF_RECIPE, placedCuff } from '../cuff';
@@ -143,4 +144,38 @@ export function drawnHand(wearer: Wearer, reference: MeasuredReference, assets: 
     out.push([point.x, point.y, point.z]);
   }
   return out;
+}
+
+/** The forearm the view draws on a wearer in place of the body's own. */
+export interface DrawnForearm {
+  /** The lifelike forearm's skin, from the wrist crease to the wearer's `forearmToMm`, in the world. */
+  skin: WornMesh;
+  /** How far past the elbow the body's own forearm is still drawn, mm, meeting it. */
+  bodyKeptMm: number;
+}
+
+/** The lifelike forearm the view draws on `wearer` in place of the body's own: fitted to the measured forearm's sections as
+ * the view's hand layer fits it, in the hand's rest pose, carried by the arm frame. Null where the body keeps its own forearm. */
+export function drawnForearm(wearer: Wearer, reference: MeasuredReference, assets: HandAssets): DrawnForearm | null {
+  const sizes = handSizesOf(reference);
+  if (!sizes || !wearer.armFrame || wearer.forearmToMm === null) return null;
+  const model = handModel(sizes, reference), fitted = fitBody(assets, model, forearmSections(model, reference, wearer.forearmToMm));
+  const at = new Float32Array(fitted.vertexCount * 3), point = new Vector3(), positions: number[] = [], indices: number[] = [];
+  poseSkin(fitted, groupFrames(poseHand(model, poseAt(model, 0, 0))), at);
+  // A triangle reaching across the wrist crease is the hand's as much as the forearm's: only those wholly toward the elbow
+  // are kept, so a cut near the crease meets no palm.
+  const kept = new Map<number, number>();
+  for (let t = 0; t < fitted.indices.length; t += 3) {
+    const ids = [fitted.indices[t]!, fitted.indices[t + 1]!, fitted.indices[t + 2]!];
+    if (!ids.every(i => at[i * 3]! > 0)) continue;
+    for (const i of ids) {
+      if (!kept.has(i)) {
+        kept.set(i, kept.size);
+        point.set(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!).applyMatrix4(wearer.armFrame);
+        positions.push(point.x, point.y, point.z);
+      }
+      indices.push(kept.get(i)!);
+    }
+  }
+  return { skin: { positions, indices }, bodyKeptMm: BODY_FOREARM_KEPT_MM };
 }
