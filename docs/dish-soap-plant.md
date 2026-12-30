@@ -1298,7 +1298,7 @@ The plant's machines fail as their data sheets say. `failures.ts` reads the 42 s
 - A jam, a misfeed, a web or film break, a cross-threaded cap and a miscounted case are stops an operator clears at the machine in two minutes.
 - Every other mode happens at random, at the mean time between failures of its kind. That includes a mode of a random kind whose sheet gives levels, such as an overfill, an overload or microbial growth in a holding tank: its levels are shown on its sheet and are not trended.
 
-**Where a sheet's machine is in the simulation.** A sheet for a piece of equipment gives its lines to that equipment. A tank's or a conveyor's sheet becomes a piece of equipment of its own on the station that draws from it. A sheet for a whole station gives each line to the piece of equipment whose name shares the most words with it. A sheet shared by several stations gives each line to the stations it names, and to all of them when it names none. A sheet for two instruments of one station, the viscometer and the pH probe, gives each line to the instrument it names. The pump sheet's lines that name a pump type apply to pumps of that type only.
+**Where a sheet's machine is in the simulation.** A sheet for a piece of equipment gives its lines to that equipment. A tank's or a conveyor's sheet becomes a piece of equipment of its own on the station that draws from it. A sheet for a whole station gives each line to the piece of equipment the line's `on` names, then the one whose tag it names (such as "E-722"), then the one whose name shares the most words with it; a station of one piece gives it every line. A failure mode or planned task may carry an `on`, the ids of the stations or equipment it is about. A sheet shared by several stations gives each line to the stations or equipment its `on` or its words name; a line that names none is unplaced and `checkDefinition` refuses it, so a fault never lands on a machine the sheet did not mean. A sheet for two instruments of one station, the viscometer and the pH probe, gives each line to the instrument it names. The pump sheet's lines that name a pump type apply to pumps of that type only.
 
 **What does not run.** The laboratory's three modes, the UPS battery's ageing, the controller's full historian disk and frozen screen, the clean-in-place sheet's line that points at the pump sheet, and the tank sheets' pump lines, which the pump sheet carries. The electrical supply and the control system are no station; their other modes reach the plant as four disturbances.
 
@@ -1331,7 +1331,7 @@ A disturbance breaks nothing: each station it reaches trips with an alarm, and a
 
 #### The shift's wear
 
-Where a machine is in its life when the shift starts is set by its name, so the plant is the same plant on every run and no two machines are equally worn. At a life's pace a twelve-hour shift barely moves a reading, so seven readings and two planned tasks are set close to a level, to show a shift what the plant is built to show:
+Where a machine is in its life when the shift starts is set by its name, so the plant is the same plant on every run and no two machines are equally worn. At a life's pace a twelve-hour shift barely moves a reading, so seven readings and five planned tasks are set close to a level, to show a shift what the plant is built to show:
 
 | Reading | Starts at | Moves by | What a shift sees |
 | --- | --- | --- | --- |
@@ -1347,6 +1347,9 @@ Where a machine is in its life when the shift starts is set by its name, so the 
 | --- | --- | --- |
 | LB-405 label heads, calibrate the sensors | 498 h | 500 h |
 | CP-404 capping heads, replace the chuck inserts | 1,470,000 cycles | 1,500,000 cycles |
+| FL-403 filling heads, change the nozzle seals | 1,960 h | 2,000 h |
+| PZ-413 vacuum gripper, change the gripper cups | 980 h | 1,000 h |
+| CD-406 printhead, core service | 12,996 h | 14,000 h |
 
 A part that a repair renews wears from then on at its life's pace, not at the pace of the worn one.
 

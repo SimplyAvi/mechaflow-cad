@@ -12,7 +12,7 @@ import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, t
 import { checkMeters } from './overview';
 import { checkParts } from './parts';
 import { seeded } from './random';
-import { placements } from './placement';
+import { hostsOf, placements } from './placement';
 import { checkAssurance } from './assurance-check';
 import { ROLES } from './roles';
 import { checkTasks, disturbance, noteCause, restock, scheduleDisturbances, startTasks, taskDef, taskDone, workOf } from './upkeep';
@@ -174,6 +174,8 @@ function checkMachines(def: PlantDefinition): string[] {
       }
     }
     const unplaced = new Set<string>();
+    const { hosts } = hostsOf(sheet, def.stations);
+    const wrong = new Set<string>();
     for (const line of placements(sheet, def.stations)) {
       if (line.equipment === null && !unplaced.has(line.text)) {
         unplaced.add(line.text);
@@ -181,6 +183,10 @@ function checkMachines(def: PlantDefinition): string[] {
       }
       for (const id of line.line.on ?? []) {
         if (!def.stations.some(station => station.id === id || station.equipment.some(item => item.id === id))) problems.push(`Data sheet ${sheet.tag}: "${line.text}" is on "${id}", which the plant does not have.`);
+        else if (!hosts.some(host => host.station.id === id || host.station.equipment.some(item => item.id === id)) && !wrong.has(`${line.text}/${id}`)) {
+          wrong.add(`${line.text}/${id}`);
+          problems.push(`Data sheet ${sheet.tag}: "${line.text}" is on "${id}", which is not one of the stations or equipment this sheet is for.`);
+        }
       }
     }
     for (const mode of sheet.failureModes) {
