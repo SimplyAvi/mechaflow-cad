@@ -48,16 +48,16 @@ const FITTINGS: Record<typeof CABLES[number], readonly string[]> = {
 const CABLE_RADIUS_MM: Record<typeof CABLES[number], number> = { 'elbow-cable': 2, 'shoulder-cable': 2, 'elbow-sheath': WORN.sheathMm / 2 };
 /** How far from a cable the skin is looked for, mm: further than this a cable is clear of it. */
 const CABLE_REACH_MM = 40;
-/** What lies flat on the skin, and so is what a chair, a table or a bed meets first: the webbing, the back plate on its
- * pad, the cuffs and the hand assist on the arm. Anything else that reaches further is in the way. */
-export const FLAT = new Set(['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'waist-belt', 'stop-cable', 'back-plate', 'upper-cuff', 'upper-straps', 'forearm-cuff', 'forearm-straps', 'hand-assist']);
+/** What lies flat on the skin, and so is what a chair, a table or a bed meets first: the webbing and the light on it, the
+ * back plate on its pad, the cuffs and the hand assist on the arm. Anything else that reaches further is in the way. */
+export const FLAT = new Set(['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'alert-light', 'waist-belt', 'stop-cable', 'back-plate', 'upper-cuff', 'upper-straps', 'forearm-cuff', 'forearm-straps', 'hand-assist']);
 
 const groupIndex = (prefixes: readonly string[]) => new Set(BODY.groups.flatMap((group, i) => prefixes.some(name => group.name.startsWith(name)) ? [i] : []));
 const SUFFIX = { left: 'L', right: 'R' } as const;
 /** The skin each part is worn against and may press into by its padding; elsewhere it may not touch. */
 function restsOn(id: string, side: BodySide): Set<number> {
   const s = SUFFIX[side];
-  if (['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'waist-belt', 'stop-cable', 'stop-button', 'back-plate'].includes(id)) return groupIndex(['pelvis', 'spine', 'chest', 'shoulder.']);
+  if (['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'alert-light', 'waist-belt', 'stop-cable', 'stop-button', 'back-plate'].includes(id)) return groupIndex(['pelvis', 'spine', 'chest', 'shoulder.']);
   if (id === 'upper-cuff') return groupIndex([`upperarm.${s}`]);
   if (id === 'forearm-cuff' || id === 'forearm-ring' || id === 'hand-assist') return groupIndex([`forearm.${s}`, `hand.${s}`]);
   return new Set();

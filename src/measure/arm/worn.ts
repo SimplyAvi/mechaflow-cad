@@ -60,10 +60,15 @@ export const WORN = {
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
+  /** The light and buzzer lie on the chest strap this far from the body's middle, toward the free arm: the wearer sees
+   * the light looking down and a helper in front of them sees it, and the worn arm crossing the chest passes over it. */
+  alertFromMiddleMm: 45,
+  /** The light and buzzer's case across, up and out from the strap, mm: room for a 12 mm buzzer, its lens and a coin cell. */
+  alertMm: [40, 30, 10],
 } as const;
 
 const COLORS = {
-  webbing: '#39424e', pad: '#59626d', plate: '#aab2bb', battery: '#2f7d55', controller: '#1f6f8b', stopBox: '#f2c200', stopHead: '#c62828',
+  webbing: '#39424e', pad: '#59626d', plate: '#aab2bb', battery: '#2f7d55', controller: '#1f6f8b', stopBox: '#f2c200', stopHead: '#c62828', alertBox: '#2b3038', alertLens: '#e8f5e9',
   frame: '#8d96a0', bar: '#bcc3ca', pulley: '#d9902f', drum: '#a85a17', motor: '#2b3038', printed: '#e6ebf1', hinge: '#6b7480',
   cable: '#2563eb', sheath: '#1e3a8a', power: '#c62828', signal: '#6b7280', hook: '#4b5563',
 } as const;
@@ -447,6 +452,26 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
   const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk);
   if (chest) harness.push(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5));
   if (belt) harness.push(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5));
+  if (chest) {
+    const middle = chest.rows[1]!, wantY = trunk.middle[1] - out * WORN.alertFromMiddleMm * s;
+    const at = middle.reduce((best, point, i) => Math.abs(point[1] - wantY) < Math.abs(middle[best]![1] - wantY) ? i : best, 0);
+    const way = chest.outward[1]![at]!, across = unitOf(crossOf(Z, way)), up = crossOf(way, across), [wideMm, tallMm, deepMm] = WORN.alertMm;
+    // On the strap's face; where the chest curves up round the flat case, out until no corner of its back is in the skin.
+    // Moved out along the strap's way, not the skin's, a corner comes out a little less than it is moved, so by 1 mm more.
+    const onStrap = plus(middle[at]!, times(way, HARNESS.strapThickMm));
+    const corners = [-1, 1].flatMap(a => [-1, 1].map(b => plus(plus(onStrap, times(across, a * wideMm / 2)), times(up, b * tallMm / 2))));
+    const deepest = Math.min(...corners.map(corner => skinDistance(surface, corner)));
+    const base = deepest < 0 ? plus(onStrap, times(way, 1 - deepest)) : onStrap;
+    // The lens is the second shape: the in-use view lights it in the alert's colour.
+    harness.push({
+      id: 'alert-light', name: 'Light and buzzer', on: 'body', paddingMm: 0, at: base,
+      shapes: [
+        { color: COLORS.alertBox, mesh: block(plus(base, times(way, deepMm / 2)), [across, up, way], [wideMm, tallMm, deepMm]) },
+        { color: COLORS.alertLens, mesh: block(plus(base, times(way, deepMm + 1)), [across, up, way], [wideMm * 0.6, tallMm * 0.6, 2]) },
+      ],
+      label: { at: plus(base, times(way, deepMm + 2)), facing: way },
+    });
+  }
   if (belt) {
     // The belt's rows start and end at the middle of the back; the button goes on the front, toward the free arm.
     const middle = belt.rows[1]!, centreX = middle.reduce((sum, point) => sum + point[0], 0) / middle.length;
