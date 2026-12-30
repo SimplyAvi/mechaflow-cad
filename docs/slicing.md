@@ -25,7 +25,7 @@ The checks themselves, including wall thickness, are [process rules](process-rul
 
 The local Python service calls it, so opening and slicing need the backend (`pip install -e .`, then `npm start`) on the same computer. Without the service or without PrusaSlicer the panel says so; the files still save.
 
-PrusaSlicer is found on `PATH` or where its installer puts it. The service asks it for its version (`--help`) and keeps the answer until the program changes. A launch that takes longer than 30 seconds or cannot start gives no version that time; the next status read or slice asks again.
+PrusaSlicer is found on `PATH` or where its installer puts it. The service asks it for its version (`--help`) and keeps the answer until the program changes. A launch that takes longer than 30 seconds or cannot start gives no version that time; the next status read or slice asks again. After three launches without an answer it is not asked again until the program is replaced or the service restarts, so one that hangs on `--help` stops slowing every status read and slice; slices still run, without a version.
 
 | Variable | Meaning |
 | --- | --- |
