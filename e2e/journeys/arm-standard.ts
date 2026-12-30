@@ -820,6 +820,8 @@ export const armOversightJourney: Journey = {
       await expect(fault).toContainText('Stop: Elbow cable slack or broken');
       await expect(fault).toContainText('What it means. The elbow cable is slack or broken');
       await expect(fault).toContainText('What to do. Hold the wearer’s arm under the elbow while it lowers.');
+      await fault.getByText('Where the limit comes from').click();
+      await expect(fault.locator('details p')).toHaveText(/^The standard’s own: further apart than 5° the cable cannot be carrying the arm/);
       await expect(viewport).toHaveAttribute('data-in-use-phase', 'lowering', { timeout: 5_000 });
       await fault.scrollIntoViewIfNeeded();
       await page.screenshot({ path: context.outputPath('arm-oversight-helper.png') });

@@ -176,6 +176,7 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
           <p><b>What it means.</b> {fault.meaning}</p>
           <p><b>What to do.</b> {fault.toDo}</p>
           <p className="in-use-muted">{fault.sensedBy} Read {fault.reading.happened}, past {fault.reading.limit}.</p>
+          <details className="activity-bar-source"><summary>Where the limit comes from</summary><p>{fault.basis}</p></details>
           {sees(role, 'repair') && <button type="button" onClick={() => inUse.openRepair(fault.id)}><Wrench aria-hidden="true" />Open the repair</button>}
         </li>)}
       </ul>}
