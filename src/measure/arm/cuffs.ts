@@ -2,6 +2,7 @@
  * is not measured: its cuff is the same tool run on a stand-in reading that is the forearm's largest section scaled up by an
  * average adult's ratio, which the wearer's clinician replaces by measuring. See docs/arm-assist-standard.md. */
 import { armShape, ovalPoint } from '../armShape';
+import { personArm } from '../../library/lifting';
 import { materialById } from '../../layout/hollow';
 import { newReference } from '../reference';
 import type { BodyReading, MeasuredReference } from '../../precision/documents';
@@ -55,11 +56,16 @@ export const forearmShelled = (settings: CuffSettings, side: 'left' | 'right'): 
 export const ELBOW_CLEAR_MM = 40;
 
 /** The forearm cuff ending at the forearm's last reading, or, where the forearm is too short for that, ELBOW_CLEAR_MM or a
- * little more short of the elbow, at a whole millimetre. */
-export function clearOfElbow(settings: CuffSettings, reference: MeasuredReference): CuffSettings {
-  const shape = armShape(reference.readings), lengthMm = reference.forearmLengthMm;
-  if (!shape || !lengthMm) return settings;
-  const endMm = Math.floor(lengthMm - ELBOW_CLEAR_MM);
+ * little more short of the elbow, at a whole millimetre, but never shorter than the cuff tool's least, CUFF_MIN_LENGTH_MM.
+ * The elbow is where the body draws it: at the forearm's own length, or, for a forearm measured without one, as from
+ * photos, at its share of `heightMm`. */
+export function clearOfElbow(settings: CuffSettings, reference: MeasuredReference, heightMm: number): CuffSettings {
+  const shape = armShape(reference.readings);
+  if (!shape) return settings;
+  const lengthMm = personArm(reference, heightMm / 1000).segments.find(segment => segment.name === 'forearm')!.lengthM * 1000;
+  // A share of height lands a hair off a whole millimetre (0.146 × 1,500 is 218.99999…), which floor would take a whole
+  // millimetre further.
+  const endMm = Math.floor(lengthMm - ELBOW_CLEAR_MM + 1e-6);
   return endMm < shape.toMm ? { ...settings, toMm: Math.max(shape.fromMm + CUFF_MIN_LENGTH_MM, endMm) } : settings;
 }
 

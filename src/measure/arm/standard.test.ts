@@ -92,6 +92,16 @@ describe('the arm assist standard', () => {
     expect(lengths(unhanded)).toContain('The forearm is 14.6% of height. The hand is 10.8% of height.');
   });
 
+  // From ending the forearm cuff short of the elbow: a forearm measured from photos has no length of its own, so the body
+  // draws it at 14.6% of height, and on a short person that elbow is nearer the last reading than the cuff may come.
+  it('ends a photographed forearm’s cuff 40 mm short of the elbow the body is drawn with', () => {
+    const short = withSimulatedArm(withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', 1500)), arm(SMALL));
+    const design = work(editDocument(short, draft => { delete draft.measuredReference!.forearmLengthMm; }));
+    // 14.6% of 1,500 mm is 219 mm; the readings reach 195 mm.
+    expect(design.sizes.foreMm).toBe(219);
+    expect(design.forearmCuff.layout.toMm).toBe(179);
+  });
+
   it('says what would make each failure pass, and gives a stiffer small hand’s failed checks the hand assist standard’s words', () => {
     expect(work(designOf(SMALL)).passes).toBe(true);
     const small = work(stiffer(designOf(SMALL)));
