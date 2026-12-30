@@ -170,6 +170,18 @@ describe('a length in a proposal’s edit form when the units change with the fo
     expect(plateCard.value('Thickness')).toBe('0.4 cm');
   });
 
+  // A length typed before the change is still the length typed where the new unit shows it as the stored one: 3.04 mm
+  // and the stored 3 mm are both 0.003 m to four places.
+  it('takes a length typed before a change of display units though the new unit shows it as the stored one', () => {
+    const { kept, display } = panel('metric', plate());
+    plateCard.edit();
+    fireEvent.change(plateCard.field('Thickness (mm)'), { target: { value: '3.04' } });
+    display('m');
+    expect(plateCard.field('Thickness (m)')).toHaveValue('0.003');
+    plateCard.update();
+    expect(kept('plate.thickness', 'Mounting plate with M3 holes')).toMatchObject({ value: 3.04, basis: 'edited' });
+  });
+
   // Asked as above, for a change of unit system, which moves the length unit from millimetres to inches: 4 mm is 0.15748
   // in, shown to four places as 0.1575, and 0.1575 in would be 4.0005 mm; 40 mm is 1.5748 in.
   it('shows a length again in inches and back in millimetres without moving it, and takes it as typed', () => {

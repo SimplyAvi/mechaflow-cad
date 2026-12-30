@@ -135,7 +135,10 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
     event.preventDefault();
     // Only what was retyped is an edit; rounding for display must not count.
     onSubmit(Object.fromEntries(proposal.source.parameters.flatMap(parameter => {
-      const text = fields[parameter.name];
+      const text = fields[parameter.name], reread = read[parameter.name];
+      // A value re-shown after a units change is the number it read as, even where the new unit shows it as the stored
+      // one: 3.04 mm and 3 mm are both 0.003 m.
+      if (reread !== undefined && text === textOf(parameter, reread)) return reread === parameter.value ? [] : [[parameter.name, reread]];
       if (text === shown(parameter)) return [];
       return [[parameter.name, storedOf(parameter, text, { system, units }) ?? text]];
     })));
