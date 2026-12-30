@@ -1,14 +1,15 @@
 /* The hip assist's scenarios as the overseer's tablet plays them on the simulated wearer: standing up, sitting down,
- * sitting back to hook the cords on, a knee giving way, and each fault drill, with whatever the wearer or the overseer does
- * on the way: a slide to Steady or back, a tab pulled, the cords hooked back on, a repair signed off. Each is run through
- * the same cords, monitor and body model as the standard's checks (design.ts), so what is shown is what was checked.
- * Everything here is simulated. */
+ * sitting back to hook the cords on, the stairs up and down, a knee giving way, and each fault drill, with whatever the
+ * wearer or the overseer does on the way: a slide to Steady or back, a tab pulled, the cords hooked back on, a repair
+ * signed off. Each is run through the same cords, monitor and body model as the standard's checks (design.ts), so what is
+ * shown is what was checked. Everything here is simulated. */
 import { LOUNGE, type HipsDesign } from './design';
-import { loungePath, riseTilts, risePath, sitPath, work, type MoveSample, type Path, type Tilts } from './rise';
-import { simulate } from './sim';
+import { LEGS, loungePath, riseTilts, risePath, sitPath, work, type Leg, type MoveSample, type Path, type Tilts } from './rise';
+import { simulate, type Frame } from './sim';
+import { STAIR, type Way } from './stairs';
 import { cordsAtStart, type Alert, type CordState, type CordsNow, type Event, type Pair } from './suit';
 
-export type ScenarioId = 'stand-up' | 'sit-down' | 'hook-on' | 'knee-gives' | 'knee-gives-rise' | 'knee-gives-bare' | `drill-${string}`;
+export type ScenarioId = 'stand-up' | 'sit-down' | 'hook-on' | 'stairs-up' | 'stairs-down' | 'knee-gives' | 'knee-gives-rise' | 'knee-gives-bare' | `drill-${string}`;
 export interface Scenario {
   id: ScenarioId; label: string; group: 'moves' | 'safety' | 'drills';
   /** What it shows, in a sentence. */
@@ -20,6 +21,8 @@ export interface Scenario {
   chair: boolean;
   /** Whether the suit is worn: a knee giving way is also shown without it. */
   suit: boolean;
+  /** The way the stair is drawn and walked, in the stairs' scenarios. */
+  stairs?: Way;
 }
 
 /** What the wearer or the overseer does, from the tablet: both slides, both tabs, hooking both cords on, a technician's
@@ -31,8 +34,11 @@ export interface Shown {
   t: number; sample: MoveSample;
   /** Each cord's pull, N, and state. */
   tension: Pair; state: [CordState, CordState];
-  /** The share of the knee's and the hip's own strength the wearer uses, or null where it was not worked. */
-  effort: { knee: number; hip: number } | null;
+  /** The share of each knee's and each hip's own strength the wearer uses, left then right, or null where it was not worked. */
+  effort: { knee: Pair; hip: Pair } | null;
+  /** On the stairs, which are not judged by the share of strength they use (standard.ts): the moment each knee's and each
+   * hip's own muscles make to straighten it, N·m a kilogram of the wearer, left then right. */
+  muscles?: { knee: Pair; hip: Pair };
   alerts: Alert[];
 }
 export interface Played { scenario: Scenario; frames: Shown[]; duration: number; presses: Press[] }
@@ -48,7 +54,11 @@ const LOUNGE_MOVE_S = 1.5, LOUNGE_HOLD_S = 1.5;
 
 const held = (path: Path, before: number, after: number): Path => {
   const at = (t: number) => Math.min(path.duration, Math.max(0, t - before));
-  return { duration: before + path.duration + after, tilts: t => path.tilts(at(t)), seat: t => path.seat(at(t)), ...path.feet && { feet: (t: number) => path.feet!(at(t)) } };
+  const { ankle, share, held: on } = path;
+  return {
+    duration: before + path.duration + after, tilts: t => path.tilts(at(t)), seat: t => path.seat(at(t)),
+    ...ankle && { ankle: (t: number) => ankle(at(t)) }, ...share && { share: (t: number) => share(at(t)) }, ...on && { held: (t: number, leg: Leg) => on(at(t), leg) },
+  };
 };
 
 /** The knee's bend in a give-way laid onto the standing body: the shank and the thigh each turn by half of it. */
@@ -59,18 +69,26 @@ function buckled(standing: Tilts, frames: HipsDesign['buckle']['steady']['frames
     const a = frames[i - 1]!, b = frames[i]!;
     return a.knee + (b.knee - a.knee) * (t - a.t) / (b.t - a.t);
   };
-  return { duration: frames.at(-1)!.t, tilts: t => { const q = bend(t); return { ...standing, shank: standing.shank + q / 2, thigh: standing.thigh - q / 2 }; }, seat: () => 0 };
+  const bent = (leg: Tilts['legs'][number], q: number) => ({ shank: leg.shank + q / 2, thigh: leg.thigh - q / 2 });
+  return { duration: frames.at(-1)!.t, tilts: t => { const q = bend(t); return { ...standing, legs: [bent(standing.legs[0], q), bent(standing.legs[1], q)] }; }, seat: () => 0 };
 }
 
-const tipped = (path: Path): Path => ({ ...path, tilts: t => { const a = path.tilts(t); const c = (x: number) => Math.max(-FLOOR_TIP, Math.min(FLOOR_TIP, x)); return { shank: c(a.shank), thigh: c(a.thigh), pelvis: c(a.pelvis), trunk: c(a.trunk) }; } });
+const tipped = (path: Path): Path => ({ ...path, tilts: t => {
+  const a = path.tilts(t), c = (x: number) => Math.max(-FLOOR_TIP, Math.min(FLOOR_TIP, x)), leg = (l: Tilts['legs'][number]) => ({ shank: c(l.shank), thigh: c(l.thigh) });
+  return { legs: [leg(a.legs[0]), leg(a.legs[1])], pelvis: c(a.pelvis), trunk: c(a.trunk) };
+} });
 
 const DRILL_GROUP: Readonly<Record<string, Scenario['group']>> = { 'fall-back': 'safety', 'fall-forward': 'safety', 'let-go': 'safety', 'breakaway': 'safety' };
+
+const peakOf = (design: HipsDesign, way: Way) => Math.max(...design.stairs[way].run.frames.flatMap(f => f.tension));
 
 export function scenariosOf(design: HipsDesign): Scenario[] {
   return [
     { id: 'stand-up', label: 'Stand up', group: 'moves', live: true, chair: true, suit: true, caption: `Feet back, lean forward, lift the chest: the cords give back the lean’s stretch, up to ${Math.round(design.pulls.peak)} N, and the wearer stands.` },
     { id: 'sit-down', label: 'Sit down', group: 'moves', live: true, chair: true, suit: true, caption: 'Lean forward and bend: the cords stretch and take some of the weight on the way down.' },
     { id: 'hook-on', label: 'Hook the cords on', group: 'moves', live: true, chair: true, suit: true, caption: 'Sitting back with the legs stretched out, the cords are loose to hook on; drawing the feet back stretches them ready to stand.' },
+    { id: 'stairs-up', label: 'Up the stairs', group: 'moves', live: true, chair: false, suit: true, stairs: 'up', caption: `A foot to each step up ${STAIR.rises} steps of ${Math.round(STAIR.rise * 1000)} mm, no handrail: the leg that stands lifts the body while the other swings, and the cords pull at most ${Math.round(peakOf(design, 'up'))} N.` },
+    { id: 'stairs-down', label: 'Down the stairs', group: 'moves', live: true, chair: false, suit: true, stairs: 'down', caption: `A foot to each step down: the leg that stands bends to lower the body, and the cords pull at most ${Math.round(peakOf(design, 'down'))} N.` },
     { id: 'knee-gives', label: 'Knee gives way, Steady', group: 'safety', live: false, chair: true, suit: true, caption: 'Standing in Steady, the knees give way for 0.3 s: the short bands catch them.' },
     { id: 'knee-gives-rise', label: 'Knee gives way, Rise', group: 'safety', live: false, chair: true, suit: true, caption: 'The same give-way in Rise: the cords are loose standing and do not catch it, and the tablet calls the overseer.' },
     { id: 'knee-gives-bare', label: 'Knee gives way, no suit', group: 'safety', live: false, chair: true, suit: false, caption: 'The same give-way without the suit: the knees fold.' },
@@ -78,8 +96,13 @@ export function scenariosOf(design: HipsDesign): Scenario[] {
   ];
 }
 
-const shownOf = (f: { t: number; sample: MoveSample; tension: Pair; state: [CordState, CordState]; effort: { knee: number; hip: number }; alerts: Alert[] }): Shown =>
+const shownOf = (f: Frame): Shown =>
   ({ t: f.t, sample: f.sample, tension: f.tension, state: f.state, effort: { knee: f.effort.knee, hip: f.effort.hip }, alerts: f.alerts });
+/** A moment on the stairs: each joint's own muscles' moment a kilogram in place of its share of strength. */
+const onStairs = (f: Frame, kg: number): Shown => {
+  const own = (joint: 'knee' | 'hip') => LEGS.map(i => (f.sample.legs[i][`${joint}Moment`] - f.assist[joint][i]) / kg) as Pair;
+  return { ...shownOf(f), effort: null, muscles: { knee: own('knee'), hip: own('hip') } };
+};
 
 /** A scenario played with the presses so far: worked again from the start with each, the same way every time. */
 export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press[] = []): Played {
@@ -107,6 +130,7 @@ export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press
   let path: Path, events: Event[] = [], from: CordsNow | undefined;
   if (id === 'stand-up') path = risePath(worn, plan);
   else if (id === 'sit-down') path = sitPath(worn, plan);
+  else if (scenario.stairs) path = design.stairs[scenario.stairs].move.path;
   else if (id === 'hook-on') {
     path = loungePath(worn, plan, LOUNGE, LOUNGE_MOVE_S, LOUNGE_HOLD_S);
     events = [{ at: LEAD_S + LOUNGE_MOVE_S + LOUNGE_HOLD_S / 2, kind: 'rehook', side: null }];
@@ -130,7 +154,8 @@ export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press
   const whole = held(path, LEAD_S, TAIL_S + extra);
   // Presses land on the simulation's 10 ms steps.
   const pressed = sorted.map(p => ({ at: Math.round(p.at * 100) / 100, kind: p.kind, side: null }) as Event);
-  const worked = simulate(work(worn, whole, plan.seat, id), cords, strength, [...events, ...pressed], from).frames.map(shownOf);
+  const run = simulate(work(worn, whole, scenario.stairs ? 0 : plan.seat, id), cords, strength, [...events, ...pressed], from).frames;
+  const worked = scenario.stairs ? run.map(f => onStairs(f, design.wearer.massKg)) : run.map(shownOf);
   // A falling body is not holding itself up, so the moments that would hold each tipped pose are no share of its strength.
   const falling = id === 'drill-fall-back' || id === 'drill-fall-forward';
   const frames = falling ? worked.map(f => ({ ...f, effort: null })) : worked;

@@ -1,18 +1,20 @@
 /* The hip assist as the 3D view draws it, worn on the posed lifelike body: the chest harness and its shoulder straps, the
  * back panel with a cord in each channel, the hip belt with its slides and pull-tabs, the frames beside each hip and knee
  * with their arcs, the cuffs, each cord from the harness round the hip arc and the knee arc to its breakaway link, and the
- * chair. Every point is a point of the standing body carried by the group of the skin it sits on, so the suit moves as the
- * body does. Millimetres in the body's frame: x forward, y to the wearer's left, z up. See docs/hips-assist-standard.md. */
+ * chair or the stair. Every point is a point of the standing body carried by the group of the skin it sits on, so the suit
+ * moves as the body does. Millimetres in the body's frame: x forward, y to the wearer's left, z up. See
+ * docs/hips-assist-standard.md. */
 import type { Matrix4 } from 'three';
 import { bodyFrames, carried, reachOf, sectionOf, type BodyPose, type GroupName, type Vec3 } from '../../body/lifelike/body';
 import type { Units } from '../../units/units';
 import { ARMREST_GAP_MM, FRAME_MM, PANEL_STANDOFF_MM, type HipsDesign } from './design';
 import { poseAt, type MoveSample } from './rise';
+import { STAIR, heightOf, type Way } from './stairs';
 import type { CordState, Pair } from './suit';
 
 export type WornKind = 'strap' | 'panel' | 'frame' | 'cord';
 export interface WornLine { id: string; kind: WornKind; points: Vec3[]; /** A cord's state and pull, N. */ state?: CordState; pullN?: number }
-export interface WornBox { id: string; at: Vec3; sizeMm: Vec3; kind: 'part' | 'chair' }
+export interface WornBox { id: string; at: Vec3; sizeMm: Vec3; kind: 'part' | 'chair' | 'stair' }
 export interface WornSuit {
   pose: BodyPose;
   lines: WornLine[];
@@ -27,6 +29,22 @@ const SEAT_DEPTH_MM = 440, SEAT_AHEAD_MM = 90;
 /** Each cord's channel in the back panel, mm either side of the spine. */
 const CHANNEL_MM = 30;
 const SIDES = [{ name: 'L' as const, sign: 1, word: 'Left' }, { name: 'R' as const, sign: -1, word: 'Right' }];
+/** The stair's width, and how far its landing and the floor before it are drawn along it, mm. */
+const STAIR_WIDTH_MM = 1000, STAIR_END_MM = 700;
+
+/** The stair stairs.ts walks, as solid blocks from the floor: step k from k - 1 goings to k goings along it, at its height,
+ * and the landing past the last riser, or before the first going down. */
+export function stairBoxes(way: Way): WornBox[] {
+  const { going, rises } = STAIR, boxes: WornBox[] = [];
+  for (let k = 0; k <= rises; k++) {
+    const top = heightOf(STAIR, way, k) * 1000;
+    if (top <= 0) continue;
+    // A step at the start runs back from the first riser, one at the end on from the last.
+    const from = k === 0 ? -STAIR_END_MM : (k - 1) * going * 1000, to = k === 0 ? 0 : k === rises ? (rises - 1) * going * 1000 + STAIR_END_MM : k * going * 1000;
+    boxes.push({ id: `stair-${k}`, kind: 'stair', at: [(from + to) / 2, 0, top / 2], sizeMm: [to - from, STAIR_WIDTH_MM, top] });
+  }
+  return boxes;
+}
 
 /** The skin's oval at a section, a little out from it, as points of the standing body: from the front round the left. */
 const oval = (centre: Vec3, depthMm: number, widthMm: number, count = 32): Vec3[] => Array.from({ length: count + 1 }, (_, i) => {
@@ -59,9 +77,10 @@ function arc(hinge: Vec3, from: Vec3, to: Vec3, count = 10): Vec3[] {
   });
 }
 
-/** The suit and the chair on the wearer at a moment of a movement, with each cord's pull and state. A scenario may leave
- * out the chair, or the suit, which leaves the body as it is. Each cord's label gives its pull in the project's units. */
-export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, state: readonly [CordState, CordState], scene: { chair: boolean; suit: boolean }, units: Units): WornSuit {
+/** The suit and the chair or the stair on the wearer at a moment of a movement, with each cord's pull and state. A scenario
+ * may leave out the chair, or the suit, which leaves the body as it is. Each cord's label gives its pull in the project's
+ * units. */
+export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, state: readonly [CordState, CordState], scene: { chair: boolean; suit: boolean; stairs?: Way }, units: Units): WornSuit {
   const { skeleton, worn, levers, plan } = design;
   const pose = poseAt(worn, sample);
   const frames: Matrix4[] = bodyFrames(skeleton, pose);
@@ -141,7 +160,7 @@ export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, st
   labels.push({ text: 'Chest harness and monitor', at: onTrunk([chestFront, 0, chest.atMm[2] + 40]) });
   labels.push({ text: 'Hip belt, slides and tabs', at: onTrunk([belt.atMm[0] + belt.depthMm / 2, belt.widthMm / 2, belt.atMm[2] + 30]) });
 
-  const chair: WornBox[] = [];
+  const chair: WornBox[] = scene.stairs ? stairBoxes(scene.stairs) : [];
   if (scene.chair) {
     // The chair the wearer stands up from, at the plan's height: they sit on its front, as they are taught to, so the thighs
     // leave the seat short of the knees. Its arms are the standard's gap apart.

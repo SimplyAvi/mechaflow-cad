@@ -1,6 +1,6 @@
-/* The hip assist standard shares the hand assist standard's worksheet; it has nine steps to its seven. The overseer's tablet
+/* The hip assist standard shares the hand assist standard's worksheet; it has ten steps to its seven. The overseer's tablet
  * sits at the left of the view, so the wearer in the middle stays in sight. */
-.hips-standard .standard-rail ol { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.hips-standard .standard-rail ol { grid-template-columns: repeat(10, minmax(0, 1fr)); }
 .hips-standard .standard-rail ol::before { right: 5%; left: 5%; }
 .hips-standard .standard-remedy { color: var(--pw-graphite); }
 .hips-standard .standard-fields select { width: 100%; }

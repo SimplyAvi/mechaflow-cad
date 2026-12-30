@@ -2,7 +2,8 @@
  * stand up with, chosen from how the body's joints load in standing up; the fitting around the body and where each part
  * sits so it is out of the way; each cord's levers, slack and band; what standing up and sitting down then ask of the
  * wearer's own strength, today and after training; how the cords steady a knee that gives way; and every scenario the
- * standard checks, each worked on the lifelike body.
+ * standard checks, each worked on the lifelike body; then the stairs, up and down, and the same wearer with one knee weaker
+ * than the other, each leg worked on its own.
  *
  * The suit: a chest harness with shoulder straps carries the top of each leg's cord. The cord runs down a flexible back
  * panel, round an arc beside and behind the hip on a hinged hip frame, down the outside of the thigh, round an arc beside
@@ -15,8 +16,9 @@
 import { fits, reachOf, sectionOf, skeletonOf, type BodySize, type BodySkeleton } from '../../body/lifelike/body';
 import { items, type LibraryItem } from '../../library/catalog';
 import { ropeKgPerMetre } from '../arm/machine';
-import { blendPath, fallPath, rise, risePath, riseTilts, sideBody, sit, standardPlan, stopPath, stretchPath, work, type Move, type MoveSample, type Path, type RisePlan, type SideBody } from './rise';
-import { bendsOf, fittedPull, giveWay, peakEffort, peakPull, simulate, type Buckle, type Run, type Strength } from './sim';
+import { LEGS, blendPath, fallPath, rise, risePath, riseTilts, sideBody, sit, standardPlan, stopPath, stretchPath, work, type Leg, type Move, type MoveSample, type Path, type RisePlan, type SideBody } from './rise';
+import { fittedPull, giveWay, lengthsOf, peakEffort, peakPull, simulate, type Buckle, type Run, type Strength } from './sim';
+import { STAIR, stairs, type Pattern, type StairPath, type Way } from './stairs';
 import { lengthening, watchAtStart, watchStep, type Alert, type AlertId, type Cords, type Event, type Levers } from './suit';
 
 const DEG = Math.PI / 180;
@@ -109,6 +111,19 @@ export const TRAINING_GAIN = { knee: 0.33, hip: 0.29 } as const;
 /** The band grades a clinician steps the wearer down through as they grow stronger: the band as fitted, two thirds of its
  * stiffness, a third. */
 export const GRADES = [1, 2 / 3, 1 / 3] as const;
+/** The most each joint's extension moment reaches in older adults on the stair stairs.ts walks, a foot to each step and
+ * without the handrail, N·m a kilogram of body mass: the mean of Hood's (2012, Tables 4.11 and 4.21) 84 older adults. */
+export const STAIR_MOMENTS: Readonly<Record<Way, { knee: number; hip: number; ankle: number }>> = { up: { knee: 1.14, hip: 0.85, ankle: 1.21 }, down: { knee: 1.18, hip: 0.44, ankle: 1.06 } };
+/** One knee weaker than the other, as a month after a knee replacement (Christiansen et al. 2013): the weaker knee's
+ * extensors at 0.49 of the other's strength, and standing up, the weaker leg's foot pushing 0.69 of what the other's
+ * does. The study takes the left knee as the weaker. */
+export const WEAK_KNEE = { strength: 0.49, push: 0.69 } as const;
+/** The left foot's share of the weight standing up in that study. */
+export const WEAK_SHARE = WEAK_KNEE.push / (1 + WEAK_KNEE.push);
+/** On the stairs a wearer with one weak leg is taught both feet to each step, leading up with the stronger leg and down
+ * with the weaker, so the stronger leg lifts and lowers the body (Merck Manual Professional Version, "Physical Therapy"). */
+export const WEAK_STAIRS: Readonly<Record<Way, { pattern: Pattern; lead: Leg }>> = { up: { pattern: 'to', lead: 1 }, down: { pattern: 'to', lead: 0 } };
+
 /** The suit comes in three sizes of frame, each with a telescoping hip-to-knee bar, by the wearer's height, mm. */
 export const SUIT_SIZES = [
   { name: 'S', heightMm: [1450, 1650] },
@@ -285,6 +300,12 @@ export interface HipsDesign {
   /** The whole body's centre of mass standing with the suit on, against the heel and the toes, m along the floor. */
   standing: { com: number; heel: number; toe: number };
   drills: Drill[];
+  /** Up and down the stair a foot to each step, the left leading: with the suit on, and without it, whose moments are set
+   * beside older adults' on the same stair. */
+  stairs: Record<Way, { move: Move & { path: StairPath }; run: Run; bare: Move }>;
+  /** The same wearer with the left knee weaker: their strength; standing up with the weight even on both feet and with
+   * the left foot's share of the weight people with such a knee use; and the stairs both feet to each step. */
+  weak: { strength: Strength; share: number; even: Run; shifted: Run; stairs: Record<Way, { lead: Leg; move: Move; run: Run }> };
 }
 
 /** The side view with the suit's parts added to the segments that carry them. */
@@ -308,9 +329,22 @@ function wearing(body: SideBody, parts: readonly Part[], behindHip: number): Sid
   return { ...body, segments };
 }
 
-const peak = (move: Move, key: 'kneeMoment' | 'hipMoment' | 'lumbarMoment') => Math.max(...move.samples.map(s => s[key]));
-const balancedOf = (body: SideBody, move: Move) => move.samples.filter(s => !s.seated).every(s => s.pressure > body.foot.heel && s.pressure < body.foot.toe);
-const lengthOf = (levers: Levers, s: Pick<MoveSample, 'lumbar' | 'hip' | 'knee'>) => lengthening(levers, bendsOf(s));
+/** A sample's deeper bend of the two legs at a joint. */
+const deepestOf = (s: MoveSample, key: 'hip' | 'knee') => Math.max(s.legs[0][key], s.legs[1][key]);
+/** The most a joint's moment reaches in a movement, N·m: the low back's, or a leg's at either side. */
+const peak = (move: Move, key: 'kneeMoment' | 'hipMoment' | 'lumbarMoment') => Math.max(...move.samples.map(s => key === 'lumbarMoment' ? s.lumbarMoment : Math.max(s.legs[0][key], s.legs[1][key])));
+/** The most of each leg's own strength a movement asks of its knee and its hip without the suit, at whichever leg works hardest. */
+const bareShare = (move: Move, strength: Strength) => ({
+  knee: Math.max(...move.samples.flatMap(s => LEGS.map(i => s.legs[i].kneeMoment / strength.knee[i]))),
+  hip: Math.max(...move.samples.flatMap(s => LEGS.map(i => s.legs[i].hipMoment / strength.hip[i]))),
+});
+/** Whether, from the moment the hips are off the seat, each foot on the floor pushes between its heel and its toes. */
+const balancedOf = (body: SideBody, move: Move) => move.samples.filter(s => !s.seated).every(s => LEGS.every(i => {
+  const leg = s.legs[i], at = leg.pressure - s.points.legs[i].ankle[0] + body.ankle[0];
+  return !leg.grounded || (at > body.foot.heel && at < body.foot.toe);
+}));
+/** The longer of the two cords' path lengthenings at a sample, m. */
+const lengthOf = (levers: Levers, s: MoveSample) => Math.max(...lengthsOf(levers, s));
 /** A rope's mass a metre, g, from its library entry. One without a weight would put no mass on the worn body. */
 export function gramsPerMetre(item: LibraryItem): number {
   const kg = ropeKgPerMetre(item);
@@ -337,6 +371,11 @@ function cordsFor(levers: Levers, moves: readonly Move[], seated: { length: numb
     returnShare: TUBE.returnShare, breakN: BREAK_N, steadyBreakN: STEADY_BREAK_MAX_N, tidyN: TIDY_N,
   };
 }
+
+/** What training adds to each knee's and each hip's strength. */
+const trainedStrength = (s: Strength): Strength => ({
+  knee: [s.knee[0] * (1 + TRAINING_GAIN.knee), s.knee[1] * (1 + TRAINING_GAIN.knee)], hip: [s.hip[0] * (1 + TRAINING_GAIN.hip), s.hip[1] * (1 + TRAINING_GAIN.hip)], back: s.back,
+});
 
 /** The cords with every band of Rise at a share of its stiffness: a lighter band grade. */
 const graded = (cords: Cords, share: number): Cords => ({
@@ -366,12 +405,13 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   // The wearer's strength: what a healthy older adult has, from what the usual rise asks of this body and the share they
   // use, scaled to the wearer's.
   const bareUsual = rise(body, usual);
+  const healthy = { knee: peak(bareUsual, 'kneeMoment') / RISE_TARGET.knee, hip: peak(bareUsual, 'hipMoment') / RISE_TARGET.hip };
   const strength: Strength = {
-    knee: peak(bareUsual, 'kneeMoment') / RISE_TARGET.knee * wearer.strength,
-    hip: peak(bareUsual, 'hipMoment') / RISE_TARGET.hip * wearer.strength,
+    knee: [healthy.knee * wearer.strength, healthy.knee * wearer.strength],
+    hip: [healthy.hip * wearer.strength, healthy.hip * wearer.strength],
     back: peak(bareUsual, 'lumbarMoment'),
   };
-  const trained: Strength = { knee: strength.knee * (1 + TRAINING_GAIN.knee), hip: strength.hip * (1 + TRAINING_GAIN.hip), back: strength.back };
+  const trained = trainedStrength(strength);
 
   // The rope: the thinnest HMPE cord strong enough. Its mass and the bands' join the frame parts on the worn body.
   const rope = items.filter(i => i.category === 'cable' && i.cable?.construction === 'hmpe')
@@ -403,8 +443,8 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const girthMm = { thigh: thigh.girthMm, shank: shank.girthMm, belt: belt.girthMm };
   const seatedOf = (up: Move, down: Move) => {
     const start = up.samples[0]!, both = [...up.samples, ...down.samples];
-    const deepest = { hip: Math.max(...both.map(x => x.hip)), knee: Math.max(...both.map(x => x.knee)) };
-    return { length: lengthOf(levers, start), mostN: seatedMostN(girthMm, start, deepest) };
+    const deepest = { hip: Math.max(...both.map(x => deepestOf(x, 'hip'))), knee: Math.max(...both.map(x => deepestOf(x, 'knee'))) };
+    return { length: lengthOf(levers, start), mostN: seatedMostN(girthMm, start.legs[0], deepest) };
   };
   const tryTechnique = (t: Technique, on: SideBody) => {
     const plan = planOf(usual, t), up = rise(on, plan), down = sit(on, plan), cords = cordsFor(levers, [up, down], seatedOf(up, down));
@@ -413,7 +453,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
       plan, up, down, cords, run,
       tried: {
         technique: t, balanced: balancedOf(on, up) && balancedOf(body, bareUp),
-        bare: { knee: peak(bareUp, 'kneeMoment') / strength.knee, hip: peak(bareUp, 'hipMoment') / strength.hip },
+        bare: bareShare(bareUp, strength),
         suit: { knee: peakEffort(run, 'knee'), hip: peakEffort(run, 'hip') },
       } satisfies Tried,
     };
@@ -455,14 +495,14 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const runs = { rise: simulate(moves.rise, cords, strength), sit: simulate(moves.sit, cords, strength) };
   const effortOf = (run: Run) => ({ knee: peakEffort(run, 'knee'), hip: peakEffort(run, 'hip') });
   const trainedOf = (e: { knee: number; hip: number }) => ({ knee: e.knee / (1 + TRAINING_GAIN.knee), hip: e.hip / (1 + TRAINING_GAIN.hip) });
-  const bareEffort = (move: Move) => ({ knee: peak(move, 'kneeMoment') / strength.knee, hip: peak(move, 'hipMoment') / strength.hip });
+  const bareEffort = (move: Move) => bareShare(move, strength);
 
   // Part way up, the wearer goes back to the seat: with the cords let go by the pull-tabs, and with them kept on.
   const stopAt = plan.seatOff * plan.duration + 0.3;
   const back = work(worn, stopPath(worn, plan, stopAt), plan.seat, 'back');
   const letGo = simulate(back, cords, strength, [{ at: stopAt, kind: 'release', side: null }]);
   const keptOn = simulate(back, cords, strength);
-  const after = (run: Run) => ({ knee: Math.max(...run.frames.filter(f => f.t > stopAt).map(f => f.effort.knee)), hip: Math.max(...run.frames.filter(f => f.t > stopAt).map(f => f.effort.hip)) });
+  const after = (run: Run) => ({ knee: Math.max(...run.frames.filter(f => f.t > stopAt).flatMap(f => f.effort.knee)), hip: Math.max(...run.frames.filter(f => f.t > stopAt).flatMap(f => f.effort.hip)) });
 
   // Reaching to the floor seated pulls past the link, which opens; a fall tips the whole body at the ankles, bending no joint.
   const moving = (path: Path, kind: string) => ({ path, move: work(worn, path, plan.seat, kind) });
@@ -497,7 +537,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const backPeak = runs.rise.frames.reduce((a, f) => f.sample.lumbarMoment > a.sample.lumbarMoment ? f : a);
 
   // The fitting: what each piece carries with the cords at their breakaway pull, and the width that keeps it comfortable.
-  const bendMax = (key: 'hip' | 'knee') => Math.max(...[...moves.rise.samples, ...moves.sit.samples].map(s => s[key]));
+  const bendMax = (key: 'hip' | 'knee') => Math.max(...[...moves.rise.samples, ...moves.sit.samples].map(s => deepestOf(s, key)));
   const wrap = (angle: number) => wrapAt(BREAK_N, angle);
   const piece = (p: Omit<Piece, 'widthMm' | 'pressureKPa' | 'seatedKPa'>, fixedWidth?: number): Piece => {
     const widthMm = p.girthMm && p.forceN !== null && !fixedWidth ? widthFor(p.forceN, p.girthMm) : fixedWidth ?? null;
@@ -514,15 +554,28 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const fitting: Piece[] = [
     piece({ id: 'chest-harness', name: 'Chest harness', role: 'Holds the top of both cords; its shoulder straps carry their pull down onto the shoulders, as a backpack’s do. Carries the monitor.', where: 'Round the chest below the armpits, straps over the shoulders: the arms move freely.', girthMm: chest.girthMm, forceN: 2 * BREAK_N, comfortN: COMFORT_N.shoulders, roomMm: null, seatedN: 2 * seatedPull }, 50),
     piece({ id: 'back-panel', name: 'Back panel', role: `A flexible strip from the harness to the belt. Each cord’s band lies in its channel, ${PANEL_STANDOFF_MM} mm off the skin.`, where: 'Down the middle of the back: a chair’s backrest presses it flat.', girthMm: null, forceN: null, comfortN: null, roomMm: (chest.atMm[2] - belt.atMm[2]), seatedN: null }, 60),
-    piece({ id: 'hip-belt', name: 'Hip belt', role: 'Carries the hip frames, the Rise–Steady slides and the pull-tabs; takes the hip arcs’ press, and in Steady the clamped ropes’ pull.', where: 'Above the hips, buckled in front: nothing under the seat.', girthMm: belt.girthMm, forceN: Math.max(2 * wrap(bendMax('hip')), 2 * cords.steadyBreakN), comfortN: null, roomMm: null, seatedN: 2 * wrapAt(seatedPull, seatedSample.hip) }),
+    piece({ id: 'hip-belt', name: 'Hip belt', role: 'Carries the hip frames, the Rise–Steady slides and the pull-tabs; takes the hip arcs’ press, and in Steady the clamped ropes’ pull.', where: 'Above the hips, buckled in front: nothing under the seat.', girthMm: belt.girthMm, forceN: Math.max(2 * wrap(bendMax('hip')), 2 * cords.steadyBreakN), comfortN: null, roomMm: null, seatedN: 2 * wrapAt(seatedPull, seatedSample.legs[0].hip) }),
     piece({ id: 'hip-frame', name: 'Hip frames', role: `Hinged at the hip; the cord runs round an arc ${Math.round(levers.hip * 1000)} mm behind the hinge.`, where: 'Beside each hip, outside the thigh, clear of the seat and between a chair’s arms.', girthMm: null, forceN: null, comfortN: null, roomMm: null, seatedN: null }),
     piece({ id: 'knee-frame', name: 'Knee frames', role: `Hinged at the knee; the cord runs round an arc ${Math.round(levers.knee * 1000)} mm in front of the hinge. A telescoping bar joins it to the hip frame.`, where: 'Beside each knee: nothing on the front of the thigh or the knee, where hands push to stand.', girthMm: null, forceN: null, comfortN: null, roomMm: null, seatedN: null }),
-    piece({ id: 'thigh-cuff', name: 'Thigh cuffs', role: 'Hold the knee frame to the thigh and take its arc’s press.', where: 'Low on the thigh, above the knee frame.', girthMm: thigh.girthMm, forceN: wrap(bendMax('knee')), comfortN: COMFORT_N.thigh, roomMm: CUFF_ROOM * s.thigh.length * 1000, seatedN: wrapAt(seatedPull, seatedSample.knee) }),
+    piece({ id: 'thigh-cuff', name: 'Thigh cuffs', role: 'Hold the knee frame to the thigh and take its arc’s press.', where: 'Low on the thigh, above the knee frame.', girthMm: thigh.girthMm, forceN: wrap(bendMax('knee')), comfortN: COMFORT_N.thigh, roomMm: CUFF_ROOM * s.thigh.length * 1000, seatedN: wrapAt(seatedPull, seatedSample.legs[0].knee) }),
     piece({ id: 'shank-cuff', name: 'Shank cuffs', role: 'Hold the cord’s end below the knee on a breakaway link.', where: 'High on the shank, above the shoe.', girthMm: shank.girthMm, forceN: cords.steadyBreakN, comfortN: COMFORT_N.shank, roomMm: CUFF_ROOM * s.shank.length * 1000, seatedN: seatedPull }),
   ];
 
   const bands = bandsOf(cords);
   const drills = drillsFor(worn, plan, drilled, cords, bands, strength, runs.rise);
+
+  // The stairs, with the suit and without it.
+  const stairWay = (way: Way) => {
+    const move = stairs(worn, { way, pattern: 'over', lead: 0, stair: STAIR });
+    return { move, run: simulate(move, cords, strength), bare: stairs(body, { way, pattern: 'over', lead: 0, stair: STAIR }) };
+  };
+  // The left knee weaker: standing up with the weight even and with less on the left foot, and the stairs as taught.
+  const weakStrength: Strength = { ...strength, knee: [strength.knee[1] * WEAK_KNEE.strength, strength.knee[1]] };
+  const riseWith = (share: number) => simulate(work(worn, { ...risePath(worn, plan), share: () => share }, plan.seat, 'rise'), cords, weakStrength);
+  const weakWay = (way: Way) => {
+    const move = stairs(worn, { way, ...WEAK_STAIRS[way], stair: STAIR });
+    return { lead: WEAK_STAIRS[way].lead, move, run: simulate(move, cords, weakStrength) };
+  };
   const ropeGrams = 2 * ropeMm / 1000 * gramsPerMetre(rope);
   const bandGrams = partOf(parts, 'bands').grams;
   return {
@@ -542,13 +595,15 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     buckle: { ...buckle, alerts: { steady: watchBuckle(buckle.steady), rise: watchBuckle(buckle.rise) } },
     room: {
       seatMm: (body.seatedHipAbove - levers.hip) * 1000,
-      tableMm: (seatedSample.points.knee[1] + levers.knee) * 1000,
+      tableMm: (seatedSample.points.legs[0].knee[1] + levers.knee) * 1000,
       widthMm: 2 * (skeleton.pivots['thigh.L'][1] + reachOf(skeleton, 'besideHipMm') + FRAME_MM),
       panelMm: chest.atMm[2] - belt.atMm[2],
     },
     fitting, parts, massKg: parts.reduce((sum, p) => sum + p.grams, 0) / 1000,
     standing: { com: moves.rise.samples.at(-1)!.com[0], heel: body.foot.heel, toe: body.foot.toe },
     drills,
+    stairs: { up: stairWay('up'), down: stairWay('down') },
+    weak: { strength: weakStrength, share: WEAK_SHARE, even: riseWith(0.5), shifted: riseWith(WEAK_SHARE), stairs: { up: weakWay('up'), down: weakWay('down') } },
   };
 }
 
@@ -557,7 +612,7 @@ function watchBuckle(buckle: Buckle): Alert[] {
   let watch = watchAtStart();
   buckle.frames.forEach((f, i, all) => {
     const rate = i ? (f.knee - all[i - 1]!.knee) / (f.t - all[i - 1]!.t) : 0;
-    watch = watchStep(watch, { t: f.t, trunk: 0, trunkRate: 0, knee: f.knee, kneeRate: rate, hipsOnSeat: false, tension: [f.tension, f.tension], expected: [f.tension, f.tension], late: [0, 0], released: [false, false], open: [false, false], battery: 0.8, link: true, repaired: false });
+    watch = watchStep(watch, { t: f.t, trunk: 0, trunkRate: 0, knee: [f.knee, f.knee], kneeRate: [rate, rate], feet: [true, true], hipsOnSeat: false, tension: [f.tension, f.tension], expected: [f.tension, f.tension], late: [0, 0], released: [false, false], open: [false, false], battery: 0.8, link: true, repaired: false });
   });
   return watch.alerts;
 }

@@ -289,7 +289,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       reason: noDocument || (!armStandardOpen && locked), run: onToggleArmStandard ?? (() => undefined), absent: !onToggleArmStandard,
     },
     hipsStandard: {
-      icon: ListOrdered, label: 'Hip standard', hint: 'The hip assist standard: nine steps from a simulated wearer to an elastic suit that helps them stand, with its controls and drills', expanded: hipsStandardOpen,
+      icon: ListOrdered, label: 'Hip standard', hint: 'The hip assist standard: ten steps from a simulated wearer to an elastic suit that helps them stand, with its controls and drills', expanded: hipsStandardOpen,
       reason: noDocument || (!hipsStandardOpen && locked), run: onToggleHipsStandard ?? (() => undefined), absent: !onToggleHipsStandard,
     },
 

@@ -278,7 +278,7 @@ export const hipsAssist: Actions = {
       await cut(() => expect(panel(page).getByText(CODE)).not.toHaveText(code!, { timeout: 30_000 }));
       await panel(page).getByText(CODE).hover();
       await sentence(page, 2);
-      await step(page, 8).click();
+      await step(page, 9).click();
       await panel(page).getByRole('table', { name: 'Putting it on and taking it off' }).hover();
     },
     check: async ({ page, expect }) => {
@@ -296,7 +296,7 @@ export const hipsAssist: Actions = {
       await sentence(page, 1);
       await check(page, 'Checks of training and weaning', 'After training, standing up without the suit').hover();
       await sentence(page, 2);
-      await step(page, 9).click();
+      await step(page, 10).click();
       await panel(page).getByText(/^All \d+ checks pass\./).hover();
       await sentence(page, 3);
       await panel(page).getByRole('checkbox', { name: /^A clinician will fit it/ }).check();

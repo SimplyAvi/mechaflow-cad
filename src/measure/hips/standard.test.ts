@@ -5,7 +5,9 @@
  * while still giving the rise its help. */
 import { describe, expect, it } from 'vitest';
 import { itemById } from '../../library/catalog';
+import { unitsFor } from '../../units/units';
 import { gramsPerMetre, PULL_CAP_N, WEARERS } from './design';
+import { peakEffort, type Run } from './sim';
 import { hipsStandard } from './standard';
 
 const standards = WEARERS.map(wearer => hipsStandard(wearer));
@@ -20,11 +22,13 @@ describe('the hip assist standard', () => {
 
   it('holds the checks the captain’s words ask for', () => {
     // Standing up by themselves, and again after training without the suit; a low pull and a light suit; out of the way of
-    // sitting, a table, a chair's arms and walking; steady legs; and each fault drilled through the monitor.
+    // sitting, a table, a chair's arms and walking; steady legs; each fault drilled through the monitor; and stairs up and
+    // down.
     const ids = standards[1]!.checks.map(check => check.id);
     expect(ids).toEqual(expect.arrayContaining([
       'stands', 'sits', 'weaned', 'core', 'no-false-alerts', 'low-pull', 'mass', 'seat', 'table', 'armrests', 'walking', 'hook-on', 'catch',
       'drill-cord-off', 'drill-tube-tears', 'drill-second-tube-tears', 'drill-breakaway', 'drill-let-go', 'drill-fall-back', 'drill-fall-forward', 'drill-tries',
+      'stairs-quiet', 'stairs-links',
     ]));
   });
 
@@ -37,6 +41,20 @@ describe('the hip assist standard', () => {
   it('gives one design code to one wearer, and another to another', () => {
     expect(hipsStandard(WEARERS[1]).code).toBe(standards[1]!.code);
     expect(standards[0]!.code).not.toBe(standards[1]!.code);
+  });
+});
+
+describe('one knee weaker than the other', () => {
+  // Each leg is worked on its own, so a wearer with one knee weaker (Christiansen et al. 2013: 49% of the other's strength a
+  // month after a knee replacement) uses more of that knee's strength, and putting less weight on its foot moves the work
+  // to the other leg. Shared equally, both knees would carry the same moment and the shift would change neither.
+  const { weak } = standards[1]!.design;
+  const knee = (run: Run, leg: 0 | 1) => peakEffort(run, 'knee', leg);
+
+  it('works the weaker knee harder than the stronger one with the weight even, and shifting weight off it eases it and loads the other', () => {
+    expect(knee(weak.even, 0)).toBeGreaterThan(knee(weak.even, 1));
+    expect(knee(weak.shifted, 0)).toBeLessThan(knee(weak.even, 0));
+    expect(knee(weak.shifted, 1)).toBeGreaterThan(knee(weak.even, 1));
   });
 });
 
@@ -78,5 +96,17 @@ describe('sitting hooked on', () => {
     }
     const fitting = standard.steps.find(step => step.id === 'fitting')!;
     expect(fitting.decided).toContainEqual({ label: 'Sitting hooked on', value: { text: 'As long as the wearer likes: no strap presses over 4.2 kPa seated upright' } });
+  });
+});
+
+describe('the stairs step in US customary', () => {
+  // The captain asked that a US customary project show what each standard's step decided and why in inches and
+  // pounds-force (docs/units.md). Each Why line is converted as the panel shows it, which turned only the first of two
+  // per-kilogram knee moments, so one sentence compared 10.1 lbf·in a kilogram with a bare 0.95. The middling wearer's
+  // knee strength is 0.95 N·m a kilogram and older adults make 1.14 going up this stair (Hood 2012): 120% of it.
+  const stairs = standards[1]!.steps.find(step => step.id === 'stairs')!;
+
+  it('compares older adults’ knee going up the stair with the wearer’s strength in a figure that needs no unit', () => {
+    expect(stairs.why.map(unitsFor('us').prose)).toContain('Going up this stair, older adults’ knees make 120% of this wearer’s knee strength (Hood 2012).');
   });
 });

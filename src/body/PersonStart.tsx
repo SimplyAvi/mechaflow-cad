@@ -87,7 +87,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
         <p className="start-note">From standard body proportions, not measured. Photo measuring covers the forearm, wrist and hand so far, so how round it is has to be taken by hand.</p>
         <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'proportions')}>Start designing for the {noun}</button>
         {leadsToHipsStandard(chosen) && <>
-          <p className="start-note">Or try the hip assist standard on a lifelike simulated wearer: nine steps from their body to an elastic suit worn on both legs, with no motor, that helps them stand up, steadies the knees and stays out of the way.</p>
+          <p className="start-note">Or try the hip assist standard on a lifelike simulated wearer: ten steps from their body to an elastic suit worn on both legs, with no motor, that helps them stand up, steadies the knees and stays out of the way.</p>
           <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'wearer')}>Try a simulated wearer</button>
         </>}
       </>}

@@ -1,9 +1,9 @@
 /* The wearer of the hip assist as the 3D view draws them: the lifelike body at their height and weight, posed by the
- * scenario playing, with the suit on it (worn.ts) and the chair. Each cord is coloured by what it is doing: grey loose,
- * amber pulling and brighter the harder, blue in Steady, dashed where it is let go and red where a link opened. Like the
- * hand assist's person it is a reference, not geometry: it casts no shadow and cannot be picked. The labels repeat what the
- * tablet says, so they are hidden from assistive technology. Until the body has loaded nothing is drawn, as the suit alone
- * would hang in the air. */
+ * scenario playing, with the suit on it (worn.ts) and the chair or the stair. Each cord is coloured by what it is doing:
+ * grey loose, amber pulling and brighter the harder, blue in Steady, dashed where it is let go and red where a link
+ * opened. Like the hand assist's person it is a reference, not geometry: it casts no shadow and cannot be picked. The
+ * labels repeat what the tablet says, so they are hidden from assistive technology. Until the body has loaded nothing is
+ * drawn, as the suit alone would hang in the air. */
 import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Vector3, type Camera } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
@@ -19,7 +19,7 @@ export interface HipsView {
   opacity: number;
 }
 
-const STRAP = '#3b4350', PANEL = '#56606c', FRAME = '#8a96a3', PART = '#2b323c', CHAIR = '#b98d62', SKIN = '#c9916e';
+const STRAP = '#3b4350', PANEL = '#56606c', FRAME = '#8a96a3', PART = '#2b323c', CHAIR = '#b98d62', STAIR = '#a59d92', SKIN = '#c9916e';
 const CORD: Readonly<Record<CordState, string>> = { loose: '#9aa7b4', pulling: '#f0a800', steady: '#2f8fd8', released: '#9aa7b4', open: '#e5484d', snapped: '#e5484d' };
 const WIDTH: Readonly<Record<WornKind, number>> = { strap: 6, panel: 11, frame: 5, cord: 3 };
 /** A cord pulling this hard, N, is drawn at its widest. */
@@ -41,7 +41,7 @@ export class HipsLayer {
   private reported: HipsBody | null = null;
   private body: { key: string; fitted: FittedBody; positions: Float32Array; mesh: Mesh } | null = null;
   private skinMaterial = new MeshStandardMaterial({ color: SKIN, roughness: 0.75 });
-  private boxMaterials = { part: new MeshStandardMaterial({ color: PART, roughness: 0.5 }), chair: new MeshStandardMaterial({ color: CHAIR, roughness: 0.8 }) };
+  private boxMaterials = { part: new MeshStandardMaterial({ color: PART, roughness: 0.5 }), chair: new MeshStandardMaterial({ color: CHAIR, roughness: 0.8 }), stair: new MeshStandardMaterial({ color: STAIR, roughness: 0.9 }) };
   private lines: Line2[] = [];
   private boxes = new Map<string, Mesh>();
   private disposed = false;
@@ -241,6 +241,7 @@ export class HipsLayer {
     this.skinMaterial.dispose();
     this.boxMaterials.part.dispose();
     this.boxMaterials.chair.dispose();
+    this.boxMaterials.stair.dispose();
     this.root.remove();
   }
 }

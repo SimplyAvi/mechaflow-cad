@@ -3,10 +3,10 @@ import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace } from './shared';
 
 /** Every check of the hip assist standard, from the wearer's body to putting the suit on. */
-const CHECKS = 45;
+const CHECKS = 47;
 const CODE = /^HU2-[0-9A-F]{4}-[0-9A-F]{4}$/;
-/** The most a cord pulls, N, and the longest a scenario of standing up is played, s. */
-const PULL_CAP_N = 160;
+/** The most a cord pulls standing up, N, and where its harness link opens. */
+const PULL_CAP_N = 160, BREAK_N = 180;
 /** A band round the waist is tolerated all day at this, kPa (Lee et al. 2020): no strap presses more seated upright. */
 const ALL_DAY_KPA = 4.2;
 
@@ -138,7 +138,7 @@ const middling: Step = {
     await expect(check(panel, 'Checks of training and weaning', 'After training, standing up without the suit')).toContainText('Pass');
 
     // Controls: the roles, and the presses on the tablet.
-    await step(panel, 7).click();
+    await step(panel, 8).click();
     const roles = panel.getByRole('table', { name: 'Who sees and does what' });
     for (const role of ['Wearer', 'Overseer', 'Clinician', 'Technician']) await expect(roles.getByRole('rowheader', { name: role })).toBeVisible();
     await scenario(tablet).selectOption('stand-up');
@@ -196,17 +196,80 @@ const middling: Step = {
     await expect(alerts).toContainText('Call: A fall');
 
     // Putting it on, seated, and hooking the cords on.
-    await step(panel, 8).click();
+    await step(panel, 9).click();
     await expect(panel.getByRole('table', { name: 'Putting it on and taking it off' })).toContainText('Sit back with the legs stretched out');
     await expect(check(panel, 'Checks of putting it on', 'It goes on seated')).toContainText('Pass');
 
-    await step(panel, 9).click();
+    await step(panel, 10).click();
     await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
     const tick = panel.getByRole('checkbox', { name: /^A clinician will fit it/ });
     await tick.check();
     await expect(tick).toBeChecked();
     await page.screenshot({ path: context.outputPath('hips-summary.png') });
     memory['hips-code-middling'] = (await panel.getByText(CODE).textContent())!;
+  },
+};
+
+/** Each leg's own muscles' moments as the tablet reads them on the stairs, N·m a kilogram: the knee's and the hip's, each one
+ * figure for both legs or the left's and the right's. */
+const legsApart = (text: string) => /left \d+\.\d, right \d+\.\d/.test(text);
+/** The cords' pulls while a stairs scenario plays, read every quarter second, and whether the two legs ever read apart. */
+async function climb(tablet: Locator): Promise<{ most: number; apart: boolean }> {
+  const end = Number(await time(tablet).getAttribute('max'));
+  let most = 0, apart = false;
+  for (let t = 0; t <= end; t += 0.25) {
+    await time(tablet).fill(t.toFixed(2));
+    const now = await reading(tablet);
+    most = Math.max(most, newtons(now.left), newtons(now.right));
+    apart ||= legsApart(now.strength);
+  }
+  return { most, apart };
+}
+
+const stairs: Step = {
+  id: 'hips-standard.stairs',
+  title: 'The middling simulated wearer up and down a stair a foot to each step, each leg read apart on the overseer’s tablet, the cords under their links and no alert; the moments beside older adults’ on the same stair, and the same wearer with the left knee weaker standing up',
+  run: async (context) => {
+    const { page, expect } = context;
+    const { panel, tablet } = await startWearer(context, 175);
+    await step(panel, 7).click();
+    const checks = 'Checks of stairs, and one knee weaker';
+    for (const label of ['The stairs raise no alert', 'The links stay closed on the stairs']) await expect(check(panel, checks, label)).toContainText('Pass');
+    // Each leg's most moments, set beside what older adults make on the same stair (Hood 2012).
+    const moments = panel.getByRole('table', { name: /^Each leg’s most moment on the stairs/ });
+    await expect(moments.getByRole('row', { name: /^Going up, older adults/ })).toContainText('1.14');
+    for (const leg of ['left', 'right']) await expect(moments.getByRole('row', { name: new RegExp(`^Going up, the ${leg} leg`) })).toBeVisible();
+    // With the left knee weaker the two knees use different shares of their own strength, and less weight on the left foot
+    // eases the left knee and loads the right.
+    const weak = panel.getByRole('table', { name: /^With the left knee at \d+% of the right’s strength/ });
+    // A row's label may carry a share of its own, so its cells are its last four figures: each knee's, then each hip's.
+    const cells = async (name: RegExp) => percents((await weak.getByRole('row', { name }).textContent())!).slice(-4);
+    const [evenLeft, evenRight] = await cells(/^The weight even on both feet/);
+    const [shiftedLeft, shiftedRight] = await cells(/of the weight on the left foot/);
+    expect(evenLeft, 'the weaker knee uses more of its strength').toBeGreaterThan(evenRight!);
+    expect(shiftedLeft).toBeLessThan(evenLeft!);
+    expect(shiftedRight).toBeGreaterThan(evenRight!);
+    await page.screenshot({ path: context.outputPath('hips-stairs-step.png') });
+
+    // Up the stairs: the stair drawn under the wearer, each leg's muscles read apart, the cords under their links.
+    await panel.getByRole('button', { name: 'Show going up the stairs' }).click();
+    await expect(scenario(tablet)).toHaveValue('stairs-up');
+    await expect(tablet.getByRole('term').nth(2)).toHaveText('Their own muscles');
+    await time(tablet).fill('3');
+    await page.screenshot({ path: context.outputPath('hips-stairs-up.png') });
+    const up = await climb(tablet);
+    expect(up.apart, 'the two legs read apart at some moment of the climb').toBe(true);
+    expect(up.most).toBeLessThan(BREAK_N);
+    await expect(tablet.getByRole('region', { name: 'Alerts' })).toContainText('No alerts.');
+
+    // Down the stairs, the same.
+    await scenario(tablet).selectOption('stairs-down');
+    await time(tablet).fill('3');
+    await page.screenshot({ path: context.outputPath('hips-stairs-down.png') });
+    const down = await climb(tablet);
+    expect(down.apart).toBe(true);
+    expect(down.most).toBeLessThan(BREAK_N);
+    await expect(tablet.getByRole('region', { name: 'Alerts' })).toContainText('No alerts.');
   },
 };
 
@@ -221,14 +284,14 @@ const sizes: Step = {
     const codeOf = async () => (await panel.getByText(CODE).textContent())!;
     const small = await codeOf();
     await page.screenshot({ path: context.outputPath('hips-worn-small.png') });
-    await step(panel, 9).click();
+    await step(panel, 10).click();
     await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
 
     await step(panel, 1).click();
     await wearer.selectOption('large');
     await expect(panel.getByText(CODE)).not.toHaveText(small, { timeout: 30_000 });
     const large = await codeOf();
-    await step(panel, 9).click();
+    await step(panel, 10).click();
     await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
     await page.screenshot({ path: context.outputPath('hips-worn-large.png') });
 
@@ -364,6 +427,6 @@ const usCustomary: Step = {
 /** The hip assist standard on the simulated wearers. Each step starts a design of its own. */
 export const hipsStandardJourney: Journey = {
   id: 'hips-standard',
-  title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, overseen from the tablet through faults and falls, alone in the view of a design for an arm and the hips, and its checks with the arm assist standard’s in US customary',
-  steps: [middling, sizes, withArm, usCustomary],
+  title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, up and down the stairs, overseen from the tablet through faults and falls, alone in the view of a design for an arm and the hips, and its checks with the arm assist standard’s in US customary',
+  steps: [middling, stairs, sizes, withArm, usCustomary],
 };

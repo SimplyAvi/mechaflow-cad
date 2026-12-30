@@ -97,3 +97,17 @@ describe('a knee giving way', () => {
     expect(scenariosOf(design).filter(item => !item.suit).map(item => item.id)).toEqual(['knee-gives-bare']);
   });
 });
+
+describe('the stairs', () => {
+  // The stairs are not judged by the share of strength they use (standard.ts), so the tablet shows each leg's own muscles'
+  // moments there; each leg is worked on its own, so the standing leg's differ from the swinging leg's.
+  it('plays up and down with each leg’s own muscle moments, apart, and no alert', () => {
+    for (const id of ['stairs-up', 'stairs-down'] as const) {
+      const played = play(design, id);
+      expect(played.scenario.chair).toBe(false);
+      expect(played.frames.every(f => f.effort === null && f.muscles !== undefined)).toBe(true);
+      expect(Math.max(...played.frames.map(f => Math.abs(f.muscles!.knee[0] - f.muscles!.knee[1])))).toBeGreaterThan(0.5);
+      expect(played.frames.at(-1)!.alerts).toEqual([]);
+    }
+  });
+});

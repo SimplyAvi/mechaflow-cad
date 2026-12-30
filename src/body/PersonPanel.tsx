@@ -81,7 +81,7 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
           <button type="button" onClick={onOpenArmStandard}>Open the arm assist standard</button>
         </>}
         {onOpenHipsStandard && <>
-          <p><strong>Hip assist standard.</strong> Nine steps on a lifelike simulated wearer to an elastic suit worn on both legs, with no motor, that helps them stand up and steadies the knees, out of the way of sitting, walking and the hands. Each step says what it decided and why.</p>
+          <p><strong>Hip assist standard.</strong> Ten steps on a lifelike simulated wearer to an elastic suit worn on both legs, with no motor, that helps them stand up and steadies the knees, out of the way of sitting, walking and the hands. Each step says what it decided and why.</p>
           <button type="button" onClick={onOpenHipsStandard}>Open the hip assist standard</button>
         </>}
         {photos ? <ul className="person-tools">
