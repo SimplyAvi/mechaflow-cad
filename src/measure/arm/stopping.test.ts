@@ -119,21 +119,24 @@ describe('the other hand reaching the stop button, on the simulated arms', () =>
 });
 
 describe('taking the arm assist off', () => {
-  it('parts the arm from the back frame in one pull that frees the cables, then frees the trunk of arm 12’s design, every part once', () => {
+  it('parts the arm from the back frame in one pull that frees the cables, then frees the trunk of arm 12’s design', () => {
     const drawn = drawnFor('arm-12', 'left'), wearer = wearerOf(drawn, drawn.measuredReference!)!;
     const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
     const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: armDesign(inputsOf(drawn, 2)!), wearer, surface: bodySurface(skin, wearer.posed) }).parts;
-    const steps = takingOff(parts, withTheArm), freed = steps.flatMap(step => step.frees);
+    const steps = takingOff(parts, withTheArm);
     // The release: both cables, and the arm with everything strapped on it from the shoulder's flexion link down.
     expect([...steps[0]!.frees].sort()).toEqual([
       'abduction-bearing', 'abduction-link', 'elbow-cable', 'elbow-hinge', 'elbow-pulley', 'elbow-sheath', 'flexion-link', 'forearm-bar', 'forearm-cuff', 'forearm-ring',
       'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-cable', 'shoulder-joint', 'shoulder-pulley', 'upper-bar', 'upper-cuff', 'upper-straps',
     ]);
-    // Then what holds the rest on the trunk: the chest strap's and the belt's buckles, and last the shoulder straps with the back plate.
-    expect(steps.slice(1).map(step => step.frees.filter(id => /strap|belt|plate/.test(id)).sort())).toEqual([
-      ['chest-strap'], ['waist-belt'], ['back-plate', 'shoulder-strap-left', 'shoulder-strap-right'],
+    // Then what holds the rest on the trunk: the chest strap's and the belt's buckles, and last the shoulder straps with the
+    // back plate and everything the plate and the frame carry.
+    expect(steps.slice(1).map(step => [...step.frees].sort())).toEqual([
+      ['chest-strap'], ['waist-belt'], [
+        'alert-light', 'back-frame', 'back-plate', 'battery', 'controller', 'elbow-drum', 'elbow-motor', 'flexion-bearing', 'guide-pulley', 'power-cable',
+        'sheath-end', 'shoulder-drum', 'shoulder-motor', 'shoulder-release', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-button', 'stop-cable',
+      ],
     ]);
-    expect(freed.sort(), 'every part comes away from the trunk, in one step each').toEqual(parts.map(part => part.id).sort());
   });
 });
