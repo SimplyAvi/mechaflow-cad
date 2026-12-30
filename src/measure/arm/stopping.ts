@@ -69,8 +69,9 @@ export function armAt(motion: Motion, nowS: number): { arm: ArmPose; phase: Phas
   if (motion.kind === 'still') return { arm: motion.arm, phase: 'still' };
   const since = nowS - motion.startS;
   if (motion.kind === 'lift') {
-    const k = Math.max(0, Math.min(1, since / motion.seconds));
-    return { arm: mix(motion.from, motion.to, ease(k)), phase: k < 1 ? 'lifting' : 'still' };
+    // Over, the lift gives its end pose itself, not a mixed copy: the worn view is drawn again only for a new pose.
+    if (since >= motion.seconds) return { arm: motion.to, phase: 'still' };
+    return { arm: mix(motion.from, motion.to, ease(Math.max(0, since / motion.seconds))), phase: 'lifting' };
   }
   if (since < STOP.holdS) return { arm: motion.from, phase: 'holding' };
   const moving = since - STOP.holdS;

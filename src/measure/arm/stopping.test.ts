@@ -60,6 +60,15 @@ describe('stopping the arm held out', () => {
     expect(at(stop, 3.5 + 2.25).arm.flexionDeg).toBeCloseTo(22.5, 6);
     expect(at(stop, 8).phase).toBe('down');
   });
+
+  // A bug fixed: once a lift was over, each frame gave a new copy of the held-out pose, so the worn view, kept for as long
+  // as the pose is the same one, was drawn again on every render.
+  it('ends a lift on the held-out pose itself, not a new copy of it', () => {
+    const lift = lifting(RELAXED_ARM, 0);
+    expect(at(lift, 3)).toEqual({ arm: HELD_OUT, phase: 'still' });
+    expect(at(lift, 3).arm).toBe(HELD_OUT);
+    expect(at(lift, 40).arm).toBe(HELD_OUT);
+  });
 });
 
 describe('the hand while the arm lowers, on the simulated arms', () => {
