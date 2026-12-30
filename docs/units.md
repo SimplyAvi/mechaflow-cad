@@ -40,6 +40,7 @@ units.read('force', input, original);          // what was typed, as newtons
 - A stored value is passed in its stored unit. `text` picks the unit that fits its size; `figure` gives the number alone in the system's base unit, for a column or a label that names the unit.
 - Typed values accept a unit of either system: `5 lbf`, `2 in`, `3/4 in`, `5 ft 6 in`, `1 lb 8 oz`, `44 lbf in`, `1800 psi`, `70 °F`. A bare number is read in the unit on the field's label.
 - A field prefilled with a stored value reads back as that stored value when it is left as it was (`readField`), so opening a field and pressing Apply does not move the number by rounding.
+- A proposal's edit form left open while the display units or the unit system change shows each length again in the new length unit, and each force and torque again in the new system, from the number its field read as, so **Update proposal** takes that number. Text that reads as no number stays as typed.
 - Standard parts stay metric (ISO); a US size is shown beside the nearest one. An inch-series library is not part of this.
 - Liquids, such as a car's fuel tank and engine oil, show in L, or in US gallons (gal) in US customary.
 - A gas pressure, such as the pressure in an engine's cylinder, shows in bar where a screen asks for it (`{ unit: 'bar' }`), or in psi in US customary. Stress stays in MPa.

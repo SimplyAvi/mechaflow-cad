@@ -1,15 +1,17 @@
-/* The Proposals panel, without a workspace: a proposal's values as they are shown and typed in each unit system. */
+/* The Proposals panel, without a workspace: a proposal's values as they are shown and typed in each unit system and
+ * display length unit. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ASSIST_DEFAULTS } from '../measure/hand/assist';
 import { proposeHandAssist } from '../measure/hand/parts';
 import { fitCuff } from '../measure/hand/standard';
 import { arm, assemblyFor } from '../measure/hand/standardTestSupport';
+import type { AuthoringUnit } from '../types';
 import { UnitsProvider } from '../units/UnitsContext';
-import type { UnitSystem } from '../units/units';
+import { effectiveLengthUnit, type UnitSystem } from '../units/units';
 import type { AssemblyDocument, CadDocument, ProposalParameter } from './documents';
 import { ProposalPanel } from './ProposalPanel';
-import { proposalsOf } from './proposals';
+import { proposalsOf, proposeDocument } from './proposals';
 import type { Documents } from './useDocuments';
 import type { Projects } from '../workspace/useWorkspace';
 
@@ -33,7 +35,11 @@ const savedBefore: AssemblyDocument = {
   }),
 };
 
-/** The panel on a design, in a unit system that can be switched, keeping each document an edit makes. */
+/** The plate the gate's proposal step asks for. */
+const plate = () => proposeDocument('mounting-plate', 'A mounting plate 40 x 30 mm with M3 holes, 3 mm thick', 'Plate');
+
+/** The panel on a design, in a unit system and a display length unit that can be switched, as the workspace's status bar
+ * switches them, keeping each document an edit makes. */
 function panel(start: UnitSystem, from: CadDocument = proposed) {
   let document: CadDocument = from;
   let system = start;
@@ -44,22 +50,32 @@ function panel(start: UnitSystem, from: CadDocument = proposed) {
   } as unknown as Documents;
   const projects = { active: undefined, charters: {} } as unknown as Projects;
   const view = () => <UnitsProvider system={system}>
-    <ProposalPanel documents={documents} projects={projects} charterAsked={false} onCharterAsked={() => {}} units={system === 'us' ? 'in' : 'mm'}
+    <ProposalPanel documents={documents} projects={projects} charterAsked={false} onCharterAsked={() => {}} units={effectiveLengthUnit(system, document.units)}
       locked={false} preview={false} onPreview={() => {}} onPropose={() => {}} onProposeTree={() => {}} onClose={() => {}} />
   </UnitsProvider>;
   const { rerender } = render(view());
   return {
-    /** The rings' values as the document keeps them. */
-    kept: (name: string): ProposalParameter => proposalsOf(document).find(item => item.title === 'Finger rings')!.source.parameters.find(item => item.name === name)!,
+    /** A proposal's values as the document keeps them, the rings' unless another is named. */
+    kept: (name: string, title = 'Finger rings'): ProposalParameter =>
+      proposalsOf(document).find(item => item.title === title)!.source.parameters.find(item => item.name === name)!,
     switchTo: (next: UnitSystem) => { system = next; rerender(view()); },
+    /** The document's display length unit, which the Display units list sets. */
+    display: (unit: AuthoringUnit) => { document = { ...document, units: unit }; rerender(view()); },
   };
 }
-const rings = () => screen.getByRole('article', { name: 'Finger rings' });
-/** A value as the rings' Values list shows it, without where it came from. */
-const value = (term: string) => within(rings()).getByText(term, { selector: 'dt' }).nextElementSibling!.firstChild!.textContent;
-const field = (label: string) => within(rings()).getByRole('textbox', { name: label });
-const update = () => fireEvent.click(within(rings()).getByRole('button', { name: 'Update proposal' }));
-const edit = () => fireEvent.click(within(rings()).getByRole('button', { name: 'Edit' }));
+/** One proposal's card in the panel. */
+const card = (title: string) => {
+  const article = () => screen.getByRole('article', { name: title });
+  return {
+    /** A value as the card's Values list shows it, without where it came from. */
+    value: (term: string) => within(article()).getByText(term, { selector: 'dt' }).nextElementSibling!.firstChild!.textContent,
+    field: (label: string) => within(article()).getByRole('textbox', { name: label }),
+    update: () => fireEvent.click(within(article()).getByRole('button', { name: 'Update proposal' })),
+    edit: () => fireEvent.click(within(article()).getByRole('button', { name: 'Edit' })),
+    alert: () => within(article()).getByRole('alert'),
+  };
+};
+const { value, field, update, edit, alert } = card('Finger rings');
 
 describe('the hand assist proposal in the Proposals panel', () => {
   // Asked: in a US customary project the hand assist proposal's values and its edit form show and take the finger
@@ -83,7 +99,7 @@ describe('the hand assist proposal in the Proposals panel', () => {
     edit();
     fireEvent.change(field('Finger stiffness at each knuckle (lbf·in)'), { target: { value: '9' } });
     update();
-    expect(within(rings()).getByRole('alert')).toHaveTextContent('A finger’s stiffness at its knuckle is 0.00885 to 8.85 lbf·in.');
+    expect(alert()).toHaveTextContent('A finger’s stiffness at its knuckle is 0.00885 to 8.85 lbf·in.');
     // The least stiffness as that sentence shows it is that least, though 0.00885 lbf·in is a little under 0.001 N·m.
     fireEvent.change(field('Finger stiffness at each knuckle (lbf·in)'), { target: { value: '0.00885' } });
     update();
@@ -112,7 +128,7 @@ describe('the hand assist proposal in the Proposals panel', () => {
     edit();
     fireEvent.change(field('Wearer’s grip at a middle ring (N)'), { target: { value: '60' } });
     update();
-    expect(within(rings()).getByRole('alert')).toHaveTextContent('The wearer’s grip at a middle ring is 0.2 to 50 N.');
+    expect(alert()).toHaveTextContent('The wearer’s grip at a middle ring is 0.2 to 50 N.');
     fireEvent.change(field('Wearer’s grip at a middle ring (N)'), { target: { value: '4.5' } });
     update();
     expect(value('Wearer’s grip at a middle ring')).toBe('4.5 N');
@@ -131,5 +147,56 @@ describe('the hand assist proposal in the Proposals panel', () => {
     expect(value('Finger stiffness at each knuckle')).toBe('0.265522 lbf·in');
     expect(kept('hand.grip')).toMatchObject({ value: 5, unit: 'N' });
     expect(kept('hand.stiffness')).toMatchObject({ value: 0.03, unit: 'N·m' });
+  });
+});
+
+describe('a length in a proposal’s edit form when the units change with the form open', () => {
+  const plateCard = card('Mounting plate with M3 holes');
+
+  // Asked: a length typed or prefilled in the edit form is shown again in the new length unit when the display units
+  // change with it open, so Update never reads millimetres as centimetres. 4 mm is 0.4 cm and 40 mm is 4 cm.
+  it('shows a typed and a prefilled length again in centimetres and takes them as the millimetres they were', () => {
+    const { kept, display } = panel('metric', plate());
+    plateCard.edit();
+    expect(plateCard.field('Thickness (mm)')).toHaveValue('3');
+    fireEvent.change(plateCard.field('Thickness (mm)'), { target: { value: '4' } });
+    display('cm');
+    expect(plateCard.field('Thickness (cm)')).toHaveValue('0.4');
+    expect(plateCard.field('Width (cm)')).toHaveValue('4');
+    plateCard.update();
+    expect(kept('plate.thickness', 'Mounting plate with M3 holes')).toMatchObject({ value: 4, unit: 'mm', basis: 'edited' });
+    // The width left as it was shown is no edit.
+    expect(kept('plate.width', 'Mounting plate with M3 holes')).toMatchObject({ value: 40, unit: 'mm', basis: 'stated' });
+    expect(plateCard.value('Thickness')).toBe('0.4 cm');
+  });
+
+  // A length typed before the change is still the length typed where the new unit shows it as the stored one: 3.04 mm
+  // and the stored 3 mm are both 0.003 m to four places.
+  it('takes a length typed before a change of display units though the new unit shows it as the stored one', () => {
+    const { kept, display } = panel('metric', plate());
+    plateCard.edit();
+    fireEvent.change(plateCard.field('Thickness (mm)'), { target: { value: '3.04' } });
+    display('m');
+    expect(plateCard.field('Thickness (m)')).toHaveValue('0.003');
+    plateCard.update();
+    expect(kept('plate.thickness', 'Mounting plate with M3 holes')).toMatchObject({ value: 3.04, basis: 'edited' });
+  });
+
+  // Asked as above, for a change of unit system, which moves the length unit from millimetres to inches: 4 mm is 0.15748
+  // in, shown to four places as 0.1575, and 0.1575 in would be 4.0005 mm; 40 mm is 1.5748 in.
+  it('shows a length again in inches and back in millimetres without moving it, and takes it as typed', () => {
+    const { kept, switchTo } = panel('metric', plate());
+    plateCard.edit();
+    fireEvent.change(plateCard.field('Thickness (mm)'), { target: { value: '4' } });
+    switchTo('us');
+    expect(plateCard.field('Thickness (in)')).toHaveValue('0.1575');
+    expect(plateCard.field('Width (in)')).toHaveValue('1.5748');
+    switchTo('metric');
+    expect(plateCard.field('Thickness (mm)')).toHaveValue('4');
+    expect(plateCard.field('Width (mm)')).toHaveValue('40');
+    switchTo('us');
+    plateCard.update();
+    expect(kept('plate.thickness', 'Mounting plate with M3 holes')).toMatchObject({ value: 4, unit: 'mm', basis: 'edited' });
+    expect(kept('plate.width', 'Mounting plate with M3 holes')).toMatchObject({ value: 40, basis: 'stated' });
   });
 });

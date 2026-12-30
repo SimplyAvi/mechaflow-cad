@@ -1,8 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { typedFigure } from '../units/typedFigure';
-import { typedLength } from '../units/typedLength';
+import { lengthFieldText, typedLength } from '../units/typedLength';
 import type { Quantity, Units } from '../units/units';
 import { useUnits } from '../units/UnitsContext';
 import { describeProposal, type DiffLine } from './describeProposal';
@@ -83,6 +82,9 @@ function Reasons({ proposal, units }: { proposal: Proposal; units: AuthoringUnit
   </>;
 }
 
+/** The units a field's text is typed in: the system for a force or torque, the display length unit for a length. */
+interface TypedIn { system: Units; units: AuthoringUnit }
+
 /** One field per value, in display units; lengths are handed on in millimeters, forces in newtons and torques in
  * newton-metres. */
 function EditForm({ proposal, units, onSubmit, onCancel }: {
@@ -91,44 +93,54 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
 }) {
   const system = useUnits();
   const limits = recipeById(proposal.source.recipeId)?.limits;
-  const shown = (parameter: ProposalParameter) => {
+  const isLength = (parameter: ProposalParameter) => parameter.unit === 'mm';
+  /** A stored length, force or torque as its field shows it in the current units. */
+  const textOf = (parameter: ProposalParameter, stored: number) => {
     const figure = quantityOf(parameter);
-    if (figure) return system.value(figure.quantity, figure.stored);
-    return parameter.unit === 'mm' && typeof parameter.value === 'number'
-      ? String(Number(lengthFromMm(parameter.value, units).toFixed(4))) : String(parameter.value);
+    return figure ? system.value(figure.quantity, stored) : lengthFieldText(stored, units);
   };
+  const shown = (parameter: ProposalParameter) => typeof parameter.value === 'number' && (quantityOf(parameter) || isLength(parameter))
+    ? textOf(parameter, parameter.value) : String(parameter.value);
   const unitText = (parameter: ProposalParameter) => {
     const figure = quantityOf(parameter);
-    return figure ? ` (${system.unit(figure.quantity)})` : parameter.unit === 'mm' ? ` (${units})` : '';
+    return figure ? ` (${system.unit(figure.quantity)})` : isLength(parameter) ? ` (${units})` : '';
   };
   const [fields, setFields] = useState(() => Object.fromEntries(proposal.source.parameters.map(item => [item.name, shown(item)])));
-  // A force or torque re-shown in other units, as the number it read as, so taking it as shown does not move it.
+  // A value re-shown in other units, as the number it read as, so taking it as shown does not move it.
   const [read, setRead] = useState<Record<string, number>>({});
-  const [typedIn, setTypedIn] = useState(system);
-  /** A force or torque as typed in `as`, stored in newtons or newton-metres; null for a value without one. */
-  const figureOf = (parameter: ProposalParameter, text: string, as: Units): number | null => {
-    const figure = quantityOf(parameter);
-    return figure && typedFigure(figure.quantity, text, as, { original: read[parameter.name] ?? figure.stored, limits: limits?.[parameter.name] });
+  const [typedIn, setTypedIn] = useState<TypedIn>({ system, units });
+  /** A length, force or torque as typed in `as`, stored in millimetres, newtons or newton-metres, or NaN when it reads as
+   * none; null for a value without a unit. */
+  const storedOf = (parameter: ProposalParameter, text: string, as: TypedIn): number | null => {
+    const figure = quantityOf(parameter), original = read[parameter.name] ?? (typeof parameter.value === 'number' ? parameter.value : undefined);
+    if (figure) return typedFigure(figure.quantity, text, as.system, { original, limits: limits?.[parameter.name] });
+    return isLength(parameter) ? typedLength(text, as.units, original) : null;
   };
-  if (typedIn.system !== system.system) {
-    // A field holds text in the units it was typed in. Each force or torque is re-shown in the new ones from what it read
-    // as; the rest, and a figure that cannot be read, stay as typed.
-    const figures = proposal.source.parameters.flatMap(parameter => {
-      const figure = quantityOf(parameter), value = figureOf(parameter, fields[parameter.name], typedIn);
-      return figure && value !== null && Number.isFinite(value) ? [[parameter.name, figure.quantity, value] as const] : [];
+  // A length's unit changes with the display units and the unit system, a force's or torque's with the system alone.
+  const moved = (parameter: ProposalParameter) =>
+    quantityOf(parameter) ? typedIn.system.system !== system.system : isLength(parameter) && typedIn.units !== units;
+  if (typedIn.system.system !== system.system || typedIn.units !== units) {
+    // A field holds text in the units it was typed in. Each value whose unit changed is re-shown in the new one from what
+    // it read as; the rest, and a value that cannot be read, stay as typed.
+    const reshown = proposal.source.parameters.flatMap(parameter => {
+      const value = moved(parameter) ? storedOf(parameter, fields[parameter.name], typedIn) : null;
+      return value !== null && Number.isFinite(value) ? [[parameter, value] as const] : [];
     });
-    setTypedIn(system);
-    setRead(current => ({ ...current, ...Object.fromEntries(figures.map(([name, , value]) => [name, value])) }));
-    setFields(current => ({ ...current, ...Object.fromEntries(figures.map(([name, quantity, value]) => [name, system.value(quantity, value)])) }));
+    setTypedIn({ system, units });
+    setRead(current => ({ ...current, ...Object.fromEntries(reshown.map(([parameter, value]) => [parameter.name, value])) }));
+    setFields(current => ({ ...current, ...Object.fromEntries(reshown.map(([parameter, value]) => [parameter.name, textOf(parameter, value)])) }));
   }
   const set = (name: string, value: string) => setFields(current => ({ ...current, [name]: value }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // Only what was retyped is an edit; rounding for display must not count.
     onSubmit(Object.fromEntries(proposal.source.parameters.flatMap(parameter => {
-      const text = fields[parameter.name];
+      const text = fields[parameter.name], reread = read[parameter.name];
+      // A value re-shown after a units change is the number it read as, even where the new unit shows it as the stored
+      // one: 3.04 mm and 3 mm are both 0.003 m.
+      if (reread !== undefined && text === textOf(parameter, reread)) return reread === parameter.value ? [] : [[parameter.name, reread]];
       if (text === shown(parameter)) return [];
-      return [[parameter.name, figureOf(parameter, text, system) ?? (parameter.unit === 'mm' ? typedLength(text, units) : text)]];
+      return [[parameter.name, storedOf(parameter, text, { system, units }) ?? text]];
     })));
   };
   return <form className="proposal-edit" onSubmit={submit} onKeyDown={event => {
