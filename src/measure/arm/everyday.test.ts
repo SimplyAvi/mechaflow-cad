@@ -758,7 +758,7 @@ describe('on the simulated arms', () => {
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The others
     // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps', 'emergency'];
+    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'head-height', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps', 'emergency'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     // Every fastening is read, each strap of both cuffs among them: one left out would let the check pass without it.
     const fastenings = fasteningsOf(everyday.prep);
@@ -831,7 +831,7 @@ describe('on the simulated arms', () => {
     // comes up to the shoulder blades: the back frame takes hold of the back plate along its top edge, above it.
     const chair = all.filter(finding => finding.check === 'chair' && finding.fails);
     expect(chair.map(finding => `${finding.activity} ${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
-    // Lying on the back in bed, nothing the back carries reaches into the mattress: the drums, pulleys and motors stand 60
+    // Lying on the back in bed, nothing the back carries reaches into the mattress: the drums, pulleys and motors stand 80
     // to 90 mm behind the shoulder's middle, in front of the shoulder blades the person lies on.
     const bed = all.filter(finding => finding.check === 'bed' && finding.fails);
     expect(bed.map(finding => `${finding.partId} ${finding.mm}`)).toEqual([]);
