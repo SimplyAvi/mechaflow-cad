@@ -240,9 +240,13 @@ export function frameAt(activity: Activity, share: number): ActivityFrame {
   return { share: s, arm: mixArm(a.arm, b.arm, k), free: mixArm(a.free, b.free, k), legs: { left: mixLeg(a.legs.left, b.legs.left, k), right: mixLeg(a.legs.right, b.legs.right, k) } };
 }
 
-/** Whether a motion goes out to one pose at its middle and back, as `outAndBack` makes it: a reach, which a person stops
- * short where their hand meets their own body. */
-export const reachesOut = (activity: Activity): boolean => activity.frames.length === 3 && activity.frames[1]!.share === 0.5;
+/** Whether a motion is a reach, as `outAndBack` makes it: the worn arm out to one pose at the middle and back, the legs
+ * still. A person stops a reach short where their hand meets their own body. A single stride swings the arm out and back
+ * too, but the legs step, so it is not one. */
+export function reachesOut(activity: Activity): boolean {
+  const { frames } = activity, legs = JSON.stringify(frames[0]?.legs);
+  return frames.length === 3 && frames[1]!.share === 0.5 && frames.every(frame => JSON.stringify(frame.legs) === legs);
+}
 
 /** A reach stopped `share` of the way through: out to the pose it has there and back, in the same time, so it is looked at
  * the same shares of its motion. */

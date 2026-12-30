@@ -2,7 +2,7 @@
  * worn body, with joint angles from published studies of upper-limb activities of daily living, each cited, and at least
  * the activities the arm assist's everyday checks name (docs/arm-assist-standard.md, "Out of the wearer's way"). */
 import { describe, expect, it } from 'vitest';
-import { activitiesFor, activityBody, frameAt, fromGlobe, FULL_BEND_DEG, SWING, type ActivityId } from './activities';
+import { activitiesFor, activityBody, frameAt, fromGlobe, FULL_BEND_DEG, reachesOut, SWING, type ActivityId } from './activities';
 import { crownOf, legJoints, poseAtJoints, STANDING, type PosedBody } from './lifelike/joints';
 import { measuredSkeleton, proportionalArm } from './lifelike/measured';
 
@@ -56,6 +56,12 @@ describe('the everyday activities', () => {
     expect(end).toEqual(start);
     const elbow = [0, 0.1, 0.2, 0.3, 0.4, 0.5].map(share => frameAt(mouth, share).arm.elbowDeg);
     for (let i = 1; i < elbow.length; i++) expect(elbow[i]!).toBeGreaterThan(elbow[i - 1]!);
+  });
+
+  // A reach is what a person stops short where their hand meets their own body (docs/arm-assist-standard.md, decision 8):
+  // the arm out to one pose and back with the legs still. Walking swings the arm out and back too, but steps.
+  it('tells the reaches from the motions that are not reaches', () => {
+    expect(activitiesFor('left').filter(reachesOut).map(item => item.id)).toEqual(['mouth', 'comb', 'wash', 'reach', 'across', 'shelf', 'behind', 'coat', 'bend']);
   });
 
   describe('moves the whole body as its posture needs', () => {
