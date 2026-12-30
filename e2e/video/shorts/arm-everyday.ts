@@ -5,7 +5,7 @@
  * assist in use: a broken cable as the wearer notices it and as a helper reads it, the hold and the slow lowering, the
  * repair a helper may not record and a technician does, the wearer's own stop, and the clinician's overview. It ends on
  * what a day of wearing asks and on the person again. */
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
 import { openWorkspace } from '../../journeys/shared';
 import { beat, cut, recording, sentence, type Actions } from '../film';
@@ -44,13 +44,29 @@ const CHANGED = [
   'shoulder-joint', 'forearm-ring', 'elbow-sheath', 'upper-bar', 'sheath-stop',
 ];
 
-/** Moves the pointer to a part's name in the view. The names are painted over the canvas and let the pointer through, and
- * one is placed when the view is next drawn, so the pointer waits for that draw before it reads where the name is. A name
- * the view has not placed fails the step: the words would tell of a part the pointer cannot show. */
-const pointAt = async (page: Page, name: string | Locator): Promise<void> => {
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  const label = typeof name === 'string' ? page.locator('.worn-labels').getByText(name, { exact: true }).first() : name;
-  const box = await label.boundingBox();
+/** The part nearest the skin, named while an activity plays, for `pointAt`. */
+const MARKED = { marked: true } as const;
+
+/** Moves the pointer to a part's name in the view, or to the marked part's. The names are painted over the canvas and let
+ * the pointer through, and one is placed when the view is next drawn, so the pointer waits for that draw before it reads
+ * where the name is. Each time the worn parts are drawn again, which the flashing light makes happen several times a
+ * second, their names are put back hidden until the view is next drawn; so the name's box is read in a frame where it
+ * shows. A name the view has not placed within a second fails the step: the words would tell of a part the pointer
+ * cannot show. */
+const pointAt = async (page: Page, name: string | typeof MARKED): Promise<void> => {
+  const box = await page.evaluate(wanted => new Promise<{ x: number; y: number; width: number; height: number } | null>(done => {
+    const until = performance.now() + 1000;
+    const look = () => {
+      const shown = [...document.querySelectorAll<HTMLElement>('.worn-labels > *')]
+        .find(label => !label.hidden && (wanted === null ? label.classList.contains('is-marked') : label.textContent === wanted));
+      if (shown) {
+        const { x, y, width, height } = shown.getBoundingClientRect();
+        done({ x, y, width, height });
+      } else if (performance.now() > until) done(null);
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(look));
+  }), typeof name === 'string' ? name : null);
   if (!box) throw new Error(`${typeof name === 'string' ? name : 'The marked part'} is not named in the view to point at.`);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
 };
@@ -176,7 +192,7 @@ export const armEveryday: Actions = {
       await sentence(page, 3);
       await activities(page).getByText('Where the angles come from').click();
       await seek(context, 0.5);
-      await pointAt(page, page.locator('.worn-labels .is-marked'));
+      await pointAt(page, MARKED);
       await sentence(page, 4);
       await activities(page).locator('[data-marked]').hover();
     },
@@ -197,7 +213,7 @@ export const armEveryday: Actions = {
       // Taken to its furthest moment and held there, where the words read the nearest part.
       await seek(context, 0.5, 2);
       await sentence(page, 1);
-      await pointAt(page, page.locator('.worn-labels .is-marked'));
+      await pointAt(page, MARKED);
       await expect(activities(page).locator('[data-marked="shoulder-pulley"]')).toContainText('Shoulder sector, 4 mm from the skin');
       await expect(page.locator('.worn-labels .is-marked')).toHaveText('Shoulder sector · nearest, 4 mm from the skin');
       await sentence(page, 2);
