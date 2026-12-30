@@ -2631,7 +2631,14 @@ export const carParts: Journey = {
 export const carDrive: Journey = {
   id: 'car-drive',
   title: 'MF-1 car in the car lab: driving it with cruise control, the automatic run, a take over and four faults',
-  steps: [driveCruise, driveTakeover, driveFaults, driveManual, driveStall, driveNarrow],
+  steps: [driveCruise, driveTakeover, driveFaults, driveManual, driveNarrow],
+};
+
+/** A stall in the Drive it step and the set speed it keeps, a job of its own because the drive's five steps fill theirs. */
+export const carDriveStall: Journey = {
+  id: 'car-drive-stall',
+  title: 'MF-1 car in the car lab: stalling the cruising car and restarting it with cruise control still holding its set speed',
+  steps: [driveStall],
 };
 
 /** Servicing the MF-1 from the car lab's Service step, a job of its own beside the drive's so each keeps its room. */
