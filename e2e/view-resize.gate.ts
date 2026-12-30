@@ -38,6 +38,8 @@ test("closing the arm assist standard's panel widens the 3D view with the person
 
     // Resize observers are called in the order they were made, after the frame's animation callbacks and before the
     // page is painted, so this one, made after the view's own, reads the canvas as the frame the view widens shows it.
+    // The copy is of the view's drawing buffer, which is black in a frame the view did not draw, as at the call that
+    // observing makes, so only the widened sizes are judged.
     await viewport.evaluate((canvas: HTMLCanvasElement) => {
       const seen: Seen[] = [];
       Object.assign(window, { viewResizes: seen });
