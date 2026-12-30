@@ -45,9 +45,9 @@
 .precision-app .in-use-said { margin: 4px 0; padding: 4px 6px; border-left: 3px solid #2e9e44; border-radius: 0 4px 4px 0; background: #ecf7ee; color: var(--pw-graphite); font-size: 12px; }
 .precision-app .in-use-said[data-outcome="refused"] { border-left-color: #e5484d; background: #fdecec; }
 .precision-app .in-use-next { margin: 2px 0 6px; font-weight: 600; }
-.in-use-make { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 4px; align-items: center; margin: 4px 0 6px; font-size: 12px; }
-.in-use-make label { grid-column: 1 / -1; color: var(--pw-muted); font-size: 11px; }
-.in-use-make select { min-width: 0; }
+.in-use-make { display: grid; gap: 3px; justify-items: start; margin: 4px 0 6px; font-size: 12px; }
+.in-use-make label { color: var(--pw-muted); font-size: 11px; }
+.in-use-make select { width: 100%; min-width: 0; }
 .precision-app .hand-bar .in-use-make button, .precision-app .hand-bar .in-use-section > button, .precision-app .hand-bar .in-use-faults button { display: inline-flex; align-items: center; gap: 4px; }
 .in-use-section { margin: 6px 0; padding-top: 6px; border-top: 1px solid var(--pw-line, #dde2e7); font-size: 12px; }
 .precision-app .in-use-section h4 { margin: 0 0 4px; font-size: 12.5px; }

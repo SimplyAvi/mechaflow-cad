@@ -827,7 +827,7 @@ export const armOversightJourney: Journey = {
       // As a clinician: the overview with the repair on it, the fit signed off and a limit set.
       await roles.getByRole('button', { name: 'Clinician' }).click();
       const overview = bar.getByRole('region', { name: 'Overview' });
-      await expect(overview.getByRole('list', { name: 'Repairs' })).toContainText('Repaired: elbow cable slack or broken');
+      await expect(overview.getByRole('list', { name: 'Repairs' })).toContainText(/Repaired: elbow cable slack or broken at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord/);
       await expect(overview.getByRole('definition').nth(1)).toHaveText('1,240');
       await expect(overview.getByRole('list', { name: 'Faults this session' })).toContainText(/Elbow cable slack or broken, at \d+ s, cleared at \d+ s/);
       await overview.getByRole('button', { name: 'Sign off the fit' }).click();
@@ -840,8 +840,8 @@ export const armOversightJourney: Journey = {
       await expect(said).toHaveText('Limits set: the shoulder raised to 142°, the elbow bent to 130°.');
       // Every action is in the log, the refused ones with who may.
       await overview.locator('details summary').click();
-      await expect(overview.locator('details')).toContainText('helper: refused, Only a technician may record a repair.');
-      await expect(overview.locator('details')).toContainText('technician: refused, Only a clinician may sign off the fit.');
+      await expect(overview.locator('details')).toContainText('helper: refused. Only a technician may record a repair.');
+      await expect(overview.locator('details')).toContainText('technician: refused. Only a clinician may sign off the fit.');
       await page.screenshot({ path: context.outputPath('arm-oversight-overview.png') });
     },
   }, {
