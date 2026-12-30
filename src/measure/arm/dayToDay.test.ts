@@ -7,6 +7,7 @@
  * six simulated arms: the left arms 01, 12 and 24 and the right arms 03, 06 and 22. */
 import { describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
+import { updateStandIn } from '../../layout/edit';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { carriedBy, dayChecks, dayDraw, hingeGap, weightOn, type DayInput } from './dayToDay';
@@ -139,6 +140,19 @@ describe('a finger at the elbow hinge', () => {
     expect(pinch.text).toMatch(/so a finger there would be crushed\. Nothing covers it\.$/);
     // The guard reaches to where the gap is a finger's 25 mm: 97 mm, as worked out above.
     expect(pinch.fix).toBe('Cover the hinge with a guard that reaches 97 mm along both bars and leaves no opening wider than 4 mm between them.');
+  });
+  // Intent (the task to guard the elbow): the guard passes the check only where it reaches past where the bars close on a
+  // finger.
+  it('fails where thicker bars close on a finger past the guard’s reach, with the reach it needs', () => {
+    // An upper bar made a 29 mm tube and the 22 mm forearm bar are a fingertip's 4 mm apart at (4 + 25.5) / sin 30° = 59 mm
+    // out and a finger's 25 mm at (25 + 25.5) / sin 30° = 101 mm, past the guard's 100 mm.
+    const { machine, ids } = ARMS['arm-12'];
+    const thicker = updateStandIn(machine, ids.upperLink, { hollow: { outerMm: 29, wallMm: 2 } });
+    const pinch = changed({ machine: thicker }).find(item => item.id === 'day-pinch')!;
+    expect(pinch.pass).toBe(false);
+    expect(pinch.text).toContain('the 29 mm and 22 mm bars close to 30° apart: from 59 to 101 mm out from the hinge');
+    expect(pinch.text).toContain('The elbow guard covers only part of it: a plate on each bar reaching 100 mm from the hinge');
+    expect(pinch.fix).toBe('Make the elbow guard reach 101 mm along both bars and leave no opening wider than 4 mm between them.');
   });
 });
 
