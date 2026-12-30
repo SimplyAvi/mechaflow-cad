@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadBodySkin, parseBodySkin } from '../../body/lifelike/body';
+import { METRIC } from '../../units/units';
 import { WEARERS, hipsDesign } from './design';
 import { HipsLayer, type HipsView } from './HipsLayer';
 import { wornAt } from './worn';
@@ -16,7 +17,7 @@ const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset
 
 const design = hipsDesign(WEARERS[1]);
 const seated = design.moves.rise.samples[0]!;
-const view: HipsView = { size: { heightMm: design.wearer.heightMm, massKg: design.wearer.massKg }, suit: wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: true, suit: true }), opacity: 1 };
+const view: HipsView = { size: { heightMm: design.wearer.heightMm, massKg: design.wearer.massKg }, suit: wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: true, suit: true }, METRIC), opacity: 1 };
 
 let canvas: HTMLCanvasElement;
 beforeEach(() => {

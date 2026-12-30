@@ -2,7 +2,9 @@
  * and that what is shown is the suit the standard checked. */
 import { describe, expect, it } from 'vitest';
 import { sectionOf } from '../../body/lifelike/body';
+import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import { hipsDesign, WEARERS } from './design';
+import { play } from './scenarios';
 import { wornAt, type WornSuit } from './worn';
 
 const length = (points: readonly number[][]) => points.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0]! - points[i]![0]!, q[1]! - points[i]![1]!, q[2]! - points[i]![2]!), 0);
@@ -13,7 +15,7 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
 
   // The captain: "make sure the stuff isn't in the way".
   it('leaves the seat free: seated on the front of the chair, nothing of the suit is between the wearer and the seat', () => {
-    const suit = wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: true, suit: true });
+    const suit = wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: true, suit: true }, METRIC);
     const seat = suit.boxes.find(box => box.id === 'chair-seat')!;
     const top = seat.at[2] + seat.sizeMm[2] / 2, front = seat.at[0] + seat.sizeMm[0] / 2, back = seat.at[0] - seat.sizeMm[0] / 2;
     const over = [...suit.lines.flatMap(item => item.points), ...suit.boxes.filter(box => box.kind === 'part').map(box => box.at)]
@@ -24,7 +26,7 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
   });
 
   it('leaves the front and top of the thighs to the hands: every cord and frame runs outside the thigh', () => {
-    const suit = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: false, suit: true });
+    const suit = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, METRIC);
     const thigh = sectionOf(design.skeleton, 'thigh');
     const outside = Math.abs(thigh.atMm[1]) + thigh.widthMm / 2;
     // Where each cord and frame crosses the height of the thigh's widest cut.
@@ -41,7 +43,7 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
 
   // The scenario without the suit shows what happens with none worn; drawing the suit there would show the opposite.
   it('draws only the body and the chair where no suit is worn', () => {
-    const bare = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: true, suit: false });
+    const bare = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: true, suit: false }, METRIC);
     expect([bare.lines.length, bare.labels.length]).toEqual([0, 0]);
     const ids = bare.boxes.map(box => box.id);
     expect(ids).toContain('chair-seat');
@@ -49,9 +51,24 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
   });
 
   it('draws each cord lengthening seated by what the standard reckons: its levers times the joints’ bends', () => {
-    const drawn = (sample: typeof seated) => length(line(wornAt(design, sample, [0, 0], ['loose', 'loose'], { chair: false, suit: true }), 'cord-L').points);
+    const drawn = (sample: typeof seated) => length(line(wornAt(design, sample, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, METRIC), 'cord-L').points);
     const { lumbar, hip, knee } = design.levers;
     const expected = (lumbar * seated.lumbar + hip * seated.hip + knee * seated.knee) * 1000;
     expect(Math.abs(drawn(seated) - drawn(standing) - expected)).toBeLessThan(0.01 * expected);
   });
+});
+
+// Asked: in a US customary project the cords' labels in the view read pounds-force, as the overseer's tablet beside them
+// does: rounded to the newton, as in metric, then 4.4482216152605 N to the lbf.
+it('labels each cord with its pull in the project’s units', () => {
+  const design = hipsDesign(WEARERS[1]);
+  const shown = play(design, 'stand-up').frames.find(frame => frame.t >= 2)!;
+  const labels = (units: Units) => wornAt(design, shown.sample, shown.tension, shown.state, { chair: true, suit: true }, units).labels
+    .map(label => label.text).filter(text => text.includes(' cord '));
+  const newtons = shown.tension.map(Math.round);
+  expect(Math.min(...newtons), 'both cords pull as the wearer rises').toBeGreaterThan(0);
+  expect(labels(METRIC)).toEqual([`Left cord ${newtons[0]} N`, `Right cord ${newtons[1]} N`]);
+  const pounds = labels(US_CUSTOMARY).map(text => /^(Left|Right) cord ([\d.]+) lbf$/.exec(text));
+  expect(pounds.map(match => match?.[1])).toEqual(['Left', 'Right']);
+  pounds.forEach((match, i) => expect(Number(match?.[2])).toBeCloseTo(newtons[i]! / 4.4482216152605, 1));
 });

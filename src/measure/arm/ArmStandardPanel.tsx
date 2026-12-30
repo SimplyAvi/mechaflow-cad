@@ -184,7 +184,7 @@ function Body({ document, arms, locked, units, onSimulated, onMeasure }: WorkPro
   </>;
 }
 
-function Hand({ document, locked, onHandEnd, onSettings, onEndField }: WorkProps) {
+function Hand({ document, units, locked, onHandEnd, onSettings, onEndField }: WorkProps) {
   const id = useId();
   const handEnd = handEndOf(document);
   return <>
@@ -195,7 +195,7 @@ function Hand({ document, locked, onHandEnd, onSettings, onEndField }: WorkProps
         {handEndNames[option]}{option === 'hand-standard' ? ' (recommended)' : ''}
       </label>)}
     </fieldset>
-    {handEnd === 'hand-standard' && <FiguresFields document={document} locked={locked} onSettings={onSettings} onEndField={onEndField} />}
+    {handEnd === 'hand-standard' && <FiguresFields document={document} units={units} locked={locked} onSettings={onSettings} onEndField={onEndField} />}
   </>;
 }
 

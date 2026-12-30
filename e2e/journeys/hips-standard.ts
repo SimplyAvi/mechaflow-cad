@@ -304,12 +304,14 @@ const withArm: Step = {
 };
 
 /** Asked: in a US customary project every check sentence in the hand, arm and hip assist panels shows its figures in inches
- * and pounds-force. The checks are written in metric and converted as they are shown; the figures are typed from their
- * sources: the arm is held to 5 kg, 11 lb; a finger's pull at rest to 200 g, 0.441 lbf or 7.05 oz; the middling wearer is
- * 1700 mm tall, 5.58 ft; a band is worn all day at 4.2 kPa, 0.609 psi. */
+ * and pounds-force, the hand's figure fields take lbf·in, and the overseer's tablet and the cords' labels in the view read
+ * each cord's pull in lbf. The checks are written in metric and converted as they are shown; the figures are typed from
+ * their sources: the arm is held to 5 kg, 11 lb; a finger's pull at rest to 200 g, 0.441 lbf or 7.05 oz; the middling
+ * wearer is 1700 mm tall, 5.58 ft; a band is worn all day at 4.2 kPa, 0.609 psi; a cord pulls at most 160 N, 36 lbf; a
+ * finger twice as stiff as the starting 0.03 N·m is 0.531 lbf·in. */
 const usCustomary: Step = {
   id: 'hips-standard.us-customary',
-  title: 'In a US customary design for an arm and the hips, the arm assist standard’s and the hip assist standard’s checks, what their steps decided and why, the arm’s pulleys and To pass rows and the simulated wearers give their figures in pounds, pounds-force, feet, psi and lbf/in',
+  title: 'In a US customary design for an arm and the hips, the arm assist standard’s and the hip assist standard’s checks, what their steps decided and why, the arm’s pulleys and To pass rows, the hand’s stiffness typed, the simulated wearers and the tablet’s cords give their figures in pounds, pounds-force, lbf·in, feet, psi and lbf/in',
   run: async (context) => {
     const { page, expect } = context;
     const arm = await armAndHips(context);
@@ -318,7 +320,7 @@ const usCustomary: Step = {
 
     // Twice a relaxed stroke hand's stiffness fails the hand's skin checks, which the summary decides To pass rows for.
     await step(arm, 3).click();
-    await arm.getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' }).fill('0.06');
+    await arm.getByRole('textbox', { name: 'Finger stiffness at each knuckle (lbf·in)' }).fill('0.531');
     // The back frame's 110 mm, 100 mm and 40 mm pulleys, each figure in inches, never two bare beside the last's.
     await step(arm, 4).click();
     await expect(decided(arm, 'Pulley at the shoulder, elbow, back hinge')).toHaveText('4.33 in, 3.94 in, 1.57 in');
@@ -344,6 +346,15 @@ const usCustomary: Step = {
     await expect(check(panel, 'Checks of the fitting, out of the way', 'Hip belt: sitting hooked on')).toContainText('within the 0.609 psi worn all day');
     await step(panel, 3).click();
     await expect(decided(panel, 'Band in Rise')).toHaveText(/^2 latex tubes side by side, [\d.]+ in at rest, [\d.]+ lbf\/in$/);
+    // Seated, the tablet and the cords' labels in the view read each cord's pull as the cords' table beside them does, in
+    // lbf, and the stand-up's words give its peak pull, PULL_CAP_N, in lbf too.
+    const tablet = page.getByRole('region', { name: 'Overseer’s tablet' });
+    await time(tablet).fill('0');
+    const seated = /([\d.]+) lbf$/.exec((await panel.getByRole('row', { name: /^Sitting upright, the feet drawn back/ }).textContent())!)![1];
+    await expect(tablet.getByRole('definition').nth(0)).toHaveText(`Pulling, ${seated} lbf`);
+    await expect(tablet.getByRole('definition').nth(1)).toHaveText(`Pulling, ${seated} lbf`);
+    await expect(page.locator('.hips-labels > .measure-label')).toContainText([`Left cord ${seated} lbf`, `Right cord ${seated} lbf`]);
+    await expect(tablet).toContainText('the cords give back the lean’s stretch, up to 36 lbf, and the wearer stands.');
     // One band stiff enough for the deepest lean's 160 N would press the straps past the 4.2 kPa worn all day.
     await expect(panel.getByRole('heading', { name: 'Why' }).locator('xpath=following-sibling::ul[1]')).toContainText('One band stiff enough to pull 36 lbf at the deepest lean would press the straps past the 0.609 psi worn all day seated upright');
     await page.screenshot({ path: context.outputPath('hips-us-customary.png') });

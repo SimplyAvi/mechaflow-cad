@@ -16,6 +16,9 @@ interface Hand {
   fix?: { field: string; value: string };
   /** How its failing check's fix reads in a US customary project, with the figure in `start` converted. */
   fixInUs?: string;
+  /** The grip in `start` as its field shows it in lbf, a grip in lbf that passes, typed there, and that grip in newtons
+   * as the metric field then shows it. */
+  gripInUs?: { shown: string; typed: string; stored: string };
   /** A stiffer finger typed once its checks pass, the springs it takes, and the checks that then fail: the pieces are
    * made again to it, then to the starting stiffness again. */
   stiffer?: { value: string; spring: string; fails: string[] };
@@ -37,10 +40,10 @@ const HANDS: readonly [Hand, Hand, Hand] = [
     arm: '12', side: 'Left', name: 'median', fails: [],
     stiffer: { value: '0.06', spring: 'Each 3.56 N spring', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues', 'Skin at rest'] },
   },
-  // A grip of 0.5 N is 0.112 lbf.
+  // A grip of 0.5 N is 0.112 lbf, or 0.112404 to the six figures its field shows, and 0.75 lbf is 3.33617 N.
   {
     arm: '24', side: 'Left', name: 'large', fails: ['Effort to close the hand'], start: { field: 'Grip at a middle ring (N)', value: '0.5' }, fix: { field: 'Grip at a middle ring (N)', value: '3' },
-    fixInUs: 'against the 0.112 lbf the wearer can grip',
+    fixInUs: 'against the 0.112 lbf the wearer can grip', gripInUs: { shown: '0.112404', typed: '0.75', stored: '3.33617' },
   },
 ];
 const [SMALL, MEDIAN, LARGE] = HANDS;
@@ -129,11 +132,12 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     await expect(panel).toContainText(`${hand.fails.length} of ${CHECKS} checks fail. The design is not to the standard until they pass.`);
     for (const label of hand.fails) await expect(checks.getByRole('listitem').filter({ hasText: label })).toContainText('Fail');
     await expect(panel.getByRole('button', { name: 'Next step' })).toBeEnabled();
+    const system = page.getByRole('combobox', { name: 'Unit system' });
     if (hand.fixInUs) {
       // Asked: in a US customary project every check sentence shows its figures in inches and pounds-force; 200 g on a
       // finger, the limit its pull at rest is held to, is 0.441 lbf or 7.05 oz. Back in metric for the steps that follow.
-      const system = page.getByRole('combobox', { name: 'Unit system' });
       const change = panel.getByRole('group', { name: /^What to change\./ }).getByRole('listitem').filter({ hasText: hand.fails[0] });
+      const metricCode = await codeShown(panel);
       await system.selectOption({ label: 'US customary' });
       await expect(change).toContainText(hand.fixInUs);
       await expect(checks.getByRole('listitem').filter({ hasText: 'Pull on a finger at rest' })).toContainText('against 0.441 lbf (7.05 oz)');
@@ -148,8 +152,13 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
       await expect(panel.getByRole('heading', { name: 'Why' }).locator('xpath=following-sibling::ul[1]'))
         .toContainText('with no more than their grip, 0.112 lbf at a middle ring; and at rest it pulls a finger at most 0.441 lbf (7.05 oz)');
       await rail.getByRole('button', { name: /^Step 6: / }).click();
+      // Asked: the wearer's grip is shown in lbf in the field there too, and the design keeps its code either way.
+      if (hand.gripInUs) await expect(panel.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' })).toHaveValue(hand.gripInUs.shown);
+      expect(await codeShown(panel), 'the same design in US customary').toBe(metricCode);
       await system.selectOption({ label: 'Metric' });
       await expect(change).toContainText(`against the ${hand.start!.value} N the wearer can grip`);
+      await expect(panel.getByRole('textbox', { name: hand.start!.field })).toHaveValue(hand.start!.value);
+      expect(await codeShown(panel), 'the same design back in metric').toBe(metricCode);
     }
     // A wrist raised past the 70° a wrist goes fails the joint check in plain words until the figure is put back.
     const raise = panel.getByRole('textbox', { name: 'Wrist raised in use (°)' });
@@ -157,6 +166,14 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     await raise.fill('80');
     await expect(checks.getByRole('listitem').filter({ hasText: 'Joints stay in their range' })).toContainText('the wrist is raised 80° but a wrist goes 70° up at most');
     await raise.fill(kept);
+    if (hand.gripInUs) {
+      // Asked: a grip typed in lbf in a US customary project passes the check it failed, and is kept in newtons.
+      await system.selectOption({ label: 'US customary' });
+      await panel.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' }).fill(hand.gripInUs.typed);
+      await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
+      await system.selectOption({ label: 'Metric' });
+      await expect(panel.getByRole('textbox', { name: hand.fix!.field })).toHaveValue(hand.gripInUs.stored);
+    }
     if (hand.fix) await panel.getByRole('textbox', { name: hand.fix.field }).fill(hand.fix.value);
   }
   await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
@@ -237,7 +254,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
 /** A hand through the standard twice, and then, if others are named, each of them measured to tell its design apart. */
 const handStandard = (hand: Hand, others: readonly Hand[] = []): Step => ({
   id: `hand-standard.${hand.name}`,
-  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.fixInUs ? 'what to change, what its steps decided and why read in US customary too, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words and offers nothing powered, and back, ' : ''}and taken through again to the same design code and the same exported files${others.length ? `, with a design code none of the ${others.map(other => other.name).join(' and ')} hands has` : ''}`,
+  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.fixInUs ? 'what to change, what its steps decided and why read in US customary too, ' : ''}${hand.gripInUs ? 'its grip shown and typed in lbf there with its design code kept, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words and offers nothing powered, and back, ' : ''}and taken through again to the same design code and the same exported files${others.length ? `, with a design code none of the ${others.map(other => other.name).join(' and ')} hands has` : ''}`,
   run: async (context) => {
     const { expect } = context;
     const first = await throughTheStandard(context, hand, false);

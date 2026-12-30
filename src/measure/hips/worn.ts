@@ -5,6 +5,7 @@
  * body does. Millimetres in the body's frame: x forward, y to the wearer's left, z up. See docs/hips-assist-standard.md. */
 import type { Matrix4 } from 'three';
 import { bodyFrames, carried, reachOf, sectionOf, type BodyPose, type GroupName, type Vec3 } from '../../body/lifelike/body';
+import type { Units } from '../../units/units';
 import { ARMREST_GAP_MM, FRAME_MM, PANEL_STANDOFF_MM, type HipsDesign } from './design';
 import { poseAt, type MoveSample } from './rise';
 import type { CordState, Pair } from './suit';
@@ -59,8 +60,8 @@ function arc(hinge: Vec3, from: Vec3, to: Vec3, count = 10): Vec3[] {
 }
 
 /** The suit and the chair on the wearer at a moment of a movement, with each cord's pull and state. A scenario may leave
- * out the chair, or the suit, which leaves the body as it is. */
-export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, state: readonly [CordState, CordState], scene: { chair: boolean; suit: boolean }): WornSuit {
+ * out the chair, or the suit, which leaves the body as it is. Each cord's label gives its pull in the project's units. */
+export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, state: readonly [CordState, CordState], scene: { chair: boolean; suit: boolean }, units: Units): WornSuit {
   const { skeleton, worn, levers, plan } = design;
   const pose = poseAt(worn, sample);
   const frames: Matrix4[] = bodyFrames(skeleton, pose);
@@ -135,7 +136,7 @@ export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, st
     const cord = [...channel, ...round, on('pelvis', [hipBack[0], hipY, hipHinge[2] + 0.6 * r.hip]), ...arc(hinge.hip, hipFrom, hipTo),
       ...arc(on(shankG, kneeHinge), kneeFrom, kneeTo), on(shankG, link)];
     lines.push({ id: `cord-${s.name}`, kind: 'cord', points: cord, state: state[i]!, pullN: tension[i]! });
-    labels.push({ text: `${s.word} cord ${Math.round(tension[i]!)} N`, at: kneeFrom });
+    labels.push({ text: `${s.word} cord ${units.text('force', Math.round(tension[i]!))}`, at: kneeFrom });
   }
   labels.push({ text: 'Chest harness and monitor', at: onTrunk([chestFront, 0, chest.atMm[2] + 40]) });
   labels.push({ text: 'Hip belt, slides and tabs', at: onTrunk([belt.atMm[0] + belt.depthMm / 2, belt.widthMm / 2, belt.atMm[2] + 30]) });

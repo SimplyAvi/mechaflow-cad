@@ -7,11 +7,12 @@ import type { Units } from '../../units/units';
 import { cuffSettingsOf, placedCuff } from '../cuff';
 import { AskReplace, LengthField } from '../fields';
 import type { MeasureSession } from '../useMeasure';
-import { ASSIST_LIMITS, mmHg, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings, type Pressures } from './assist';
+import { mmHg, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings, type Pressures } from './assist';
 import { handProblem } from './handShape';
 import {
   assistFor, handAssistPlan, handAssistSettingsOf, LINING_CARE, PALM_CUFF_NEEDED, pendingHandAssist, placedHandAssist, springLabel, type PlacedPiece,
 } from './parts';
+import { figureLabel, figureLimits, figureText, figureValue, typedSettings, typeFigure, WEARER_FIGURES, type Typing, type WearerFigure } from './wearerFigures';
 
 interface Props {
   reference: MeasuredReference;
@@ -35,29 +36,18 @@ const attempt = <T,>(work: () => T): { value: T | null; problem: string } => {
   try { return { value: work(), problem: '' }; } catch (cause) { return { value: null, problem: cause instanceof Error ? cause.message : String(cause) }; }
 };
 
-/** A draft of the settings as typed: text where a number is being written. */
-type Draft = { stiffnessNm: string; gripN: string; wristRaiseDeg: string; graspsPerDay: string; springItemId: string };
-const draftOf = (settings: HandAssistSettings): Draft => ({
-  stiffnessNm: String(settings.stiffnessNm), gripN: String(settings.gripN), wristRaiseDeg: String(settings.wristRaiseDeg),
-  graspsPerDay: String(settings.graspsPerDay), springItemId: settings.springItemId ?? '',
-});
-const settingsOf = (draft: Draft): HandAssistSettings => {
-  const number = (text: string) => text.trim() ? Number(text) : Number.NaN;
-  return {
-    stiffnessNm: number(draft.stiffnessNm), gripN: number(draft.gripN), wristRaiseDeg: number(draft.wristRaiseDeg),
-    graspsPerDay: number(draft.graspsPerDay), springItemId: draft.springItemId || null,
-  };
-};
+/** The settings as changed here and not yet in the design: the figures typed, and the spring if one was chosen. */
+type Draft = { typing: Typing; springItemId?: string | null };
 
 export function HandAssistSection({ reference, document, documents, session, units, locked, sampleHand, onPropose, onReview, onUpdate, onPlay, onPalmSide, onOpenPart }: Props) {
   const id = useId();
   const assembly = document.kind === 'assembly' ? document : null;
   const saved = assembly ? JSON.stringify(handAssistSettingsOf(assembly)) : null;
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft>({ typing: {} });
   // The numbers saved with the design change under the fields by Undo or an update: they are shown afresh.
   const [from, setFrom] = useState(saved);
-  if (from !== saved) { setFrom(saved); setDraft(null); }
-  const shown = draft ?? (saved ? draftOf(JSON.parse(saved) as HandAssistSettings) : null);
+  if (from !== saved) { setFrom(saved); setDraft({ typing: {} }); }
+  const savedSettings = useMemo(() => saved ? JSON.parse(saved) as HandAssistSettings : null, [saved]);
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -66,7 +56,9 @@ export function HandAssistSection({ reference, document, documents, session, uni
   const cuff = useMemo(() => assembly ? placedCuff(assembly, reference.id, documents) : [], [assembly, reference.id, documents]);
   const cuffPlaced = cuff.some(item => item.role === 'shell');
   const palmSide = !!assembly && cuffPlaced && cuffSettingsOf(assembly, cuff).openOn === 'palm';
-  const settings = shown ? settingsOf(shown) : null;
+  const settings = savedSettings
+    ? { ...typedSettings(savedSettings, draft.typing), ...draft.springItemId !== undefined && { springItemId: draft.springItemId } }
+    : null;
   const typedProblem = settings && settingsProblem(settings);
   // Settings are made afresh from the draft each render, so the work is keyed by their text.
   const asked = JSON.stringify(settings);
@@ -84,13 +76,13 @@ export function HandAssistSection({ reference, document, documents, session, uni
   const setHand = (key: 'lengthMm' | 'breadthMm', value: number | null) => session.change(next => {
     next.hand = { ...(next.hand ?? { lengthMm: null, breadthMm: null }), [key]: value };
   }, 'Edit hand size', `hand.${key}`);
-  const set = (key: keyof Draft, value: string) => { setDraft({ ...shown!, [key]: value }); setAsking(false); };
-  const field = (key: Exclude<keyof Draft, 'springItemId'>, label: string, limits: readonly [number, number]) =>
-    <label>{label}
-      <input type="text" inputMode="decimal" value={shown![key]} disabled={locked} aria-describedby={`${id}-limits-${key}`}
-        aria-invalid={!shown![key].trim() || !Number.isFinite(Number(shown![key])) || undefined}
-        onChange={event => set(key, event.target.value)} />
-      <span id={`${id}-limits-${key}`} className="sr-only">From {limits[0]} to {limits[1]}</span>
+  const change = (next: Draft) => { setDraft(next); setAsking(false); };
+  const field = (figure: WearerFigure) =>
+    <label key={figure.key}>{figureLabel(figure, units)}
+      <input type="text" inputMode="decimal" value={figureText(figure, savedSettings!, draft.typing, units)} disabled={locked} aria-describedby={`${id}-limits-${figure.key}`}
+        aria-invalid={!Number.isFinite(figureValue(figure, savedSettings!, draft.typing)) || undefined}
+        onChange={event => change({ ...draft, typing: typeFigure(figure, event.target.value, savedSettings!, draft.typing, units) })} />
+      <span id={`${id}-limits-${figure.key}`} className="sr-only">{figureLimits(figure, units)}</span>
     </label>;
 
   return <section className="measure-hand" aria-labelledby={`${id}-title`}>
@@ -123,21 +115,18 @@ export function HandAssistSection({ reference, document, documents, session, uni
       <div className="measure-actions"><button type="button" disabled={locked} onClick={onPalmSide}>Open the cuff along the palm side</button></div>
     </div>}
 
-    {shown && !handMissing && palmSide && <>
+    {settings && !handMissing && palmSide && <>
       <div className="measure-grid" role="group" aria-label="The wearer’s figures">
-        {field('stiffnessNm', 'Finger stiffness at each knuckle (N·m)', ASSIST_LIMITS.stiffnessNm)}
-        {field('gripN', 'Grip at a middle ring (N)', ASSIST_LIMITS.gripN)}
-        {field('wristRaiseDeg', 'Wrist raised in use (°)', ASSIST_LIMITS.wristRaiseDeg)}
-        {field('graspsPerDay', 'Grasps a day', ASSIST_LIMITS.graspsPerDay)}
+        {WEARER_FIGURES.map(field)}
         <label className="measure-hand-wide">Spring on each cable
-          <select value={shown.springItemId} disabled={locked} onChange={event => set('springItemId', event.target.value)}>
+          <select value={settings.springItemId ?? ''} disabled={locked} onChange={event => change({ ...draft, springItemId: event.target.value || null })}>
             <option value="">Chosen by the design</option>
             {SPRINGS.map(spring => <option key={spring.itemId} value={spring.itemId}>{units.prose(springLabel(spring.itemId))}</option>)}
           </select>
         </label>
       </div>
       <p className="measure-note">The stiffness, the grip and the raise are starting values: measure the wearer’s, with a clinician. Measure the stiffness with the wrist level, as the torque that holds the knuckle straight: the stuck finger’s own, as the relaxed wrist’s pull is added for you. Measure the grip with a spring scale hooked under a middle ring.</p>
-      {typedProblem && <p className="measure-problem" role="alert">{typedProblem}</p>}
+      {typedProblem && <p className="measure-problem" role="alert">{units.prose(typedProblem)}</p>}
       {worked?.problem && <p className="measure-problem" role="alert">{worked.problem}</p>}
       {figures && <Figures figures={figures} gripN={settings!.gripN} units={units} />}
 
@@ -185,13 +174,15 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
   // Whole millimetres, as the springs check's sentence gives the lever, rounded before the unit system converts them.
   // units.text's digits are significant figures, so they cannot ask for this.
   const mm = (value: number) => units.text('length', Math.round(value));
-  // Forces in newtons to two places, as the checks' sentences give them, then converted as those sentences are.
+  // Forces in newtons to two places, as the checks' sentences give them, then converted as those sentences are. The
+  // wearer's grip is given to six figures: one typed in lbf is stored in newtons to twelve, and fewer would read back
+  // converted as another number, 1 lbf as 0.989 lbf.
   const force = units.prose;
   return <div className="measure-hand-figures">
     <dl aria-label="What the design asks">
       <div><dt>Springs opening the hand</dt><dd>{force(figures.openSpareN >= 0 ? `${figures.openSpareN.toFixed(2)} N to spare` : `${(-figures.openSpareN).toFixed(2)} N short`)}</dd></div>
       <div><dt>Cable’s lever over a knuckle</dt><dd>{mm(figures.leverMm.rest)} straight, {mm(figures.leverMm.least)} or more as it closes</dd></div>
-      <div><dt>Grip to close the hand</dt><dd>{force(`up to ${figures.closeN.toFixed(2)} N at a middle ring, against ${gripN} N`)}</dd></div>
+      <div><dt>Grip to close the hand</dt><dd>{force(`up to ${figures.closeN.toFixed(2)} N at a middle ring, against ${Number(gripN.toPrecision(6))} N`)}</dd></div>
       <div><dt>Finger force at rest</dt><dd>{force(`${figures.restN.toFixed(2)} N, against ${SKIN.fingerN.toFixed(2)} N`)}</dd></div>
       <div><dt>Skin while gripping</dt><dd>up to {mmHg(kPa).toFixed(0)} mmHg, under a {PLACES[where]}</dd></div>
       <div><dt>Cable taken up opening</dt><dd>{mm(Math.min(...travel))} to {mm(Math.max(...travel))}</dd></div>
