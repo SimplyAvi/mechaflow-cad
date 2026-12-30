@@ -3,7 +3,7 @@
  * levels. A reading that falls toward trouble fills the same way: the bar is how far it has gone toward its limit.
  * The zone it is in is said in words as well as colour. */
 import type { SignalDef } from '../sim';
-import { zoneOf, ZONE_WORDS } from './levels';
+import { healthiest, placeOn, zoneOf, ZONE_WORDS } from './levels';
 
 interface Props {
   signal: SignalDef;
@@ -21,10 +21,8 @@ export function SignalMeter({ signal, value, trend }: Props) {
   const zone = zoneOf(signal, value);
   const recent = trend.slice(-40);
   const readings = [signal.start, ...recent.map(([, reading]) => reading)];
-  // The healthy end of the scale: the lowest value seen for a reading that rises, the highest for one that falls.
-  const healthy = signal.falls ? Math.max(...readings) : Math.min(...readings);
-  const range = signal.limit - healthy || 1;
-  const share = (reading: number) => Math.max(0, Math.min(1, (reading - healthy) / range));
+  const place = placeOn(healthiest(signal, readings), signal.limit);
+  const share = (reading: number) => Math.max(0, Math.min(1, place(reading)));
   const W = 220;
   const H = 34;
   const marks: Array<{ at: number; name: string }> = [

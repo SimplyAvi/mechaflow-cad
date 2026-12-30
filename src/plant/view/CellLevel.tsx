@@ -4,9 +4,9 @@
  * Readings show only to the roles that see signals, and the alarm only to those that see alarms (roles.ts). */
 import { useState, type PointerEvent } from 'react';
 import {
-  anyOf, modeDef, personOf, ROLES, sees, statusNames, type ActionId, type SafetyCellDef, type Simulation, type StationDef, type Target,
+  annunciated, anyOf, modeDef, past, personOf, ROLES, sees, statusNames, type ActionId, type SafetyCellDef, type Simulation, type StationDef, type Target,
 } from '../sim';
-import { alarmMeaning, cellGroups, PLACE_WORDS, readingsAt, ZONE_WORDS, type CellGroup, type Reading } from './levels';
+import { alarmMeaning, cellGroups, healthiest, PLACE_WORDS, placeOn, readingsAt, troubledmost, ZONE_WORDS, type CellGroup, type Reading } from './levels';
 import { PRIORITY_LOOK } from './look';
 import { PriorityMark } from './PriorityMark';
 import { StepButtons } from './StepButton';
@@ -221,9 +221,8 @@ function CellDrawing({ sim, station, groups, wear, alarms }: { sim: Simulation; 
 
 /** The reading's place between a fresh machine's value and a little past its limit, so the zone past the limit shows. */
 const bandOf = (reading: Reading) => {
-  const low = Math.min(reading.signal.start, reading.value);
-  const high = Math.max(reading.signal.limit + (reading.signal.limit - reading.signal.start) * 0.15, reading.value);
-  return (value: number) => (value - low) / (high - low || 1);
+  const { signal, value } = reading;
+  return placeOn(healthiest(signal, [signal.start, value]), troubledmost(signal, [signal.limit + (signal.limit - signal.start) * 0.15, value]));
 };
 
 function Readings({ readings, shown }: { readings: Reading[]; shown: boolean }) {
@@ -259,12 +258,13 @@ function TrendChart({ sim, station, reading }: { sim: Simulation; station: Stati
   const [hover, setHover] = useState<number | null>(null);
   const { signal, trend, equipment } = reading;
   const values = trend.map(([, value]) => value);
-  const low = Math.min(signal.start, ...values);
-  const high = Math.max(signal.limit + (signal.limit - signal.start) * 0.1, ...values);
+  const ends = [signal.start, signal.limit + (signal.limit - signal.start) * 0.1, ...values];
+  const low = Math.min(...ends);
+  const high = Math.max(...ends);
   const x = (seconds: number) => CHART.left + (seconds / sim.def.shiftSeconds) * (CHART.right - CHART.left);
   const y = (value: number) => CHART.bottom - ((value - low) / (high - low || 1)) * (CHART.bottom - CHART.top);
   const hours = Array.from({ length: Math.floor(sim.def.shiftSeconds / 3600) + 1 }, (_, index) => index * 3600);
-  const crossed = trend.find(([, value]) => value >= signal.warn);
+  const crossed = trend.find(([, value]) => past(signal, value, signal.warn));
   const points = trend.map(([at, value]) => `${round(x(at))},${round(y(value))}`).join(' ');
   const last = trend[trend.length - 1];
   const read = (event: PointerEvent<SVGRectElement>) => {
@@ -279,7 +279,7 @@ function TrendChart({ sim, station, reading }: { sim: Simulation; station: Stati
     <h3>{signal.name} this shift <span className="plant-muted">{equipment.name} · {signal.unit} · shaded is the normal band, dashed amber the warning level, red the limit</span></h3>
     <svg viewBox="0 0 640 214" width="100%" role="img"
       aria-label={last ? `${signal.name} from ${round(trend[0][1])} ${signal.unit} at ${clockAt(sim, trend[0][0])} to ${round(last[1])} ${signal.unit} at ${clockAt(sim, last[0])}; ${crossed ? `first past its warning level of ${signal.warn} at ${clockAt(sim, crossed[0])}` : `not yet past its warning level of ${signal.warn}`}; limit ${signal.limit} ${signal.unit}.` : `No ${signal.name.toLowerCase()} read yet this shift.`}>
-      <rect x={CHART.left} y={y(signal.warn)} width={CHART.right - CHART.left} height={y(signal.start) - y(signal.warn)} className="plant-trend-band" />
+      <rect x={CHART.left} y={Math.min(y(signal.warn), y(signal.start))} width={CHART.right - CHART.left} height={Math.abs(y(signal.start) - y(signal.warn))} className="plant-trend-band" />
       {hours.map(at => <g key={at}>
         <line x1={x(at)} x2={x(at)} y1={CHART.top} y2={CHART.bottom} className="plant-trend-grid" />
         <text x={x(at)} y={CHART.bottom + 16} textAnchor="middle" className="plant-cell-label">{clockAt(sim, at)}</text>
@@ -315,7 +315,7 @@ function TrendChart({ sim, station, reading }: { sim: Simulation; station: Stati
 /** The most urgent open alarm at the station, as a person deciding what to do needs it: what it is, its likely cause,
  * what happens if nobody acts, the response, and the step that waits for the person at the screen. */
 function AlarmResponse({ sim, station, person, onAct }: { sim: Simulation; station: StationDef; person: string; onAct: Props['onAct'] }) {
-  const open = sim.alarms.filter(alarm => alarm.station === station.id && alarm.active)
+  const open = sim.alarms.filter(alarm => alarm.station === station.id && annunciated(alarm))
     .sort((a, b) => PRIORITY_LOOK[a.priority].number - PRIORITY_LOOK[b.priority].number || a.at - b.at);
   const alarm = open[0];
   const steps = stepsFor(sim, person);

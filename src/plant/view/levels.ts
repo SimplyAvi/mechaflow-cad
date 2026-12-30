@@ -107,6 +107,16 @@ export function cellGroups(sim: Simulation, station: string): CellGroup[] {
 const warnedOf = (run: StationRun, equipment: string, signal: SignalDef): boolean =>
   past(signal, run.signals[`${equipment}/${signal.id}`], signal.warn) || run.warned.includes(`${equipment}/${signal.id}`);
 
+/** The healthy end of a set of values on a reading's scale: the lowest for a reading that rises toward trouble, the
+ * highest for one that falls. The one direction rule the meter, the bands and the trend chart share. */
+export const healthiest = (signal: SignalDef, values: number[]): number => (signal.falls ? Math.max(...values) : Math.min(...values));
+
+/** The end of a scale nearest trouble: the opposite pick to `healthiest`. */
+export const troubledmost = (signal: SignalDef, values: number[]): number => (signal.falls ? Math.min(...values) : Math.max(...values));
+
+/** Where a value sits on a scale that runs from the healthy end (0) toward trouble (1), whichever way the reading moves. */
+export const placeOn = (healthy: number, far: number) => (value: number): number => (value - healthy) / (far - healthy || 1);
+
 export type Zone = 'normal' | 'warning' | 'alarm' | 'limit';
 
 /** The zone a reading is in, for one that rises toward trouble or one that falls toward it, with an alarm level
@@ -174,13 +184,13 @@ export function alarmMeaning(sim: Simulation, alarm: Alarm): { cause: string; if
       const lowered = (equipment.routines ?? []).filter(routine => routine.lowers.signal === signal.id)
         .reduce((sum, routine) => sum + routine.lowers.by / routine.everyCycles, 0);
       const rise = signal.risePerCycle - lowered;
-      const away = rise > 0 ? `, about ${span((Math.max(0, signal.limit - value) / rise) * station.cycleSeconds)} of running away` : '';
+      const away = rise > 0 ? `, about ${span((Math.max(0, signal.falls ? value - signal.limit : signal.limit - value) / rise) * station.cycleSeconds)} of running away` : '';
       const limit = `${signal.limit} ${signal.unit}`;
       const defect = (mode.defect ?? mode.name).toLowerCase();
       // Past its warning level a wear that makes defects makes more the nearer it gets to its limit (engine.ts).
       const ifNobodyActs = mode.effect !== 'defects' ? `It stops ${station.name} at its limit of ${limit}${away}. ${lost}`
-        : value >= signal.limit ? `It is at its limit of ${limit} and makes the most bad parts it will: ${defect}.`
-          : `${value >= signal.warn ? 'It makes some bad parts already' : 'It makes bad parts whenever it is past its warning level'}, ${defect}, and more the nearer it gets to its limit of ${limit}${away}.`;
+        : past(signal, value, signal.limit) ? `It is at its limit of ${limit} and makes the most bad parts it will: ${defect}.`
+          : `${past(signal, value, signal.warn) ? 'It makes some bad parts already' : 'It makes bad parts whenever it is past its warning level'}, ${defect}, and more the nearer it gets to its limit of ${limit}${away}.`;
       return {
         cause: `Wear: the ${signal.name.toLowerCase()} of the ${equipment.name.toLowerCase()} is past its warning level of ${signal.warn} ${signal.unit}.`,
         ifNobodyActs,

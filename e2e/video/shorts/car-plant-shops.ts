@@ -52,7 +52,7 @@ export const carPlantShops: Actions = {
       await expect(going(page)).toContainText('The plant is running');
       await expect(nextStep(page)).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Acting as' })).toHaveValue('luis');
-      await expect(page.getByRole('list', { name: 'Station states' }).getByRole('listitem')).toHaveCount(12);
+      await expect(page.getByRole('list', { name: 'Station states' }).getByRole('listitem')).toHaveCount(13);
       await expect(page.getByRole('list', { name: 'Alarm priorities' }).getByRole('listitem')).toHaveText(['1Critical', '2High', '3Medium', '4Low']);
     },
   },

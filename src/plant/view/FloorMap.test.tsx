@@ -3,6 +3,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
+import { dishSoapPlant } from '../plants/dish-soap';
 import { advance, createSimulation, perform, runUntil } from '../sim';
 import { FloorMap } from './FloorMap';
 
@@ -33,6 +34,19 @@ describe('the floor map', () => {
       { station: 'Framing station: stopped by a fault, alarm priority 2, high', number: '2', priority: 'priority-high' },
     ]);
     expect(markers(sim, 'admin')).toEqual([]);
+  });
+
+  // Intent: goal item 3: the map mark follows the alarm list, so an alarm the operator shelved drops off the map.
+  // Soap plant drill: the palletiser gripper's vacuum loss raises an alarm there, and the operator shelves it.
+  it('drops the mark of an alarm that is shelved', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: [] });
+    advance(sim, 3600);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'palletiser', equipment: 'gripper', mode: 'vacuum-loss' }).ok).toBe(true);
+    const alarm = sim.alarms.find(candidate => candidate.station === 'palletiser')!;
+    const palletiser = () => markers(sim, 'operator').filter(marker => marker.station!.startsWith('PZ-413 palletiser'));
+    expect(palletiser()).toHaveLength(1);
+    expect(perform(sim, 'ines', 'shelve', { station: 'palletiser', alarm: alarm.id, reason: 'Known and being repaired', minutes: 30 }).ok).toBe(true);
+    expect(palletiser()).toEqual([]);
   });
 
   // Intent: after ISA-101, only an abnormal station takes a mark, and the mark

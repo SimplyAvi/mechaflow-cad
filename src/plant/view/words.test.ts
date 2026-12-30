@@ -384,4 +384,22 @@ describe('where a repair has got to', () => {
     expect(orderProgress(sim, valve)).toBe('Signed off by the operator; waiting for a team leader or supervisor to approve the restart.');
     expect(stepsAt(sim, [valve, agitator])).toEqual(['approve-restart WO-0001', 'approve-restart WO-0002']);
   });
+  // Intent: goal item 4: pendingSteps puts a permit first from the technician's arrival, so the sentence says the permit
+  // step, not the lockout or repair that comes after it. The reactor's agitator A-311 is repaired inside the vessel.
+  it('says a repair at the agitator A-311 waits for its confined space permit to be asked for, then signed', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: [] });
+    advance(sim, 1000);
+    expect(perform(sim, 'ines', 'call-maintenance', { station: 'reactor', equipment: 'a-311', mode: 'agitator-motor-overload', reason: 'The agitator motor runs hot.' }).ok).toBe(true);
+    const [order] = sim.workOrders.filter(item => item.station === 'reactor');
+    const at = { station: 'reactor', workOrder: order.id };
+    expect(perform(sim, 'owen', 'dispatch', { ...at, technician: 'marta' }).ok).toBe(true);
+    advance(sim, sim.now + 1800);
+    expect(order.state).toBe('on-site');
+    expect(orderProgress(sim, order)).toBe('Marta Lindqvist must ask for a confined space entry permit before the work on the A-311 agitator goes on.');
+    expect(perform(sim, 'marta', 'wear-ppe', { station: 'reactor' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'request-permit', at).ok).toBe(true);
+    expect(orderProgress(sim, order)).toBe('Permit P-001 (confined space entry) is asked for; it waits to be signed before the work on the A-311 agitator goes on.');
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    expect(orderProgress(sim, order)).toBe('Marta Lindqvist is at the station and locks it out next.');
+  });
 });

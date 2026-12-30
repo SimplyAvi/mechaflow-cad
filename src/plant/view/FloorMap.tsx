@@ -3,7 +3,7 @@
  * station with an open alarm carries its most urgent alarm's priority number in that priority's shape. A station is
  * picked by clicking it or pressing Enter on it. */
 import type { KeyboardEvent } from 'react';
-import { level, measureUnits, sees, statusNames, type BufferDef, type RoleId, type Simulation, type StationDef } from '../sim';
+import { annunciated, level, measureUnits, sees, statusNames, type BufferDef, type RoleId, type Simulation, type StationDef } from '../sim';
 import { BAND_COLUMNS, layoutFloor } from './layout';
 import { shopOnly } from './levels';
 import { PRIORITIES, PRIORITY_LOOK, priorityNumberY, priorityPath, STATUS_LOOK } from './look';
@@ -257,7 +257,7 @@ export function FloorMap({ sim, role, selected, onSelect, area }: Props) {
         const run = sim.stations[station.id];
         const look = STATUS_LOOK[run.status];
         const Icon = look.icon;
-        const open = sees(role, 'alarms') ? sim.alarms.filter(alarm => alarm.station === station.id && alarm.active) : [];
+        const open = sees(role, 'alarms') ? sim.alarms.filter(alarm => alarm.station === station.id && annunciated(alarm)) : [];
         const urgent = PRIORITIES.find(priority => open.some(alarm => alarm.priority === priority));
         const mark = urgent && PRIORITY_LOOK[urgent];
         return <g key={station.id} role="button" tabIndex={0} aria-pressed={selected === station.id}

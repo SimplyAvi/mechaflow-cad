@@ -94,7 +94,7 @@ export const plant: Journey = {
         await expect(guide(page).getByRole('region', { name: 'Your next step' })).toBeVisible();
         const map = page.getByRole('region', { name: 'Plant floor' });
         await expect(map.getByRole('list', { name: 'Station states' }).getByRole('listitem')).toHaveText([
-          'Working', 'Starved', 'Blocked', 'Fault', 'Safety stop', 'Locked out', 'In repair', 'Needs approval', 'Quality hold', 'Routine', 'Paused', 'Planned stop',
+          'Working', 'Starved', 'Blocked', 'Fault', 'Tripped', 'Safety stop', 'Locked out', 'In repair', 'Needs approval', 'Quality hold', 'Routine', 'Paused', 'Planned stop',
         ]);
         // Each priority's mark holds its number, so the item reads as the number and then the word.
         await expect(map.getByRole('list', { name: 'Alarm priorities' }).getByRole('listitem')).toHaveText(['1Critical', '2High', '3Medium', '4Low']);

@@ -2,7 +2,7 @@
  * which waiting steps are the person's own. Plain functions of the simulation, so anything that describes the plant can
  * use them, not only the screen. */
 import {
-  arrivalOf, DOWN, equipmentDef, inSentence, jobOf, measureUnits, modeDef, openPermit, partMissing, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
+  arrivalOf, DOWN, equipmentDef, inSentence, jobOf, measureUnits, modeDef, openPermit, partMissing, permitDefFor, permitFor, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
   type BufferDef, type JamStage, type PendingStep, type PersonDef, type PlantDefinition, type RepairStage, type Simulation, type SpareDef, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
@@ -108,6 +108,16 @@ export function orderProgress(sim: Simulation, order: WorkOrder): string {
     if (run.guardOpen) return 'Cleared; the guard is still open.';
     if (run.safetyLatched) return 'Cleared and the guard is shut; the safety stop waits for a reset at the cell.';
     return 'Reset; it waits for a restart.';
+  }
+  // pendingSteps puts the permit first from arrival until the repair is under way, so the sentence does too.
+  if (['on-site', 'locked-out', 'zero-energy', 'diagnosed'].includes(order.state)) {
+    const permitDef = permitDefFor(sim, order.station, order.equipment);
+    if (permitDef && !permitFor(sim, order)) {
+      const asked = openPermit(sim, order);
+      return asked
+        ? `Permit ${asked.id} (${permitDef.name.toLowerCase()}) is asked for; it waits to be signed before the work on the ${inSentence(equipment)} goes on.`
+        : `${who} must ask for a ${permitDef.name.toLowerCase()} permit before the work on the ${inSentence(equipment)} goes on.`;
+    }
   }
   switch (order.state) {
     case 'requested': return order.kind === 'planned' ? 'Due by its counter; waiting for a technician to be sent.'

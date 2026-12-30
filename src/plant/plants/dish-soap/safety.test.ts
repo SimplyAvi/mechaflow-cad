@@ -329,3 +329,16 @@ describe('roles', () => {
     expect(perform(sim, 'ines', 'request-permit', { station: 'reactor' })).toEqual({ ok: false, reason: 'an operator may not ask for a work permit; ask a maintenance technician.' });
   });
 });
+
+describe('the hazards of the stations that receive CAPB and dye', () => {
+  // Intent: goal item 1: the CAPB tanker's station showed SLES 70% PPE and first aid. CAPB 30% has its own sheet
+  // (H318 serious eye damage, H412), and the dye is a 1% solution with no classified hazard.
+  it('names CAPB for its unloading station and no hazard for the dye', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: [] });
+    const at = (id: string) => sim.def.stations.find(station => station.id === id)!.hazards ?? [];
+    expect(at('unload-capb').map(hazard => hazard.name)).toEqual(['CAPB 30% (cocamidopropyl betaine)']);
+    expect(at('unload-capb')[0].basis.text).toContain('H318');
+    expect(at('decant-dye')).toEqual([]);
+    expect(at('unload-sles').map(hazard => hazard.name)).toEqual(['SLES 70%']);
+  });
+});
