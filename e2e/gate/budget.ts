@@ -90,10 +90,13 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // One right arm drawn in a new design and its elbow dragged, then the person turned to their back, side and front,
   // with no export: 7.6 s and 5.8 s on a laptop, 14 s times 1.8 for the slower step; given 30 s before CI measures it.
   'arm-standard-right': 30,
-  // Five steps: both arms drawn and their codes read, the whole body, the legs' side choice, the hip standard closing back
-  // to the arms, and the hand standard on each arm with an export. The five took 41, 34, 6, 35 and 36 s on a laptop, 152 s;
-  // times 1.8 and divided by five, that is 55 s a step. Given before CI measures it.
-  'two-arms': 55,
+  // Four steps: both arms drawn and their codes read, the whole body, the legs' side choice and the hip standard closing
+  // back to the arms. They took 41, 34, 6 and 35 s on a laptop, 116 s; times 1.8 and divided by four, that is 52 s a step,
+  // given 50 s with the app's start on top. Given before CI measures it.
+  'two-arms': 52,
+  // One step takes both arms' hands to their parts and exports each: 58 s on a laptop, 105 s times 1.8; given before CI
+  // measures it.
+  'two-hands': 105,
   // Each step works out one or two simulated wearers' suits in the browser and plays their scenarios on the lifelike body:
   // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
   'hips-standard': 16,

@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Journey, StepContext } from '../gate/types';
-import { newDesign, openWorkspace } from './shared';
+import { newDesign, openWorkspace, unzip } from './shared';
 
 const ARM_REGIONS = ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers'];
 const LEG_REGIONS = ['Hip', 'Thigh', 'Knee'];
@@ -192,9 +193,19 @@ export const twoArmsJourney: Journey = {
       expect(await armCode(context, again, 'Left'), 'the left arm\'s code is back when the hip standard closes').toBe(left);
       expect(await armCode(context, again, 'Right'), 'the right arm\'s code is back when the hip standard closes').toBe(right);
     },
-  }, {
-    id: 'two-arms.both-hands',
-    title: 'A design for the forearm, wrist and hand of both arms takes a simulated arm for each, works the hand assist standard on each arm to its own design code, exports the second arm\'s parts under that code, and Remove measurements takes off the arm shown only',
+  }],
+};
+
+/**
+ * The hand assist standard on each arm of a design for both: a journey of its own, because with both arms taken to their
+ * parts and exported it passes the share of one job's limit that `two-arms` keeps (docs/design-acceptance-gate.md, "Time limits").
+ */
+export const twoHandsJourney: Journey = {
+  id: 'two-hands',
+  title: 'One design for the hands of both arms of a person: the hand assist standard run on each arm to its own parts',
+  steps: [{
+    id: 'two-hands.both',
+    title: 'A design for the forearm, wrist and hand of both arms takes a simulated arm for each, works the hand assist standard on each arm to its own design code, exports each arm\'s parts under its own code with that arm\'s print files and sheet, and Remove measurements takes off the arm shown only',
     run: async (context) => {
       const { page, expect } = context;
       const dialog = await pickParts(context, ['Forearm', 'Wrist', 'Hand and fingers']);
@@ -239,19 +250,39 @@ export const twoArmsJourney: Journey = {
       await expect(code()).toHaveText(rightCode);
       await page.screenshot({ path: context.outputPath('two-arms-hands-codes.png') });
 
-      // The right arm taken on to its parts: the zip is named for the right arm's code.
-      await panel.getByRole('button', { name: 'Fit the cuff…' }).click();
-      for (const no of await panel.getByRole('radio', { name: 'No' }).all()) await no.check();
-      await panel.getByRole('button', { name: 'Fit the cuff', exact: true }).click();
-      for (const make of ['Make the rings and linings', 'Make the hand piece and route the cables', 'Make the forearm piece and springs']) {
-        await panel.getByRole('button', { name: make, exact: true }).click();
-      }
+      // Each arm taken on to its parts, the right arm first: each zip is named for its arm's code and holds that arm's own
+      // print files and design sheet, and the design holds both arms' hand assists at once.
       const exportParts = panel.getByRole('button', { name: 'Export the parts', exact: true });
-      for (let step = 0; step < 4 && !(await exportParts.isVisible()); step++) await panel.getByRole('button', { name: 'Next step' }).click();
-      await panel.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
-      const download = page.waitForEvent('download', { timeout: 120_000 });
-      await exportParts.click();
-      expect((await download).suggestedFilename()).toBe(`hand-assist-${rightCode}.zip`);
+      const toParts = async (side: 'Left' | 'Right', armCode: string) => {
+        await which.getByRole('radio', { name: side }).check();
+        await expect(code()).toHaveText(armCode);
+        await panel.getByRole('button', { name: 'Fit the cuff…' }).click();
+        for (const no of await panel.getByRole('radio', { name: 'No' }).all()) await no.check();
+        await panel.getByRole('button', { name: 'Fit the cuff', exact: true }).click();
+        for (const make of ['Make the rings and linings', 'Make the hand piece and route the cables', 'Make the forearm piece and springs']) {
+          await panel.getByRole('button', { name: make, exact: true }).click();
+        }
+        const checks = panel.getByRole('list', { name: 'Every check, the springs, the grip and finger force first' });
+        await expect(checks.getByRole('listitem').first()).toContainText('Springs open the hand');
+        const verdict = await panel.getByText(/checks? (pass|fail)/).first().textContent();
+        for (let step = 0; step < 4 && !(await exportParts.isVisible()); step++) await panel.getByRole('button', { name: 'Next step' }).click();
+        await panel.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
+        const download = page.waitForEvent('download', { timeout: 120_000 });
+        await exportParts.click();
+        const file = await download;
+        expect(file.suggestedFilename()).toBe(`hand-assist-${armCode}.zip`);
+        const files = unzip(readFileSync(await file.path()));
+        const prints = [...files.keys()].filter(name => name.endsWith('.stl'));
+        expect(prints.length, `${side} arm's print files`).toBeGreaterThan(0);
+        expect(prints).toContain(`hand-assist-${armCode}/print/Forearm piece.stl`);
+        expect(files.get(`hand-assist-${armCode}/design-sheet.md`)?.toString()).toContain(`| Which hand | ${side} |`);
+        return { prints, verdict };
+      };
+      const right = await toParts('Right', rightCode);
+      const left = await toParts('Left', leftCode);
+      expect(left.prints.length, 'each arm exports the same set of parts').toBe(right.prints.length);
+      console.log(`two-hands.both: ${right.prints.length} print files each; right arm checks "${right.verdict}", left arm "${left.verdict}"`);
+      await page.screenshot({ path: context.outputPath('two-arms-hands-both-made.png') });
 
       // Remove measurements takes off the arm shown only.
       await panel.getByRole('button', { name: 'Close the hand assist standard' }).click();
