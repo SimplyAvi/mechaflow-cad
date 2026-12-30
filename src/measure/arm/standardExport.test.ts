@@ -39,10 +39,11 @@ describe('the design sheet of an arm made to the standard', () => {
     expect(row('Flies without asking the airline')).toMatch(/^\| Flies without asking the airline \| 6 \| Fail \| The pack holds 129\.6 Wh, over the 100 Wh .* \| A wearer who needs the arm away from home.* \| .*faa\.gov.* \| Make the pack two .* \|$/);
     expect(row('Liners come out and wash')).toMatch(/^\| Liners come out and wash \| 2 \| Pass \| /);
     expect(row('Weight on the shoulders and hips')).toMatch(/^\| Weight on the shoulders and hips \| 7 \| Pass \| /);
-    expect(row('No finger caught at the elbow hinge')).toMatch(/^\| No finger caught at the elbow hinge \| 8 \| Fail \| .*ISO 13854.* \| Cover the hinge .* \|$/);
+    // Arm 12's elbow guard covers the hinge, so the row passes with no To pass words.
+    expect(row('No finger caught at the elbow hinge')).toMatch(/^\| No finger caught at the elbow hinge \| 8 \| Pass \| .*The elbow guard covers it: .* \| .*ISO 13854.* \|  \|$/);
     expect(row('Keeps splashed water out')).toMatch(/^\| Keeps splashed water out \| 6 \| Limit stated \| .*IPX4.* \| .*IEC 60529.* \|  \|$/);
     // The worn body's checks are worked out in the app, not in the sheet; step 8 keeps their limits and sources.
-    expect(sheet).toContain('3 of 6 checks fail, and one limit is stated');
+    expect(sheet).toContain('2 of 6 checks fail, and one limit is stated');
     expect(sheet).toContain('| Taken off for CPR | 10 s |');
   });
 
