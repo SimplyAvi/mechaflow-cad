@@ -5,9 +5,9 @@
  * of the worn body through its activities (one-handed buckles, a car seat, the motors' heat and noise at the ear, the
  * straps' pressure, taking it off in an emergency) are everyday.ts's.
  *
- * They are read beside the standard's result, as the everyday step's are: several fail by today's design, and the
- * standard's pass or fail, its design code and its export stay what they were until each is settled. See
- * docs/arm-assist-standard.md, "Day to day". */
+ * They are read beside the standard's result, as the everyday step's are: several fail by today's design, so none counts
+ * toward the standard's pass or fail or its design code until each is settled, and the export lists them beside the
+ * result. See docs/arm-assist-standard.md, "Day to day". */
 import { FULL_BEND_DEG, SOURCES as ACTIVITY_SOURCES } from '../../body/activities';
 import { isLink, layoutOf, standInOf } from '../../layout/geometry';
 import { itemById } from '../../library/catalog';
@@ -19,7 +19,7 @@ import { TUBES, type MachineIds } from './machine';
 import type { ArmCheck, ArmLimit, ExportPart } from './standard';
 import { BATTERY_ITEM, CONTROLLER_ITEM, STOP_ITEM } from './worn';
 
-/** The figures a day is held to, each from the source DAY_SOURCES names under the same key. */
+/** The figures a day is held to, each with the source it is from; DAY_SOURCES cites each source in full. */
 export const DAY = {
   /** Hours a day an arm is active, the dominant arm: Bailey and Lang 2013. The motors are taken to hold through all of it. */
   activeHours: 9.1,
