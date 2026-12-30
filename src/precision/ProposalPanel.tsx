@@ -50,10 +50,15 @@ const quantities = { N: 'force', 'N·m': 'torque' } as const satisfies Record<st
 const quantityOf = ({ unit, value }: ProposalParameter): { quantity: Quantity; stored: number } | null =>
   (unit === 'N' || unit === 'N·m') && typeof value === 'number' ? { quantity: quantities[unit], stored: value } : null;
 
-function valueText(parameter: ProposalParameter, units: AuthoringUnit, system: Units): string {
+/** A value picked from a list is kept as the list's label, which is written in metric, as a hand assist's spring is:
+ * "0.89 N constant-force spring". It is shown in the project's units; the option's value keeps the label as written. */
+const choiceText = (choice: string, system: Units): string => system.prose(choice);
+
+function valueText(proposal: Proposal, parameter: ProposalParameter, units: AuthoringUnit, system: Units): string {
   const { value, unit } = parameter, figure = quantityOf(parameter);
   if (figure) return `${system.value(figure.quantity, figure.stored)} ${system.unit(figure.quantity)}`;
-  return unit === 'mm' && typeof value === 'number' ? `${lengthText(value, units)} ${units}` : String(value);
+  if (unit === 'mm' && typeof value === 'number') return `${lengthText(value, units)} ${units}`;
+  return parameterOptions(proposal, parameter.name) ? choiceText(String(value), system) : String(value);
 }
 
 /** Where each value came from, and why the proposal is what it is. */
@@ -74,7 +79,7 @@ function Reasons({ proposal, units }: { proposal: Proposal; units: AuthoringUnit
       <dl className="proposal-values">
         {source.parameters.map(parameter => <div key={parameter.name}>
           <dt>{parameter.label}</dt>
-          <dd>{valueText(parameter, units, system)}<span className={`basis basis-${parameter.basis}`}>{basisNames[parameter.basis]}</span></dd>
+          <dd>{valueText(proposal, parameter, units, system)}<span className={`basis basis-${parameter.basis}`}>{basisNames[parameter.basis]}</span></dd>
         </div>)}
       </dl>
     </>}
@@ -150,7 +155,7 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
       {parameter.label}{unitText(parameter)}
       {parameterOptions(proposal, parameter.name)
         ? <select name={parameter.name} autoFocus={i === 0} value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)}>
-          {parameterOptions(proposal, parameter.name)!.map(choice => <option key={choice}>{choice}</option>)}
+          {parameterOptions(proposal, parameter.name)!.map(choice => <option key={choice} value={choice}>{choiceText(choice, system)}</option>)}
         </select>
         : <input name={parameter.name} autoFocus={i === 0} inputMode="decimal" value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)} />}
     </label>)}

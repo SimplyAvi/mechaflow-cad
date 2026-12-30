@@ -13,11 +13,12 @@ export const forearm: Journey = {
  * once kept the lever in millimetres beside the figure in inches, and the figures kept their forces in newtons beside
  * sentences in pounds-force; each is asked to read as the other does. The wearer's stiffness and grip fields once took
  * newtons there too, and the hand assist proposal's values and edit form once showed and took N·m and N; they are asked
- * to take and show lbf·in and lbf, keeping the numbers stored. The checks then read such a figure back rounded in newtons
+ * to take and show lbf·in and lbf, keeping the numbers stored, and to name each spring in lbf as the arm panel does,
+ * where they once named it in newtons, keeping the spring. The checks then read such a figure back rounded in newtons
  * before it was converted, 1 lbf as 0.989 lbf; they are asked to read it back as typed. */
 const handFigures: Step = {
   id: 'forearm.hand-figures',
-  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, the wearer’s stiffness and grip shown and typed in lbf·in and lbf, read back as typed in the checks, and kept through a change back to metric, then shown and typed in lbf·in and lbf in the hand assist proposal’s values and edit form, and the workspace stays',
+  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, the wearer’s stiffness and grip shown and typed in lbf·in and lbf, read back as typed in the checks, and kept through a change back to metric, then shown and typed in lbf·in and lbf in the hand assist proposal’s values and edit form, its springs named in lbf there as in the arm panel and the one picked kept, and the workspace stays',
   run: async (context) => {
     const { page, expect } = context;
     await shared.openWorkspace(context);
@@ -76,7 +77,9 @@ const handFigures: Step = {
     await expect(effort).toContainText(`against the ${grip} lbf the wearer can grip`);
     const [rest] = await pounds('Finger force at rest', /^([\d.]+) lbf, against 0\.441 lbf$/);
     await expect(atRest).toContainText(`with up to ${rest} lbf all the time it is worn`);
-    await expect(hand.getByRole('combobox', { name: 'Spring on each cable' }).getByRole('option', { name: `${spring} lbf constant-force spring` })).toHaveCount(1);
+    const armSprings = hand.getByRole('combobox', { name: 'Spring on each cable' }).getByRole('option');
+    await expect(armSprings.filter({ hasText: `${spring} lbf constant-force spring` })).toHaveCount(1);
+    const springNames = await armSprings.allTextContents();
     // The wearer's figures are shown in lbf·in and lbf, and a grip typed in lbf is kept in newtons: the starting 0.03 N·m
     // is 0.265522 lbf·in, 3 N is 0.674427 lbf, and 1 lbf is 4.44822 N.
     const figures = hand.getByRole('group', { name: 'The wearer’s figures' });
@@ -107,10 +110,17 @@ const handFigures: Step = {
     await rings.getByRole('button', { name: 'Edit' }).click();
     await expect(rings.getByRole('textbox', { name: 'Finger stiffness at each knuckle (lbf·in)' })).toHaveValue('0.265522');
     await rings.getByRole('textbox', { name: 'Wearer’s grip at a middle ring (lbf)' }).fill('2');
+    // The proposal names each spring as the arm panel's list does, in lbf, and the lightest picked there is the library's
+    // 0.89 N spring in metric.
+    const springList = rings.getByRole('combobox', { name: 'Spring', exact: true });
+    await expect(springList.getByRole('option')).toHaveText(springNames);
+    await springList.selectOption({ label: '0.2 lbf constant-force spring' });
     await rings.getByRole('button', { name: 'Update proposal' }).click();
     await expect(proposed('Wearer’s grip at a middle ring')).toHaveText(/^2 lbf\s*You set$/);
+    await expect(proposed('Spring')).toHaveText(/^0\.2 lbf constant-force spring\s*You set$/);
     await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
     await expect(proposed('Wearer’s grip at a middle ring')).toHaveText(/^8\.89644 N\s*You set$/);
+    await expect(proposed('Spring')).toHaveText(/^0\.89 N constant-force spring\s*You set$/);
     await expect(proposed('Finger stiffness at each knuckle')).toHaveText(/^0\.03 N·m\s*You set$/);
     await expect(page.getByRole('main', { name: /3D workspace/ })).toBeVisible();
   },
