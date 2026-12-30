@@ -46,10 +46,10 @@ export const ELBOW_END = { mm: PULLEYS.elbowMm / 2 + 3, belowDeg: 30 } as const;
 /** The study's hardware beyond the person's size, kg: the elbow joint, and the hand end the palm hook hangs from. */
 export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
 /** Which drawing of the standard's machine this is, kept with each drawn design: raise it whenever the same sizes would
- * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing and
- * bringing the back unit forward did, so a design drawn by an earlier one reads as needing to be drawn again instead of
- * keeping the old machine. */
-export const MACHINE_DRAWING = 4;
+ * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing,
+ * bringing the back unit forward and ending the forearm cuff short of the elbow did, so a design drawn by an earlier one
+ * reads as needing to be drawn again instead of keeping the old machine. */
+export const MACHINE_DRAWING = 5;
 /** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder beside the
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
  * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
