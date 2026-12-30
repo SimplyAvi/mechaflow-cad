@@ -12,6 +12,7 @@ import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, t
 import { checkMeters } from './overview';
 import { checkParts } from './parts';
 import { seeded } from './random';
+import { placements } from './placement';
 import { checkAssurance } from './assurance-check';
 import { ROLES } from './roles';
 import { checkTasks, disturbance, noteCause, restock, scheduleDisturbances, startTasks, taskDef, taskDone, workOf } from './upkeep';
@@ -170,6 +171,16 @@ function checkMachines(def: PlantDefinition): string[] {
         else if (place.equipment && !station.equipment.some(equipment => equipment.id === place.equipment)) {
           problems.push(`Data sheet ${sheet.tag} names equipment "${place.equipment}", which station ${place.station} does not have.`);
         }
+      }
+    }
+    const unplaced = new Set<string>();
+    for (const line of placements(sheet, def.stations)) {
+      if (line.equipment === null && !unplaced.has(line.text)) {
+        unplaced.add(line.text);
+        problems.push(`Data sheet ${sheet.tag}: "${line.text}" names none of the stations or equipment it could be on; give it an \`on\`.`);
+      }
+      for (const id of line.line.on ?? []) {
+        if (!def.stations.some(station => station.id === id || station.equipment.some(item => item.id === id))) problems.push(`Data sheet ${sheet.tag}: "${line.text}" is on "${id}", which the plant does not have.`);
       }
     }
     for (const mode of sheet.failureModes) {

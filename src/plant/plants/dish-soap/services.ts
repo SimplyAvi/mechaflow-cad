@@ -108,6 +108,7 @@ export const stations: StationDef[] = [
     equipment: [
       part('ph', 'pH correction', 'machine', 'Doses acid or caustic until the outlet reads pH 6 to 9; outside it the discharge stops.'),
       part('daf', 'Dissolved air flotation unit', 'machine', 'Floats surfactant foam and solids off as sludge.', [['Rate', '5 m³/h (estimate)']]),
+      part('ww-eq', 'Equalisation tank', 'vessel', 'Holds the rinse water until the pH correction and the flotation unit can take it; a high-high level switch closes its inlet.'),
     ],
   },
   {

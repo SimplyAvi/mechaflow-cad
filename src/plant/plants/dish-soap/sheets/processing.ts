@@ -162,7 +162,7 @@ export const processingSheets: SheetText[] = [
         basis: cite('teco', 'Inside TECO\'s alarm band of 90 to 110 °C and trip band of 95 to 120 °C for grease-lubricated bearings.'),
       },
       {
-        name: 'Gear oil ageing', code: 'OHE', severity: 'incipient',
+        name: 'Gear oil ageing', on: ['a-311'], code: 'OHE', severity: 'incipient',
         reading: {
           name: 'Oil temperature, and hours since the oil change', unit: '°C', trouble: 'rises',
           warning: { at: 85, says: '85 °C' },
@@ -231,7 +231,7 @@ export const processingSheets: SheetText[] = [
         ),
       },
       {
-        name: 'Overfill',
+        name: 'Overfill', on: ['r-311'],
         reading: {
           name: 'Level', unit: '% of span', trouble: 'rises',
           warning: { at: 90, says: 'High, 90%' },
@@ -245,7 +245,7 @@ export const processingSheets: SheetText[] = [
         ),
       },
       {
-        name: 'Level transmitter drift', code: 'AIR', severity: 'incipient',
+        name: 'Level transmitter drift', on: ['r-311'], code: 'AIR', severity: 'incipient',
         reading: {
           name: 'Radar level against the mass balance of what went in and out', unit: '% of span apart', trouble: 'rises',
           warning: { at: 2, says: '2% of span apart' },
@@ -263,7 +263,7 @@ export const processingSheets: SheetText[] = [
         every: { when: 'On condition' }, by: ['maintenance'], basis: estimate(),
       },
       {
-        task: 'Change the gear oil (mineral)',
+        task: 'Change the gear oil (mineral)', on: ['a-311'],
         every: { hours: 10000, days: 730 }, by: ['maintenance'],
         basis: cite('flender', 'Mineral oil lasts 2 years or 10,000 hours at 80 °C.'),
       },
@@ -355,7 +355,7 @@ export const processingSheets: SheetText[] = [
         basis: cite('teco', 'Inside TECO\'s alarm band of 90 to 110 °C and trip band of 95 to 120 °C for grease-lubricated bearings.'),
       },
       {
-        name: 'Gear oil ageing', code: 'OHE', severity: 'incipient',
+        name: 'Gear oil ageing', on: ['a-321'], code: 'OHE', severity: 'incipient',
         reading: {
           name: 'Oil temperature, and hours since the oil change', unit: '°C', trouble: 'rises',
           warning: { at: 85, says: '85 °C' },
@@ -378,7 +378,7 @@ export const processingSheets: SheetText[] = [
         basis: citeEstimate('silverson-sles', 'Estimate; the gel range is from Silverson.'),
       },
       {
-        name: 'Motor overload', code: 'OHE', severity: 'degraded',
+        name: 'Motor overload', on: ['a-321'], code: 'OHE', severity: 'degraded',
         reading: {
           name: 'Motor current', unit: '% of full-load current', trouble: 'rises',
           warning: { at: 105, says: '105% for 60 s' },
@@ -410,7 +410,7 @@ export const processingSheets: SheetText[] = [
         basis: cite('oiml-r76', 'OIML R76 class III allowed errors of ±0.5e to ±1.5e at verification, twice that in service.'),
       },
       {
-        name: 'Overfill',
+        name: 'Overfill', on: ['m-321'],
         reading: {
           name: 'Level', unit: '% of span', trouble: 'rises',
           warning: { at: 90, says: 'High, 90%' },
@@ -427,7 +427,7 @@ export const processingSheets: SheetText[] = [
     maintenance: [
       { task: 'Vibration route on the agitator', every: { days: 30 }, by: ['maintenance'], basis: estimate() },
       {
-        task: 'Change the gear oil (mineral)',
+        task: 'Change the gear oil (mineral)', on: ['a-321'],
         every: { hours: 10000, days: 730 }, by: ['maintenance'],
         basis: cite('flender', 'Mineral oil lasts 2 years or 10,000 hours at 80 °C.'),
       },

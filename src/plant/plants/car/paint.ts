@@ -2,7 +2,7 @@
  * paint sprayed by robots and baked, and every painted body scanned for defects. A body the scan finds a defect on is
  * sanded and goes through the booth again; painted bodies wait in a store for final assembly. */
 import type { AreaDef, BufferDef, SourceDef, StationDef } from '../../sim';
-import { carPart, conveyor, estimate, furnace, gripJam, MODELS, robotCell, robots, signal, source } from './kit';
+import { carPart, clog, conveyor, estimate, furnace, gripJam, MODELS, robotCell, robots, signal, source } from './kit';
 
 const paintPerBody = carPart('body.paint').unitMassKg;
 const sealerPerBody = carPart('body.sealer').unitMassKg;
@@ -29,11 +29,6 @@ export const sources: SourceDef[] = [
 ];
 
 const ecoat = source('BASF CathoGuard 580 technical data sheet', 'https://promo.basf.com/campaign/tasa/fichas-tecnicas/Ficha%20T%c3%a9cnica%20-%20CathoGuard%c2%ae%20580%20e%20800%20RE%20.pdf');
-
-const nozzle = (name: string, mtbfHours: number) => ({
-  ...gripJam(name, mtbfHours), id: 'nozzle',
-  repair: { minutes: 4, by: 'operator' as const, steps: ['Stop the robot at its service position', 'Change or clean the nozzle', 'Reset and restart'], lockout: false },
-});
 
 export const stations: StationDef[] = [
   {
@@ -70,7 +65,7 @@ export const stations: StationDef[] = [
     output: { buffer: 'booth-queue', make: 1, unitName: 'Body' },
     cell: robotCell,
     quality: { defectRate: 0.005, defect: 'Seam not sealed' },
-    equipment: [robots('sealers', 8, 'sealing robots', MODELS.mediumHandler, 'Carry sealing nozzles along the seams inside and under the body, with a camera checking each bead.', [nozzle('Sealer nozzle clogged', 150)])],
+    equipment: [robots('sealers', 8, 'sealing robots', MODELS.mediumHandler, 'Carry sealing nozzles along the seams inside and under the body, with a camera checking each bead.', [clog('Sealer nozzle clogged', 150)])],
   },
   {
     id: 'topcoat', name: 'Paint booth', area: 'paint', kind: 'paint-booth', cycleSeconds: 55,
@@ -100,7 +95,7 @@ export const stations: StationDef[] = [
           },
         ],
       },
-      robots('interior', 4, 'interior painting robots', MODELS.interiorPainter, 'Paint inside the door openings, hood and tailgate while opener robots hold them open.', [nozzle('Door opener lost its grip', 300)]),
+      robots('interior', 4, 'interior painting robots', MODELS.interiorPainter, 'Paint inside the door openings, hood and tailgate while opener robots hold them open.', [gripJam('Door opener lost its grip', 300)]),
     ],
   },
   {

@@ -66,7 +66,7 @@ export const servicesSheets: SheetText[] = [
         basis: citeEstimate('tractian-cip', 'Estimate, from the 70 to 85 °C caustic step.'),
       },
       { name: 'Supply pump modes, as listed for the transfer pumps' },
-      { name: 'Route valve leaking' },
+      { name: 'Route valve leaking', on: ['tanks'] },
       {
         name: 'Tank overfill',
         reading: {
@@ -132,11 +132,11 @@ export const servicesSheets: SheetText[] = [
       { text: 'High level in the equalisation tank warns the cleaning programme to wait.' },
     ],
     failureModes: [
-      { name: 'pH probe drift' },
-      { name: 'Foaming' },
-      { name: 'Dosing pump failure' },
+      { name: 'pH probe drift', on: ['ph'] },
+      { name: 'Foaming', on: ['daf'] },
+      { name: 'Dosing pump failure', on: ['ph'] },
       {
-        name: 'Tank full (overfill)',
+        name: 'Tank full (overfill)', on: ['ww-eq'],
         reading: {
           name: 'Level', unit: '% of span', trouble: 'rises',
           warning: { at: 90, says: 'High, 90%' },
@@ -150,7 +150,7 @@ export const servicesSheets: SheetText[] = [
         ),
       },
       {
-        name: 'pH out of range', code: 'PDE',
+        name: 'pH out of range', on: ['ph'], code: 'PDE',
         reading: {
           name: 'Outlet pH', unit: 'pH', trouble: 'band',
           warning: { at: { low: 6.5, high: 8.5 }, says: 'Below 6.5 or above 8.5' },
@@ -206,7 +206,7 @@ export const servicesSheets: SheetText[] = [
     ],
     failureModes: [
       {
-        name: 'Overheating (dirty cooler, low oil)', code: 'OHE',
+        name: 'Overheating (dirty cooler, low oil)', on: ['ac-701'], code: 'OHE',
         reading: {
           name: 'Discharge temperature', unit: '°C', trouble: 'rises',
           warning: { at: 100, says: '100' },
@@ -220,7 +220,7 @@ export const servicesSheets: SheetText[] = [
             '(Atlas Copco); the warning and alarm are estimates.',
         ),
       },
-      { name: 'Separator blocked' },
+      { name: 'Separator blocked', on: ['ac-701'] },
       {
         name: 'Dryer failure (wet air)', code: 'PDE',
         reading: {
@@ -231,9 +231,9 @@ export const servicesSheets: SheetText[] = [
         },
         basis: citeEstimate('iso8573', 'ISO 8573-1 class 4 is +3 °C; the limits are estimates.'),
       },
-      { name: 'Air leaks' },
+      { name: 'Air leaks', on: ['ac-701'] },
       {
-        name: 'Motor overload', code: 'OHE', severity: 'degraded',
+        name: 'Motor overload', on: ['ac-701'], code: 'OHE', severity: 'degraded',
         reading: {
           name: 'Motor current', unit: '% of full-load current', trouble: 'rises',
           warning: { at: 105, says: '105% for 60 s' },
@@ -246,19 +246,19 @@ export const servicesSheets: SheetText[] = [
     ],
     maintenance: [
       {
-        task: 'Coolant filter, separator and air filter; check the 109 °C switch',
+        task: 'Coolant filter, separator and air filter; check the 109 °C switch', on: ['ac-701'],
         every: { hours: 2000, days: 365 },
         by: ['maintenance'],
         basis: cite('ir-manual', 'Coolant filter, separator and air filter yearly or at 2,000 hours.'),
       },
       {
-        task: 'Change the coolant',
+        task: 'Change the coolant', on: ['ac-701'],
         every: { hours: 8000, days: 730 },
         by: ['maintenance'],
         basis: cite('ir-manual', 'Coolant every two years or 8,000 hours.'),
       },
       {
-        task: 'Motor bearings',
+        task: 'Motor bearings', on: ['ac-701'],
         every: { hours: 16000, days: 1460 },
         by: ['maintenance'],
         basis: cite('ir-manual', 'Motor bearings at four years or 16,000 hours.'),
@@ -314,9 +314,9 @@ export const servicesSheets: SheetText[] = [
         },
         basis: citeEstimate('trane', 'Loss of flow is a non-latching inhibit on the reference chiller; the limits are estimates.'),
       },
-      { name: 'Dirty condenser (high head pressure)' },
-      { name: 'Refrigerant loss' },
-      { name: 'Compressor failure' },
+      { name: 'Dirty condenser (high head pressure)', on: ['ch-711'] },
+      { name: 'Refrigerant loss', on: ['ch-711'] },
+      { name: 'Compressor failure', on: ['ch-711'] },
       {
         name: 'Freezing glycol',
         reading: {
@@ -382,9 +382,9 @@ export const servicesSheets: SheetText[] = [
       { text: 'A high temperature trip on each heated tank.' },
     ],
     failureModes: [
-      { name: 'Burner failure' },
+      { name: 'Burner failure', on: ['hw-721'] },
       {
-        name: 'E-722 fouling', code: 'IHT', severity: 'degraded',
+        name: 'E-722 fouling', on: ['e-722'], code: 'IHT', severity: 'degraded',
         reading: {
           name: 'Pressure drop against clean; approach temperature against clean', unit: 'times clean; °C against clean', trouble: 'rises',
           warning: { says: '1.3 times, or 2 °C' },
@@ -393,7 +393,7 @@ export const servicesSheets: SheetText[] = [
         },
         basis: citeEstimate('phe-mueller', 'Watch pressure drop, service at least every six months; the limits are estimates.'),
       },
-      { name: 'Gasket leaks' },
+      { name: 'Gasket leaks', on: ['e-722'] },
       {
         name: 'TV-723 sticking, so the tempered water runs too hot or too cold',
         reading: {

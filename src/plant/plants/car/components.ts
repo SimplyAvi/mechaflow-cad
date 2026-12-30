@@ -2,7 +2,7 @@
  * built on its cross-car beam, the bumper fascias moulded and painted, and the engine, gearbox and suspension built
  * into one powertrain module on a driverless carrier, ready to be married to the body. */
 import type { AreaDef, BufferDef, SourceDef, StationDef } from '../../sim';
-import { arcWelders, carPart, conveyor, crew, estimate, gripJam, kit, MODELS, nutrunners, pressCell, robotCell, robots, servoFault, sharedSpace, source } from './kit';
+import { arcWelders, carPart, clog, conveyor, crew, estimate, flameLost, gripJam, kit, MODELS, nutrunners, pressCell, robotCell, robots, servoFault, sharedSpace, source } from './kit';
 
 const cockpitKit = kit('cockpit-line', 'the instrument panel, heater and its controls, steering column, passenger airbag and electronics');
 const moduleKit = kit('module-line', 'the struts, springs, hubs, brakes, steering rack, clutch, drive shafts, mounts, catalyst and air conditioning compressor');
@@ -125,8 +125,8 @@ export const stations: StationDef[] = [
     cell: robotCell,
     quality: { defectRate: 0.02, defect: 'Dirt in a fascia\'s paint' },
     equipment: [
-      robots('flame', 1, 'flame treatment robot', MODELS.mediumHandler, 'Passes a gas flame over the fascia to oxidise its surface.', [gripJam('Burner flame lost', 500)]),
-      robots('painters', 4, 'painting robots', MODELS.painter, 'Spray the fascias with rotary bells.', [{ ...gripJam('Bell cup clogged', 300), id: 'nozzle' }]),
+      robots('flame', 1, 'flame treatment robot', MODELS.mediumHandler, 'Passes a gas flame over the fascia to oxidise its surface.', [flameLost(500)]),
+      robots('painters', 4, 'painting robots', MODELS.painter, 'Spray the fascias with rotary bells.', [clog('Bell cup clogged', 300, 'bell cup')]),
     ],
   },
   {

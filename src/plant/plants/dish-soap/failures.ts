@@ -9,6 +9,7 @@ import type {
   AlarmPriority, AlarmRules, Basis, DataSheet, DisturbanceDef, EquipmentDef, FailureModeDef, PlannedTaskDef, RepairChecks,
   SheetFailureMode, SheetTask, SignalDef, SpareDef, StationDef, TaskKind,
 } from '../../sim';
+import { hostsOf, placements } from '../../sim/placement';
 import { citeEstimate, estimate } from './sources';
 
 /** A kind of failure: how the modes whose names match it happen and are put right. The first kind that matches wins. */
@@ -120,6 +121,9 @@ const TODAY: Readonly<Record<string, { initial: number; perHour: number; why: st
 const DUE_TODAY: Readonly<Record<string, { hours?: number; cycles?: number }>> = {
   'labeller/heads/calibrate-the-sensors': { hours: 498 },
   'filler/capping-heads/replace-the-chuck-inserts': { cycles: 1_470_000 },
+  'filler/filling-heads/change-the-nozzle-seals': { hours: 1960 },
+  'palletiser/gripper/change-the-gripper-cups': { hours: 980 },
+  'coder/printhead/core-service': { hours: 12_996 },
 };
 
 interface Level { at?: number | { low: number; high: number } }
@@ -204,81 +208,14 @@ function taskOf(task: SheetTask, key: string): PlannedTaskDef | null {
   const done = DUE_TODAY[`${key}/${id}`] ?? (task.every.cycles
     ? { cycles: Math.round(interval * (0.1 + 0.7 * fraction(`${key}/${id}`))) }
     : { hours: Math.round(interval * (0.1 + 0.7 * fraction(`${key}/${id}`))) });
-  const calibration = /calibrate|audit|check/i.test(task.task);
+  // By the task's verb: "check the 109 °C switch" inside a filter change does not make it a calibration.
+  const calibration = /^(calibrate|check|audit|full audit)\b/i.test(task.task);
   const part = PART_OF_TASK.find(([test]) => test.test(task.task))?.[1];
   return {
     id, name: task.task, ...(calibration ? { kind: 'calibration' as const } : {}), every, done,
     minutes: calibration ? 20 : /oil|coolant|bearing|reducer/i.test(task.task) ? 60 : 30,
     steps: [task.task], lockout: !calibration, ...(part ? { part } : {}), basis: task.basis,
   };
-}
-
-/** The tags a sheet's task names, as equipment or station hints: "Change the suction cups of CE-410 and PK-411". */
-const tagsIn = (text: string): string[] => (text.match(/[A-Z]{2,3}-\d{3}/g) ?? []).map(tag => tag.toLowerCase());
-
-interface Host { station: StationDef; equipment?: string }
-
-const wordsOf = (text: string): string[] => text.toLowerCase().split(/[^a-zà-ü0-9]+/).filter(word => word.length >= 4).map(word => word.replace(/s$/, ''));
-
-/** The piece of a station's equipment a sheet's line is about, when the sheet is for the whole station: the one whose
- * name shares the most words with it ("Jacket fouling" is the cooling jacket's), and the station's first otherwise. */
-function equipmentFor(station: StationDef, text: string): string {
-  const words = wordsOf(text);
-  let best = station.equipment[0].id;
-  let most = 0;
-  for (const item of station.equipment) {
-    const shared = wordsOf(item.name).filter(word => words.includes(word)).length;
-    if (shared > most) [best, most] = [item.id, shared];
-  }
-  return best;
-}
-
-/** Where a sheet's machine is among the stations: the equipment it names, a station it names whole, or, for a tank
- * or a conveyor, a piece of equipment of its own on the station that draws from it. */
-function hostsOf(sheet: DataSheet, stations: StationDef[]): { hosts: Host[]; added: Array<{ station: string; equipment: EquipmentDef }> } {
-  const hosts: Host[] = [];
-  const added: Array<{ station: string; equipment: EquipmentDef }> = [];
-  for (const place of sheet.at) {
-    if ('station' in place) hosts.push({ station: stations.find(candidate => candidate.id === place.station)!, equipment: place.equipment });
-  }
-  if (hosts.length) return { hosts, added };
-  const id = slug(sheet.tag);
-  for (const place of sheet.at) {
-    if (!('buffer' in place)) continue;
-    const taker = stations.find(candidate => candidate.inputs.some(input => input.buffer === place.buffer));
-    if (!taker || hosts.some(host => host.station === taker)) continue;
-    hosts.push({ station: taker, equipment: id });
-    added.push({ station: taker.id, equipment: { id, name: `${sheet.tag} ${sheet.name.toLowerCase()}`, kind: 'vessel', does: sheet.purpose, failureModes: [] } });
-  }
-  return { hosts, added };
-}
-
-/** The hosts a line of a sheet shared by several stations is about: "Film breaks" on the sheet of the wrapper and the
- * pallet labeller is the wrapper's, whose film carriage it names. A line that names none of them is every host's.
- * Hosts that are single pieces of equipment each keep every line, but for two instruments on one sheet. */
-function namedHosts(hosts: Host[], text: string): Host[] {
-  if (hosts.length < 2) return hosts;
-  if (hosts.some(host => host.equipment)) return instrumentHosts(hosts, text);
-  const words = wordsOf(text);
-  const score = (host: Host): number => {
-    const names = wordsOf([host.station.name, ...host.station.equipment.map(item => item.name)].join(' '));
-    return words.filter(word => names.some(other => word.startsWith(other) || other.startsWith(word))).length;
-  };
-  const most = Math.max(...hosts.map(score));
-  return most === 0 ? hosts : hosts.filter(host => score(host) === most);
-}
-
-/** One sheet for two instruments of one station, the viscometer and the pH probe: a line is the instrument's whose
- * name it shares a word with, short words too ("pH"), and both instruments' when it names neither. */
-function instrumentHosts(hosts: Host[], text: string): Host[] {
-  const together = hosts.every(host => host.equipment && host.station === hosts[0].station
-    && host.station.equipment.find(item => item.id === host.equipment)?.kind === 'sensor');
-  if (!together) return hosts;
-  const tokens = (words: string): string[] => words.toLowerCase().split(/[^a-zà-ü]+/).filter(word => word.length >= 2);
-  const line = tokens(text);
-  const score = (host: Host): number => tokens(host.station.equipment.find(item => item.id === host.equipment)!.name).filter(word => line.includes(word)).length;
-  const most = Math.max(...hosts.map(score));
-  return most === 0 ? hosts : hosts.filter(host => score(host) === most);
 }
 
 const plain = (name: string): string => name.toLowerCase().replace(/^(high-pressure )?pump /, '');
@@ -294,22 +231,20 @@ export function withFailures(stations: StationDef[], machines: DataSheet[]): Sta
     for (const item of station.equipment) equipment.set(`${station.id}/${item.id}`, { ...item, failureModes: [], signals: [], tasks: [] });
   }
   for (const sheet of machines) {
-    const { hosts, added } = hostsOf(sheet, stations);
+    const { added } = hostsOf(sheet, stations);
     for (const { station, equipment: item } of added) {
       equipment.set(`${station}/${item.id}`, { ...item, signals: [], tasks: [] });
       order.get(station)!.push(item.id);
     }
-    const ownTank = added.length > 0;
-    for (const host of hosts) {
-      for (const sheetMode of sheet.failureModes) {
-        // A line that points at another sheet is not a mode, and a tank's pump has its own sheet.
-        if (/as listed for/i.test(sheetMode.name) || (ownTank && /^pump /i.test(sheetMode.name))) continue;
-        if (!namedHosts(hosts, sheetMode.name).includes(host)) continue;
-        const id = host.equipment ?? equipmentFor(host.station, sheetMode.name);
+    for (const { kind, line, host, equipment: id } of placements(sheet, stations)) {
+      // An unplaced line is reported by checkDefinition, which every simulation runs first.
+      if (id === null) continue;
+      const at = `${host.station.id}/${id}`;
+      const target = equipment.get(at)!;
+      if (kind === 'mode') {
+        const sheetMode = line as SheetFailureMode;
         if (!appliesTo(sheetMode, id)) continue;
-        const at = `${host.station.id}/${id}`;
-        const target = equipment.get(at)!;
-        const { mode, signal, kind } = modeOf(sheetMode, `${at}/${slug(nameOf(sheetMode))}`);
+        const { mode, signal, kind: failure } = modeOf(sheetMode, `${at}/${slug(nameOf(sheetMode))}`);
         // Two sheets can list one failure of one machine: the unloading station's pump is also on the pumps' sheet.
         const same = target.failureModes.some(existing => existing.id === mode.id || plain(existing.name).includes(plain(mode.name)) || plain(mode.name).includes(plain(existing.name)))
           || (signal !== null && target.signals!.some(candidate => candidate.name === signal.name));
@@ -317,16 +252,10 @@ export function withFailures(stations: StationDef[], machines: DataSheet[]): Sta
         target.failureModes.push(mode);
         if (signal) {
           target.signals!.push(signal);
-          if (kind.part) partOf.set(`${at}/${signal.id}`, kind.part);
+          if (failure.part) partOf.set(`${at}/${signal.id}`, failure.part);
         }
-      }
-      for (const sheetTask of sheet.maintenance) {
-        const named = tagsIn(sheetTask.task);
-        if (named.length && !named.some(tag => host.station.name.toLowerCase().includes(tag))) continue;
-        const id = host.equipment ?? equipmentFor(host.station, sheetTask.task);
-        const at = `${host.station.id}/${id}`;
-        const target = equipment.get(at)!;
-        const task = taskOf(sheetTask, at);
+      } else {
+        const task = taskOf(line as SheetTask, at);
         if (!task || target.tasks!.some(existing => existing.id === task.id)) continue;
         const resets = task.part ? target.signals!.filter(signal => partOf.get(`${at}/${signal.id}`) === task.part).map(signal => signal.id) : [];
         target.tasks!.push(resets.length ? { ...task, resets } : task);

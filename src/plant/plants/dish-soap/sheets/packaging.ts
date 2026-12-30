@@ -58,10 +58,11 @@ export const packagingSheets: SheetText[] = [
         basis: estimate(),
       },
     ],
-    failureModes: [{ name: 'Low air pressure' }, { name: 'Filter blocked' }, { name: 'Ioniser failure' }],
+    failureModes: [{ name: 'Low air pressure', on: ['nozzles'] }, { name: 'Filter blocked', on: ['nozzles'] }, { name: 'Ioniser failure', on: ['nozzles'] }],
     maintenance: [
       {
         task: 'Change the point-of-use filters, sooner on differential pressure',
+        on: ['nozzles'],
         every: { days: 182 },
         by: ['maintenance'],
         basis: estimate(),
@@ -282,8 +283,8 @@ export const packagingSheets: SheetText[] = [
         },
         basis: citeEstimate('unitec-label', 'Placement within ±0.5 mm; the other limits are estimates.'),
       },
-      { name: 'Web breaks' },
-      { name: 'Sensor dirt' },
+      { name: 'Web breaks', on: ['heads'] },
+      { name: 'Sensor dirt', on: ['heads'] },
     ],
     maintenance: [
       {
@@ -294,12 +295,12 @@ export const packagingSheets: SheetText[] = [
       },
       { task: 'Clean the peel edge', every: { hours: 200 }, by: ['operator'], basis: cite('unitec-label', 'Peel edge cleaned every 200 hours.') },
       {
-        task: 'Calibrate the sensors',
+        task: 'Calibrate the sensors', on: ['heads'],
         every: { hours: 500 },
         by: ['maintenance'],
         basis: cite('unitec-label', 'Sensors calibrated every 500 hours.'),
       },
-      { task: 'Full audit', every: { hours: 1000 }, by: ['maintenance'], basis: cite('unitec-label', 'A full audit every 1,000 hours.') },
+      { task: 'Full audit', on: ['heads'], every: { hours: 1000 }, by: ['maintenance'], basis: cite('unitec-label', 'A full audit every 1,000 hours.') },
       { task: 'Change the label rolls', every: { when: 'On the low-roll warning' }, by: ['operator'], basis: estimate() },
     ],
     hazards: [{ text: 'Pinch points at the applicator.' }],
@@ -320,11 +321,11 @@ export const packagingSheets: SheetText[] = [
     ],
     interlocks: [{ text: 'The line does not start unless the coder\'s message matches the batch now filling.' }],
     failureModes: [
-      { name: 'Nozzle blockage' },
-      { name: 'Ink viscosity drift' },
-      { name: 'Empty cartridges' },
+      { name: 'Nozzle blockage', on: ['printhead'] },
+      { name: 'Ink viscosity drift', on: ['printhead'] },
+      { name: 'Empty cartridges', on: ['printhead'] },
       {
-        name: 'Print missing or unreadable (caught by VI-408)', code: 'NOO',
+        name: 'Print missing or unreadable (caught by VI-408)', on: ['printhead'], code: 'NOO',
         reading: {
           name: 'Vision code read rate', unit: '%', trouble: 'falls',
           warning: { at: 99.5, says: 'Below 99.5%' },
@@ -334,7 +335,7 @@ export const packagingSheets: SheetText[] = [
         basis: estimate(),
       },
       {
-        name: 'Core due', severity: 'incipient',
+        name: 'Core due', on: ['printhead'], severity: 'incipient',
         reading: {
           name: 'Core hours', unit: 'h', trouble: 'rises',
           warning: { at: 13000, says: '13,000' },
@@ -346,7 +347,7 @@ export const packagingSheets: SheetText[] = [
     ],
     maintenance: [
       {
-        task: 'Core service',
+        task: 'Core service', on: ['printhead'],
         every: { hours: 14000, when: 'Up to 14,000 h' },
         by: ['maintenance'],
         basis: cite('videojet', 'Up to 14,000 hours of core life.'),
@@ -395,7 +396,7 @@ export const packagingSheets: SheetText[] = [
     ],
     failureModes: [
       {
-        name: 'Zero drift and span drift', code: 'AIR',
+        name: 'Zero drift and span drift', on: ['weigh-cell'], code: 'AIR',
         reading: {
           name: 'Test pack weight against its known weight', unit: 'g', trouble: 'rises',
           warning: { at: 0.3, says: '0.3 g' },
@@ -405,7 +406,7 @@ export const packagingSheets: SheetText[] = [
         basis: citeEstimate('checkweigher', 'Test pack checks at each shift start and changeover; the limits are estimates.'),
       },
       {
-        name: 'Reject mechanism failure', code: 'FTF', severity: 'critical',
+        name: 'Reject mechanism failure', on: ['rejector'], code: 'FTF', severity: 'critical',
         reading: {
           name: 'Reject confirmation sensor', unit: 'failed confirmations', trouble: 'rises',
           alarm: { at: 1, says: 'One failed confirmation' },
@@ -466,8 +467,8 @@ export const packagingSheets: SheetText[] = [
         },
         basis: estimate(),
       },
-      { name: 'A lens fouled' },
-      { name: 'A wrong reference image after changeover' },
+      { name: 'A lens fouled', on: ['cameras'] },
+      { name: 'A wrong reference image after changeover', on: ['cameras'] },
     ],
     maintenance: [
       { task: 'Clean the lenses', every: { when: 'Each shift' }, by: ['operator'], basis: estimate() },
@@ -589,12 +590,12 @@ export const packagingSheets: SheetText[] = [
         },
         basis: estimate(),
       },
-      { name: 'Suction cup wear (dropped blanks)' },
-      { name: 'Miscounted cases' },
-      { name: 'Jams' },
+      { name: 'Suction cup wear (dropped blanks)', on: ['case-erector', 'case-packer', 'former', 'pick-head'] },
+      { name: 'Miscounted cases', on: ['case-packer', 'pick-head'] },
+      { name: 'Jams', on: ['case-erector', 'case-packer', 'case-sealer', 'former', 'pick-head', 'sealer'] },
     ],
     maintenance: [
-      { task: 'Change the suction cups of CE-410 and PK-411', every: { hours: 500 }, by: ['maintenance'], basis: estimate() },
+      { task: 'Change the suction cups of CE-410 and PK-411', on: ['case-erector', 'case-packer', 'former', 'pick-head'], every: { hours: 500 }, by: ['maintenance'], basis: estimate() },
       { task: 'Clean the glue nozzles', every: { days: 7 }, by: ['operator'], basis: estimate() },
       { task: 'Clean the hot-melt tank', every: { days: 365 }, by: ['maintenance'], basis: estimate() },
     ],
@@ -648,8 +649,8 @@ export const packagingSheets: SheetText[] = [
           '30% vacuum is common for cardboard boxes and the gripper reaches at most 60%; the limits are estimates.',
         ),
       },
-      { name: 'Suction cup wear' },
-      { name: 'Pallet dispenser jams' },
+      { name: 'Suction cup wear', on: ['gripper'] },
+      { name: 'Pallet dispenser jams', on: ['robot'] },
       { name: 'Robot gear wear' },
     ],
     maintenance: [
@@ -695,7 +696,7 @@ export const packagingSheets: SheetText[] = [
         },
         basis: cite('lantech', '3 to 7 film breaks a roll are typical on high-speed wrappers; Lantech lists seven causes.'),
       },
-      { name: 'Label jams and failed scans' },
+      { name: 'Label jams and failed scans', on: ['pallet-labeller', 'applicator'] },
     ],
     maintenance: [
       { task: 'Clean the pre-stretch rollers', every: { days: 7 }, by: ['operator'], basis: estimate() },

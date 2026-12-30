@@ -89,7 +89,7 @@ export const stations: StationDef[] = [
     does: 'A technician reads the test result, takes the engine down as far as the fault, puts it right and sends it back to the test.',
     inputs: [{ buffer: 'engine-repair-queue', take: 1 }], output: { buffer: 'test-queue', make: 1, unitName: 'Engine' },
     quality: { rework: true },
-    equipment: [crew('technician', 1, 'Repairs the engine by hand with the test result to guide them.')],
+    equipment: [crew('technician', 1, 'Repairs the engine by hand with the test result to guide them.', 'technician')],
   },
   {
     id: 'gearbox-assembly', name: 'Gearbox assembly line', area: 'powertrain', kind: 'assembly-line', cycleSeconds: 50,

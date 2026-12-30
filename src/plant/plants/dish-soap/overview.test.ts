@@ -19,9 +19,9 @@ describe('the dish soap plant\'s overview at 12:00', () => {
   }, 30_000);
 
   // Intent: output against plan. The plan is three 19,125-bottle batches in twelve hours, so 28,687
-  // bottles by 12:00; the filler has made 26,627, and the 19 pallets that have left hold 1,296 bottles each.
+  // bottles by 12:00; the filler has made 26,091, and the 19 pallets that have left hold 1,296 bottles each.
   it('counts the bottles made and shipped against the bottles planned by now', () => {
-    expect(overview.pieces).toEqual({ unit: 'bottle', units: 'bottles', made: 26627, shipped: 19 * BOTTLES_PER_PALLET, planned: 28687 });
+    expect(overview.pieces).toEqual({ unit: 'bottle', units: 'bottles', made: 26091, shipped: 19 * BOTTLES_PER_PALLET, planned: 28687 });
     expect(overview.pieces!.made).toBe(sim.stations.filler.made);
     expect(overview.figures.finished).toBe(19);
     expect(overview.shipped).toBeCloseTo(19 * PALLET_KG, 6);
@@ -56,10 +56,10 @@ describe('the dish soap plant\'s overview at 12:00', () => {
     expect(Object.keys(meters)).toEqual(['Electricity', 'Mains water', 'Water to the sewer', 'Natural gas']);
     expect(meters['Mains water'].quantity).toBe(26500);
     expect(meters['Water to the sewer'].quantity).toBe(265 * 25 + 71 * 100);
-    expect(meters.Electricity.quantity).toBeCloseTo(531.09, 2);
+    expect(meters.Electricity.quantity).toBeCloseTo(527.16, 2);
     expect(meters['Natural gas'].quantity).toBeCloseTo(222.22, 2);
     expect(overview.meters.map(meter => [meter.name, Math.round(meter.perTonne! * 100) / 100])).toEqual([
-      ['Electricity', 41.48], ['Mains water', 2069.59], ['Water to the sewer', 1071.89], ['Natural gas', 17.36],
+      ['Electricity', 41.17], ['Mains water', 2069.59], ['Water to the sewer', 1071.89], ['Natural gas', 17.36],
     ]);
   });
 

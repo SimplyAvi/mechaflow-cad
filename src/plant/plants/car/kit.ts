@@ -114,6 +114,33 @@ export function gripJam(name: string, mtbfHours: number): FailureModeDef {
   };
 }
 
+/** A tool that clogs with what it applies, such as a sealer nozzle or a paint bell: the operator stops the robot at its
+ * service position and cleans or changes the part, which is not a lost grip. */
+export function clog(name: string, mtbfHours: number, part = 'nozzle'): FailureModeDef {
+  return {
+    ...gripJam(name, mtbfHours), id: 'nozzle',
+    repair: { minutes: 4, by: 'operator', steps: ['Stop the robot at its service position', `Change or clean the ${part}`, 'Reset and restart'], lockout: false },
+  };
+}
+
+/** A burner that goes out: the operator relights it, which is not a part seated in a gripper. */
+export function flameLost(mtbfHours: number): FailureModeDef {
+  return {
+    id: 'flame', name: 'Burner flame lost', cause: 'random', mtbfHours, effect: 'stop', priority: 'medium',
+    repair: { minutes: 6, by: 'operator', steps: ['Stop the robot at its service position', 'Check the gas supply and the flame sensor', 'Relight the burner and watch the flame', 'Reset and restart'], lockout: false },
+    basis: estimate('A flame treatment burner that blows out is a frequent short stop.'),
+  };
+}
+
+/** A drill that breaks off in the part: it has to be dug out before the machine runs again. */
+export function drillBroken(mtbfHours: number): FailureModeDef {
+  return {
+    id: 'drill', name: 'Drill broken in a counterweight', cause: 'random', mtbfHours, effect: 'stop', priority: 'medium',
+    repair: { minutes: 20, by: 'maintenance', steps: ['Lock out the machine', 'Remove the broken drill and its stub from the counterweight', 'Fit a new drill and balance a test shaft'], spare: 'Preset cutting tools', lockout: true },
+    basis: estimate('A small drill breaking in a counterweight is an occasional stop.'),
+  };
+}
+
 /** A robot's axis drive or motor failing: random, without warning, per robot. */
 export function servoFault(mtbfHours: number): FailureModeDef {
   return {
@@ -201,15 +228,22 @@ export function machiningCentres(id: string, count: number, name: string, does: 
 }
 
 /** A furnace or oven held at temperature by burners or heaters, which can trip. */
-export function furnace(id: string, name: string, does: string, spec: Array<[string, string]>, mtbfHours: number, basis?: Basis): EquipmentDef {
-  return {
-    id, name, kind: 'machine', does, spec,
-    failureModes: [{
+export function furnace(
+  id: string, name: string, does: string, spec: Array<[string, string]>, mtbfHours: number, ratingsFrom?: Basis, heating: 'burner' | 'induction' = 'burner',
+): EquipmentDef {
+  const trip: FailureModeDef = heating === 'induction'
+    ? {
+      id: 'inverter', name: 'Induction power supply trip', cause: 'random', mtbfHours, effect: 'stop', priority: 'high',
+      repair: { minutes: 30, by: 'maintenance', steps: ['Read the inverter fault', 'Change the inductor, the coolant hose or the power module', 'Bring it back to power and check a test shaft'], spare: 'Inverter module', lockout: true },
+      basis: estimate('Per furnace.'),
+    }
+    : {
       id: 'burner', name: 'Burner or heater trip', cause: 'random', mtbfHours, effect: 'stop', priority: 'high',
       repair: { minutes: 30, by: 'maintenance', steps: ['Read the flame or heater fault', 'Change the igniter, sensor or heater element', 'Bring it back to temperature'], spare: 'Igniter and flame sensor', lockout: true },
-      basis: basis ?? estimate('Per furnace.'),
-    }],
-  };
+      basis: estimate('Per furnace.'),
+    };
+  // The source a caller gives is where the furnace's ratings come from, not what its trips rest on.
+  return { id, name, kind: 'machine', does, spec, ...(ratingsFrom ? { model: { name, basis: ratingsFrom } } : {}), failureModes: [trip] };
 }
 
 /** A conveyor, carrier or transfer that carries the work through a station, with its drive. */
@@ -244,8 +278,8 @@ export function arcWelders(id: string, count: number, does: string, tipAtStart =
 }
 
 /** People at a station, with the hand tools they use; their stops are the line's, not their own. */
-export function crew(id: string, count: number, does: string): EquipmentDef {
-  return { id, name: `${count} ${count === 1 ? 'assembler' : 'assemblers'}`, kind: 'person', count, does, failureModes: [] };
+export function crew(id: string, count: number, does: string, noun = 'assembler'): EquipmentDef {
+  return { id, name: `${count} ${count === 1 ? noun : `${noun}s`}`, kind: 'person', count, does, failureModes: [] };
 }
 
 /** Battery nutrunners that tighten and record every safety-relevant joint. Their torque calibration drifts, and joints

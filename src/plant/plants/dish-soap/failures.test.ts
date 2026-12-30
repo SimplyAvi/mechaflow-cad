@@ -68,6 +68,69 @@ describe('the data sheets\' failure modes', () => {
   });
 });
 
+describe('where a sheet\'s lines run', () => {
+  const modesOf = (station: string, equipment: string): string[] => equipmentOf(station, equipment).failureModes.map(mode => mode.name);
+  const tasksOf = (station: string, equipment: string): Array<[string | undefined, string]> => (equipmentOf(station, equipment).tasks ?? []).map(task => [task.kind, task.name]);
+
+  // Intent: the Dec 30 code review found overfill and level drift on the reactor and mixer landing on their
+  // agitators, the brine cartridge filter on the brine agitator, and the case machines' suction cup wear and
+  // miscounted cases on all three of CE-410, PK-411 and CS-412. Each fault is on the machine it names.
+  it('puts each fault on the machine its sheet line is about', () => {
+    expect(modesOf('reactor', 'r-311')).toEqual(expect.arrayContaining(['Overfill', 'Level transmitter drift']));
+    expect(modesOf('reactor', 'a-311')).not.toContain('Overfill');
+    expect(modesOf('mixer', 'm-321')).toContain('Overfill');
+    expect(modesOf('mixer', 'a-321')).not.toContain('Overfill');
+    expect(modesOf('brine', 'cf-131')).toEqual(['Cartridge filter plugging']);
+    expect(modesOf('brine', 'agitator')).not.toContain('Cartridge filter plugging');
+    expect(modesOf('brine', 'tk-131')).toEqual(['Overfill']);
+    expect(modesOf('case-erector', 'former')).toContain('Suction cup wear (dropped blanks)');
+    expect(modesOf('case-packer', 'pick-head')).toEqual(expect.arrayContaining(['Suction cup wear (dropped blanks)', 'Miscounted cases', 'Jams']));
+    expect(modesOf('case-erector', 'former')).not.toContain('Miscounted cases');
+    expect(modesOf('case-sealer', 'sealer')).toEqual(expect.arrayContaining(['Jams']));
+    expect(modesOf('case-sealer', 'sealer')).not.toEqual(expect.arrayContaining(['Suction cup wear (dropped blanks)']));
+    expect(modesOf('case-sealer', 'sealer')).not.toContain('Miscounted cases');
+    expect(modesOf('hot-water-generator', 'e-722')).toContain('E-722 fouling');
+    expect(modesOf('hot-water-generator', 'hw-721')).not.toContain('E-722 fouling');
+  });
+
+  // Intent: the Dec 30 code review: a line that names no machine was given to the station's first equipment or to every
+  // station of its sheet, so checkDefinition now fails it. The compressor's air leaks name no piece of the compressor
+  // station on their own, so without the sheet's `on` nothing scores.
+  it('fails checkDefinition for a line that nothing places', () => {
+    expect(checkDefinition(dishSoapPlant)).toEqual([]);
+    const without = (sheet: string, line: string) => ({
+      ...dishSoapPlant,
+      machines: dishSoapPlant.machines!.map(candidate => (candidate.tag === sheet
+        ? { ...candidate, failureModes: candidate.failureModes.map(mode => (mode.name === line ? { name: mode.name } : mode)) }
+        : candidate)),
+    });
+    expect(checkDefinition(without('AC-701 and AD-702', 'Air leaks'))).toEqual([
+      'Data sheet AC-701 and AD-702: "Air leaks" names none of the stations or equipment it could be on; give it an `on`.',
+    ]);
+    expect(checkDefinition(without('CE-410, PK-411 and CS-412', 'Jams'))).toEqual([
+      'Data sheet CE-410, PK-411 and CS-412: "Jams" names none of the stations or equipment it could be on; give it an `on`.',
+    ]);
+  });
+
+  // Intent: the Dec 30 code review: the compressor's "Coolant filter, separator and air filter; check the 109 °C switch"
+  // was classed as a calibration by the word "check" inside it. A task's kind follows its verb.
+  it('classes a task by its verb, so a filter change with a check in it is no calibration', () => {
+    expect(tasksOf('compressor', 'ac-701')).toContainEqual([undefined, 'Coolant filter, separator and air filter; check the 109 °C switch']);
+    expect(tasksOf('labeller', 'heads')).toEqual(expect.arrayContaining([['calibration', 'Calibrate the sensors'], ['calibration', 'Full audit']]));
+  });
+
+  // Intent: the Dec 30 code review: the shift's readings said the nozzle seals, gripper cups and coder core were near
+  // the end of their lives while their planned tasks said 62%, 64% and 56% used. A part near the end of its life has
+  // a task near due.
+  it('starts the tasks of the parts the shift shows near their end of life near due', () => {
+    const sim = nobody();
+    const used = (station: string, task: string): number => taskCounters(sim).find(counter => counter.station.id === station && counter.task.id === task)!.used;
+    expect(used('filler', 'change-the-nozzle-seals')).toBeCloseTo(0.98, 2);
+    expect(used('palletiser', 'change-the-gripper-cups')).toBeCloseTo(0.98, 2);
+    expect(used('coder', 'core-service')).toBeGreaterThan(0.9);
+  });
+});
+
 describe('the feed pump\'s bearing through a shift', () => {
   let day: Simulation;
   let order: WorkOrder;

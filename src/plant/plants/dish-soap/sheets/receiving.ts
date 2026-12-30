@@ -406,7 +406,7 @@ export const receivingSheets: SheetText[] = [
       { text: 'The transfer runs only when the scanned container\'s material matches the day tank and its lot is released.' },
       { text: 'The fragrance transfer runs only with the earth clamp proven.' },
     ],
-    failureModes: [{ name: 'Diaphragm rupture' }, { name: 'Scale drift' }],
+    failureModes: [{ name: 'Diaphragm rupture', on: ['p-115'] }, { name: 'Scale drift' }],
     maintenance: [
       { task: 'Diaphragm pump diaphragms', every: { hours: 2000 }, by: ['maintenance'], basis: estimate() },
       { task: 'Check the scale with a test weight', every: { days: 7 }, by: ['maintenance'], basis: estimate() },
@@ -482,14 +482,15 @@ export const receivingSheets: SheetText[] = [
     ],
     interlocks: [{ text: 'Brine is released to the skid only when AT-131 reads 24.5 to 25.5%.', basis: estimate() }],
     failureModes: [
-      { name: 'Undissolved salt' },
-      { name: 'Cartridge filter plugging' },
+      { name: 'Undissolved salt', on: ['agitator'] },
+      { name: 'Cartridge filter plugging', on: ['cf-131'] },
       motorOverload('Agitator motor overload'),
-      overfill(),
+      { ...overfill(), on: ['tk-131'] },
     ],
     maintenance: [
       {
         task: 'Change the cartridge when its differential pressure crosses its warning limit',
+        on: ['cf-131'],
         every: { when: 'On condition' },
         by: ['maintenance'],
         basis: estimate(),
