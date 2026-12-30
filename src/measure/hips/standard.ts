@@ -12,7 +12,7 @@ import { LEGS, SIT_LEAN, type Leg, type Move } from './rise';
 import { GIVE_WAY_S, peakEffort, peakPull, type Run } from './sim';
 import { PACE, STAIR, type Way } from './stairs';
 import type { Press } from './scenarios';
-import { HOOK_ROOM_M, type Alert, type AlertId } from './suit';
+import { HOOK_ROOM_M, cordCount, type Alert, type AlertId } from './suit';
 
 export type { Value, Decided, Table };
 export const HIPS_STANDARD = { id: 'HU-2', name: 'Hip assist standard', prefix: 'HU2' } as const;
@@ -182,6 +182,7 @@ function madeFor(id: StepId, d: HipsDesign): Made {
       decided: [
         { label: 'Wearer', value: text(`${wearer.heightMm} mm, ${wearer.massKg} kg: a simulated person, not a real one`) },
         { label: 'Leg strength', value: text(`${pct(wearer.strength)} of a healthy older adult’s: ${legsNm(d.strength.knee, 'knee')}, ${legsNm(d.strength.hip, 'hip')}`) },
+        { label: 'Cords', value: text(cordCount(d.cords) === 1 ? `One, on the ${d.fitted[0] ? 'left' : 'right'} leg: the other leg carries its own share with its own strength` : 'Two, one on each leg') },
         { label: 'Suit size', value: text(d.size ?? 'None fits') },
         { label: 'Seat', value: mm(d.plan.seat * 1000) },
       ],
@@ -438,9 +439,43 @@ function madeFor(id: StepId, d: HipsDesign): Made {
   }
 }
 
+/** What would make standing up pass for a suit on one leg: the strength each leg that falls short needs, and whether a cord on
+ * the other leg as well would do it. A cord's help does not depend on the leg's strength, so a leg that falls short by a share
+ * of its strength needs that share more; the technique is taken as it is, so the figure is about. */
+export function oneLegAdvice(d: HipsDesign, both: HipsDesign | null): string {
+  const names = ['left', 'right'] as const;
+  const needs = LEGS.map(i => {
+    const e = d.efforts.legs[i]!;
+    return d.shares[i] * Math.max(e.today.knee, e.today.hip, e.sit.knee, e.sit.hip, e.trained.knee / RISE_TARGET.knee, e.trained.hip / RISE_TARGET.hip);
+  });
+  const short = LEGS.filter(i => needs[i]! > d.shares[i]! + 1e-9);
+  const strength = short.map(i => `the ${names[i]} leg needs about ${pct(Math.ceil(needs[i]! * 100) / 100)} of a healthy older adult’s strength, not ${pct(d.shares[i]!)}`);
+  const bothPasses = both ? LEGS.every(i => {
+    const e = both.efforts.legs[i]!;
+    return e.today.knee <= 1 && e.today.hip <= 1 && e.sit.knee <= 1 && e.sit.hip <= 1 && e.trained.knee <= RISE_TARGET.knee && e.trained.hip <= RISE_TARGET.hip;
+  }) : null;
+  const other = d.fitted[0] ? 'right' : 'left';
+  const cord = bothPasses === null ? '' : bothPasses ? `a cord on the ${other} leg too would pass` : `even a cord on the ${other} leg too would not pass`;
+  return `One cord gives too little help. What would pass: ${[...strength, cord].filter(Boolean).join('; or ')}.`;
+}
+
+/** Whether a Steady catch holds a knee giving way. */
+const catches = (b: HipsDesign['buckle']['steady']) => !b.dropped && !b.opened && b.recovered && b.deepest <= CATCH_BEND + 1e-9;
+
 function checksOf(d: HipsDesign): HipsCheck[] {
   const out: HipsCheck[] = [];
-  const add = (step: StepId, id: string, label: string, pass: boolean, textValue: string, basis: string, fix: string) => out.push({ id, step, label, pass, text: textValue, basis, fix: pass ? null : fix });
+  const lone = cordCount(d.cords) === 1;
+  // The same wearer with a cord on each leg, worked only when a check of a one-cord suit fails: it takes a few seconds.
+  let both: HipsDesign | null = null;
+  const withBoth = () => both ??= hipsDesign({ ...d.wearer, legs: 'both' });
+  const other = d.fitted[0] ? 'right' : 'left';
+  const advise = (kind: 'stand' | 'catch'): string => {
+    if (kind === 'stand') return oneLegAdvice(d, withBoth());
+    return `One cord cannot hold the knee. What would pass: ${catches(withBoth().buckle.steady) ? `a cord on the ${other} leg too would hold it` : `even a cord on the ${other} leg too would not hold it`}.`;
+  };
+  const add = (step: StepId, id: string, label: string, pass: boolean, textValue: string, basis: string, fix: string, oneLeg: false | 'stand' | 'catch' = false) => {
+    out.push({ id, step, label, pass, text: textValue, basis, fix: pass ? null : lone && oneLeg ? `${advise(oneLeg)} ${fix}` : fix });
+  };
   const { efforts, cords, levers, room } = d;
 
   add('body', 'size', 'A suit size fits', d.size !== null, d.size ? `Size ${d.size} fits ${d.wearer.heightMm} mm.` : `No size fits ${d.wearer.heightMm} mm.`,
@@ -464,6 +499,17 @@ function checksOf(d: HipsDesign): HipsCheck[] {
   add('fitting', 'mass', 'Light', d.massKg <= MASS_LIMIT_KG, `${kg(d.massKg)}, with no motor and no battery for power.`,
     `At most ${MASS_LIMIT_KG} kg: under half the Myosuit’s 4.09 kg (Schmidt et al. 2017). A passive suit of bands and struts weighed 970 g (Kong et al. 2026).`, 'Lighter frames.');
 
+  add('fitting', 'uneven-shoulder', 'The uneven pull on the shoulders',
+    d.uneven.loadedN <= d.uneven.shoulderLimitN,
+    d.uneven.unloadedN === 0 ? `The one cord’s ${n(d.uneven.loadedN)} all falls on one shoulder, none on the other, against ${n(d.uneven.shoulderLimitN)} for a shoulder.` : `Each shoulder carries ${n(d.uneven.loadedN)}, against ${n(d.uneven.shoulderLimitN)} for a shoulder.`,
+    'Each cord hangs from its own shoulder, so a shoulder may carry at most half the shoulders’ comfort limit (Yandell et al. 2020) whether or not the other has a cord.', 'A lower breakaway pull.');
+  add('fitting', 'uneven-belt', 'The uneven press on the belt', d.uneven.beltKPa <= PRESSURE_KPA,
+    `${d.uneven.beltKPa.toFixed(1)} kPa from the ${n(d.uneven.beltN)} the loaded hip’s arc presses on the belt, over the quarter of the belt round that hip.`,
+    `Under ${PRESSURE_KPA} kPa (Kermavnar et al. 2018). With one cord the belt takes that press on one side only, so it is sized for it, as wide as for two.`, 'A wider belt.');
+  if (lone) add('technique', 'other-leg', 'The leg with no cord carries its own share', LEGS.every(i => d.fitted[i] || (d.efforts.legs[i]!.today.knee <= 1 && d.efforts.legs[i]!.today.hip <= 1 && d.efforts.legs[i]!.trained.knee <= RISE_TARGET.knee && d.efforts.legs[i]!.trained.hip <= RISE_TARGET.hip)),
+    `The ${d.fitted[0] ? 'right' : 'left'} leg uses ${pct(Math.max(...LEGS.filter(i => !d.fitted[i]).map(i => d.efforts.legs[i]!.today.knee)))} of its knee strength and ${pct(Math.max(...LEGS.filter(i => !d.fitted[i]).map(i => d.efforts.legs[i]!.today.hip)))} of its hip strength standing up, with no help.`,
+    `Within the strength it has today, and within ${pct(RISE_TARGET.knee)} and ${pct(RISE_TARGET.hip)} after training (Samuel et al. 2013; Peterson et al. 2010): nothing helps that leg but its own muscles.`, 'The leg’s own strength, or a cord on it.', 'stand');
+
   add('cords', 'walking', 'Walking leaves the cords loose', d.pulls.walking <= cords.tidyN + 1e-9,
     `The deepest step lengthens the path ${cm(d.lengths.walking)}, within the ${cm(cords.slack)} slack: the cords pull only their ${n(cords.tidyN)} take-up.`,
     `Older adults’ hip and knee at their most bent in walking, the knee two standard deviations over (Fukuchi et al. 2018).`, 'More slack.');
@@ -471,7 +517,7 @@ function checksOf(d: HipsDesign): HipsCheck[] {
     `Sitting back with the legs stretched out lengthens the path ${cm(d.lengths.lounge)}, within the slack and ${Math.round(HOOK_ROOM_M * 1000)} mm.`,
     'Hooking a cord on under pull takes more than hands can give.', 'More slack, or a lower hip arc.');
   add('cords', 'low-pull', 'A low pull', d.pulls.peak <= PULL_CAP_N + 1e-6,
-    `${n(d.pulls.peak)} at most standing up and sitting down.`, `At most ${n(PULL_CAP_N)}, nine tenths of the harness link’s ${n(cords.breakN)}: half the shoulders’ comfort limit (Yandell et al. 2020), as both cords hang from them.`, 'A softer band.');
+    `${n(d.pulls.peak)} at most standing up and sitting down.`, `At most ${n(PULL_CAP_N)}, nine tenths of the harness link’s ${n(cords.breakN)}: half the shoulders’ comfort limit (Yandell et al. 2020), as each cord hangs from its own shoulder.`, 'A softer band.');
   add('cords', 'rope', 'The rope is strong enough', d.rope.factor >= CABLE_FACTOR,
     `${d.rope.item.designation}: ${n(d.rope.item.ratings[0]!.limit)}, ${d.rope.factor.toFixed(1)} times the harness link’s pull.`, `At least ${CABLE_FACTOR} times: twice the 5 ASME B30.9 asks of synthetic rope slings.`, 'A thicker rope.');
 
@@ -480,18 +526,18 @@ function checksOf(d: HipsDesign): HipsCheck[] {
     'From the moment the hips leave the seat, the floor’s push stays between the heel and the toes, with the suit and without.', 'Otherwise the wearer tips back onto the seat or forward.', 'Draw the feet further back, or lean less.');
   add('technique', 'stands', 'The wearer stands up by themselves', efforts.today.knee <= 1 && efforts.today.hip <= 1,
     `${pct(efforts.today.knee)} of their knee strength and ${pct(efforts.today.hip)} of their hip strength, from ${pct(efforts.usual.knee)} and ${pct(efforts.usual.hip)} the usual way without the suit.`,
-    'Within the strength they have today, with the technique and the cords.', 'A stiffer band, a higher seat or more practice of the technique.');
+    'Within the strength they have today, with the technique and the cords.', 'A stiffer band, a higher seat or more practice of the technique.', 'stand');
   add('technique', 'sits', 'The wearer sits down by themselves', efforts.sit.knee <= 1 && efforts.sit.hip <= 1,
-    `${pct(efforts.sit.knee)} at the knee and ${pct(efforts.sit.hip)} at the hip.`, 'Within the strength they have today.', 'A stiffer band.');
+    `${pct(efforts.sit.knee)} at the knee and ${pct(efforts.sit.hip)} at the hip.`, 'Within the strength they have today.', 'A stiffer band.', 'stand');
   const quiet = [...d.runs.rise.alerts, ...d.runs.sit.alerts];
   add('technique', 'no-false-alerts', 'Standing up and sitting down raise no alert', quiet.length === 0,
     quiet.length ? `It raised ${quiet.map(x => x.id).join(', ')}.` : 'The monitor stays quiet through both.', 'An overseer called for nothing learns to stop coming.', 'Change the monitor’s limits, or the taught way to sit.')
   add('technique', 'core', 'The back is helped and stays in use', efforts.today.back > 0 && efforts.today.back < 1,
     `The back’s own muscles carry ${pct(efforts.today.back)} of what standing up the usual way asks of them.`, 'The suit helps the back, never takes it over: lifting the chest stays the wearer’s work.', 'A shorter lever behind the low back.');
 
-  add('stability', 'catch', 'Steady catches a knee giving way', !d.buckle.steady.dropped && !d.buckle.steady.opened && d.buckle.steady.recovered && d.buckle.steady.deepest <= CATCH_BEND + 1e-9,
+  add('stability', 'catch', 'Steady catches a knee giving way', catches(d.buckle.steady),
     `It bends to ${deg(d.buckle.steady.deepest)} and straightens, the link closed; without the suit ${d.buckle.none.dropped ? 'the wearer drops' : `it bends to ${deg(d.buckle.none.deepest)}`}.`,
-    `A give-way of ${GIVE_WAY_S} s with no knee muscle at all, worked forward from the forces. Caught means held within ${deg(CATCH_BEND)}, about what a knee bends taking the weight at each step (Fukuchi et al. 2018).`, 'A stiffer Steady band.');
+    `A give-way of ${GIVE_WAY_S} s with no knee muscle at all, worked forward from the forces. Caught means held within ${deg(CATCH_BEND)}, about what a knee bends taking the weight at each step (Fukuchi et al. 2018).`, 'A stiffer Steady band.', 'catch');
   const sawGiveWay = (alerts: readonly Alert[]) => alerts.some(a => a.id === 'gave-way');
   const saw = { steady: sawGiveWay(d.buckle.alerts.steady), rise: sawGiveWay(d.buckle.alerts.rise) };
   add('stability', 'gave-way-alert', 'The monitor sees a knee give way, in Steady and in Rise', saw.steady && saw.rise,
@@ -501,13 +547,13 @@ function checksOf(d: HipsDesign): HipsCheck[] {
     `The centre of mass stands ${Math.round((d.standing.com - d.standing.heel) * 1000)} mm in front of the heel, of a ${Math.round(footLength * 1000)} mm foot.`,
     'Over the middle three fifths of the foot, so the suit’s weight at the back does not tip the wearer.', 'Lighter parts at the back.');
   add('stability', 'sit-back', 'Back to the seat from part way up', efforts.keptOn.knee <= 1 && efforts.keptOn.hip <= 1,
-    `With the cords on, ${pct(efforts.keptOn.knee)} at the knee and ${pct(efforts.keptOn.hip)} at the hip.`, 'Within the wearer’s strength, so they sit back, not drop.', 'A stiffer band.');
+    `With the cords on, ${pct(efforts.keptOn.knee)} at the knee and ${pct(efforts.keptOn.hip)} at the hip.`, 'Within the wearer’s strength, so they sit back, not drop.', 'A stiffer band.', 'stand');
 
   add('training', 'trained', 'After training, standing up as a healthy older adult does', efforts.trained.knee <= RISE_TARGET.knee && efforts.trained.hip <= RISE_TARGET.hip,
     `${pct(efforts.trained.knee)} at the knee and ${pct(efforts.trained.hip)} at the hip, with the band as fitted.`,
-    `At most ${pct(RISE_TARGET.knee)} and ${pct(RISE_TARGET.hip)}, what healthy older adults use (Samuel et al. 2013), with what training adds (Peterson et al. 2010).`, 'A stiffer band, or longer training.');
+    `At most ${pct(RISE_TARGET.knee)} and ${pct(RISE_TARGET.hip)}, what healthy older adults use (Samuel et al. 2013), with what training adds (Peterson et al. 2010).`, 'A stiffer band, or longer training.', 'stand');
   add('training', 'trained-sit', 'After training, sitting down too', efforts.trainedSit.knee <= RISE_TARGET.knee && efforts.trainedSit.hip <= RISE_TARGET.hip,
-    `${pct(efforts.trainedSit.knee)} at the knee and ${pct(efforts.trainedSit.hip)} at the hip.`, 'Held to the standing-up shares; people use less to sit down (Samuel et al. 2013).', 'A stiffer band.');
+    `${pct(efforts.trainedSit.knee)} at the knee and ${pct(efforts.trainedSit.hip)} at the hip.`, 'Held to the standing-up shares; people use less to sit down (Samuel et al. 2013).', 'A stiffer band.', 'stand');
 
   add('training', 'weaned', 'After training, standing up without the suit', efforts.weaned.knee <= 1 && efforts.weaned.hip <= 1,
     `${pct(efforts.weaned.knee)} at the knee and ${pct(efforts.weaned.hip)} at the hip, with the technique and no suit.`,

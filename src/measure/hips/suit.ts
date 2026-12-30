@@ -41,10 +41,18 @@ export interface Cords {
   breakN: number; steadyBreakN: number;
   /** The light take-up band that keeps a loose cord tidy pulls this much, N. */
   tidyN: number;
+  /** Which legs wear a cord, the left first: a suit for one leg has one cord, and the other leg carries none, so it never
+   * pulls, never raises an alert and has nothing to let go. Left out, both do. */
+  fitted?: readonly [boolean, boolean];
   /** A second band beside the first, in Rise only, on a tether as long as the path seated upright: its slack, m, and
    * its stiffness, N/m. Seated upright the cord pulls only the first band's share; leaning to stand, both pull. */
   second?: { slack: number; stiffness: number };
 }
+
+/** Which legs wear a cord. */
+export const fittedOf = (cords: Pick<Cords, 'fitted'>): [boolean, boolean] => cords.fitted ? [cords.fitted[0], cords.fitted[1]] : [true, true];
+/** How many cords the suit has. */
+export const cordCount = (cords: Pick<Cords, 'fitted'>): number => fittedOf(cords).filter(Boolean).length;
 
 /** What a cord's second band pulls at a path's lengthening, with its strap slipped this far, N: nothing without one. */
 export const secondPull = (cords: Cords, length: number, slip = 0): number =>
@@ -93,9 +101,12 @@ const slackOf = (cords: Cords, s: Pick<CordsNow, 'steady' | 'slip'>, i: Side) =>
 /** The cords at a moment: what the body's bends and what has been done to them make of each. Pure: each step from the last. */
 export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: number, events: readonly Event[]): CordsNow {
   const s: CordsNow = { state: [...before.state], tension: [0, 0], stretch: [0, 0], steady: [...before.steady], worn: [...before.worn], secondWorn: [...before.secondWorn], steadyWorn: [...before.steadyWorn], slip: [...before.slip] };
+  const fitted = fittedOf(cords);
   for (const e of events) {
     if (Math.abs(e.at - t) > 0.005) continue;
-    const sides = 'side' in e && e.side !== null ? [e.side] : SIDES;
+    // Something done to a cord the suit does not have changes nothing.
+    if ('side' in e && e.side !== null && !fitted[e.side]) continue;
+    const sides = ('side' in e && e.side !== null ? [e.side] : SIDES).filter(i => fitted[i]);
     if (e.kind === 'steady-on' || e.kind === 'steady-off') for (const i of sides) s.steady[i] = e.kind === 'steady-on';
     // A broken cord has nothing left to let go.
     if (e.kind === 'release') for (const i of sides) if (s.state[i] !== 'snapped') s.state[i] = 'released';
@@ -113,6 +124,7 @@ export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: numbe
     if (e.kind === 'repaired') { s.worn = [0, 0]; s.secondWorn = [0, 0]; s.steadyWorn = [0, 0]; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' ? 'loose' : x) as CordsNow['state']; }
   }
   for (const i of SIDES) {
+    if (!fitted[i]) continue;
     if (s.state[i] === 'released' || s.state[i] === 'open' || s.state[i] === 'snapped') continue;
     const stiffness = s.steady[i] ? cords.steadyStiffness * (1 - s.steadyWorn[i]) : cords.stiffness * (1 - s.worn[i]);
     const slack = slackOf(cords, s, i);

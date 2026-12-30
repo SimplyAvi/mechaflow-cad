@@ -5,7 +5,7 @@
  *
  * Every scenario here is simulated. Nothing is random and nothing reads the clock. See docs/hips-assist-standard.md. */
 import { G, LEGS, riseTilts, type Leg, type Move, type MoveSample, type RisePlan, type SideBody } from './rise';
-import { SIDES, cordsAtStart, cordsStep, lengthening, secondPull, watchAtStart, watchStep, type Alert, type Cords, type CordsNow, type CordState, type Event, type Pair } from './suit';
+import { SIDES, cordCount, cordsAtStart, fittedOf, cordsStep, lengthening, secondPull, watchAtStart, watchStep, type Alert, type Cords, type CordsNow, type CordState, type Event, type Pair } from './suit';
 
 const DEG = Math.PI / 180;
 export const STEP_S = 0.01;
@@ -59,7 +59,8 @@ export function simulate(move: Move, cords: Cords, strength: Strength, events: r
     const assist: Joints = { knee: pair(i => now.tension[i] * cords.levers.knee), hip: pair(i => now.tension[i] * cords.levers.hip), back: (now.tension[0] + now.tension[1]) * cords.levers.lumbar };
     const released: [boolean, boolean] = [now.state[0] === 'released', now.state[1] === 'released'];
     const open: [boolean, boolean] = [now.state[0] === 'open', now.state[1] === 'open'];
-    const expected = SIDES.map(i => released[i] || open[i] ? 0 : fittedPull(cords, length[i], now.steady[i])) as Pair;
+    const fitted = fittedOf(cords);
+    const expected = SIDES.map(i => !fitted[i] || released[i] || open[i] ? 0 : fittedPull(cords, length[i], now.steady[i])) as Pair;
     const legs = sample.legs;
     watch = watchStep(watch, { t, trunk: sample.trunk, trunkRate: sample.trunkRate, knee: pair(i => legs[i].knee), kneeRate: pair(i => legs[i].kneeRate), feet: [legs[0].grounded, legs[1].grounded], hipsOnSeat: sample.seated,
       tension: now.tension, expected, late: now.slip, released, open, battery, link, repaired: events.some(e => e.kind === 'repaired' && Math.abs(e.at - t) <= 0.005) });
@@ -136,6 +137,8 @@ export function giveWay(body: SideBody, plan: RisePlan, cords: Cords | null, ste
     return sum + (t < GIVE_FROM_S + GIVE_WAY_S ? 0 : strength.knee[i] * Math.min(1, (t - GIVE_FROM_S - GIVE_WAY_S) / RECOVER_S));
   }, 0);
   const levers = cords?.levers ?? { lumbar: 0, hip: 0, knee: 0 };
+  // Each cord pulls on the bend by its knee lever and half its hip lever; a suit for one leg has one cord to do it.
+  const cordsOn = cords ? cordCount(cords) : 0;
   // The bend lengthens each cord by its knee lever and half its hip lever: the hip bends by half the knee's. Shortening,
   // the band pulls by its return share (suit.ts); past its limit the breakaway link opens and it pulls no more.
   const stiffness = cords ? steady ? cords.steadyStiffness : cords.stiffness : 0;
@@ -147,7 +150,7 @@ export function giveWay(body: SideBody, plan: RisePlan, cords: Cords | null, ste
   const frames: Buckle['frames'] = [];
   const accel = (t: number, qq: number, vv: number) => {
     const pull = pullAt(qq, vv);
-    const torque = gravity(qq) - kneeMuscle(t, qq, vv) - 2 * pull * levers.knee - pull * levers.hip
+    const torque = gravity(qq) - kneeMuscle(t, qq, vv) - cordsOn * pull * (levers.knee + levers.hip / 2)
       // The hips and the ankles are held near standing by the wearer; each turns by half the bend.
       - (HOLD_K * qq / 2 + HOLD_B * vv / 2);
     const h = 1e-4;

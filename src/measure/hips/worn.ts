@@ -147,6 +147,8 @@ export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, st
 
   const r = { hip: levers.hip * 1000, knee: levers.knee * 1000 };
   for (const [i, s] of SIDES.entries()) {
+    // A suit for one leg has a frame, a cord and a slide on that side only.
+    if (!design.fitted[i]) continue;
     const thighG: GroupName = `thigh.${s.name}`, shankG: GroupName = `shank.${s.name}`;
     // The frames lie in a plane beside the leg: outside the hip at the hip, outside the knee at the knee.
     const hipY = s.sign * (Math.abs(p[thighG][1]) + reachOf(skeleton, 'besideHipMm') + FRAME_MM / 2);
