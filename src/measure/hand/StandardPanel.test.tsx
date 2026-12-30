@@ -24,11 +24,13 @@ function open(document: AssemblyDocument, { checked = false, sampleHand = null a
     onPlay: vi.fn(), onExport: vi.fn(), onWorn: vi.fn(),
   };
   const session = { change: calls.change, endField: () => {} } as unknown as MeasureSession;
-  render(<StandardPanel document={document} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
+  const on = (design: AssemblyDocument) => <StandardPanel document={design} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
     sampleHand={sampleHand} exporting={null} worn={{ checked, onChange: calls.onWorn }} cupGrab={cupGrab}
     onMeasure={calls.onMeasure} onSettings={calls.onSettings} onEndField={() => {}} onFitCuff={calls.onFitCuff} onMake={calls.onMake}
-    onUpdate={calls.onUpdate} onPlay={calls.onPlay} onExport={calls.onExport} onClose={() => {}} />);
-  return calls;
+    onUpdate={calls.onUpdate} onPlay={calls.onPlay} onExport={calls.onExport} onClose={() => {}} />;
+  const { rerender } = render(on(document));
+  /** The same panel on the design as a save, Undo or Redo leaves it. */
+  return { ...calls, show: (design: AssemblyDocument) => rerender(on(design)) };
 }
 const panel = () => screen.getByRole('complementary', { name: 'Hand assist standard' });
 const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
@@ -173,6 +175,31 @@ describe('the hand assist standard panel', () => {
     rerender(<Harness start={start} units={METRIC} onStored={stored} />);
     fireEvent.change(screen.getByRole('textbox', { name: 'Wrist raised in use (°)' }), { target: { value: '25' } });
     expect(stored).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: 3.33616621145, wristRaiseDeg: 25 }));
+  });
+
+  // A bug fixed: a grip typed outside its limits is never saved, and it came back with its alert when Redo returned to
+  // the figures it was typed over. The standard starts a wearer's grip at 3 N and takes 0.2 to 50 N.
+  it('shows the saved figures after Undo then Redo, not a figure typed outside its limits', () => {
+    const start = assemblyFor(arm('arm-12'));
+    const calls = open(start);
+    fireEvent.click(step(1));
+    const grip = screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' });
+    const problem = () => within(panel()).queryAllByRole('alert').map(item => item.textContent);
+    expect(grip).toHaveValue('3');
+    fireEvent.change(grip, { target: { value: '4' } });
+    expect(calls.onSettings).toHaveBeenCalledOnce();
+    const typed = withHandAssistSettings(start, calls.onSettings.mock.calls[0]![0] as HandAssistSettings);
+    calls.show(typed);
+    fireEvent.change(grip, { target: { value: '400' } });
+    expect(grip).toHaveValue('400');
+    expect(problem()).toEqual(['The wearer’s grip at a middle ring is 0.2 to 50 N.']);
+    expect(calls.onSettings, 'a figure outside its limits is not saved').toHaveBeenCalledOnce();
+    calls.show(start);
+    expect(grip).toHaveValue('3');
+    expect(problem()).toEqual([]);
+    calls.show(typed);
+    expect(grip).toHaveValue('4');
+    expect(problem()).toEqual([]);
   });
 
   // The approved plan: a hand too stiff for the springs gets its figures shown plainly, with nothing powered offered.

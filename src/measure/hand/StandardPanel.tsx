@@ -229,6 +229,9 @@ export function FiguresFields({ document, units, locked, onSettings, onEndField 
   const saved = inputsOf(document)?.settings ?? null;
   const key = canonicalJson(saved);
   const [draft, setDraft] = useState<{ from: string; typing: Typing } | null>(null);
+  // Undo, Redo or an update changes the saved figures under the fields. The typing is dropped then, since it was over
+  // other figures: kept, text that was never saved would show again when Redo returns to the figures it was typed over.
+  if (draft && draft.from !== key) setDraft(null);
   if (!saved) return null;
   const typing = draft && draft.from === key ? draft.typing : {};
   const typed = (figure: WearerFigure, text: string) => {
