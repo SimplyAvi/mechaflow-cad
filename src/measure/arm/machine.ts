@@ -48,10 +48,11 @@ export const ELBOW_END = { mm: PULLEYS.elbowMm / 2 + 3, belowDeg: 30 } as const;
 export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
 /** The guard over the elbow's hinge, mm: two flat plates of aluminium sheet on the hinge's pin, between the upper arm's
  * fork and the forearm's bar, so a finger cannot get between the bars where, bent fully, they close to a gap that crushes
- * it. Each is a quarter of a disc `reachMm` out from the pin and a strip `stripMm` wide past its own bar: the upper arm's
- * quarter from its bar toward the way the forearm bends, the forearm's from its bar toward the upper arm, so between them
- * they fill the angle between the bars at every bend. They pass each other `gapMm` apart, too close for a fingertip.
- * docs/arm-assist-standard.md, design decision 11, gives the reasons. */
+ * it. Each is a quarter of a disc `reachMm` out from the pin, and a strip past its own bar to `stripMm` from the bar's
+ * middle line: the upper arm's quarter from its bar toward the way the forearm bends, the forearm's from its bar toward the
+ * upper arm, so between them they fill the angle between the bars at every bend. They pass each other `gapMm` apart, too
+ * close for a fingertip.
+ * docs/arm-assist-standard.md, design decision 13, gives the reasons. */
 export const ELBOW_GUARD = { reachMm: 100, plateMm: 1.5, gapMm: 1.5, stripMm: TUBES.upper.outerMm / 2 + 2, materialId: LINK_MATERIAL_ID } as const;
 /** What the two plates weigh, kg. */
 export function elbowGuardKg(): number {
