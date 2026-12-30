@@ -60,8 +60,8 @@ export const WORN = {
   shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 38, railClearMm: 10 },
   /** The abduction link's hoop, a strip lying flat round the ring bearing's rail, which is fixed along its inner side, thick
    * and wide, and the bar's carriage on the rail, along it, out from the arm and along the arm. The carriage holds the rail
-   * from the arm's side, as a curved guide's block holds a rail bolted to its base, so nothing stands further from the arm
-   * than the strip: a link that went round outside the rail, clear of the bar, stood in a car's seat back behind the arm. */
+   * from the arm's side, as a curved guide's block holds a rail bolted to its base, so behind the arm nothing stands further
+   * from it than the strip: a link that went round outside the rail, clear of the bar, stood in a car's seat back there. */
   hoop: { thickMm: 4, wideMm: 16, carriageMm: [20, 10.5, 16] },
   /** The back frame's two feet, flat bars that carry the back plate's sheet on up past its top edge, across and thick, each
    * this far either side of the spine as a share of the plate's half width, between the shoulder straps. A strut's tube
@@ -910,7 +910,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // And far enough out that the bar's own outside passes inside the rail's, clear of the hoop the rail is fixed along.
   const railMm = Math.max(bar(railAlong) + upperMm / 2 - SHOULDER.railTubeMm / 2 + WORN.clearMm, underMm + SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm);
   const onBar = beside(railAt, bar(railAlong)), carriage = beside(railAt, railMm);
-  // The carriage's block stops `clearMm` short of the hoop.
+  // The carriage's flat block stops `clearMm` short of the hoop at its middle. The hoop curves round it, so its two ends
+  // along the rail come nearer: 0.9 to 1.0 mm short on the six simulated arms.
   const { hoop: HOOP } = WORN, carriageOutMm = SHOULDER.railTubeMm / 2 - WORN.clearMm;
   const forkAlong = unitOf(minus(elbowUpper, barEnd)), forkUp = unitOf(crossOf(forkAlong, Y));
   const cheeks = stop ? [-1, 1].map(end => ({ color: COLORS.bar, mesh: block(plus(between(stop, elbowUpper, 0.5), times(Y, end * (WORN.sheaveMm / 2 + 2.5))), [forkAlong, forkUp, Y], [lengthOf(minus(elbowUpper, stop)) + 10, upperMm * 0.8, 3]) })) : [];
@@ -947,8 +948,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     return Array.from({ length: steps + 1 }, (_, i) => round(radiusMm, fromDeg + (toDeg - fromDeg) * i / steps, downMm));
   };
   // The rail covers the upper arm's turn in the everyday activities (body/activities.ts), from the design's own, and past
-  // each end half the carriage's length; the abduction link's hoop lies along the rail's outer side, the bar's outside
-  // passing inside it.
+  // each end half the carriage's length and `clearMm`; the abduction link's hoop lies along the rail's outer side, the
+  // bar's outside passing inside it.
   const hoopMm = railMm + SHOULDER.railTubeMm / 2 + HOOP.thickMm / 2;
   const designTurn = wearer.posed.joints.arms[side].rotationDeg, turnsDeg = activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.rotationDeg - designTurn));
   const spareDeg = (HOOP.carriageMm[0] / 2 + WORN.clearMm) / railMm * 180 / Math.PI;
@@ -1132,9 +1133,10 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     // From the battery to the controller on the plate's face, through the plate just above the controller and up under
     // it in a groove of its pad to the top edge, on up between the two feet beside the designed side's, clear of the
     // shoulder strap, and into the other foot's strut from below where that passes over: inside it and the mast from
-    // there, out at each motor. So nothing of it stands behind the plate's face below the shoulders, where a car's seat
-    // back is. Only the stretches in the open are drawn; `path` follows it under the plate and inside the frame to the
-    // first motor. Its name is on the stretch from the battery to the controller, the longest in the open.
+    // there, out at each motor. So below the shoulders, where a car's seat back is, nothing of it stands further back
+    // than the battery and the controller it runs between. Only the stretches in the open are drawn; `path` follows it
+    // under the plate and inside the frame to the first motor. Its name is on the stretch from the battery to the
+    // controller, which has room for it when the person is seen from the side.
     const cableAt = FOOT.share - (FOOT.acrossMm / 2 + POWER_MM / 2 + WORN.clearMm) / plate.halfWidthMm;
     const grooveMm = -(HARNESS.plateMm + POWER_MM / 2 + 0.5), holeUpMm = plate.controllerTopMm + POWER_HOLE_MM;
     const over = struts[1]!, alongPlate = (point: Vec) => dotOf(minus(point, over[0]), plate.axes[0]);
