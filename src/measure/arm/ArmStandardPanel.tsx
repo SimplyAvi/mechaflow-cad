@@ -99,7 +99,7 @@ export function ArmStandardPanel(props: Props) {
       <section key={viewing} className="standard-step" aria-labelledby={`${id}-title`}>
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1}>{info.title}</h3>
-        <p className="standard-aim">{info.aim}</p>
+        <p className="standard-aim">{units.prose(info.aim)}</p>
         <Status state={state} step={viewing} design={design} progress={progress} everyday={props.everyday} />
         <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
         {step && <StepDecisions step={step} units={units} />}
