@@ -22,9 +22,9 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bodySurface, skinDistance } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
-import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
+import { armJoints, forearmFrame, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
-import { cornersOf, facesEye, partCorners, type WornPart } from '../../body/wornShapes';
+import { cornersOf, crossOf, dotOf, facesEye, minus, partCorners, unitOf, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf } from '../../layout/geometry';
@@ -272,6 +272,27 @@ describe('where the arm assist takes hold of the body', () => {
       expect(towardFree).toBeGreaterThan(45 - 5);
       expect(towardFree).toBeLessThan(45 + 51 / 2);
       expect(Math.abs(stop.at![2] - (SHOULDER_Z - 390))).toBeLessThan(25);
+    });
+
+    it(`closes ${id}'s buckles toward the worn arm and each cuff's strap nearest the elbow toward the body`, () => {
+      const { part, wearer } = wornFor(id, side);
+      // Design decision 11: each buckle ends at the inner edge of the worn arm's shoulder strap, 70 mm from the middle, the
+      // chest strap's 60 mm buckle with its middle 40 mm from the middle and the belt's 90 mm one 25 mm, on the strap's
+      // front. A buckle is at one of its strap's places, so within half the gap between two of them.
+      for (const [strap, mm] of [['chest-strap', 40], ['waist-belt', 25]] as const) {
+        const { at, facing } = part(strap).fastens!, line = part(strap).path!;
+        const halfGap = Math.max(...line.slice(1).map((point, i) => Math.hypot(...minus(point, line[i]!)))) / 2;
+        expect(Math.abs((at[1] - middleY) * out - mm), strap).toBeLessThan(halfGap + 1);
+        expect(facing[0], strap).toBeGreaterThan(0.9);
+      }
+      // The forearm cuff's closes on the thumb side. The upper arm cuff's closes on the front of the arm, turned toward the
+      // body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the piece from the
+      // shell's front edge, still on the front.
+      expect(dotOf(part('forearm-straps').fastens!.facing, forearmFrame(wearer.posed, side).towardThumb)).toBeGreaterThan(0.9);
+      const joints = armJoints(wearer.posed, side), front = unitOf(crossOf([0, 1, 0], unitOf(minus(joints.shoulder, joints.elbow))));
+      const upper = part('upper-straps').fastens!.facing;
+      expect(dotOf(upper, front)).toBeGreaterThan(0.2);
+      if (!['arm-12', 'arm-24', 'arm-22'].includes(id)) expect(upper[1] * -out).toBeGreaterThan(0.2);
     });
 
     for (const pose of POSES) {
