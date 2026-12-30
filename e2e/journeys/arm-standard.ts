@@ -952,6 +952,7 @@ export const armOversightJourney: Journey = {
       // Down, the cables freed and the arm assist taken off, every cuff and strap in the listed steps.
       await arm.getByRole('button', { name: 'Free the cables' }).click();
       await expect(said).toHaveText('Cable release pulled: both drums let go and the arm hangs free of the motors.');
+      await expect(bar.getByText(/^Next: /)).toHaveText('Next: put the cables back on their drums with Put it back on, as a helper or a technician, then restart it in two steps.');
       await arm.getByRole('button', { name: 'Take it off' }).click();
       await expect(said).toHaveText('The harness is off, in the steps listed.');
       const off = bar.getByRole('region', { name: 'Taking it off' });
