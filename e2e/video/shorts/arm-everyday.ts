@@ -45,12 +45,14 @@ const CHANGED = [
 ];
 
 /** Moves the pointer to a part's name in the view. The names are painted over the canvas and let the pointer through, and
- * one is placed when the view is next drawn, so the pointer waits for that draw before it reads where the name is. */
+ * one is placed when the view is next drawn, so the pointer waits for that draw before it reads where the name is. A name
+ * the view has not placed fails the step: the words would tell of a part the pointer cannot show. */
 const pointAt = async (page: Page, name: string | Locator): Promise<void> => {
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   const label = typeof name === 'string' ? page.locator('.worn-labels').getByText(name, { exact: true }).first() : name;
   const box = await label.boundingBox();
-  if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
+  if (!box) throw new Error(`${typeof name === 'string' ? name : 'The marked part'} is not named in the view to point at.`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
 };
 
 /** Picks an activity, which plays it once from its start, and waits until the view shows it with what it needs round the person. */
@@ -85,7 +87,7 @@ const seek = async ({ page, expect }: StepContext, to: number, seconds = 1.4): P
 };
 
 /** The arm in the phase the words tell of. A stop holds 2 s and lowers for 9 s in the page's own time, so this waits that out. */
-const phase = async ({ page, expect }: StepContext, name: 'still' | 'holding' | 'lowering' | 'down'): Promise<void> => {
+const phase = async ({ page, expect }: StepContext, name: 'still' | 'down'): Promise<void> => {
   await expect(viewport(page)).toHaveAttribute('data-in-use-phase', name, { timeout: 20_000 });
 };
 
