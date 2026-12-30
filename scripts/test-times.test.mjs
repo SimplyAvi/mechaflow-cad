@@ -18,11 +18,19 @@ const passed = {
   ],
 };
 const recordOf = paths => Object.fromEntries(paths.map(path => [path, 1]));
+// CI's checkout, where its reports name each file from (its logs: "Working directory is '/home/runner/work/...'").
+const ci = '/home/runner/work/mechaflow-cad/mechaflow-cad/';
+const onCi = (report, ...paths) => ({ ...report, testResults: report.testResults.map((file, i) => ({ ...file, name: `${ci}${paths[i]}` })) });
 
 describe('refreshing the recorded test times', () => {
   it('records each file by its path from the repository root, in seconds to a tenth, in path order', () => {
     const record = secondsFrom(passed, root);
     expect(Object.entries(record)).toEqual([['src/layout/winding.test.ts', 0.5], ['src/measure/share.test.ts', 0.4]]);
+  });
+
+  it('records a file a CI part ran by its path from this repository, and leaves out one this checkout no longer has', () => {
+    const part = onCi(passed, 'src/measure/share.test.ts', 'src/measure/removedLongAgo.test.ts');
+    expect(secondsFrom(part, root)).toEqual({ 'src/measure/share.test.ts': 0.4 });
   });
 
   it('takes a whole passing run, and drops a recorded file that no longer exists', () => {
@@ -95,6 +103,41 @@ describe('npm run test:times, run the way a maintainer runs it', { timeout: 60_0
       const run = testTimes(dir);
       expect(run.status, run.error?.message ?? run.stderr).toBe(1);
       expect(run.stderr).toContain('src/test/fileSeconds.json is unchanged: the run did not pass: 1 test in 1 file failed.');
+      expect(readFileSync(join(dir, record), 'utf8')).toBe(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// Intent: the record is refreshed from CI's own times (docs/ci.md): the seven reports one CI run keeps, a part each.
+describe('node scripts/test-times.mjs on the reports of a CI run', () => {
+  const parts = dir => passed.testResults.map((file, i) => {
+    const path = join(dir, `part${i + 1}.json`);
+    writeFileSync(path, JSON.stringify(onCi({ ...passed, testResults: [file] }, `src/${['first', 'second'][i]}.test.mjs`)));
+    return path;
+  });
+  const fromReports = (dir, reports) => spawnSync(process.execPath, ['scripts/test-times.mjs', ...reports], { cwd: dir, encoding: 'utf8' });
+
+  it('rewrites the record from every part of the run, each file by its path in this repository', () => {
+    const dir = project();
+    try {
+      const run = fromReports(dir, parts(dir));
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toContain("Wrote 2 test files' times to src/test/fileSeconds.json.");
+      expect(JSON.parse(readFileSync(join(dir, record), 'utf8'))).toEqual({ 'src/first.test.mjs': 0.4, 'src/second.test.mjs': 0.5 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the record as it was when a part of the run is missing, and says which file it lacks', () => {
+    const dir = project();
+    try {
+      const before = readFileSync(join(dir, record), 'utf8');
+      const run = fromReports(dir, parts(dir).slice(1));
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain('src/test/fileSeconds.json is unchanged: the run left out 1 test file the record has, such as src/first.test.mjs; measure the whole suite.');
       expect(readFileSync(join(dir, record), 'utf8')).toBe(before);
     } finally {
       rmSync(dir, { recursive: true, force: true });

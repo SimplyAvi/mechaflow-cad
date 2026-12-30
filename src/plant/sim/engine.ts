@@ -484,12 +484,12 @@ function tally(down: boolean, time: { seconds: Seconds; since: Seconds | null },
 }
 
 export function refreshAll(sim: Simulation): void {
-  let anyDown = false;
+  const stopped = new Set<string>();
   for (const run of Object.values(sim.stations)) {
     // A station whose material is there, held back only by a full output, is blocked though nothing waits to leave it.
     const waiting = statusOf(run);
     const status = waiting === 'starved' && run.step === null && awaitsRoom(sim, run.id) ? 'blocked' : waiting;
-    anyDown ||= DOWN.has(status);
+    if (DOWN.has(status)) stopped.add(stationDef(sim, run.id).area);
     noteCause(sim, run, status);
     if (status === run.status) continue;
     run.time[run.status] += sim.now - run.since;
@@ -508,12 +508,11 @@ export function refreshAll(sim: Simulation): void {
   // for its usual gap between units. The end of the line waiting with nothing stopped is lost speed instead.
   const notWorking = (runs: StationRun[]): boolean => runs.every(run => run.status !== 'working');
   const pace = sim.def.product.piece ? [sim.stations[sim.def.product.piece.station]] : endStations(sim).map(station => sim.stations[station.id]);
-  tally(anyDown && notWorking(pace), sim.lineDown, sim.now);
+  tally(stopped.size > 0 && notWorking(pace), sim.lineDown, sim.now);
   // A shop is down by the same rule, on its own stations and the ones its work leaves it from. A shop that waits on
   // another shop's stop is starved or blocked, not down, so the stop counts against the shop it is in.
   for (const area of sim.def.areas) {
-    const stopped = sim.def.stations.some(station => station.area === area.id && DOWN.has(sim.stations[station.id].status));
-    tally(stopped && notWorking(exitsOf(sim, area.id).map(station => sim.stations[station.id])), sim.areaDown[area.id], sim.now);
+    tally(stopped.has(area.id) && notWorking(exitsOf(sim, area.id).map(station => sim.stations[station.id])), sim.areaDown[area.id], sim.now);
   }
 }
 

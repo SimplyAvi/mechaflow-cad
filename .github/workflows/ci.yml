@@ -123,15 +123,27 @@ jobs:
 
       - name: Run frontend tests
         # In one job the whole suite took 324 to 534 s, and over the 9 minute limit on a slow runner. Seven parts dealt
-        # out by vitest's hash order took 165 to 398 s on one slow runner; split by each file's recorded time instead
-        # (src/test/timedSequencer.ts), a replay of that run puts the slowest at 248 s, 46% of the limit.
-        # If a part grows past 70% of it, measure the times again (npm run test:times) or split a file that takes a
-        # long time alone; add a part (here, in the job's name and in the command below) only after that. Do not
-        # raise the limit.
+        # out by vitest's hash order took 165 to 398 s on one slow runner. Split by each file's time on CI instead
+        # (src/test/timedSequencer.ts), a replay of the run those times came from puts every part at 274 to 276 s,
+        # 51% of the limit. If a part grows past 70% of it, refresh the times from a passing run (docs/ci.md) or split
+        # a file that takes a long time alone; add a part (here, in the job's name and in the command below) only
+        # after that. Do not raise the limit.
         timeout-minutes: 9
         run: |
           mkdir -p ci-logs
-          npm test -- --reporter=verbose --shard=${{ matrix.part }}/7 2>&1 | tee ci-logs/frontend-tests.log
+          npm test -- --reporter=verbose --reporter=json --outputFile.json=ci-logs/frontend-tests.json --shard=${{ matrix.part }}/7 2>&1 | tee ci-logs/frontend-tests.log
+
+      - name: Keep each test file's time
+        # The record the parts are split by is refreshed from these, the seven parts of one run (docs/ci.md). A failed
+        # upload loses only those times, so it does not fail a part whose tests passed.
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-times-${{ matrix.part }}
+          path: ci-logs/frontend-tests.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload logs
         if: ${{ !success() }}
