@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { activitiesFor, frameAt, type ActivityId } from '../../body/activities';
-import { bodySurface } from '../../body/bodySurface';
+import { bodySurface, insideBody, skinNearest } from '../../body/bodySurface';
 import { BODY, parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, type ArmPose, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
@@ -476,5 +476,27 @@ describe('on the simulated arms', () => {
     const across = bodySurface(skin, shown.posed).positions.filter((_, i) => i % 3 === 0);
     expect(doorway.surroundings.doorway!.wallX).toBeGreaterThan(Math.min(...across));
     expect(doorway.surroundings.doorway!.wallX).toBeLessThan(Math.max(...across));
+  });
+});
+
+describe('the forearm cuff short of the elbow', () => {
+  // From fitting the forearm under a coat sleeve, where the forearm cuff's end was found inside the upper arm: sitting back
+  // with the forearms on a chair's armrests, the elbow bent 90°, the end of the cuff's shell over the top of the forearm
+  // meets the upper arm unless the cuff ends clear of the elbow. Arms 01 and 03 have the shortest forearms. Every corner of
+  // every part on the forearm is read, not the spread of them the presses check reads.
+  it.each([['arm-01', 'left'], ['arm-03', 'right']] as const)('on %s (%s), nothing on the forearm is inside the upper arm sitting back at a chair', (id, side) => {
+    const { drawn, design, wearer: armWearer } = designFor(id, side);
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm });
+    const pose = everydayPose(prep, activitiesFor(side).find(item => item.id === 'chair')!, 0), posedSurface = bodySurface(skin, pose.posed);
+    const upperArm = BODY.groups.findIndex(group => group.name === `upperarm.${side === 'left' ? 'L' : 'R'}`), into = new Set<string>();
+    for (const part of pose.parts.filter(item => carrierOf(item.id) === 'fore')) for (const shape of part.shapes) {
+      const p = shape.mesh.positions;
+      for (let i = 0; i < p.length; i += 3) {
+        const at: Vec = [p[i]!, p[i + 1]!, p[i + 2]!];
+        if (insideBody(posedSurface, at) && skinNearest(posedSurface, at, 150).group === upperArm) into.add(part.id);
+      }
+    }
+    expect([...into]).toEqual([]);
   });
 });

@@ -9,8 +9,7 @@
  * along the arm. The lift, motor and mass figures are worked from the layout and nothing here changes it: this file only
  * reads it. */
 import { Matrix4, Vector3 } from 'three';
-import { cutPoints, insideBody, skinDistance, skinNearest, type BodySurface, type GroupFilter } from '../../body/bodySurface';
-import { BODY } from '../../body/lifelike/body';
+import { cutPoints, insideBody, skinDistance, type BodySurface, type GroupFilter } from '../../body/bodySurface';
 import { backRest, chestStrap, HARNESS, shoulderStrap, trunkOf, waistBelt, type StrapRows } from '../../body/harness';
 import { activitiesFor } from '../../body/activities';
 import { armJoints, forearmFrame, outwardOf, shoulderTurn, turnVec, ZERO_ARM, type BodySide, type Vec } from '../../body/lifelike/joints';
@@ -23,7 +22,7 @@ import { isLink, layoutOf, pointOf, standInOf } from '../../layout/geometry';
 import { itemById } from '../../library/catalog';
 import { outlineOf } from '../../library/outline';
 import type { AssemblyDocument, Layout } from '../../precision/documents';
-import { armShape, AXIS_HEIGHT_MM, ovalPoint, type ArmShape, type Oval } from '../armShape';
+import { AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import type { CuffLayout, CuffSettings } from '../cuff';
 import { cablePath as fingerCable, PIECE, poseAt, pulleyRun, thumbStrap } from '../hand/device';
 import { FINGERS, poseHand } from '../hand/handShape';
@@ -139,110 +138,16 @@ const strapPart = (id: string, name: string, strap: StrapRows, thickMm: number, 
 const AROUND = 24;
 const bandAngles = (edge: number) => Array.from({ length: AROUND + 1 }, (_, i) => Math.PI - edge + (Math.PI + 2 * edge) * i / AROUND);
 
-/** How far a point in the arm's own coordinates (x from the wrist crease toward the elbow, the middle line AXIS_HEIGHT_MM
- * up) moves from over the measured forearm to over the body's own, in those coordinates. */
-type ForearmFit = (local: Vector3) => Vector3;
-const AS_MEASURED: ForearmFit = () => new Vector3();
-/** Between the places along the forearm where the body's skin is read against the measured arm, mm. */
-const FIT_STEP_MM = 5;
-/** The forearm's own skin is whatever skin of the forearm is within this many half widths of the arm's middle line. */
-const NEAR_THE_FOREARM = 2;
-/** The ways round each of those places at which the liner is settled against the nearest skin: every 5°, since the
- * body's forearm has ridges that settling every 15° misses by up to 0.7 mm. */
-const SETTLE_PARTS = 72;
-
-/** A section's own points, 720 of them, read by the way they lie from the middle: how far out the section is each way
- * round, and the oval's own angle (ovalPoint's) for the point that lies nearest a way. */
-function roundOf(oval: Oval): { radius: (direction: number) => number; facing: (direction: number) => number } {
-  const points = Array.from({ length: 720 }, (_, i) => {
-    const turn = i / 720 * 2 * Math.PI, [u, v] = ovalPoint(oval, turn);
-    return { turn, angle: Math.atan2(v, u), radius: Math.hypot(u, v) };
-  }).sort((a, b) => a.angle - b.angle);
-  const around = (direction: number) => {
-    const angle = Math.atan2(Math.sin(direction), Math.cos(direction));
-    let high = points.findIndex(point => point.angle >= angle);
-    if (high < 0) high = points.length;
-    const before = points[(high - 1 + points.length) % points.length]!, after = points[high % points.length]!;
-    const span = (after.angle - before.angle + 2 * Math.PI) % (2 * Math.PI) || 1;
-    return { before, after, share: ((angle - before.angle + 2 * Math.PI) % (2 * Math.PI)) / span };
-  };
-  return {
-    radius: direction => { const { before, after, share } = around(direction); return before.radius + (after.radius - before.radius) * share; },
-    facing: direction => { const { before, after, share } = around(direction); return (share < 0.5 ? before : after).turn; },
-  };
-}
-
-/**
- * The forearm's parts on the body's own forearm. The standard makes the forearm cuff and the hand assist's forearm piece
- * to the measured arm, but the body's forearm is fitted only to its widest reading, so along the cuff it is up to 22 mm
- * slimmer round than the measured arm, and its middle lies a few millimetres off the arm's. Worn, every point the same
- * way round from the arm's middle line moves out or in together, by what puts the liner's face, `linerMm` off the
- * measured skin as the standard lays it, `linerMm` off the nearest skin of the body's forearm or hand, so the parts lie on
- * the forearm they are drawn on, as the upper arm's cuff does. The body's forearm is not the measured oval round, so a
- * move read only from the two radii would bring the liner up to a millimetre nearer the skin where the skin slants to
- * the way round. A point nearer the middle line than the measured skin moves in proportion, so the line itself stays
- * where it is. Toward the wrist crease, before the first reading, the move fades out, so a cable reaches the drawn hand
- * where it did; past the elbow's last reading the move there is kept.
- */
-function forearmOnBody(surface: BodySurface, armFrame: Matrix4, shape: ArmShape, side: BodySide, linerMm: number): ForearmFit {
-  const ending = side === 'left' ? 'L' : 'R', groups: GroupFilter = [`forearm.${ending}`];
-  const own = new Set([`forearm.${ending}`, `hand.${ending}`].map(name => BODY.groups.findIndex(group => group.name === name)));
-  const way = (x: number, y: number, z: number) => vec(new Vector3(x, y, z).transformDirection(armFrame));
-  const axis = way(1, 0, 0), u = way(0, 1, 0), v = way(0, 0, 1);
-  const { fromMm, toMm } = shape, count = Math.max(2, Math.ceil((toMm - fromMm) / FIT_STEP_MM) + 1);
-  const rows = Array.from({ length: count }, (_, i) => {
-    const x = fromMm + (toMm - fromMm) * i / (count - 1), oval = shape.sectionAt(x)!, measured = roundOf(oval);
-    const skin = skinRound(surface, groups, vec(new Vector3(x, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame)), axis, u, v, NEAR_THE_FOREARM * oval.halfWidth);
-    const moves = Array.from({ length: SETTLE_PARTS }, (_, k) => {
-      if (!skin) return 0;
-      const turn = measured.facing(-Math.PI + (k + 0.5) / SETTLE_PARTS * 2 * Math.PI);
-      const [u0, v0] = ovalPoint(oval, turn), angle = Math.atan2(v0, u0);
-      const [uFace, vFace] = ovalPoint(oval, turn, linerMm);
-      let move = skin.radius(angle) - Math.hypot(u0, v0);
-      // Each pass moves the face by how far it is from the liner's thickness off the skin; skin that is not the forearm's
-      // or the hand's, such as the hip beside a hanging arm, leaves the move where it was.
-      for (let pass = 0; pass < 3; pass++) {
-        const face = vec(new Vector3(x, uFace + move * Math.cos(angle), AXIS_HEIGHT_MM + vFace + move * Math.sin(angle)).applyMatrix4(armFrame));
-        const near = skinNearest(surface, face, SKIN_NEARBY_MM);
-        if (!own.has(near.group)) break;
-        move += linerMm - near.distanceMm;
-      }
-      return move;
-    });
-    return {
-      measured: measured.radius,
-      move: (direction: number) => {
-        const place = (Math.atan2(Math.sin(direction), Math.cos(direction)) + Math.PI) / (2 * Math.PI) * SETTLE_PARTS - 0.5;
-        const low = Math.floor(place), share = place - low;
-        return moves[(low + SETTLE_PARTS) % SETTLE_PARTS]! * (1 - share) + moves[(low + 1) % SETTLE_PARTS]! * share;
-      },
-    };
-  });
-  return local => {
-    const y = local.y, z = local.z - AXIS_HEIGHT_MM, radius = Math.hypot(y, z);
-    if (local.x <= 0 || radius < 1e-6) return new Vector3();
-    const at = (Math.min(toMm, Math.max(fromMm, local.x)) - fromMm) / (toMm - fromMm) * (count - 1);
-    const i = Math.min(count - 2, Math.floor(at)), t = at - i, direction = Math.atan2(z, y);
-    const [a, b] = [rows[i]!, rows[i + 1]!];
-    const move = a.move(direction) * (1 - t) + b.move(direction) * t, skin = a.measured(direction) * (1 - t) + b.measured(direction) * t;
-    const out = move * Math.min(1, local.x / fromMm) * Math.min(1, radius / skin) / radius;
-    return new Vector3(0, y * out, z * out);
-  };
-}
-/** A point moved by `fit` as the point `from` is: a wall or a housing keeps its thickness where its inner and outer faces
- * move together. */
-const fitted = (fit: ForearmFit, local: Vector3, from = local): Vector3 => local.clone().add(fit(from));
-
 /** The forearm's cuff, as the standard lays it out round the measured arm: the shell's inner face the liner's
- * thickness off the skin's oval, its outer face a wall further, then moved onto the body's own forearm by `fit`. A
- * palm-side cuff is turned over about the arm's middle line, as its part is placed (cuffPlacement). */
-function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, side: BodySide, fit: ForearmFit): {
+ * thickness off the skin's oval, its outer face a wall further. A palm-side cuff is turned over about the arm's middle
+ * line, as its part is placed (cuffPlacement). */
+function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, side: BodySide): {
   mesh: WornMesh; straps: WornMesh | null; race: (atMm: number) => { mesh: WornMesh; outer: Vec; axis: Vec };
 } {
   const turned = layout.openOn === 'palm' ? -1 : 1;
   const place = (atMm: number, oval: Oval, direction: number, outMm: number): Vec => {
-    const [u, v] = ovalPoint(oval, direction, outMm), [u0, v0] = ovalPoint(oval, direction);
-    return vec(fitted(fit, new Vector3(atMm, turned * u, AXIS_HEIGHT_MM + turned * v), new Vector3(atMm, turned * u0, AXIS_HEIGHT_MM + turned * v0)).applyMatrix4(armFrame));
+    const [u, v] = ovalPoint(oval, direction, outMm);
+    return vec(new Vector3(atMm, turned * u, AXIS_HEIGHT_MM + turned * v).applyMatrix4(armFrame));
   };
   // A side shell covers `shellSpanDeg` of the turn round the forearm, centred on the side away from the body: in the
   // cuff's own frame that is along its width axis, which lies to the left or to the right with the wearer's side.
@@ -420,11 +325,10 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
 
 /** The hand assist standard's pieces on the lifelike hand, at rest: the finger rings, the piece on the back of the
  * hand with its bridge, the spring housing on the back of the forearm piece, the four finger cables and the thumb's
- * strap. Everything but the rings is over the back; the palm and the underside of the wrist carry nothing. What is over
- * the forearm is moved onto the body's own forearm by `fit`, with the forearm cuff it rides. */
-function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix4, fit: ForearmFit): { shapes: WornPart['shapes']; top: Vec; points: Vec[] } {
+ * strap. Everything but the rings is over the back; the palm and the underside of the wrist carry nothing. */
+function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix4): { shapes: WornPart['shapes']; top: Vec; points: Vec[] } {
   const layout = hand.layout, { model, handPiece, housing, ulnar } = layout, posed = poseHand(model, poseAt(model, 0, 0));
-  const world = (point: Vector3, from = point): Vec => vec(fitted(fit, point, from).applyMatrix4(armFrame));
+  const world = (point: Vector3): Vec => vec(point.applyMatrix4(armFrame));
   const shapes: WornPart['shapes'] = [];
   for (const ring of layout.rings) {
     const frame = ring.digit === 'thumb' ? posed.thumb[ring.segment]! : posed.fingers[ring.digit][ring.segment]!;
@@ -445,8 +349,8 @@ function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix
   shapes.push({ color: COLORS.printed, mesh: over(handPiece.shellDeg, 0, handPiece.lengthMm, PIECE.handGapMm, shellOut) });
   shapes.push({ color: COLORS.printed, mesh: over(handPiece.bridge.spanDeg, handPiece.lengthMm - handPiece.bridge.lengthMm, handPiece.lengthMm, shellOut, shellOut + handPiece.bridge.heightMm) });
   const section = (outMm: (item: typeof housing.sections[number]) => number) => housing.sections.map(item => Array.from({ length: 9 }, (_, i) => {
-    const direction = (item.spanDeg[0] + (item.spanDeg[1] - item.spanDeg[0]) * i / 8) * Math.PI / 180, [u, v] = ovalPoint(item.oval, direction, outMm(item)), [u0, v0] = ovalPoint(item.oval, direction);
-    return world(new Vector3(item.atMm, ulnar * u, AXIS_HEIGHT_MM + v).applyMatrix4(posed.forearm), new Vector3(item.atMm, ulnar * u0, AXIS_HEIGHT_MM + v0).applyMatrix4(posed.forearm));
+    const [u, v] = ovalPoint(item.oval, (item.spanDeg[0] + (item.spanDeg[1] - item.spanDeg[0]) * i / 8) * Math.PI / 180, outMm(item));
+    return world(new Vector3(item.atMm, ulnar * u, AXIS_HEIGHT_MM + v).applyMatrix4(posed.forearm));
   }));
   const tops = section(item => item.topMm);
   shapes.push({ color: COLORS.printed, mesh: shell(section(item => item.floorMm), tops) });
@@ -609,9 +513,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
 
   // The cuffs first: each bar stands just outside its own cuff, the forearm's outside the ring bearing's races too.
   const upper = upperCuffMesh(surface, wearer, design.upperCuff.layout, design.upperCuff.settings);
-  const armFrame = wearer.armFrame, cuffLayout = design.forearmCuff.layout, measured = machine.measuredReference ? armShape(machine.measuredReference.readings) : null;
-  const fit = armFrame && measured && measured.toMm > measured.fromMm ? forearmOnBody(surface, armFrame, measured, side, design.forearmCuff.settings.gapMm) : AS_MEASURED;
-  const fore = armFrame ? forearmCuffMesh(cuffLayout, design.forearmCuff.settings, armFrame, side, fit) : null;
+  const armFrame = wearer.armFrame, cuffLayout = design.forearmCuff.layout;
+  const fore = armFrame ? forearmCuffMesh(cuffLayout, design.forearmCuff.settings, armFrame, side) : null;
   const races = fore ? FOREARM_RING.at.map(share => fore.race(cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share)) : [];
   const outside = (meshes: readonly WornMesh[], from: Vec) => {
     let most = -Infinity;
@@ -620,7 +523,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   };
   // The hand assist rides the forearm cuff and turns with it about the forearm's length; the forearm bar stays with the
   // elbow's hinge, so it stands clear of everywhere the assist turns through in the activities.
-  const handAssist = design.hand && armFrame ? handAssistShapes(design.hand, armFrame, fit) : null;
+  const handAssist = design.hand && armFrame ? handAssistShapes(design.hand, armFrame) : null;
   const turns = handAssist ? forearmTurns(wearer) : [];
   const clearOfAssist = (path: readonly Vec[], reach: (alongMm: number, upMm: number) => number | null) => handAssist ? clearOfTurning(handAssist.points, turns, path, out, reach) : -Infinity;
   const tubeReach = (radiusMm: number) => (alongMm: number, upMm: number) => {

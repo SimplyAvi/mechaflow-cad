@@ -25,10 +25,9 @@ import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf } from '../../layout/geometry';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
-import { AXIS_HEIGHT_MM } from '../armShape';
+import { armShape, AXIS_HEIGHT_MM, ovalPoint } from '../armShape';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { drawArm, inputsOf, savedOf, withHandEnd, withSimulatedArm } from './progress';
-import { ELBOW_CLEAR_MM } from './cuffs';
 import { armDesign } from './standard';
 import { wearerOf } from './wearer';
 import { wornArm } from './worn';
@@ -39,11 +38,13 @@ const ARMS = [{ id: 'arm-01', side: 'left' }, { id: 'arm-12', side: 'left' }, { 
 const SHOULDER_Z = 1431, HALF_SHOULDERS = 176;
 /** What the standard makes both cuffs with: a 3 mm liner under a 2.4 mm wall, the two ends flared 2 mm. */
 const LINER_MM = 3, WALL_MM = 2.4, FLARE_MM = 2;
-/** The cuffs' places: the forearm's from 15 mm from the wrist crease to 195 mm, the readings every sample arm has, or to
- * the standard's clearance short of the elbow where the forearm is shorter than that leaves, to the whole millimetre; the
- * upper arm's from 30% to 85% of a 326 mm upper arm, 98 to 277 mm from the elbow. */
-const forearmCuff = (id: string) => [15, Math.min(195, Math.floor(SAMPLE_ARMS.find(arm => arm.id === id)!.forearmLengthMm - ELBOW_CLEAR_MM))] as const;
+/** The cuffs' places: the forearm's from 15 to 195 mm from the wrist crease, the readings every sample arm has, except on
+ * arm 01, whose 209.8 mm forearm leaves the cuff's end 40 mm short of the elbow at 169 mm; the upper arm's from 30% to 85%
+ * of a 326 mm upper arm, 98 to 277 mm from the elbow. */
+const FOREARM_CUFF: Record<string, readonly [number, number]> = { 'arm-01': [15, 169], 'arm-12': [15, 195], 'arm-24': [15, 195], 'arm-06': [15, 195] };
 const UPPER_CUFF = [98, 277] as const;
+/** The forearm ring's races, a quarter and three quarters along the forearm cuff, mm from the wrist crease. */
+const RACES: Record<string, readonly [number, number]> = { 'arm-01': [53.5, 130.5], 'arm-12': [60, 150], 'arm-24': [60, 150], 'arm-06': [60, 150] };
 /** The layout's pulleys and drums, mm across, as the standard's study has them. */
 const DIAMETERS = { 'shoulder-pulley': 120, 'elbow-pulley': 100, 'guide-pulley': 40, 'elbow-drum': 50, 'shoulder-drum': 50 } as const;
 /** Webbing pulled snug presses this far into the skin; a hard part not at all. */
@@ -158,15 +159,24 @@ describe('where the arm assist takes hold of the body', () => {
   for (const { id, side } of ARMS) {
     const out = outOf(side), middleY = -out * HALF_SHOULDERS;
 
-    for (const pose of POSES) {
-      it(`lays the forearm cuff's inner face on ${id}'s skin within its liner, arm ${pose.name}`, () => {
-        const { part, surface } = wornFor(id, side, pose), distances = facesOf(part('forearm-cuff')).inner.map(corner => skinDistance(surface, corner));
-        // The liner's thickness off the skin all over; the standard's band keeps within 1 mm of the arm beyond its flare,
-        // and stands up to the flare more at the two ends.
-        expect(Math.min(...distances)).toBeGreaterThan(LINER_MM - 0.3);
-        expect(Math.max(...distances)).toBeLessThan(LINER_MM + FLARE_MM + 1);
-      });
+    it(`lays the forearm cuff's inner face the liner's thickness off ${id}'s measured forearm`, () => {
+      const { part, wearer, machine } = wornFor(id, side), shape = armShape(machine.measuredReference!.readings)!;
+      const toArm = wearer.armFrame!.clone().invert(), { inner } = facesOf(part('forearm-cuff'));
+      for (const corner of inner) {
+        const local = new Vector3(...corner).applyMatrix4(toArm), oval = shape.sectionAt(local.x)!;
+        // How far the corner is from the skin's oval there: the nearest of the oval's points, a quarter degree apart.
+        let nearest = Infinity;
+        for (let i = 0; i < 1440; i++) {
+          const [u, v] = ovalPoint(oval, i * Math.PI / 720);
+          nearest = Math.min(nearest, Math.hypot(Math.abs(local.y) - Math.abs(u), Math.abs(local.z - AXIS_HEIGHT_MM) - Math.abs(v)));
+        }
+        // The standard's band is blended through a few sections and keeps within 1 mm of the arm beyond its flare.
+        expect(nearest, `at ${local.x.toFixed(0)} mm`).toBeGreaterThan(LINER_MM - 0.3);
+        expect(nearest, `at ${local.x.toFixed(0)} mm`).toBeLessThan(LINER_MM + FLARE_MM + 1);
+      }
+    });
 
+    for (const pose of POSES) {
       it(`lays the upper arm cuff's inner face on ${id}'s skin within its liner, arm ${pose.name}`, () => {
         const { part, surface } = wornFor(id, side, pose), distances = facesOf(part('upper-cuff')).inner.map(corner => skinDistance(surface, corner));
         // The liner's thickness off the skin all over, and up to the flare more at the two ends.
@@ -419,8 +429,8 @@ describe('the worn picture against the layout the figures are worked from', () =
     it(`draws ${id}'s cuffs at the standard's places along the arm, as long, with its wall`, () => {
       const { part, wearer } = wornFor(id, side);
       const fore = facesOf(part('forearm-cuff')), toArm = wearer.armFrame!.clone().invert(), along = fore.inner.map(corner => new Vector3(...corner).applyMatrix4(toArm).x);
-      expect(Math.min(...along)).toBeCloseTo(forearmCuff(id)[0], 3);
-      expect(Math.max(...along)).toBeCloseTo(forearmCuff(id)[1], 3);
+      expect(Math.min(...along)).toBeCloseTo(FOREARM_CUFF[id]![0], 3);
+      expect(Math.max(...along)).toBeCloseTo(FOREARM_CUFF[id]![1], 3);
       fore.inner.forEach((corner, i) => expect(Math.hypot(corner[0] - fore.outer[i]![0], corner[1] - fore.outer[i]![1], corner[2] - fore.outer[i]![2])).toBeCloseTo(WALL_MM, 2));
       const joints = armJoints(wearer.posed, side), length = Math.hypot(joints.shoulder[0] - joints.elbow[0], joints.shoulder[1] - joints.elbow[1], joints.shoulder[2] - joints.elbow[2]);
       const axis: Vec = [(joints.shoulder[0] - joints.elbow[0]) / length, (joints.shoulder[1] - joints.elbow[1]) / length, (joints.shoulder[2] - joints.elbow[2]) / length];
@@ -432,9 +442,9 @@ describe('the worn picture against the layout the figures are worked from', () =
 
     it(`holds ${id}'s forearm bar on the forearm cuff through ring bearing races on its outer side, at a quarter and three quarters of it`, () => {
       const { part, wearer } = wornFor(id, side), ring = part('forearm-ring'), toArm = wearer.armFrame!.clone().invert();
-      // The races turn about the cuff's own middle line, a quarter and three quarters of the way along it.
-      const axis = ring.path!.map(point => new Vector3(...point).applyMatrix4(toArm)), [from, to] = forearmCuff(id);
-      expect(axis.map(point => point.x)).toEqual([expect.closeTo(from + (to - from) / 4, 3), expect.closeTo(from + 3 * (to - from) / 4, 3)]);
+      // The races turn about the cuff's own middle line.
+      const axis = ring.path!.map(point => new Vector3(...point).applyMatrix4(toArm));
+      expect(axis.map(point => point.x)).toEqual(RACES[id]!.map(mm => expect.closeTo(mm, 3)));
       for (const point of axis) { expect(point.y).toBeCloseTo(0, 3); expect(point.z).toBeCloseTo(AXIS_HEIGHT_MM, 3); }
       // Nothing of it is on the inner side of that line, toward the body.
       for (const corner of partCorners(ring)) expect((corner[1] - ring.path![0]![1]) * outOf(side)).toBeGreaterThan(0);

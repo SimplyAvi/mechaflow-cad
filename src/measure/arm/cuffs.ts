@@ -49,9 +49,10 @@ export const forearmShelled = (settings: CuffSettings, side: 'left' | 'right'): 
 /** How far short of the elbow, along the forearm from the wrist crease, the forearm cuff ends at the least, mm. Nearer,
  * the end of its shell over the top of the forearm, which with the palm down is the side the elbow folds toward, meets the
  * upper arm as the elbow bends to 90°, as in sitting back with the forearms on a chair's armrests: on the simulated body,
- * 30 mm short of the elbow it reaches 2.2 mm into arm 03's upper arm, and 35 mm short it is clear on every arm. The
- * distance is read off the simulated body, not a clinical source; a clinician fitting the cuff sets it. */
-export const ELBOW_CLEAR_MM = 35;
+ * every corner read, 30 mm short of the elbow it reaches 2.5 mm into arm 01's upper arm and 35 mm short 4.7 mm into arm
+ * 03's, and 40 mm short it is clear on every arm. The distance is read off the simulated body, not a clinical source; a
+ * clinician fitting the cuff sets it. */
+export const ELBOW_CLEAR_MM = 40;
 
 /** The forearm cuff ending at the forearm's last reading, or, where the forearm is too short for that, ELBOW_CLEAR_MM or a
  * little more short of the elbow, at a whole millimetre. */
