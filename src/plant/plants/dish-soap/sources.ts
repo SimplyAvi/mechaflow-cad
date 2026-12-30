@@ -66,6 +66,7 @@ export const sources = {
   'sds-naoh': { title: 'Safety data sheet, sodium hydroxide solution', url: 'https://www.itwreagents.com/download_file/sds/141571/gb/sds_141571_en.pdf' },
   'sds-labsa': { title: 'Safety data sheet, LABSA', url: 'https://ittehadchemicals.com/wp-content/uploads/2026/02/MSDS-LABSA.pdf' },
   'sds-sles': { title: 'Safety data sheet, sodium laureth sulfate', url: 'https://redox.com/wp-content/sds/3414.pdf' },
+  'sds-capb': { title: 'Safety data sheet, Corfactant CAPB 30 (cocamidopropyl betaine)', url: 'https://cdn.shopify.com/s/files/1/0623/1693/7386/files/MSDS-Corfactant_CAPB_30_-_SDS22840.pdf' },
   'sds-citric': { title: 'Safety data sheet, citric acid', url: 'https://gustavus.edu/chemistry/concertFiles/media/Citric_Acid_SDS.pdf' },
   'sds-preservative': { title: 'Safety data sheet, isothiazolinone preservative', url: 'https://www.hommel-hercules.com/uploads/datenblaetter/42202100_SDB.pdf' },
   'sds-fragrance': { title: 'Safety data sheet, fragrance oil', url: 'https://cdn.shopify.com/s/files/1/0536/2194/8596/files/LEMON_CREME_SDS.pdf' },

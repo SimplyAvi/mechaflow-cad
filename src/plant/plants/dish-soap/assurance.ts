@@ -76,6 +76,7 @@ const hazard = (id: string, name: string, kind: HazardDef['kind'], ppe: string[]
 const caustic = hazard('naoh', 'Sodium hydroxide 50%', 'corrosive', ['nitrile gloves', 'chemical goggles', 'a face shield'], 'Stop the transfer, keep people back, contain it in the bund, flush skin and eyes for 15 minutes at the eyewash, pump the bund out once cleaned.', cite('sds-naoh', 'H290, H314 severe skin burns and eye damage, H318; Danger.'));
 const labsa = hazard('labsa', 'LABSA', 'corrosive', ['rubber gloves', 'an apron', 'a face shield'], 'Stop the transfer, keep it away from caustic, contain it in the bund, flush skin and eyes for 15 minutes.', cite('sds-labsa', 'H290, H302, H314; Danger; reacts violently with caustic.'));
 const sles = hazard('sles', 'SLES 70%', 'irritant', ['chemical goggles', 'gloves'], 'Contain the spill, flush eyes for 15 minutes, wash the floor: it is very slippery.', cite('sds-sles', 'H315, H318, H412; Danger.'));
+const capb = hazard('capb', 'CAPB 30% (cocamidopropyl betaine)', 'irritant', ['chemical goggles', 'gloves'], 'Contain the spill, flush eyes for 15 minutes, wash the floor: it is slippery and harms water life, so keep it out of drains.', cite('sds-capb', 'H318 serious eye damage, H412; Danger.'));
 const citric = hazard('citric', 'Citric acid 50%', 'irritant', ['safety glasses with side shields', 'gloves'], 'Flush eyes for 15 minutes and wipe up what spilled.', cite('sds-citric', 'H319 eye irritation; Warning.'));
 const preservative = hazard('preservative', 'Preservative (MIT and BIT blend)', 'irritant', ['gloves', 'chemical goggles'], 'Close transfers, flush skin and eyes for 15 minutes; the concentrate is toxic if inhaled.', cite('sds-preservative', 'H318, H317 skin sensitisation, H412; Danger.'));
 const fragrance = hazard('fragrance', 'Fragrance oil', 'flammable', ['gloves', 'chemical goggles'], 'No flame or spark: the oil is combustible (flash point 74 °C); bond and earth drums; wipe up and flush eyes if splashed.', cite('sds-fragrance', 'H227 combustible, H304, H315, H319, H317; Danger.'));
@@ -83,8 +84,9 @@ const hot = hazard('hot', 'Hot water at 85 °C', 'hot', ['heat-resistant gloves'
 const cleaning = hazard('cleaning', 'Cleaning caustic and acid', 'corrosive', ['chemical gloves', 'goggles', 'a face shield'], 'Stop the cleaning, rinse with water, flush skin and eyes for 15 minutes.', estimate('Estimate: caustic and acid cleaning solutions are corrosive.'));
 
 const hazards: Record<string, HazardDef[]> = {
-  'unload-caustic': [caustic], 'unload-labsa': [labsa], 'unload-sles': [sles], 'unload-capb': [sles],
-  'decant-citric': [citric], 'decant-preservative': [preservative], 'decant-fragrance': [fragrance], 'decant-dye': [sles],
+  'unload-caustic': [caustic], 'unload-labsa': [labsa], 'unload-sles': [sles], 'unload-capb': [capb],
+  'decant-citric': [citric], 'decant-preservative': [preservative], 'decant-fragrance': [fragrance],
+  // The dye is a 1% solution with no classified hazard, so its station asks for no protective equipment.
   reactor: [caustic, labsa], mixer: [sles, fragrance], cip: [cleaning], 'hot-water-generator': [hot], wastewater: [cleaning],
 };
 

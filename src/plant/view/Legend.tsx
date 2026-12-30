@@ -6,7 +6,7 @@ import { PriorityMark } from './PriorityMark';
 
 /** Every state a station shows, in the order a person meets them: normal, waiting, then each kind of stop. */
 const SHOWN: readonly StationStatus[] = [
-  'working', 'starved', 'blocked', 'faulted', 'safety-stop', 'locked-out', 'in-repair', 'awaiting-restart', 'held', 'routine', 'paused', 'planned-stop',
+  'working', 'starved', 'blocked', 'faulted', 'tripped', 'safety-stop', 'locked-out', 'in-repair', 'awaiting-restart', 'held', 'routine', 'paused', 'planned-stop',
 ];
 
 export function Legend({ role }: { role: RoleId }) {

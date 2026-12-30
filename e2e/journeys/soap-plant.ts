@@ -39,7 +39,7 @@ export const shift = (page: Page): Locator => page.getByRole('toolbar', { name: 
 export const clock = (page: Page): Locator => shift(page).locator('.plant-clock strong');
 const batches = (page: Page): Locator => page.getByRole('list', { name: 'Batches' }).getByRole('listitem');
 export const tab = (page: Page, name: string): Locator => page.getByRole('tab', { name: new RegExp(`^${name}`) });
-export const said = (page: Page, text: string): Locator => page.getByRole('status').filter({ hasText: text });
+export const said = (page: Page, text: string | RegExp): Locator => page.getByRole('status').filter({ hasText: text });
 const heading = headline;
 export const purpose = (page: Page): Locator => page.getByRole('region', { name: 'What this view is for' });
 /** The open alarms at one priority, as the count beside the alarm list names it. */
@@ -711,6 +711,103 @@ export const soapPlantShift: Journey = {
         expect(await pickFace(drill)).toEqual({ text: cooling, cut: false, pressLandsOnList: true });
         await panel(page).getByRole('button', { name: 'Start the safety drill' }).click();
         await expect(said(page, 'Lucía Ferrer started a drill: loss of cooling while the acid is dosed at R-311 premix reactor.')).toBeVisible();
+      },
+    },
+    {
+      id: 'soap-plant.work-permit',
+      title: 'A repair inside the reactor needs a confined space permit before anything else: the work order says it waits for the permit to be asked for, the technician asks for it, the supervisor signs it, the technician puts on protective equipment, locks out, repairs and closes the permit',
+      run: async ({ page, expect }) => {
+        await restartShift(page);
+        await actAs(page, 'Lucía Ferrer, plant engineer');
+        await tab(page, 'Drills').click();
+        const failure = panel(page).getByRole('combobox', { name: 'Failure to drill' });
+        const agitator = (await failure.locator('option').allTextContents()).find(text => text.startsWith('R-311') && /agitator motor overload/i.test(text))!;
+        await failure.selectOption({ label: agitator });
+        await panel(page).getByRole('button', { name: 'Start the drill' }).click();
+        await expect(said(page, 'Lucía Ferrer started a drill')).toBeVisible();
+        await actAs(page, 'Owen Clarke, shift supervisor');
+        await take(page, 'Send Marta Lindqvist');
+        await actAs(page, 'Marta Lindqvist, maintenance technician');
+        await runUntilNeeded(page);
+        await tab(page, 'Work orders').click();
+        await expect(panel(page)).toContainText('Marta Lindqvist must ask for a confined space entry permit before the work on the A-311 agitator goes on.');
+        await take(page, /^Ask for a confined space entry permit for R-311 premix reactor/);
+        await expect(said(page, 'Marta Lindqvist asked for a confined space entry permit (P-001)')).toBeVisible();
+        await expect(panel(page)).toContainText('Permit P-001 (confined space entry) is asked for; it waits to be signed before the work on the A-311 agitator goes on.');
+        await actAs(page, 'Owen Clarke, shift supervisor');
+        await take(page, 'Sign permit P-001 for R-311 premix reactor');
+        await expect(said(page, 'Owen Clarke signed P-001, the confined space entry permit for R-311 premix reactor')).toBeVisible();
+        await actAs(page, 'Marta Lindqvist, maintenance technician');
+        await machine(page, REACTOR).click();
+        await panel(page).getByRole('button', { name: 'Open R-311 premix reactor', exact: true }).click();
+        await panel(page).getByRole('button', { name: 'Put on protective equipment' }).click();
+        await expect(said(page, 'Marta Lindqvist put on')).toBeVisible();
+        await take(page, 'Lock out R-311 premix reactor');
+        await take(page, 'Verify zero energy at R-311 premix reactor');
+        await take(page, 'Find the cause at R-311 premix reactor');
+        await take(page, /^Repair /);
+        // The repair takes 120 minutes, and other work needs people before it ends.
+        const close = nextStep(page).getByRole('button', { name: 'Close the permit for R-311 premix reactor', exact: true });
+        for (let tries = 0; tries < 6 && !(await close.isVisible()); tries += 1) await runUntilNeeded(page);
+        await take(page, 'Close the permit for R-311 premix reactor');
+        await expect(said(page, 'Marta Lindqvist closed P-001: the work is done and everyone is out.')).toBeVisible();
+      },
+    },
+    {
+      id: 'soap-plant.reject-batch',
+      title: 'The quality inspector samples the first batch, enters results that are outside the limits and rejects the batch, which goes to the rework tank and is not released',
+      run: async ({ page, expect }) => {
+        await restartShift(page);
+        await actAs(page, 'Hana Sato, quality inspector');
+        await runUntilNeeded(page);
+        await sample(page).click();
+        await runUntilNeeded(page);
+        await results(page).click();
+        await expect(said(page, 'Hana Sato entered the results for Batch 0001: colour and fragrance against the standard outside the limits.')).toBeVisible();
+        await tab(page, 'Quality').click();
+        await panel(page).getByRole('listitem', { name: 'Batch 0001' }).getByRole('button', { name: 'Reject the batch' }).click();
+        await expect(said(page, 'Hana Sato rejected Batch 0001')).toBeVisible();
+        await expect(panel(page).getByRole('listitem', { name: 'Batch 0001' })).toContainText('Rejected by Hana Sato');
+        await expect(release(page)).toHaveCount(0);
+      },
+    },
+    {
+      id: 'soap-plant.spill',
+      title: 'The engineer spills the caustic tank into its bund; the operator cannot clean it up without protective equipment, puts it on at the tank\'s station, then cleans up the spill',
+      run: async ({ page, expect }) => {
+        await restartShift(page);
+        await actAs(page, 'Lucía Ferrer, plant engineer');
+        await tab(page, 'Drills').click();
+        const spill = panel(page).getByRole('combobox', { name: 'Safety drill' });
+        const caustic = (await spill.locator('option').allTextContents()).find(text => text.endsWith('a spill from TK-113'))!;
+        await spill.selectOption({ label: caustic });
+        await panel(page).getByRole('button', { name: 'Start the safety drill' }).click();
+        await expect(said(page, 'Lucía Ferrer started a drill: 200 kg of sodium hydroxide 50% spilled into the bund')).toBeVisible();
+        await actAs(page, 'Inés Duarte, operator');
+        await tab(page, 'Safety').click();
+        await panel(page).getByRole('button', { name: 'Clean up SP-01' }).click();
+        await expect(page.getByText('Not done: Put on protective equipment first: nitrile gloves, chemical goggles and a face shield, for sodium hydroxide 50%.')).toBeVisible();
+        await machine(page, 'U-101 Tanker unloading station').click();
+        await panel(page).getByRole('button', { name: 'Open U-101 unloading caustic soda', exact: true }).click();
+        await expect(panel(page).getByRole('region', { name: 'Hazards and protective equipment' })).toContainText('Sodium hydroxide 50%');
+        await panel(page).getByRole('button', { name: 'Put on protective equipment' }).click();
+        await tab(page, 'Safety').click();
+        await panel(page).getByRole('button', { name: 'Clean up SP-01' }).click();
+        await expect(said(page, 'Inés Duarte cleaned up SP-01')).toBeVisible();
+        await expect(panel(page).getByRole('region', { name: 'Spills' })).toHaveCount(0);
+      },
+    },
+    {
+      id: 'soap-plant.chart-adjust',
+      title: 'An operator reads the fill weight chart on the Quality tab after the shift has run, and adjusts the filler from it: its mean is on target again',
+      run: async ({ page, expect }) => {
+        await restartShift(page);
+        await actAs(page, 'Inés Duarte, operator');
+        await runUntilNeeded(page);
+        await tab(page, 'Quality').click();
+        await expect(panel(page).getByRole('img', { name: /^Fill weight chart: \d+ subgroups/ })).toBeVisible();
+        await panel(page).getByRole('button', { name: 'Adjust the filler' }).click();
+        await expect(said(page, /Inés Duarte adjusted the filler at .*: the mean was .* off and is on target again\./)).toBeVisible();
       },
     },
     {
