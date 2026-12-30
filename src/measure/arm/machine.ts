@@ -10,8 +10,9 @@ import { itemById, type LibraryItem } from '../../library/catalog';
 import { personArm, SEGMENTS } from '../../library/lifting';
 import { setMotorDrive } from '../../library/motorTorque';
 import { insertItem } from '../../library/part';
+import { materialById } from '../../layout/hollow';
 import { addBox, addCable, addLink, addPoint, ropeOf, updateCable, updateFitting, updatePoint, updateStandIn, windBy } from '../../layout/edit';
-import { layoutOf, pointOf } from '../../layout/geometry';
+import { layoutOf, pointOf, standInOf } from '../../layout/geometry';
 import { mountOn } from '../../layout/mounts';
 import { editDocument } from '../../precision/documentFile';
 import { newAssembly, type AssemblyDocument, type MeasuredReference, type PersonBrief } from '../../precision/documents';
@@ -46,11 +47,28 @@ export const SECTOR_END = { mm: PULLEYS.shoulderMm / 2 + 3, belowDeg: 30 } as co
 export const ELBOW_END = { mm: PULLEYS.elbowMm / 2 + 3, belowDeg: 30 } as const;
 /** The study's hardware beyond the person's size, kg: the elbow joint, and the hand end the palm hook hangs from. */
 export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
+/** The guard over the elbow's hinge, mm: two flat plates of aluminium sheet on the hinge's pin, between the upper arm's
+ * fork and the forearm's bar, so a finger cannot get between the bars where, bent fully, they close to a gap that crushes
+ * it. Each is a quarter of a disc `reachMm` out from the pin, and a strip past its own bar to `stripMm` from the bar's
+ * middle line: the upper arm's quarter from its bar toward the way the forearm bends, the forearm's from its bar toward the
+ * upper arm, so between them they fill the angle between the bars at every bend. They pass each other `gapMm` apart, too
+ * close for a fingertip.
+ * docs/arm-assist-standard.md, design decision 13, gives the reasons. */
+export const ELBOW_GUARD = { reachMm: 100, plateMm: 1.5, gapMm: 1.5, stripMm: TUBES.upper.outerMm / 2 + 2, materialId: LINK_MATERIAL_ID } as const;
+/** What the two plates weigh, kg. */
+export function elbowGuardKg(): number {
+  const { reachMm, plateMm, stripMm, materialId } = ELBOW_GUARD;
+  const areaMm2 = 2 * (Math.PI * reachMm * reachMm / 4 + reachMm * stripMm);
+  return areaMm2 * plateMm * 1e-9 * (materialById(materialId)?.densityKgM3 ?? 2700);
+}
+/** The elbow guard the machine holds, or null where it was drawn without one. */
+export const guardOf = (machine: AssemblyDocument, ids: MachineIds): typeof ELBOW_GUARD | null =>
+  ids.elbowGuardBox && standInOf(layoutOf(machine), ids.elbowGuardBox) ? ELBOW_GUARD : null;
 /** Which drawing of the standard's machine this is, kept with each drawn design: raise it whenever the same sizes would
  * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing,
- * bringing the back unit forward and ending the forearm cuff short of the elbow did, so a design drawn by an earlier one
- * reads as needing to be drawn again instead of keeping the old machine. */
-export const MACHINE_DRAWING = 5;
+ * bringing the back unit forward, ending the forearm cuff short of the elbow and guarding the elbow's hinge did, so a
+ * design drawn by an earlier one reads as needing to be drawn again instead of keeping the old machine. */
+export const MACHINE_DRAWING = 6;
 /** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder beside the
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
  * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
@@ -100,6 +118,8 @@ export interface MachineIds {
   elbowCable: string; shoulderCable: string;
   elbowMotor: string; shoulderMotor: string;
   elbowBox: string; handBox: string; upperCuffBox: string; foreCuffBox: string;
+  /** The elbow guard's plates, held as an allowance at the elbow. A machine drawn before drawing 6 has none. */
+  elbowGuardBox?: string;
 }
 
 export interface Sizes {
@@ -164,7 +184,8 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
     return { assembly: updateStandIn(box.assembly, box.standInId, { name, massKg: kg, allowance: true }), id: box.standInId };
   };
   const elbowBox = envelope(a, elbow, 'Elbow joint hardware', HARDWARE_KG.elbow);
-  const handBox = envelope(elbowBox.assembly, hook, 'Hand end', HARDWARE_KG.handEnd);
+  const guardBox = envelope(elbowBox.assembly, elbow, 'Elbow guard', elbowGuardKg());
+  const handBox = envelope(guardBox.assembly, hook, 'Hand end', HARDWARE_KG.handEnd);
   const upperCuff = envelope(handBox.assembly, elbow, 'Upper arm cuff', inputs.cuffKg.upper);
   const foreCuff = envelope(upperCuff.assembly, anchor, 'Forearm cuff', inputs.cuffKg.fore);
   a = foreCuff.assembly;
@@ -200,7 +221,7 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
     sheathStop, upperEndLink: upperEnd.standInId, sectorLink: sector.standInId, sectorEnd, elbowSectorLink: elbowSector.standInId, elbowEnd,
     elbowDrum: elbowDrum.pointId, shoulderDrum: shoulderDrum.pointId, hinge: hinge.pointId, guide: guide.pointId,
     elbowCable: elbowCable.cableId, shoulderCable: shoulderCable.cableId, elbowMotor: motors.elbow, shoulderMotor: motors.shoulder,
-    elbowBox: elbowBox.id, handBox: handBox.id, upperCuffBox: upperCuff.id, foreCuffBox: foreCuff.id,
+    elbowBox: elbowBox.id, handBox: handBox.id, upperCuffBox: upperCuff.id, foreCuffBox: foreCuff.id, elbowGuardBox: guardBox.id,
   };
   return { assembly: a, ids, sizes };
 }

@@ -264,7 +264,7 @@ export const armEveryday: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(check(page, EVERYDAY, 'Clear of the chair')).toContainText('The nearest part to the backrest is the battery, 4.5 mm clear');
-      await expect(check(page, EVERYDAY, 'Narrower than an accessible doorway')).toContainText('the person and the device are 117 mm narrower than the 813 mm doorway');
+      await expect(check(page, EVERYDAY, 'Narrower than an accessible doorway')).toContainText('the person and the device are 115 mm narrower than the 813 mm doorway');
       await expect(check(page, EVERYDAY, 'Clear of the bed')).toContainText('The nearest part to the mattress is the power cable, 7.6 mm clear');
       for (const label of ['Clear of the chair', 'Narrower than an accessible doorway', 'Clear of the bed']) await expect(check(page, EVERYDAY, label)).toContainText('Pass');
       await expect(viewport(page)).toHaveAttribute('data-surroundings', 'bed');
@@ -287,7 +287,7 @@ export const armEveryday: Actions = {
       await check(page, EVERYDAY, 'Fits under a coat sleeve').hover();
       await sentence(page, 4);
       await failsHere(page, 'Fits under a coat sleeve').hover();
-      await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 127 mm past a sleeve’s ease; the forearm bar stands furthest out.');
+      await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 137 mm past a sleeve’s ease; the forearm bar stands furthest out.');
       await sentence(page, 5);
       await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
       await sentence(page, 6);
@@ -297,7 +297,7 @@ export const armEveryday: Actions = {
       const failing: Record<string, string> = {
         'Clear of a car seat': 'the power cable reaches 13 mm into the seat back',
         'No higher than the head': 'the shoulder drum stands 12 mm above the top of the head',
-        'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 186 mm of girth, 127 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
+        'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 196 mm of girth, 137 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
         'Off for CPR within 10 s': 'A helper takes it off in about 18 s, in 8 steps, 8 s past the 10 s before compressions start. Limit: 10 s.',
       };
       for (const [label, words] of Object.entries(failing)) {
@@ -511,7 +511,7 @@ export const armEveryday: Actions = {
       await expect(check(page, EVERYDAY, 'Put on and taken off with one hand')).toContainText('Pass');
       await sentence(page, 2, -2.6);
       await check(page, EVERYDAY, 'Shoulder straps press lightly').hover();
-      await expect(check(page, EVERYDAY, 'Shoulder straps press lightly')).toContainText('1 kPa, under the 5.6 kPa held all day');
+      await expect(check(page, EVERYDAY, 'Shoulder straps press lightly')).toContainText('1.1 kPa, under the 5.6 kPa held all day');
       await sentence(page, 3);
       await step(page, 9).click();
       await expect(title(page)).toHaveText('Pass or fail, design code and parts');
@@ -533,20 +533,20 @@ export const armEveryday: Actions = {
       await limits(page).last().hover();
     },
     check: async ({ page, expect }) => {
-      await expect(panel(page)).toContainText('What a day of wearing it asks: read beside the result, not yet part of it. 3 of 6 fail. 2 limits are stated');
+      await expect(panel(page)).toContainText('What a day of wearing it asks: read beside the result, not yet part of it. 2 of 6 fail. 2 limits are stated');
       const passing: Record<string, string> = {
         'Liners come out and wash': 'lifts out of its shell',
         'Charges overnight': 'full within 1.5 h, inside a 7 h night',
-        'Weight on the shoulders and hips': '18.6 N on the shoulders and 8 N on the hips, under the 145 N and 135 N',
+        'Weight on the shoulders and hips': '19.1 N on the shoulders and 8.2 N on the hips, under the 145 N and 135 N',
+        'No finger caught at the elbow hinge': 'The elbow guard covers it: a plate on each bar reaching 100 mm from the hinge',
       };
       const failing: Record<string, string> = {
         'Lasts a day of use': 'enough for 3.2 hours of an active arm',
         'Flies without asking the airline': 'The pack holds 129.6 Wh, over the 100 Wh',
-        'No finger caught at the elbow hinge': 'so a finger there is crushed. Nothing covers it.',
       };
       for (const [label, words] of Object.entries(passing)) await expect(dayCheck(page, label)).toHaveText(new RegExp(`^Pass.*${words}`));
       for (const [label, words] of Object.entries(failing)) await expect(dayCheck(page, label)).toHaveText(new RegExp(`^Fail.*${words}`));
-      await expect(dayCheck(page, 'No finger caught at the elbow hinge')).toContainText('To pass: Cover the hinge with a guard');
+      await expect(dayCheck(page, 'No finger caught at the elbow hinge').locator('.standard-remedy')).toHaveCount(0);
       await expect(limits(page)).toHaveText([/^Limit\s*Keeps splashed water out/, /^Limit\s*Quiet at the ear.*No sound level is given by the motors’ maker/]);
     },
   },

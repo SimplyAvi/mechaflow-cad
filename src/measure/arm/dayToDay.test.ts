@@ -4,9 +4,10 @@
  * own inputs: the liners washing, the battery lasting a day and charging overnight, the 100 Wh a battery may hold to fly
  * without the airline's approval, the weight the harness carries, a finger caught at the elbow hinge, and splashed water.
  * Each expected figure is typed from the maker's or the source's numbers. The designs are those the standard draws for the
- * simulated arms 01, 12 and 24 and the right arm 06. */
+ * six simulated arms: the left arms 01, 12 and 24 and the right arms 03, 06 and 22. */
 import { describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
+import { updateStandIn } from '../../layout/edit';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { carriedBy, dayChecks, dayDraw, hingeGap, weightOn, type DayInput } from './dayToDay';
@@ -18,7 +19,10 @@ function designFor(id: string, side: 'left' | 'right'): ArmDesign {
   const drawn = drawArm(withSimulatedArm(withPerson(newAssembly(`Arm ${id}`), personBrief(WHOLE_ARM, side)), SAMPLE_ARMS.find(arm => arm.id === id)!), 2);
   return armDesign(inputsOf(drawn, 2)!);
 }
-const ARMS = { 'arm-01': designFor('arm-01', 'left'), 'arm-12': designFor('arm-12', 'left'), 'arm-24': designFor('arm-24', 'left'), 'arm-06': designFor('arm-06', 'right') };
+const ARMS = {
+  'arm-01': designFor('arm-01', 'left'), 'arm-12': designFor('arm-12', 'left'), 'arm-24': designFor('arm-24', 'left'),
+  'arm-03': designFor('arm-03', 'right'), 'arm-06': designFor('arm-06', 'right'), 'arm-22': designFor('arm-22', 'right'),
+};
 const check = (design: ArmDesign, id: string) => design.dayToDay.find(item => item.id === id)!;
 /** The day's checks for arm 12's design with some of its inputs changed. */
 function changed(more: Partial<DayInput>) {
@@ -120,12 +124,35 @@ describe('a finger at the elbow hinge', () => {
     // Bent to 150°, arm 12's 25 mm and 22 mm bars are 30° apart; their sides are 4 mm apart where (4 + 23.5) / sin 30° = 55 mm
     // out, 25 mm apart at (25 + 23.5) / sin 30° = 97 mm.
     expect(hingeGap(25, 22, 150)).toEqual({ angleDeg: 30, fromMm: expect.closeTo(55, 9), toMm: expect.closeTo(97, 9) });
-    const pinch = check(ARMS['arm-12'], 'day-pinch');
-    expect(pinch.pass).toBe(false);
+  });
+  // Intent (the task to guard the elbow): the elbow pinch check passes on all six simulated arms, the guard's plates
+  // reaching past the 97 mm where the gap is a finger's 25 mm and passing each other closer than a fingertip's 4 mm.
+  it.each(Object.keys(ARMS))('passes on %s with the elbow guard over the hinge', id => {
+    const pinch = check(ARMS[id as keyof typeof ARMS], 'day-pinch');
+    expect(pinch.pass).toBe(true);
     expect(pinch.text).toContain('the 25 mm and 22 mm bars close to 30° apart: from 55 to 97 mm out from the hinge');
-    expect(pinch.fix).toContain('no opening wider than 4 mm');
+    expect(pinch.text).toContain('The elbow guard covers it: a plate on each bar reaching 100 mm from the hinge, which between them fill the angle between the bars at every bend and pass each other 1.5 mm apart.');
+    expect(pinch.fix).toBeNull();
+  });
+  it('fails a machine drawn before the guard, with the reach a guard needs', () => {
+    const pinch = changed({ ids: { ...ARMS['arm-12'].ids, elbowGuardBox: undefined } }).find(item => item.id === 'day-pinch')!;
+    expect(pinch.pass).toBe(false);
+    expect(pinch.text).toMatch(/so a finger there would be crushed\. Nothing covers it\.$/);
     // The guard reaches to where the gap is a finger's 25 mm: 97 mm, as worked out above.
-    expect(pinch.fix).toContain('a guard that reaches 97 mm along both bars');
+    expect(pinch.fix).toBe('Cover the hinge with a guard that reaches 97 mm along both bars and leaves no opening wider than 4 mm between them.');
+  });
+  // Intent (the task to guard the elbow): the guard passes the check only where it reaches past where the bars close on a
+  // finger.
+  it('fails where thicker bars close on a finger past the guard’s reach, with the reach it needs', () => {
+    // An upper bar made a 29 mm tube and the 22 mm forearm bar are a fingertip's 4 mm apart at (4 + 25.5) / sin 30° = 59 mm
+    // out and a finger's 25 mm at (25 + 25.5) / sin 30° = 101 mm, past the guard's 100 mm.
+    const { machine, ids } = ARMS['arm-12'];
+    const thicker = updateStandIn(machine, ids.upperLink, { hollow: { outerMm: 29, wallMm: 2 } });
+    const pinch = changed({ machine: thicker }).find(item => item.id === 'day-pinch')!;
+    expect(pinch.pass).toBe(false);
+    expect(pinch.text).toContain('the 29 mm and 22 mm bars close to 30° apart: from 59 to 101 mm out from the hinge');
+    expect(pinch.text).toContain('The elbow guard covers only part of it: a plate on each bar reaching 100 mm from the hinge');
+    expect(pinch.fix).toBe('Make the elbow guard reach 101 mm along both bars and leave no opening wider than 4 mm between them.');
   });
 });
 
