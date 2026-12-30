@@ -35,8 +35,8 @@ import { WORN } from './worn';
 export type Carrier = 'trunk' | 'flexion' | 'abduction' | 'upper' | 'elbow' | 'fore';
 const ON_FLEXION = new Set(['flexion-link', 'abduction-bearing', 'shoulder-pulley']);
 const ON_ABDUCTION = new Set(['abduction-link', 'shoulder-joint']);
-const ON_UPPER = new Set(['upper-cuff', 'upper-straps', 'upper-bar', 'sheath-stop', 'elbow-hinge']);
-const ON_ELBOW = new Set(['forearm-bar', 'elbow-pulley', 'forearm-ring', 'powered-grip']);
+const ON_UPPER = new Set(['upper-cuff', 'upper-straps', 'upper-bar', 'sheath-stop', 'elbow-hinge', 'upper-guard']);
+const ON_ELBOW = new Set(['forearm-bar', 'elbow-pulley', 'forearm-ring', 'powered-grip', 'forearm-guard']);
 const ON_FORE = new Set(['forearm-cuff', 'forearm-straps', 'hand-assist', 'palm-hook']);
 export const carrierOf = (id: string): Carrier => (ON_FLEXION.has(id) ? 'flexion' : ON_ABDUCTION.has(id) ? 'abduction' : ON_UPPER.has(id) ? 'upper' : ON_ELBOW.has(id) ? 'elbow' : ON_FORE.has(id) ? 'fore' : 'trunk');
 /** The cables that are pulled tight, re-run straight between their fittings in each pose, and the elbow cable's sheath,

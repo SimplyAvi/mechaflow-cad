@@ -12,8 +12,10 @@
  * axes that meet at its middle, with its flexion and abduction links drawn and the abduction link standing clear of the
  * upper bar as the arm turns, and the elbow cable runs in a sheath from the back frame along the upper bar to a stop
  * before the elbow. From the ask to draw the forearm cuff's straps as two straps: each is a band of its own, a strap
- * wide, with no webbing on the skin between them. The designs are the standard's for the simulated sample arms 01, 12
- * and 24 (left) and 06 (right) at the default standing height of 1750 mm. */
+ * wide, with no webbing on the skin between them. From the ask to guard the elbow against pinching: the elbow guard's two
+ * plates fill the angle between the bars, out to where they close on a finger, at every bend, and nothing that moves with
+ * the arm comes between them. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and 06
+ * (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -28,10 +30,13 @@ import { layoutOf, pointOf } from '../../layout/geometry';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint } from '../armShape';
 import { SAMPLE_ARMS } from '../sample/arms';
+import { DAY, hingeGap } from './dayToDay';
+import { bentTo, poseOf, prepareEveryday } from './everyday';
+import { ELBOW_GUARD, TUBES } from './machine';
 import { drawArm, inputsOf, savedOf, withHandEnd, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 import { wearerOf } from './wearer';
-import { wornArm } from './worn';
+import { WORN, wornArm } from './worn';
 
 const WHOLE_ARM = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const;
 const ARMS = [{ id: 'arm-01', side: 'left' }, { id: 'arm-12', side: 'left' }, { id: 'arm-24', side: 'left' }, { id: 'arm-06', side: 'right' }] as const;
@@ -59,6 +64,7 @@ const EVERY_PART = [
   'waist-belt', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
   'back-frame', 'upper-bar', 'forearm-bar', 'upper-straps', 'forearm-straps', 'shoulder-joint',
   'flexion-bearing', 'flexion-link', 'abduction-bearing', 'abduction-link', 'sheath-end', 'elbow-sheath', 'sheath-stop',
+  'upper-guard', 'forearm-guard',
 ];
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
@@ -271,7 +277,7 @@ describe('where the arm assist takes hold of the body', () => {
       it(`leaves no part inside ${id}'s skin past its padding, arm ${pose.name}`, () => {
         const { parts, surface } = wornFor(id, side, pose);
         const judged = parts.filter(part => part.on === 'body' && !part.leftAsIs);
-        expect(judged.length).toBe(34);
+        expect(judged.length).toBe(36);
         for (const part of judged) {
           expect([0, WEBBING_GIVE_MM], part.id).toContain(part.paddingMm);
           const deepest = Math.min(...partCorners(part).map(corner => skinDistance(surface, corner)));
@@ -459,10 +465,20 @@ describe('the worn picture against the layout the figures are worked from', () =
     });
 
     it(`holds ${id}'s forearm bar on the forearm cuff through ring bearing races on its outer side, at a quarter and three quarters of it`, () => {
-      const { part, wearer } = wornFor(id, side), ring = part('forearm-ring'), toArm = wearer.armFrame!.clone().invert();
-      // The races turn about the cuff's own middle line.
+      const { part, wearer, layout, ids } = wornFor(id, side), ring = part('forearm-ring'), toArm = wearer.armFrame!.clone().invert();
+      // The races turn about the cuff's own middle line. On arm 01's short forearm the bracket from the race nearer the
+      // elbow would be under the elbow guard's upper arm plate, so that race stands nearer the wrist, its bracket just past
+      // the plate's reach; on the others that bracket is 112 mm or more out.
       const axis = ring.path!.map(point => new Vector3(...point).applyMatrix4(toArm));
-      expect(axis.map(point => point.x)).toEqual(RACES[id]!.map(mm => expect.closeTo(mm, 3)));
+      if (id !== 'arm-01') expect(axis.map(point => point.x)).toEqual(RACES[id]!.map(mm => expect.closeTo(mm, 3)));
+      else {
+        expect(axis[0]!.x).toBeCloseTo(RACES[id]![0], 3);
+        expect(axis[1]!.x).toBeLessThan(RACES[id]![1]);
+        const elbow = pointOf(layout, ids.elbow)!.atMm, bracket = cornersOf(ring.shapes.at(-1)!.mesh);
+        const nearest = Math.min(...bracket.map(corner => acrossAndUp(corner, elbow)));
+        expect(nearest).toBeGreaterThanOrEqual(ELBOW_GUARD.reachMm + WORN.clearMm - 1e-6);
+        expect(nearest).toBeLessThan(ELBOW_GUARD.reachMm + WORN.clearMm + 1);
+      }
       for (const point of axis) { expect(point.y).toBeCloseTo(0, 3); expect(point.z).toBeCloseTo(AXIS_HEIGHT_MM, 3); }
       // Nothing of it is on the inner side of that line, toward the body.
       for (const corner of partCorners(ring)) expect((corner[1] - ring.path![0]![1]) * outOf(side)).toBeGreaterThan(0);
@@ -483,12 +499,72 @@ describe('the worn picture against the layout the figures are worked from', () =
   });
 });
 
+describe('the elbow guard over the hinge', () => {
+  const SIX = [...ARMS, { id: 'arm-03', side: 'right' }, { id: 'arm-22', side: 'right' }] as const;
+  /** Where the bars, bent fully, are a finger's 25 mm apart, mm from the hinge: past it a finger is not crushed. */
+  const trapMm = hingeGap(TUBES.upper.outerMm, TUBES.fore.outerMm).toMm;
+  const BENDS = [10, 45, 90, 120, 150];
+  /** Whether a point in a plane lies inside any of a mesh's triangles drawn flat in it. */
+  const insideAny = (flat: readonly (readonly [number, number])[], indices: readonly number[], p: readonly [number, number]) => {
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [flat[indices[t]!]!, flat[indices[t + 1]!]!, flat[indices[t + 2]!]!];
+      const d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      if (Math.abs(d) < 1e-9) continue;
+      const s = ((p[0] - a[0]) * (c[1] - a[1]) - (p[1] - a[1]) * (c[0] - a[0])) / d, u = ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / d;
+      if (s >= -1e-9 && u >= -1e-9 && s + u <= 1 + 1e-9) return true;
+    }
+    return false;
+  };
+
+  for (const { id, side } of SIX) {
+    it(`fills the angle between ${id}'s bars from the hinge to where they close on a finger, at every bend, and nothing comes between its plates`, () => {
+      const { parts, wearer } = wornFor(id, side);
+      const prep = prepareEveryday({ skin, wearer, parts, linerMm: LINER_MM, carriedKg: 0 }), bend = prep.activities.find(activity => activity.id === 'bend')!;
+      for (const deg of BENDS) {
+        // The device carried with the person standing, the arm hanging, the elbow bent `deg`.
+        const pose = poseOf(prep, bend, 0.5, bentTo(prep, deg)), at = (partId: string) => pose.parts.find(part => part.id === partId)!;
+        const turned = new Vector3(0, outOf(side), 0).transformDirection(pose.carry.upper), axis: Vec = [turned.x, turned.y, turned.z];
+        const pin = at('elbow-hinge').at!, [top, stop] = at('upper-bar').path!, [foreFrom, foreTo] = at('forearm-bar').path!;
+        const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        const flatten = (way: Vec) => { const off = dot(way, axis), v: Vec = [way[0] - off * axis[0], way[1] - off * axis[1], way[2] - off * axis[2]], n = Math.hypot(...v); return [v[0] / n, v[1] / n, v[2] / n] as Vec; };
+        // The plane the elbow turns in, through the pin: `e1` along the upper bar toward the shoulder.
+        const e1 = flatten([top![0] - stop![0], top![1] - stop![1], top![2] - stop![2]]);
+        const e2: Vec = [axis[1] * e1[2] - axis[2] * e1[1], axis[2] * e1[0] - axis[0] * e1[2], axis[0] * e1[1] - axis[1] * e1[0]];
+        const inPlane = (point: Vec): [number, number] => { const off: Vec = [point[0] - pin[0], point[1] - pin[1], point[2] - pin[2]]; return [dot(off, e1), dot(off, e2)]; };
+        const out = (point: Vec) => dot([point[0] - pin[0], point[1] - pin[1], point[2] - pin[2]], axis);
+        const fore = flatten([foreTo![0] - foreFrom![0], foreTo![1] - foreFrom![1], foreTo![2] - foreFrom![2]]), between = Math.atan2(dot(fore, e2), dot(fore, e1));
+        const plates = ['upper-guard', 'forearm-guard'].map(partId => { const mesh = at(partId).shapes[0]!.mesh, corners = cornersOf(mesh); return { mesh, corners, flat: corners.map(inPlane) }; });
+        // Every place between the two bars' lines, out to the finger's gap, is behind one plate or the other.
+        for (let k = 0; k <= 24; k++) for (let mm = 10; mm <= trapMm; mm += 3) {
+          const turn = between * k / 24, p: [number, number] = [mm * Math.cos(turn), mm * Math.sin(turn)];
+          expect(plates.some(plate => insideAny(plate.flat, plate.mesh.indices, p)), `${deg}° bend, ${mm} mm out at ${(turn * 180 / Math.PI).toFixed(0)}°`).toBe(true);
+        }
+        // The forearm's plate stands out beyond the upper arm's, closer to it than a fingertip.
+        const [upperPlate, forePlate] = plates.map(plate => ({ inner: Math.min(...plate.corners.map(out)), outer: Math.max(...plate.corners.map(out)) }));
+        expect(forePlate!.inner - upperPlate!.outer).toBeGreaterThan(0);
+        expect(forePlate!.inner - upperPlate!.outer).toBeLessThanOrEqual(DAY.fingertipMm);
+        // Within the plates' reach of the pin, all else stands in from the upper arm's plate, and the forearm bar out beyond
+        // the forearm's; the hinge's pin goes through both.
+        for (const part of pose.parts) {
+          if (['upper-guard', 'forearm-guard', 'elbow-hinge'].includes(part.id)) continue;
+          for (const corner of partCorners(part)) {
+            const [x, y] = inPlane(corner);
+            if (Math.hypot(x, y) > ELBOW_GUARD.reachMm) continue;
+            if (part.id === 'forearm-bar') expect(out(corner), `${part.id}, ${deg}° bend`).toBeGreaterThanOrEqual(forePlate!.outer - 1e-6);
+            else expect(out(corner), `${part.id}, ${deg}° bend`).toBeLessThanOrEqual(upperPlate!.inner + 1e-6);
+          }
+        }
+      }
+    });
+  }
+});
+
 describe('names for the parts that face whoever looks, as the person is turned', () => {
   /** What is on the person's chest, what is on their back, and what goes round the arm and hand. */
   const ON_THE_CHEST = ['stop-button', 'chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt'];
   const ON_THE_BACK = ['back-plate', 'battery', 'controller', 'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'back-frame', 'power-cable'];
   const ROUND_THE_ARM = ['upper-cuff', 'forearm-cuff', 'hand-assist', 'palm-hook'];
-  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable', 'flexion-bearing', 'sheath-stop'];
+  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable', 'flexion-bearing', 'sheath-stop', 'upper-guard', 'forearm-guard'];
 
   for (const { id, side } of ARMS) {
     const named = (to: 'front' | 'side' | 'back') => { const eye = personFrom(side, to); return wornFor(id, side).parts.filter(part => facesEye(part.label, eye)).map(part => part.id); };
