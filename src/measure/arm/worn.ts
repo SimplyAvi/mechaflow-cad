@@ -448,11 +448,11 @@ function clearOfTurning(points: readonly Vec[], turns: readonly Matrix4[], path:
   return least;
 }
 
-/** Where a strap's buckle is pressed open: on the strap's front, the place nearest `y` across the body. */
+/** Where a strap's buckle is pressed open: on the strap's outer face, at the place on its front nearest `y` across the
+ * body, or anywhere along it where none of it faces forward, so a drawn strap always has its buckle. */
 function buckled(part: WornPart, strap: StrapRows, thickMm: number, y: number): WornPart {
   const middle = strap.rows[1]!, ways = strap.outward[1]!, front = middle.flatMap((_, i) => ways[i]![0] > 0 ? [i] : []);
-  if (!front.length) return part;
-  const i = front.reduce((best, k) => Math.abs(middle[k]![1] - y) < Math.abs(middle[best]![1] - y) ? k : best);
+  const i = (front.length ? front : middle.map((_, k) => k)).reduce((best, k) => Math.abs(middle[k]![1] - y) < Math.abs(middle[best]![1] - y) ? k : best);
   return { ...part, fastens: { at: plus(middle[i]!, times(ways[i]!, thickMm)), facing: ways[i]! } };
 }
 
