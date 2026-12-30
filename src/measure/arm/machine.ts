@@ -54,8 +54,8 @@ export const MACHINE_DRAWING = 4;
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
  * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
  * which is 121 mm behind it; the shoulder's drum furthest forward, since on the small arms its motor is a joint module
- * 106 mm across. `hinge` is where the elbow cable's sheath starts. The guide pulley is as high as the shoulder's sector,
- * so the shoulder cable leaves it level for the sector's top. */
+ * 106 mm across. `hinge` is where the elbow cable's sheath starts. The guide pulley's axle is as high as the shoulder
+ * sector's top, so the shoulder cable comes off it onto the sector's top. */
 export const BACK = {
   elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-60, 0, 300], guide: [-90, 0, PULLEYS.shoulderMm / 2],
 } as const;
@@ -68,7 +68,8 @@ export type Sides = Readonly<Record<string, boolean>>;
 export type Walls = Readonly<{ upper: number; fore: number; hand: number }>;
 /** The pulleys the machine is drawn with, by their part in it. */
 export const PULLEY_KEYS = ['elbow:elbow', 'shoulder:guide', 'shoulder:shoulder'] as const;
-const DRAWN_SIDES: Sides = { 'elbow:elbow': false, 'shoulder:guide': false, 'shoulder:shoulder': false };
+// The shoulder cable goes round the far side of its sector, over the top and the front, the side the drawing settles on.
+const DRAWN_SIDES: Sides = { 'elbow:elbow': false, 'shoulder:guide': false, 'shoulder:shoulder': true };
 
 export interface MachineInputs {
   reference: MeasuredReference;

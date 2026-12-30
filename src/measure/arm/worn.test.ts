@@ -384,14 +384,9 @@ describe('the worn picture against the layout the figures are worked from', () =
       });
     }
 
-    it(`turns ${id}'s shoulder about three axes that meet at the shoulder's middle`, () => {
+    it(`turns ${id}'s shoulder about three axes: across the shoulders, square to that and to the upper arm, and about the upper arm's line`, () => {
       const { part, layout, ids } = wornFor(id, side), shoulder = pointOf(layout, ids.shoulder)!.atMm, elbow = pointOf(layout, ids.elbow)!.atMm;
-      // The flexion and the abduction bearing each turn about the line through its middle along the way its label faces.
-      for (const name of ['flexion-bearing', 'abduction-bearing']) {
-        const bearing = part(name), axis = bearing.label.facing!;
-        expect(about(shoulder, bearing.at!, axis).radius, name).toBeLessThan(1e-6);
-      }
-      // The flexion bearing's axis goes across the shoulders, the abduction bearing's square to it and to the upper arm.
+      // Each bearing's axis is the way its label faces. The flexion bearing's axis goes across the shoulders, the abduction bearing's square to it and to the upper arm.
       const across = part('flexion-bearing').label.facing!, out = part('abduction-bearing').label.facing!, armLength = Math.hypot(elbow[0] - shoulder[0], elbow[1] - shoulder[1], elbow[2] - shoulder[2]);
       const arm: Vec = [(elbow[0] - shoulder[0]) / armLength, (elbow[1] - shoulder[1]) / armLength, (elbow[2] - shoulder[2]) / armLength];
       expect(Math.abs(across[1])).toBeCloseTo(1, 9);

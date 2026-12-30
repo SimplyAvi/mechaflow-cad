@@ -4,9 +4,10 @@
  * standard's and what this drawing adds.
  *
  * The standard's layout is flat: every point of it is in one plane, the shoulder at its origin. Worn, that plane
- * stands beside the arm, the same distance out all along, so every pulley, drum, anchor and joint keeps the layout's
- * own forward and upward place and each cable keeps its routed length. The lift, motor and mass figures are worked from
- * the layout and nothing here changes it: this file only reads it. */
+ * stands beside the arm, so every sector, drum, pulley and joint keeps the layout's own forward and upward place; each
+ * cable runs in a plane of its own beside it and keeps its routed length in the layout's plane, and the upper bar leans in
+ * along the arm. The lift, motor and mass figures are worked from the layout and nothing here changes it: this file only
+ * reads it. */
 import { Matrix4, Vector3 } from 'three';
 import { cutPoints, insideBody, skinDistance, type BodySurface, type GroupFilter } from '../../body/bodySurface';
 import { backRest, chestStrap, HARNESS, shoulderStrap, trunkOf, waistBelt, type StrapRows } from '../../body/harness';
@@ -80,8 +81,6 @@ export interface WornArm {
   /** How far beside the arm's middle line the upper bar stands at the middle of the upper arm's cuff, mm, where a coat
    * sleeve goes over the two. */
   besideMm: number;
-  /** How far beside it the forearm bar's plane stands, mm. */
-  foreBesideMm: number;
 }
 
 /** How far beside the arm the upper bar stands where the upper arm's cuff cannot be drawn on the body: clear of the
@@ -360,8 +359,8 @@ function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix
     shapes.push({ color: COLORS.cable, mesh: tube(line, 0.8, 5) });
   }
   shapes.push({ color: COLORS.webbing, mesh: tube(thumbStrap(layout, posed).map(point => world(point.clone())), 1.2, 5), webbing: true });
-  // Its corners, and the housing's top between its few sections too, where a bar or the anchor beside it could slip
-  // between two of them.
+  // Its corners, and the housing's top between its few sections too, where the forearm bar beside it could slip between
+  // two of them.
   const points = shapes.flatMap(({ mesh }) => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [mesh.positions[3 * i]!, mesh.positions[3 * i + 1]!, mesh.positions[3 * i + 2]!] as Vec));
   for (let k = 1; k < tops.length; k++) for (let i = 0; i < tops[k]!.length; i++) for (let step = 1; step < 8; step++) points.push(between(tops[k - 1]![i]!, tops[k]![i]!, step / 8));
   return { shapes, top: onPiece(handPiece.lengthMm / 2, 90, shellOut), points };
@@ -505,7 +504,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const { carried: onPlate, harness, plate } = trunkParts(surface, side);
   const own = (id: string | undefined): Vec | null => { const at = id ? pointOf(layout, id)?.atMm : undefined; return at ? [at[0], at[1], at[2]] : null; };
   const [shoulderAt, elbowAt, anchorAt, hookAt, elbowDrumAt, shoulderDrumAt, hingeAt, guideAt] = [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.elbowDrum, ids.shoulderDrum, ids.hinge, ids.guide].map(own);
-  if (!shoulderAt || !elbowAt || !anchorAt || !hookAt || !elbowDrumAt || !shoulderDrumAt || !hingeAt || !guideAt) return { parts: [...onPlate, ...harness], besideMm: besideMm(design), foreBesideMm: besideMm(design) };
+  if (!shoulderAt || !elbowAt || !anchorAt || !hookAt || !elbowDrumAt || !shoulderDrumAt || !hingeAt || !guideAt) return { parts: [...onPlate, ...harness], besideMm: besideMm(design) };
   // A machine drawn before the sheath and the sectors has none of them: its bar is one tube to the elbow.
   const stopAt = own(ids.sheathStop), endAt = own(ids.sectorEnd), elbowEndAt = own(ids.elbowEnd);
   const beside = (at: Vec, mm: number): Vec => [at[0], at[1] + out * mm, at[2]];
@@ -537,6 +536,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // a coat sleeve goes over the two. From the stop to the elbow its fork runs straight along the arm in the elbow cable's
   // plane, either side of the elbow's sector: both stand clear of the skin there as the elbow bends.
   const armward = unitOf(minus(elbowAt, shoulderAt)), alongOf = (point: Vec) => dotOf(minus(point, shoulderAt), armward);
+  const across = unitOf(crossOf(armward, Y)), acrossOf = (point: Vec) => dotOf(minus(point, shoulderAt), across);
   const outOf = (point: Vec) => out * (point[1] - shoulderAt[1]);
   const stopAlong = stopAt ? alongOf(stopAt) : alongOf(elbowAt), elbowAlong = alongOf(elbowAt);
   const forkMm = WORN.sheaveMm / 2 + 4, sectorMm = ELBOW_END.mm + 5;
@@ -547,7 +547,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   }
   let forkNeed = -Infinity;
   for (let i = 0; i < surface.positions.length; i += 3) {
-    const point: Vec = [surface.positions[i]!, surface.positions[i + 1]!, surface.positions[i + 2]!], along = alongOf(point), up = point[2] - shoulderAt[2];
+    const point: Vec = [surface.positions[i]!, surface.positions[i + 1]!, surface.positions[i + 2]!], along = alongOf(point), up = acrossOf(point);
     if (along >= 0 && along <= stopAlong && Math.abs(up) <= upperMm / 2) needs.push([along, outOf(point) + upperMm / 2 + WORN.clearMm]);
     if (along >= stopAlong && along <= elbowAlong && Math.abs(up) <= upperMm / 2) forkNeed = Math.max(forkNeed, outOf(point) + forkMm + WORN.clearMm);
     if (Math.hypot(point[0] - elbowAt[0], point[2] - elbowAt[2]) <= sectorMm) forkNeed = Math.max(forkNeed, outOf(point) + WORN.sheaveMm / 2 + WORN.clearMm);
@@ -698,7 +698,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const [railFrom, railTo] = [Math.min(0, ...turnsDeg) - spareDeg, Math.max(0, ...turnsDeg) + spareDeg];
   const abductionAt = round(flexionMm, 90), abductionAxis = unitOf(minus(abductionAt, shoulderAt));
   const linkMm = SHOULDER.linkTubeMm / 2, bearing = (at: Vec, axis: Vec) => ({ color: COLORS.hinge, mesh: wheel(at, axis, SHOULDER.bearingMm / 2, SHOULDER.bearingWidthMm) });
-  const rail = arc(railMm, railFrom, railTo, railAlong), yoke = arc(yokeMm, railFrom, railTo, railAlong);
+  // The yoke reaches round as far as the strut up to the abduction bearing, wherever the rail ends.
+  const rail = arc(railMm, railFrom, railTo, railAlong), yoke = arc(yokeMm, Math.min(railFrom, 90), Math.max(railTo, 90), railAlong);
   const shoulderParts: WornPart[] = [{
     id: 'flexion-bearing', name: 'Shoulder flexion bearing', on: 'body', paddingMm: 0, at: flexionBearingAt,
     shapes: [bearing(flexionBearingAt, Y)],
@@ -831,5 +832,5 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     ...onPlate, ...webbing, ...[shoulderMotor, elbowMotor].flatMap(part => part ? [part] : []), ...drumParts, ...cuffs, hingePart, ...handParts,
     ...pulleys, ...shoulderParts, ...cableParts, ...sheathParts, ...harness.filter(part => !webbing.includes(part)), ...power, framePart, ...bars,
   ];
-  return { parts: ordered, besideMm: bar(cuffMiddle), foreBesideMm: foreBeside };
+  return { parts: ordered, besideMm: bar(cuffMiddle) };
 }
