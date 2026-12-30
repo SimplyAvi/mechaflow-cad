@@ -121,7 +121,7 @@ const amps = (value: number) => `${round(value)} A`;
 const volts = (value: number) => `${round(value)} V`;
 
 /** The library item an instance of the machine is. */
-function itemOfInstance(machine: AssemblyDocument, instanceId: string): string | null {
+export function itemOfInstance(machine: AssemblyDocument, instanceId: string): string | null {
   const instance = machine.instances.find(item => item.id === instanceId);
   const part = instance && machine.parts.find(item => item.id === instance.reference.documentId);
   return part?.source.kind === 'library' ? part.source.itemId : null;
