@@ -328,10 +328,6 @@ describe('designing for a person', () => {
     const legs = within(sizing).getByRole('group', { name: 'Which legs?' });
     expect(within(legs).getByRole('radio', { name: 'Both' })).toBeChecked();
     expect(sizing).not.toHaveTextContent('Trying it starts');
-    // One leg can still be named, and the start dialog says the hip assist would not keep it.
-    fireEvent.click(within(legs).getByRole('radio', { name: 'Right' }));
-    expect(screen.getByRole('group', { name: 'Right hip, thigh and knee' })).toHaveTextContent('Trying it starts a design for both legs, not the right leg alone.');
-    fireEvent.click(within(legs).getByRole('radio', { name: 'Both' }));
     press('Start designing for the hip, thigh and knee', sizing);
 
     await waitFor(() => expect(documentName()).toHaveValue('Both-side hip, thigh and knee'));
@@ -342,9 +338,25 @@ describe('designing for a person', () => {
     expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['hip', 'thigh', 'knee'], arms: null, legs: 'both', heightMm: 1750 });
   });
 
+  it('adds and drops a part on both legs with a click on the figure, once the legs start as both for the hip assist', async () => {
+    await workspace();
+    press('Design for a person');
+    for (const region of ['Hip', 'Thigh']) press(region, parts());
+    const lit = (region: string) => [...document.querySelectorAll(`.body-part[data-region="${region}"][data-selected]`)].map(part => part.getAttribute('data-side')).sort();
+    fireEvent.click(figure('knee', 'right'));
+    expect(lit('knee')).toEqual(['left', 'right']);
+    expect(lit('hip')).toEqual(['left', 'right']);
+    fireEvent.click(figure('knee', 'left'));
+    expect(lit('knee')).toEqual([]);
+    expect(lit('thigh')).toEqual(['left', 'right']);
+    fireEvent.click(figure('knee', 'left'));
+    next();
+    expect(screen.getByRole('group', { name: 'Both-side hip, thigh and knee' })).toBeVisible();
+  });
+
   it('starts the hip assist on a simulated wearer for both legs when one leg was picked on the figure', async () => {
-    // Intent: the suit the hip assist standard makes is worn on both legs, so the design holding it is never named for one
-    // leg, as a design list reader would take it to be for that leg alone.
+    // Intent: the suit the hip assist standard makes is worn on both legs, so the design its simulated wearer starts is named
+    // for both, not for the leg picked, which a reader of the list of designs would take it to be for alone.
     await workspace();
     press('Design for a person');
     for (const region of ['hip', 'thigh', 'knee']) fireEvent.click(figure(region, 'right'));

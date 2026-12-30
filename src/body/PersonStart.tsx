@@ -43,10 +43,12 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
   const armsPicked = hasArms(chosen), legsPicked = hasLegs(chosen);
   const sides = { arms: armsPicked ? arms : null, legs: legsPicked ? legs : null };
   /** A click on the figure picks or drops a region, on the side of the figure it was on: the first of a limb picked sets its side, and
-   * a click on the other side of a limb already picked adds that side, so the limb is for both. */
+   * a click on the other side of a limb already picked adds that side, so the limb is for both. Legs that start as both, for the
+   * hip assist, are held as both: a click adds or drops a part on both legs rather than leaving the other leg out. */
   const toggle = (region: BodyRegionId, from: Side | null) => {
     const group = ARM_REGIONS.includes(region) ? 'arms' : LEG_REGIONS.includes(region) ? 'legs' : null;
-    const held = group === 'arms' ? armsAsked : group === 'legs' ? legsAsked : null, set = group === 'arms' ? setArms : setLegs;
+    const unnamedBoth = unnamedLegs(chosen) === 'both' ? 'both' : null;
+    const held = group === 'arms' ? armsAsked : group === 'legs' ? legsAsked ?? unnamedBoth : null, set = group === 'arms' ? setArms : setLegs;
     const first = group !== null && !chosen.some(id => (group === 'arms' ? ARM_REGIONS : LEG_REGIONS).includes(id));
     const other = group !== null && from !== null && held !== null && !sidesOf(held).includes(from);
     if (group && from) {
