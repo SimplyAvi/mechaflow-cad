@@ -381,10 +381,10 @@ jobs:
             step_minutes: 5
             files: e2e/ratchet.gate.ts e2e/workspace-scroll.gate.ts e2e/reference-features.gate.ts e2e/seal-grooves.gate.ts
           - journey: fittings
-            name: inserts, couplings, springs, bore rings, files written while read and a pan of the classic view
+            name: inserts, couplings, springs, bore rings, files written while read, a pan of the classic view and a panel closed beside the 3D view
             limit_minutes: 3
             step_minutes: 5
-            files: e2e/fittings.gate.ts e2e/written-while-read.gate.ts e2e/view-pan.gate.ts
+            files: e2e/fittings.gate.ts e2e/written-while-read.gate.ts e2e/view-pan.gate.ts e2e/view-resize.gate.ts
           - journey: pins
             name: pin joints and a failed step's report
             limit_minutes: 3

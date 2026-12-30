@@ -122,7 +122,9 @@ export const STARTUP_SECONDS = 10;
  * two tests of files written while read (`e2e/written-while-read.gate.ts`) run in that job: over ten runs on a laptop
  * the save test took 2.6 s to 2.8 s and the rename test 2.7 s to 2.9 s, and the slowest run seen of either was the save
  * test's first run on a busier laptop, 4.6 s; times 1.8, that is 9 s for each. The pan of the classic cockpit's view
- * (`e2e/view-pan.gate.ts`) runs there too: 1.3 s to 1.7 s over ten runs on a laptop; times 1.8, rounded up, 4 s.
+ * (`e2e/view-pan.gate.ts`) runs there too: 1.3 s to 1.7 s over ten runs on a laptop; times 1.8, rounded up, 4 s. So
+ * does closing the arm assist standard's panel beside the 3D view (`e2e/view-resize.gate.ts`): 5.8 s to 6.2 s over ten
+ * runs on a laptop; times 1.8, rounded up, 12 s.
  *
  * The two pin joint tests (`e2e/pin-joints.gate.ts`) have no CI run to measure yet: on a busy laptop the slowest runs
  * seen took 14.3 s and 13.8 s; times 1.8, that is 51 s. With them the first job would pass its share, so they run in
@@ -138,7 +140,7 @@ export const STARTUP_SECONDS = 10;
  */
 export const SLOW_FILES_SECONDS: Record<string, number> = {
   ratchet: 51 + 27 + 32,
-  fittings: 26 + 9 + 9 + 4,
+  fittings: 26 + 9 + 9 + 4 + 12,
   pins: 51 + 35 + 4 + 23,
 };
 
