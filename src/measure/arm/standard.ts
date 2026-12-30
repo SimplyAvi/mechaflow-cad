@@ -25,8 +25,8 @@ import { CUFF_SHELL_MATERIALS, CUFF_MATERIALS, cuffPart, cuffRecord, linerChoice
 import type { HandAssistSettings } from '../hand/assist';
 import { standardDesign as handDesign, type StandardDesign as HandDesign, type Value, type Decided, type Table } from '../hand/standard';
 import { cuffKg, forearmRingKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
-import { PULLEYS, DRUM_MM, sizesOf, type MachineIds, type Sizes } from './machine';
-import { LEAST_WALL_MM, lightestMotor, proposeMachine } from './machineChoice';
+import { PULLEYS, DRUM_MM, SHEATH, sizesOf, type MachineIds, type Sizes } from './machine';
+import { LEAST_WALL_MM, lightestMotor, linksOf, proposeMachine } from './machineChoice';
 import { activitiesFor, frameAt, FULL_BEND_DEG } from '../../body/activities';
 import type { BodySide } from '../../body/lifelike/joints';
 import { DOOR_CLEAR_MM } from '../../body/surroundings';
@@ -196,7 +196,7 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
   const budget = massBudget(machine, context);
   const advice = sideAdvice(machine, context, loads);
   const units = unitsFor('metric');
-  const linkIds = [ids.upperLink, ids.foreLink, ids.handLink].filter(id => standInOf(layout, id));
+  const linkIds = linksOf(ids).filter(id => standInOf(layout, id));
   const strengths = linkIds.map(id => ({ id, found: linkStrength(machine, id, context, units), lightest: lightestWall(machine, id, context, units) }));
 
   const checks: ArmCheck[] = [];
@@ -414,13 +414,14 @@ function motorsStep(machine: AssemblyDocument, ids: MachineIds, loads: JointLoad
     decided: [
       { label: 'Cable', value: words(itemById('cable-amsteel-blue-1-8')?.name ?? 'HMPE cord') },
       { label: 'Drum each motor winds on', value: mm(DRUM_MM, 0) },
-      { label: 'Pulley at the shoulder, elbow, back hinge', value: words(`${PULLEYS.shoulderMm} mm, ${PULLEYS.elbowMm} mm, ${PULLEYS.hingeMm} mm`) },
-      { label: 'Cable anchor, along the forearm from the elbow', value: mm(sizes.anchorMm, 0) },
-      { label: 'Palm hook, along from the anchor', value: mm(sizes.hookMm, 0) },
+      { label: 'Sectors at the shoulder and the elbow', value: words(`${PULLEYS.shoulderMm} mm, ${PULLEYS.elbowMm} mm`) },
+      { label: 'Elbow cable’s sheath, stops before the elbow', value: mm(SHEATH.stopBeforeElbowMm, 0) },
+      { label: 'Forearm cuff, along the forearm from the elbow', value: mm(sizes.anchorMm, 0) },
+      { label: 'Palm hook, along from the forearm cuff', value: mm(sizes.hookMm, 0) },
       { label: 'Shoulder drum, from the shoulder', value: words(place(sizes, at(ids.shoulderDrum), shoulderAt)) },
       { label: 'Elbow drum, from the shoulder', value: words(place(sizes, at(ids.elbowDrum), shoulderAt)) },
       { label: 'Guide pulley, from the shoulder', value: words(place(sizes, at(ids.guide), shoulderAt)) },
-      { label: 'Hinge pulley, from the shoulder', value: words(place(sizes, at(ids.hinge), shoulderAt)) },
+      { label: 'Sheath’s end on the back, from the shoulder', value: words(place(sizes, at(ids.hinge), shoulderAt)) },
     ],
     tables: [{
       caption: 'The two motors at the back',
@@ -432,7 +433,7 @@ function motorsStep(machine: AssemblyDocument, ids: MachineIds, loads: JointLoad
       }),
     }],
     why: [
-      'Each motor sits at the back and winds one cable on its drum: the shoulder cable runs over a guide pulley and the shoulder’s pulley to the elbow, the elbow cable over the hinge pulley, the shoulder’s pulley and the elbow’s to the anchor on the forearm. The arm is drawn level at the shoulder’s height, as the 5 kg arm study draws it, with the lengths of the person’s own arm.',
+      'Each motor sits at the back and winds one cable on its drum: the shoulder cable runs over a guide pulley onto the sector at the shoulder, where it is tied; the elbow cable runs in a sheath from the back frame across the shoulder and along the upper arm, then onto the sector at the elbow, which turns with the forearm, where it is tied. In its sheath the elbow cable turns nothing it crosses, and loses a little of its pull at each bend. The arm is drawn level at the shoulder’s height, as the 5 kg arm study draws it, with the lengths of the person’s own arm.',
       `Each motor is the lightest in the library, with the smallest reduction, that holds its joint at the worst pose and with the elbow bent, at a safety factor of ${safetyFactor}. The elbow motor stands at the elbow in the drawing and counts as the cable’s drum.`,
       'Every point of the back frame, the drums and the pulleys, is yours to move: drag it in the layout and every check after this step is worked again from where it now stands. A layout moved by hand is kept as it is.',
     ],
