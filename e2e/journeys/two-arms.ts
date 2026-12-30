@@ -1,5 +1,54 @@
-import type { Journey } from '../gate/types';
+import type { Locator } from '@playwright/test';
+import type { Journey, StepContext } from '../gate/types';
 import { newDesign, openWorkspace } from './shared';
+
+const ARM_REGIONS = ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers'];
+const LEG_REGIONS = ['Hip', 'Thigh', 'Knee'];
+
+/** The start step of a new design for a person with these parts picked, up to the side choices. */
+async function pickParts(context: StepContext, regions: string[]): Promise<Locator> {
+  await openWorkspace(context);
+  const dialog = await newDesign(context);
+  await dialog.getByRole('button', { name: 'Design for a person' }).click();
+  for (const region of regions) await dialog.getByRole('button', { name: region, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  return dialog;
+}
+
+/** The arm assist standard's panel of a design for both arms, with its steps and its arm choice. */
+function armPanel({ page }: StepContext) {
+  const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+  return { panel, title: panel.getByRole('heading', { level: 3 }), which: panel.getByRole('group', { name: 'Which arm' }), rail: panel.getByRole('navigation', { name: 'Steps of the standard' }) };
+}
+
+/** A whole design for both arms and the legs it is given: sample arm 12 on the left, then 06 on the right, each drawn. */
+async function wholeBody(context: StepContext, legs: 'Left' | 'Right' | 'Both') {
+  const { page, expect } = context;
+  const dialog = await pickParts(context, [...ARM_REGIONS, ...LEG_REGIONS]);
+  await dialog.getByRole('group', { name: 'Which arms?' }).getByRole('radio', { name: 'Both' }).check();
+  await dialog.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: legs }).check();
+  await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
+  const samples = page.getByRole('dialog', { name: 'Try with a sample arm' });
+  await samples.getByRole('button', { name: /^Sample arm 12:/ }).click();
+  await expect(samples).toBeVisible();
+  await samples.getByRole('button', { name: /^Sample arm 06:/ }).click();
+  const arm = armPanel(context);
+  for (const side of ['Left', 'Right'] as const) {
+    await arm.which.getByRole('radio', { name: side }).check();
+    await arm.panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+    await expect(arm.title).toHaveText('What the arm can lift');
+  }
+  return arm;
+}
+
+/** The design code an arm shows on the last step of the arm assist standard. */
+async function armCode({ expect }: StepContext, arm: ReturnType<typeof armPanel>, side: 'Left' | 'Right'): Promise<string> {
+  await arm.which.getByRole('radio', { name: side }).check();
+  await expect(arm.which.getByRole('radio', { name: side })).toBeChecked();
+  await arm.rail.getByRole('button', { name: /^Step 9:/ }).click();
+  await expect(arm.title).toHaveText('Pass or fail, design code and parts');
+  return (await arm.panel.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
+}
 
 /**
  * A design for both arms: one person, a left arm taken from simulated arm 12 and a right arm from simulated arm 06, each
@@ -65,6 +114,158 @@ export const twoArmsJourney: Journey = {
       await expect(which.getByRole('radio')).toHaveCount(2);
       expect(await code('Right'), 'the right arm\'s code is the same after the design is saved and opened again').toBe(right);
       expect(await code('Left')).toBe(left);
+    },
+  }, {
+    id: 'two-arms.whole-body',
+    title: 'A design for the whole body takes Both for the arms and Both for the legs, is titled for them, and after it is saved and opened again its arms keep their own codes and the hip assist standard opens on it',
+    run: async (context) => {
+      const { page, expect } = context;
+      const arm = await wholeBody(context, 'Both');
+      await expect(page.getByRole('button', { name: /^Designing for a person: Both-side/ })).toBeVisible();
+      const left = await armCode(context, arm, 'Left');
+      const right = await armCode(context, arm, 'Right');
+      expect(left).not.toBe(right);
+      await page.screenshot({ path: context.outputPath('two-arms-whole-body.png') });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+      await page.reload();
+      await page.getByRole('button', { name: /^Both-side shoulder/ }).first().click();
+      await page.getByRole('button', { name: /^Designing for a person: Both-side/ }).click();
+      const person = page.getByRole('complementary', { name: 'Designing for a person' });
+      await expect(person.getByRole('group', { name: 'Which arms?' }).getByRole('radio', { name: 'Both' })).toBeChecked();
+      await expect(person.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: 'Both' })).toBeChecked();
+      await person.getByRole('button', { name: 'Open the arm assist standard' }).click();
+      expect(await armCode(context, armPanel(context), 'Right'), 'the right arm\'s code after the design is opened again').toBe(right);
+      await page.getByRole('button', { name: 'Hip standard', exact: true }).click();
+      await expect(page.getByRole('complementary', { name: 'Hip assist standard' })).toBeVisible();
+    },
+  }, {
+    id: 'two-arms.legs-sides',
+    title: 'A design for the hips and thighs asks Which legs? and no arm question, names the legs left, right or both, keeps the choice when it is changed on the person panel, and the hip assist standard opens on it',
+    run: async (context) => {
+      const { page, expect } = context;
+      const dialog = await pickParts(context, ['Hip', 'Thigh']);
+      await expect(dialog.getByRole('group', { name: 'Which arms?' })).toHaveCount(0);
+      const legs = dialog.getByRole('group', { name: 'Which legs?' });
+      await expect(legs.getByRole('radio')).toHaveCount(3);
+      for (const [choice, title] of [['Left', 'Left hip and thigh'], ['Right', 'Right hip and thigh'], ['Both', 'Both-side hip and thigh']] as const) {
+        await legs.getByRole('radio', { name: choice }).check();
+        await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(title);
+      }
+      await page.screenshot({ path: context.outputPath('two-arms-legs-start.png') });
+      await dialog.getByRole('button', { name: 'Try a simulated wearer' }).click();
+      const hips = page.getByRole('complementary', { name: 'Hip assist standard' });
+      await expect(hips).toBeVisible();
+      await hips.getByRole('button', { name: 'Close the hip assist standard' }).click();
+      await page.getByRole('button', { name: /^Designing for a person: Both-side hip and thigh/ }).click();
+      const person = page.getByRole('complementary', { name: 'Designing for a person' });
+      await person.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: 'Left' }).check();
+      await expect(person.getByText('Left hip and thigh', { exact: true })).toBeVisible();
+      await page.screenshot({ path: context.outputPath('two-arms-legs-panel.png') });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+      await page.reload();
+      await page.getByRole('button', { name: /hip and thigh/i }).first().click();
+      await page.getByRole('button', { name: /^Designing for a person:/ }).click();
+      await expect(page.getByRole('complementary', { name: 'Designing for a person' }).getByText('Left hip and thigh', { exact: true })).toBeVisible();
+      await expect(page.getByRole('complementary', { name: 'Designing for a person' }).getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: 'Left' })).toBeChecked();
+    },
+  }, {
+    id: 'two-arms.hips-return',
+    title: 'In a design for both arms and both legs the hip assist standard shows its wearer alone, and when it closes the drawn arms are back, each arm with its own design code',
+    run: async (context) => {
+      const { page, expect } = context;
+      const arm = await wholeBody(context, 'Both');
+      const left = await armCode(context, arm, 'Left');
+      const right = await armCode(context, arm, 'Right');
+      const canvas = page.locator('canvas[data-scene-ready]');
+      await expect(canvas).toHaveAttribute('data-worn-shown', 'worn');
+      await page.getByRole('button', { name: 'Hip standard', exact: true }).click();
+      const hips = page.getByRole('complementary', { name: 'Hip assist standard' });
+      await hips.getByRole('combobox', { name: 'Simulated wearer' }).selectOption('middling');
+      await expect(page.locator('canvas[data-hips-shown="wearer"]')).toHaveCount(1, { timeout: 30_000 });
+      await expect(canvas).not.toHaveAttribute('data-worn-shown');
+      await hips.getByRole('button', { name: 'Close the hip assist standard' }).click();
+      await expect(canvas).toHaveAttribute('data-worn-shown', 'worn');
+      await page.getByRole('button', { name: 'Arm standard', exact: true }).click();
+      const again = armPanel(context);
+      expect(await armCode(context, again, 'Left'), 'the left arm\'s code is back when the hip standard closes').toBe(left);
+      expect(await armCode(context, again, 'Right'), 'the right arm\'s code is back when the hip standard closes').toBe(right);
+    },
+  }, {
+    id: 'two-arms.both-hands',
+    title: 'A design for the forearm, wrist and hand of both arms takes a simulated arm for each, works the hand assist standard on each arm to its own design code, exports the second arm\'s parts under that code, and Remove measurements takes off the arm shown only',
+    run: async (context) => {
+      const { page, expect } = context;
+      const dialog = await pickParts(context, ['Forearm', 'Wrist', 'Hand and fingers']);
+      await dialog.getByRole('group', { name: 'Which arms?' }).getByRole('radio', { name: 'Both' }).check();
+      await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
+      const samples = page.getByRole('dialog', { name: 'Try with a sample arm' });
+      await samples.getByRole('button', { name: /^Sample arm 12:/ }).click();
+      // The first arm's photos open at once, and the second arm's sample dialog waits behind them.
+      const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+      await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3, { timeout: 60_000 });
+      await photos.getByRole('button', { name: 'Next' }).click();
+      await photos.getByRole('button', { name: 'Next' }).click();
+      await photos.getByRole('button', { name: 'Fill the table' }).click();
+      await page.screenshot({ path: context.outputPath('two-arms-hands-after-first-sample.png') });
+      await expect(samples).toBeVisible();
+      await samples.getByRole('button', { name: /^Sample arm 14:/ }).click();
+      await page.screenshot({ path: context.outputPath('two-arms-hands-after-second-sample.png') });
+      const measure = page.getByRole('complementary', { name: 'Measure' });
+      await measure.getByRole('group', { name: 'Which arm' }).getByRole('radio', { name: 'Left' }).check();
+      await measure.getByRole('button', { name: 'Continue the hand assist standard' }).click();
+      const panel = page.getByRole('complementary', { name: 'Hand assist standard' });
+      const title = panel.getByRole('heading', { level: 3 });
+      const which = panel.getByRole('group', { name: 'Which arm' });
+      const code = () => panel.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/);
+      await panel.getByRole('button', { name: /^Use the simulated hand, / }).click();
+      const leftCode = (await code().textContent())!;
+      await which.getByRole('radio', { name: 'Right' }).check();
+      await expect(title).toHaveText('Measure the hand and forearm');
+      await panel.getByRole('button', { name: 'Measure the forearm from photos' }).click();
+      await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3, { timeout: 60_000 });
+      await photos.getByRole('button', { name: 'Next' }).click();
+      await photos.getByRole('button', { name: 'Next' }).click();
+      await photos.getByRole('button', { name: 'Fill the table' }).click();
+      await page.getByRole('button', { name: 'Hand standard', exact: true }).click();
+      await expect(which.getByRole('radio', { name: 'Right' })).toBeChecked();
+      await panel.getByRole('button', { name: /^Use the simulated hand, / }).click();
+      const rightCode = (await code().textContent())!;
+      expect(leftCode, 'each arm has its own hand design code').not.toBe(rightCode);
+      await which.getByRole('radio', { name: 'Left' }).check();
+      await expect(code()).toHaveText(leftCode);
+      await which.getByRole('radio', { name: 'Right' }).check();
+      await expect(code()).toHaveText(rightCode);
+      await page.screenshot({ path: context.outputPath('two-arms-hands-codes.png') });
+
+      // The right arm taken on to its parts: the zip is named for the right arm's code.
+      await panel.getByRole('button', { name: 'Fit the cuff…' }).click();
+      for (const no of await panel.getByRole('radio', { name: 'No' }).all()) await no.check();
+      await panel.getByRole('button', { name: 'Fit the cuff', exact: true }).click();
+      for (const make of ['Make the rings and linings', 'Make the hand piece and route the cables', 'Make the forearm piece and springs']) {
+        await panel.getByRole('button', { name: make, exact: true }).click();
+      }
+      const exportParts = panel.getByRole('button', { name: 'Export the parts', exact: true });
+      for (let step = 0; step < 4 && !(await exportParts.isVisible()); step++) await panel.getByRole('button', { name: 'Next step' }).click();
+      await panel.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
+      const download = page.waitForEvent('download', { timeout: 120_000 });
+      await exportParts.click();
+      expect((await download).suggestedFilename()).toBe(`hand-assist-${rightCode}.zip`);
+
+      // Remove measurements takes off the arm shown only.
+      await panel.getByRole('button', { name: 'Close the hand assist standard' }).click();
+      await page.getByRole('button', { name: 'Measure arm', exact: true }).click();
+      await measure.getByRole('group', { name: 'Which arm' }).getByRole('radio', { name: 'Right' }).check();
+      await expect(measure).toContainText('Sample arm 14:');
+      await measure.getByRole('button', { name: 'Remove measurements' }).click();
+      await expect(measure).toBeHidden();
+      await page.getByRole('button', { name: 'Measure arm', exact: true }).click();
+      await expect(measure).toContainText('0 of 5 drawn');
+      await measure.getByRole('group', { name: 'Which arm' }).getByRole('radio', { name: 'Left' }).check();
+      await expect(measure).toContainText('5 of 5 drawn');
+      await expect(measure).toContainText('Sample arm 12:');
+      await page.screenshot({ path: context.outputPath('two-arms-hands-removed.png') });
     },
   }],
 };
