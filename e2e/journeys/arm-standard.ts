@@ -688,7 +688,7 @@ export const armEverydayUsJourney: Journey = {
       await step(8).click();
       await expect(panel.getByRole('heading', { level: 3 })).toHaveText('Out of the wearer’s way');
       const checks = panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem');
-      await expect(checks).toHaveCount(14, { timeout: 60_000 });
+      await expect(checks).toHaveCount(20, { timeout: 60_000 });
       await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
       // A check sentence: its figures in inches, none left in millimetres.
       const chair = checks.filter({ hasText: 'Clear of the chair' });
