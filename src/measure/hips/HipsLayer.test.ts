@@ -74,4 +74,18 @@ describe('the hip assist’s wearer in the view', () => {
     await vi.waitFor(() => expect(onBody).toHaveBeenLastCalledWith('shown'));
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  // Asked: on the stairs the drawn foot bends at the ball, so its toes rest on the tread at push-off instead of sinking into
+  // it. The view says how far the lowest skin of each foot is above its step, mm, for the test that walks the whole app.
+  it('says both drawn feet rest on their steps at the end of a push-off going up the stairs, and nothing with no wearer', async () => {
+    load.mockResolvedValue(skin);
+    // The left foot's last worked moment on the first step, its heel up, with the right foot on the second.
+    const { move } = design.stairs.up, pushOff = move.samples[Math.floor(move.path.swings[2]!.start * 100 + 1e-6)]!;
+    const { drawn, onBody } = layer();
+    drawn.set({ ...view, suit: wornAt(design, pushOff, [0, 0], ['loose', 'loose'], { chair: false, suit: true, stairs: 'up' }, METRIC) });
+    await vi.waitFor(() => expect(onBody).toHaveBeenLastCalledWith('shown'));
+    expect(canvas.dataset.hipsSoles).toBe('0.0 0.0');
+    drawn.set(null);
+    expect(canvas.dataset.hipsSoles).toBeUndefined();
+  });
 });

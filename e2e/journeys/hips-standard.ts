@@ -226,6 +226,10 @@ async function climb(tablet: Locator): Promise<{ most: number; apart: boolean }>
   return { most, apart };
 }
 
+/** How far the lowest skin of each drawn foot is above its step, as the view says it (`data-hips-soles`, mm, the left then
+ * the right): the left foot a centimetre or more clear with the right on its step, and both on their steps. */
+const IN_THE_AIR = /^\d{2,}\.\d 0\.0$/, ON_THE_STEPS = '0.0 0.0';
+
 const stairs: Step = {
   id: 'hips-standard.stairs',
   title: 'The middling simulated wearer up and down a stair a foot to each step, each leg read apart on the overseer’s tablet, the cords under their links and no alert; the moments beside older adults’ on the same stair, and the same wearer with the left knee weaker standing up',
@@ -257,6 +261,14 @@ const stairs: Step = {
     await expect(tablet.getByRole('term').nth(2)).toHaveText('Their own muscles');
     await time(tablet).fill('3');
     await page.screenshot({ path: context.outputPath('hips-stairs-up.png') });
+    // The drawn foot bends at the ball, so its toes rest on the step instead of sinking into it: with the left foot in the
+    // air the view reads its skin clear of its step, and as the left foot's push-off from the first step ends (2.82 s, the
+    // heel 30° up) both feet read on their steps.
+    const wearer = page.locator('canvas[data-hips-shown="wearer"]');
+    await expect(wearer).toHaveAttribute('data-hips-soles', IN_THE_AIR);
+    await time(tablet).fill('2.82');
+    await expect(wearer).toHaveAttribute('data-hips-soles', ON_THE_STEPS);
+    await page.screenshot({ path: context.outputPath('hips-stairs-push-off.png') });
     const up = await climb(tablet);
     expect(up.apart, 'the two legs read apart at some moment of the climb').toBe(true);
     expect(up.most).toBeLessThan(BREAK_N);
@@ -266,6 +278,11 @@ const stairs: Step = {
     await scenario(tablet).selectOption('stairs-down');
     await time(tablet).fill('3');
     await page.screenshot({ path: context.outputPath('hips-stairs-down.png') });
+    // The same as the first foot to go down lands toes first (1.92 s, its toes 20° down).
+    await expect(wearer).toHaveAttribute('data-hips-soles', IN_THE_AIR);
+    await time(tablet).fill('1.92');
+    await expect(wearer).toHaveAttribute('data-hips-soles', ON_THE_STEPS);
+    await page.screenshot({ path: context.outputPath('hips-stairs-landing.png') });
     const down = await climb(tablet);
     expect(down.apart).toBe(true);
     expect(down.most).toBeLessThan(BREAK_N);

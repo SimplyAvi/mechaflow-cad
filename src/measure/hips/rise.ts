@@ -13,7 +13,7 @@
  * leave it; then each leg bottom up, from its own share of the floor's push through its own foot, shank and thigh.
  *
  * Nothing here is random and nothing reads the clock. See docs/hips-assist-standard.md. */
-import { bodyFrames, massOf, type BodySkeleton, type BodyPose, type GroupName, type Vec3 } from '../../body/lifelike/body';
+import { bodyFrames, massOf, type BodySkeleton, type BodyPose, type GroupName, type ToeBends, type Vec3 } from '../../body/lifelike/body';
 
 export const G = 9.81;
 const DEG = Math.PI / 180;
@@ -493,4 +493,12 @@ export function poseAt(body: SideBody, sample: MoveSample): BodyPose {
       ...legs('L', 0), ...legs('R', 1), ...arms('L', 1), ...arms('R', -1),
     } as BodyPose['turns'],
   };
+}
+
+/** How each foot of the lifelike body is bent at the ball at a moment of a movement: its toes turned up from the rest of
+ * the foot by its pitch, about the ball of the worked sole, so the drawn forefoot lies level where the worked one does
+ * (stairs.ts, soleOf) while the heel is lifted or the foot comes down toes first. */
+export function toeBendsAt(body: SideBody, sample: MoveSample): ToeBends {
+  const ball: [number, number] = [body.foot.ball * 1000, 0], [left, right] = sample.tilts.legs;
+  return { L: { ball, angle: left.foot ?? 0 }, R: { ball, angle: right.foot ?? 0 } };
 }

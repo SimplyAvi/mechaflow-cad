@@ -5,10 +5,10 @@
  * moves as the body does. Millimetres in the body's frame: x forward, y to the wearer's left, z up. See
  * docs/hips-assist-standard.md. */
 import type { Matrix4 } from 'three';
-import { bodyFrames, carried, reachOf, sectionOf, type BodyPose, type GroupName, type Vec3 } from '../../body/lifelike/body';
+import { bodyFrames, carried, GROUP_NAMES, reachOf, sectionOf, type BodyPose, type FittedBody, type GroupName, type ToeBends, type Vec3 } from '../../body/lifelike/body';
 import type { Units } from '../../units/units';
 import { ARMREST_GAP_MM, FRAME_MM, PANEL_STANDOFF_MM, type HipsDesign } from './design';
-import { poseAt, type MoveSample } from './rise';
+import { poseAt, toeBendsAt, type MoveSample } from './rise';
 import { STAIR, heightOf, type Way } from './stairs';
 import type { CordState, Pair } from './suit';
 
@@ -17,6 +17,8 @@ export interface WornLine { id: string; kind: WornKind; points: Vec3[]; /** A co
 export interface WornBox { id: string; at: Vec3; sizeMm: Vec3; kind: 'part' | 'chair' | 'stair' }
 export interface WornSuit {
   pose: BodyPose;
+  /** How each foot's skin is bent at the ball, which the pose's frames do not carry. */
+  toes: ToeBends;
   lines: WornLine[];
   boxes: WornBox[];
   labels: { text: string; at: Vec3 }[];
@@ -44,6 +46,25 @@ export function stairBoxes(way: Way): WornBox[] {
     boxes.push({ id: `stair-${k}`, kind: 'stair', at: [(from + to) / 2, 0, top / 2], sizeMm: [to - from, STAIR_WIDTH_MM, top] });
   }
   return boxes;
+}
+
+/** Each foot's skin, the left then the right: the vertices of the body's skin its foot moves most. */
+export function feetOf(body: Pick<FittedBody, 'vertexCount' | 'group'>): [number[], number[]] {
+  const skinOf = (name: GroupName) => { const group = GROUP_NAMES.indexOf(name); return [...Array(body.vertexCount).keys()].filter(i => body.group[i * 4] === group); };
+  return [skinOf('foot.L'), skinOf('foot.R')];
+}
+
+/** How far the lowest point of a foot's drawn skin is above what is under it, the stair's steps or else the floor, mm; below
+ * it if negative. Each point is measured over the step it is over, so a foot passing a step's edge is measured on both. */
+export function soleAbove(positions: Float32Array, foot: readonly number[], boxes: readonly WornBox[]): number {
+  const steps = boxes.filter(box => box.kind === 'stair').map(box => ({ from: box.at[0] - box.sizeMm[0] / 2, to: box.at[0] + box.sizeMm[0] / 2, top: box.at[2] + box.sizeMm[2] / 2 }));
+  let least = Infinity;
+  for (const i of foot) {
+    const x = positions[i * 3]!;
+    const under = steps.reduce((top, step) => x >= step.from && x <= step.to ? Math.max(top, step.top) : top, 0);
+    least = Math.min(least, positions[i * 3 + 2]! - under);
+  }
+  return least;
 }
 
 /** The skin's oval at a section, a little out from it, as points of the standing body: from the front round the left. */
@@ -82,7 +103,7 @@ function arc(hinge: Vec3, from: Vec3, to: Vec3, count = 10): Vec3[] {
  * units. */
 export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, state: readonly [CordState, CordState], scene: { chair: boolean; suit: boolean; stairs?: Way }, units: Units): WornSuit {
   const { skeleton, worn, levers, plan } = design;
-  const pose = poseAt(worn, sample);
+  const pose = poseAt(worn, sample), toes = toeBendsAt(worn, sample);
   const frames: Matrix4[] = bodyFrames(skeleton, pose);
   const p = skeleton.pivots;
   const on = (group: GroupName, point: Vec3) => carried(frames, group, point);
@@ -175,5 +196,5 @@ export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, st
       for (const x of [back + 20, front - 20]) chair.push({ id: `chair-leg-${y}-${Math.round(x)}`, kind: 'chair', at: [x, y * (gap - 20), (seatZ - 40) / 2], sizeMm: [30, 30, seatZ - 40] });
     }
   }
-  return scene.suit ? { pose, lines, boxes: [...boxes, ...chair], labels } : { pose, lines: [], boxes: chair, labels: [] };
+  return scene.suit ? { pose, toes, lines, boxes: [...boxes, ...chair], labels } : { pose, toes, lines: [], boxes: chair, labels: [] };
 }
