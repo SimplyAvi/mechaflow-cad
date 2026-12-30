@@ -5,7 +5,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import type { CadDocument, MeasuredReference, PartDocument } from '../../precision/documents';
 import type { Units } from '../../units/units';
 import { cuffSettingsOf, placedCuff } from '../cuff';
-import { AskReplace, LengthField } from '../fields';
+import { AskReplace, LengthField, Problem } from '../fields';
 import type { MeasureSession } from '../useMeasure';
 import { mmHg, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings, type Pressures } from './assist';
 import { handProblem } from './handShape';
@@ -107,7 +107,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
         </button>
       </div>}
     </fieldset>
-    {handMissing && <p className="measure-note">{handMissing}</p>}
+    {handMissing && <p className="measure-note">{units.prose(handMissing)}</p>}
     {!handMissing && !assembly && <p className="measure-note">Propose the forearm cuff first: the hand assist is worn with it, in its design.</p>}
     {!handMissing && assembly && !cuffPlaced && <p className="measure-note">Accept the forearm cuff first: the forearm piece is made from its shell.</p>}
     {!handMissing && cuffPlaced && !palmSide && <div className="measure-worn" role="status">
@@ -126,8 +126,8 @@ export function HandAssistSection({ reference, document, documents, session, uni
         </label>
       </div>
       <p className="measure-note">The stiffness, the grip and the raise are starting values: measure the wearer’s, with a clinician. Measure the stiffness with the wrist level, as the torque that holds the knuckle straight: the stuck finger’s own, as the relaxed wrist’s pull is added for you. Measure the grip with a spring scale hooked under a middle ring.</p>
-      {typedProblem && <p className="measure-problem" role="alert">{units.prose(typedProblem)}</p>}
-      {worked?.problem && <p className="measure-problem" role="alert">{worked.problem}</p>}
+      {typedProblem && <Problem units={units} className="measure-problem" text={typedProblem} />}
+      {worked?.problem && <Problem units={units} className="measure-problem" text={worked.problem} />}
       {figures && <Figures figures={figures} gripN={settings!.gripN} units={units} />}
 
       {pending && <>
@@ -166,6 +166,11 @@ export function HandAssistSection({ reference, document, documents, session, uni
 /** The figures the design was asked for, then every check with its pass or fail. */
 const PLACES: Record<keyof Pressures, string> = { anchorKPa: 'middle ring', middleKnuckleKPa: 'middle knuckle' };
 
+/** The springs' spare force as the springs check gives it, to two places in newtons, except that a little over nothing is
+ * said so: rounded it would read 0.00 N, which converts to 0 lbf to spare. */
+const spare = (newtons: number) => newtons < 0 ? `${(-newtons).toFixed(2)} N short`
+  : newtons > 0 && newtons < 0.005 ? 'under 0.01 N to spare' : `${newtons.toFixed(2)} N to spare`;
+
 function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: number; units: Units }) {
   const id = useId();
   const travel = figures.fingers.map(item => item.travelMm);
@@ -180,11 +185,11 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
   const force = units.prose;
   return <div className="measure-hand-figures">
     <dl aria-label="What the design asks">
-      <div><dt>Springs opening the hand</dt><dd>{force(figures.openSpareN >= 0 ? `${figures.openSpareN.toFixed(2)} N to spare` : `${(-figures.openSpareN).toFixed(2)} N short`)}</dd></div>
+      <div><dt>Springs opening the hand</dt><dd>{force(spare(figures.openSpareN))}</dd></div>
       <div><dt>Cable’s lever over a knuckle</dt><dd>{mm(figures.leverMm.rest)} straight, {mm(figures.leverMm.least)} or more as it closes</dd></div>
       <div><dt>Grip to close the hand</dt><dd>{force(`up to ${figures.closeN.toFixed(2)} N at a middle ring, against ${Number(gripN.toPrecision(6))} N`)}</dd></div>
       <div><dt>Finger force at rest</dt><dd>{force(`${figures.restN.toFixed(2)} N, against ${SKIN.fingerN.toFixed(2)} N`)}</dd></div>
-      <div><dt>Skin while gripping</dt><dd>up to {mmHg(kPa).toFixed(0)} mmHg, under a {PLACES[where]}</dd></div>
+      <div><dt>Skin while gripping</dt><dd>{force(`up to ${mmHg(kPa).toFixed(0)} mmHg (${kPa.toFixed(1)} kPa), under a ${PLACES[where]}`)}</dd></div>
       <div><dt>Cable taken up opening</dt><dd>{mm(Math.min(...travel))} to {mm(Math.max(...travel))}</dd></div>
       <div><dt>Spring</dt><dd>{force(springLabel(figures.spring.itemId))}, about {figures.springMonths.toFixed(0)} months</dd></div>
     </dl>

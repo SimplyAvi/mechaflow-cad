@@ -100,6 +100,8 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // The small and the large right arms' out-of-the-way checks worked out in the browser, each with the doorway and the
   // bed shown: 17.2 s on a laptop. Times 1.8, that is 31 s.
   'arm-everyday-right': 31,
+  // The median arm's step in a US customary project: 22.7 s on a laptop with its start, 40 s times 1.8 is 72 s, over a step's own work of 10 to 22 s.
+  'arm-everyday-us': 40,
 };
 
 /**

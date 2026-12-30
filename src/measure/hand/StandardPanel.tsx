@@ -5,7 +5,7 @@ import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { canonicalJson, type AssemblyDocument, type CadDocument } from '../../precision/documents';
 import type { Units } from '../../units/units';
 import { Screening } from '../CuffSection';
-import { LengthField, useSteadyDocuments } from '../fields';
+import { LengthField, Problem, useSteadyDocuments } from '../fields';
 import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell';
 import type { MeasureSession } from '../useMeasure';
 import type { WornGate } from '../worn';
@@ -217,7 +217,7 @@ function Measure({ document, session, units, locked, sampleHand, progress, probl
       </div>}
     </fieldset>
     <FiguresFields document={document} units={units} locked={locked} onSettings={onSettings} onEndField={onEndField} />
-    {!done && problem && <p className="standard-problem" role="alert">{problem}</p>}
+    {!done && problem && <Problem units={units} className="standard-problem" text={problem} />}
   </>;
 }
 
@@ -255,7 +255,7 @@ export function FiguresFields({ document, units, locked, onSettings, onEndField 
         <span id={`${id}-${figure.key}`} className="sr-only">{figureLimits(figure, units)}</span>
       </div>)}
     </div>
-    {problem ? <p className="standard-problem" role="alert">{units.prose(problem)}</p>
+    {problem ? <Problem units={units} className="standard-problem" text={problem} />
       : <p className="measure-note">Starting values until a clinician measures the wearer’s: the stiffness as the torque that holds the knuckle straight with the wrist level, the stuck finger’s own, and the grip with a spring scale hooked under a middle ring.</p>}
   </fieldset>;
 }
@@ -300,7 +300,7 @@ function Checks({ design, document, units, locked, onSettings, onEndField }: Wor
   </>;
 }
 
-function Make({ design, progress, locked, exporting, worn, cupGrab, onPlay, onExport }: WorkProps & { design: StandardDesign }) {
+function Make({ design, units, progress, locked, exporting, worn, cupGrab, onPlay, onExport }: WorkProps & { design: StandardDesign }) {
   const ready = progress.states.make === 'next';
   const exported = exporting?.file;
   return <>
@@ -315,7 +315,7 @@ function Make({ design, progress, locked, exporting, worn, cupGrab, onPlay, onEx
       <button type="button" className={ready && worn?.checked ? 'is-primary' : undefined} disabled={!ready || locked || !worn?.checked || Boolean(exporting && !exporting.file && !exporting.problem)}
         onClick={() => onExport(design)}>Export the parts</button>
     </div>
-    {exporting?.problem && <p className="standard-problem" role="alert">{exporting.problem}</p>}
+    {exporting?.problem && <Problem units={units} className="standard-problem" text={exporting.problem} />}
     {exported && <p className="standard-status" data-state="done" role="status">{exported}</p>}
   </>;
 }

@@ -359,6 +359,10 @@ jobs:
             name: arm assist out of the wearer's way on small and large right arms
             limit_minutes: 3
             step_minutes: 5
+          - journey: arm-everyday-us
+            name: arm assist out of the wearer's way in US customary
+            limit_minutes: 3
+            step_minutes: 5
           - journey: plant
             name: car plant shift, repair, safety cell and roles
             limit_minutes: 3

@@ -11,6 +11,12 @@ export function useSteadyDocuments(documents: readonly CadDocument[]): readonly 
   return useMemo(() => documents, [key]);
 }
 
+/** A problem in words, shown in the project's units. Problems are worked out far from the screen and written in
+ * metric, so each is shown through here rather than raw. */
+export function Problem({ units, text, className }: { units: Units; text: string; className: string }) {
+  return <p className={className} role="alert">{units.prose(text)}</p>;
+}
+
 /** A length typed into a cell, stored in millimetres as it is typed. What cannot be read stays in
  * the field, marked, and is not stored. */
 export function LengthField({ label, value, units, disabled, invalid, placeholder, describedBy, onType, onRefused, onLeave }: {

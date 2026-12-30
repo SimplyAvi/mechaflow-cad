@@ -6,6 +6,7 @@ import type { AssemblyDocument } from '../../precision/documents';
 import type { Units } from '../../units/units';
 import type { SampleArm } from '../sample/arms';
 import type { HandAssistSettings } from '../hand/assist';
+import { Problem } from '../fields';
 import { FiguresFields } from '../hand/StandardPanel';
 import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell';
 import '../hand/standard.css';
@@ -101,7 +102,7 @@ export function ArmStandardPanel(props: Props) {
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1}>{info.title}</h3>
         <p className="standard-aim">{units.prose(info.aim)}</p>
-        <Status state={state} step={viewing} design={design} progress={progress} everyday={props.everyday} />
+        <Status state={state} step={viewing} design={design} progress={progress} everyday={props.everyday} units={units} />
         <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
         {step && <StepDecisions step={step} units={units} />}
         {design && viewing !== 'summary' && <CheckList checks={viewing === 'everyday' ? daily : design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
@@ -115,11 +116,11 @@ export function ArmStandardPanel(props: Props) {
   </aside>;
 }
 
-function Status({ state, step, design, progress, everyday }: { state: StepState; step: StepId; design: ArmDesign | null; progress: ArmProgress; everyday: EverydayState | null }) {
+function Status({ state, step, design, progress, everyday, units }: { units: Units; state: StepState; step: StepId; design: ArmDesign | null; progress: ArmProgress; everyday: EverydayState | null }) {
   let text: string | null = null;
   const failed = design?.failures.length ?? 0;
   if (step === 'everyday' && design) {
-    if (everyday?.status === 'problem') return <p className="standard-problem" role="alert">{everyday.problem}</p>;
+    if (everyday?.status === 'problem') return <Problem units={units} className="standard-problem" text={everyday.problem} />;
     const checks = everydayChecks(everyday), failing = checks.filter(check => !check.pass).length;
     text = !everyday ? 'Shown once the person is in the view wearing the arm assist.'
       : everyday.status === 'loading' ? 'Loading the lifelike body…'
@@ -157,7 +158,7 @@ function Work(props: WorkProps) {
         {progress.drawn && <button type="button" disabled={locked} onClick={onOpenLayout}>Open the layout to move the motors</button>}
       </div>
       {progress.drawn && <p className="measure-note">Drag any point of the back frame, a drum or a pulley in the layout: every check after this step is worked again from where it now stands.</p>}
-      {!design && problem && <p className="standard-problem" role="alert">{problem}</p>}
+      {!design && problem && <Problem units={props.units} className="standard-problem" text={problem} />}
     </>;
     case 'everyday': return design ? <Everyday {...props} /> : null;
     case 'summary': return design ? <Summary {...props} design={design} drawn={progress.drawn && !progress.stale} /> : null;
@@ -241,7 +242,7 @@ function Summary({ design, drawn, units, locked, exporting, cleared, onClinician
         onClick={() => onExport(design)}>Export the parts</button>
     </div>
     {!ready && <p className="measure-note">{design.passes ? 'Draw the arm in step 4 to export the parts: they are made to the arm in the design.' : 'The parts are exported once every check passes.'}</p>}
-    {exporting?.problem && <p className="standard-problem" role="alert">{exporting.problem}</p>}
+    {exporting?.problem && <Problem units={units} className="standard-problem" text={exporting.problem} />}
     {exported && <p className="standard-status" data-state="done" role="status">{exported}</p>}
   </>;
 }
