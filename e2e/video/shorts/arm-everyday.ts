@@ -79,6 +79,36 @@ const pointAt = async (page: Page, name: string | typeof MARKED): Promise<void> 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
 };
 
+/** Zooms the view in on a named part as a person would from the keyboard, until a smaller part beside it is named too:
+ * round the shoulder a small part's name has no room among the larger parts' names until the view is enlarged. The arrow
+ * keys pan the named part to the middle of the view first, since the plus key enlarges the view about its middle and
+ * would otherwise carry the part out of sight. */
+const zoomInOn = async ({ page, expect }: StepContext, near: string, part: string): Promise<void> => {
+  const view = viewport(page);
+  await view.focus();
+  const drawn = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const offset = async () => {
+    await drawn();
+    const [canvas, label] = [await view.boundingBox(), await page.locator('.worn-labels').getByText(near, { exact: true }).first().boundingBox()];
+    if (!canvas || !label) throw new Error(`${near} is not named in the view to zoom in on.`);
+    return { across: label.x + label.width / 2 - canvas.x - canvas.width / 2, down: label.y + label.height / 2 - canvas.y - canvas.height / 2 };
+  };
+  // Each press pans the view a step of a few dozen pixels, so the part is brought to within a step of the middle.
+  for (let presses = 0, nearest = Infinity; presses < 40; presses++) {
+    const { across, down } = await offset(), key = Math.abs(across) > Math.abs(down) ? (across > 0 ? 'ArrowRight' : 'ArrowLeft') : (down > 0 ? 'ArrowDown' : 'ArrowUp');
+    const far = Math.max(Math.abs(across), Math.abs(down));
+    if (far >= nearest) break;
+    nearest = far;
+    await page.keyboard.press(key);
+  }
+  const named = async () => {
+    await drawn();
+    return ((await view.getAttribute('data-worn-named')) ?? '').split(' ').includes(part);
+  };
+  for (let presses = 0; presses < 12 && !(await named()); presses++) await page.keyboard.press('+');
+  expect(await named(), `${part} is named once the view is zoomed in on ${near}`).toBe(true);
+};
+
 /** Picks an activity, which plays it once from its start, and waits until the view shows it with what it needs round the person. */
 const play = async ({ page, expect }: StepContext, name: string, id: string, around = ''): Promise<void> => {
   await activity(page, name).click();
@@ -326,7 +356,7 @@ export const armEveryday: Actions = {
       await sentence(page, 5);
       await pointAt(page, 'Elbow motor');
       await sentence(page, 6);
-      await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop', 'shoulder-release']);
+      await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop']);
       await pointAt(page, 'Shoulder drum');
       await sentence(page, 7);
       await pointAt(page, 'Shoulder ring bearing');
@@ -335,9 +365,12 @@ export const armEveryday: Actions = {
       await sentence(page, 9);
       await pointAt(page, 'Sheath stop');
       await sentence(page, 10);
+      await zoomInOn(context, 'Shoulder ring bearing', 'shoulder-release');
       await pointAt(page, 'Shoulder release');
       await sentence(page, 11);
       await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
+      // The whole person again, as the next step starts from.
+      await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop']);
     },
     check: async ({ page, expect }) => {
       const drawn = ((await viewport(page).getAttribute('data-worn-parts')) ?? '').split(' ');
