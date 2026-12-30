@@ -60,6 +60,14 @@ export const WORN = {
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
+  /** The chest strap's and the belt's buckles stand on their fronts this far from the body's middle toward the worn arm,
+   * where the other hand, reaching across, comes to them on every arm of the samples: at the middle a long arm's hand is
+   * too near its own shoulder to bend back to the chest strap's, and the stop button is on the belt's other side. */
+  buckleTowardArmMm: 60,
+  /** A side-release buckle's size along its strap, up and out from the strap, mm: one for the chest strap's 25 mm webbing
+   * and one for the belt's 50 mm. */
+  chestBuckleMm: [60, 32, 11],
+  beltBuckleMm: [90, 58, 14],
   /** The light and buzzer lie on the front of the free arm's shoulder strap this far below the shoulder joints, on the
    * upper chest: the wearer sees the light looking down and a helper in front of them sees it. On the chest strap the worn
    * forearm, washing under the other arm, pressed into it; here no arm does. */
@@ -71,7 +79,7 @@ export const WORN = {
 const COLORS = {
   webbing: '#39424e', pad: '#59626d', plate: '#aab2bb', battery: '#2f7d55', controller: '#1f6f8b', stopBox: '#f2c200', stopHead: '#c62828', alertBox: '#2b3038', alertLens: '#e8f5e9',
   frame: '#8d96a0', bar: '#bcc3ca', pulley: '#d9902f', drum: '#a85a17', motor: '#2b3038', printed: '#e6ebf1', hinge: '#6b7480',
-  cable: '#2563eb', sheath: '#1e3a8a', power: '#c62828', signal: '#6b7280', hook: '#4b5563', guard: '#d3d9df',
+  cable: '#2563eb', sheath: '#1e3a8a', power: '#c62828', signal: '#6b7280', hook: '#4b5563', guard: '#d3d9df', buckle: '#15191e',
 } as const;
 
 export interface WornInput {
@@ -408,6 +416,22 @@ function clearOfTurning(points: readonly Vec[], turns: readonly Matrix4[], path:
   return least;
 }
 
+/** A strap's buckle, on its front where it is nearest `y` across the body, and the place it is pressed open. Where the
+ * body curves round the flat buckle, it stands out until no corner of its back is in the skin. */
+function buckled(surface: BodySurface, part: WornPart, strap: StrapRows, thickMm: number, y: number, [longMm, tallMm, deepMm]: readonly [number, number, number]): WornPart {
+  const middle = strap.rows[1]!, ways = strap.outward[1]!, front = middle.flatMap((_, i) => ways[i]![0] > 0 ? [i] : []);
+  if (!front.length) return part;
+  const i = front.reduce((best, k) => Math.abs(middle[k]![1] - y) < Math.abs(middle[best]![1] - y) ? k : best);
+  const way = ways[i]!, along = unitOf(crossOf(Z, way)), up = crossOf(way, along), onStrap = plus(middle[i]!, times(way, thickMm));
+  const corners = [-1, 1].flatMap(a => [-1, 1].map(b => plus(plus(onStrap, times(along, a * longMm / 2)), times(up, b * tallMm / 2))));
+  const deepest = Math.min(...corners.map(corner => skinDistance(surface, corner)));
+  const base = deepest < 0 ? plus(onStrap, times(way, 1 - deepest)) : onStrap;
+  return {
+    ...part, shapes: [...part.shapes, { color: COLORS.buckle, mesh: block(plus(base, times(way, deepMm / 2)), [along, up, way], [longMm, tallMm, deepMm]) }],
+    fastens: { at: plus(base, times(way, deepMm)), facing: way },
+  };
+}
+
 /** Where the back frame and the cables take hold of the back plate: `top` is a place along its top edge, `across` of the
  * way from the spine (0) to its edge on the designed side (1), `mm` behind its face. */
 interface PlateHold { top: (across: number, mm: number) => Vec; controllerAt: Vec; batteryAt: Vec }
@@ -454,9 +478,9 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
   for (const { which, strap } of [...straps].sort((a, b) => Number(b.which === side) - Number(a.which === side))) {
     if (strap) harness.push(strapPart(`shoulder-strap-${which}`, 'Shoulder strap', strap, HARNESS.strapThickMm, 0.8));
   }
-  const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk);
-  if (chest) harness.push(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5));
-  if (belt) harness.push(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5));
+  const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk), buckleY = trunk.middle[1] + out * WORN.buckleTowardArmMm * s;
+  if (chest) harness.push(buckled(surface, strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5), chest, HARNESS.strapThickMm, buckleY, WORN.chestBuckleMm));
+  if (belt) harness.push(buckled(surface, strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5), belt, HARNESS.beltThickMm, buckleY, WORN.beltBuckleMm));
   const freeStrap = straps.find(({ which }) => which !== side)?.strap;
   // The strap goes over the shoulder from the back to the belt, so two of its places are at that height: the one facing forward.
   const line = freeStrap?.rows[1] ?? [], wantZ = trunk.middle[2] - WORN.alertBelowShouldersMm * s;
