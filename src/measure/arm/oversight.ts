@@ -214,7 +214,7 @@ const ACTION_WORDS: Readonly<Record<ActionId, string>> = {
   'sign-off': 'sign off the fit', 'set-limit': 'change the limits',
 };
 
-/** The light and buzz on the chest strap now: the worst fault's, or, with none, red and steady while stopped and green
+/** The light and buzz on the shoulder strap now: the worst fault's, or, with none, red and steady while stopped and green
  * and steady while working. */
 export function alertOf(session: Session, faults: readonly Fault[]): { colour: 'red' | 'yellow' | 'green'; flashHz: number | null; pulses: number; severity: Fault['severity'] | null } {
   const open = session.open.map(item => faults.find(fault => fault.id === item.faultId)).filter((fault): fault is Fault => Boolean(fault));

@@ -60,9 +60,10 @@ export const WORN = {
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
-  /** The light and buzzer lie on the chest strap this far from the body's middle, toward the free arm: the wearer sees
-   * the light looking down and a helper in front of them sees it, and the worn arm crossing the chest passes over it. */
-  alertFromMiddleMm: 45,
+  /** The light and buzzer lie on the front of the free arm's shoulder strap this far below the shoulder joints, on the
+   * upper chest: the wearer sees the light looking down and a helper in front of them sees it. On the chest strap the worn
+   * forearm, washing under the other arm, pressed into it; here no arm does. */
+  alertBelowShouldersMm: 70,
   /** The light and buzzer's case across, up and out from the strap, mm: room for a 12 mm buzzer, its lens and a coin cell. */
   alertMm: [40, 30, 10],
 } as const;
@@ -452,13 +453,16 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
   const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk);
   if (chest) harness.push(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5));
   if (belt) harness.push(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5));
-  if (chest) {
-    const middle = chest.rows[1]!, wantY = trunk.middle[1] - out * WORN.alertFromMiddleMm * s;
-    const at = middle.reduce((best, point, i) => Math.abs(point[1] - wantY) < Math.abs(middle[best]![1] - wantY) ? i : best, 0);
-    const way = chest.outward[1]![at]!, across = unitOf(crossOf(Z, way)), up = crossOf(way, across), [wideMm, tallMm, deepMm] = WORN.alertMm;
-    // On the strap's face; where the chest curves up round the flat case, out until no corner of its back is in the skin.
+  const freeStrap = straps.find(({ which }) => which !== side)?.strap;
+  // The strap goes over the shoulder from the back to the belt, so two of its places are at that height: the one facing forward.
+  const line = freeStrap?.rows[1] ?? [], wantZ = trunk.middle[2] - WORN.alertBelowShouldersMm * s;
+  const front = line.flatMap((_, i) => freeStrap!.outward[1]![i]![0] > 0 ? [i] : []);
+  if (freeStrap && front.length) {
+    const at = front.reduce((best, i) => Math.abs(line[i]![2] - wantZ) < Math.abs(line[best]![2] - wantZ) ? i : best);
+    const way = freeStrap.outward[1]![at]!, across = unitOf(crossOf(Z, way)), up = crossOf(way, across), [wideMm, tallMm, deepMm] = WORN.alertMm;
+    // On the strap's face; where the chest curves round the flat case, out until no corner of its back is in the skin.
     // Moved out along the strap's way, not the skin's, a corner comes out a little less than it is moved, so by 1 mm more.
-    const onStrap = plus(middle[at]!, times(way, HARNESS.strapThickMm));
+    const onStrap = plus(line[at]!, times(way, HARNESS.strapThickMm));
     const corners = [-1, 1].flatMap(a => [-1, 1].map(b => plus(plus(onStrap, times(across, a * wideMm / 2)), times(up, b * tallMm / 2))));
     const deepest = Math.min(...corners.map(corner => skinDistance(surface, corner)));
     const base = deepest < 0 ? plus(onStrap, times(way, 1 - deepest)) : onStrap;

@@ -434,6 +434,9 @@ describe('on the simulated arms', () => {
     // sleeve still fails (docs/arm-assist-standard.md#what-todays-design-fails).
     const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
+    // Nothing presses into the light and buzzer on the free arm's shoulder strap; on the chest strap the worn forearm,
+    // washing under the other arm, pressed into it 4.6 to 8.8 mm (docs/arm-assist-standard.md, "Design decisions in use").
+    expect(everyday.readings.flatMap(reading => reading.findings).filter(finding => finding.partId === 'alert-light' && finding.fails)).toEqual([]);
     for (const check of everyday.checks) {
       expect(check.step).toBe('everyday');
       expect(check.text.split(' Limit:')[0], check.id).toMatch(/\d mm/);
