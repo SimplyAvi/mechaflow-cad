@@ -197,8 +197,8 @@ export class HipsLayer {
     for (const mesh of this.boxes.values()) if (mesh.visible) this.bounds.expandByObject(mesh);
     for (const item of view.suit.lines) for (const point of item.points) this.bounds.expandByPoint(new Vector3(...point));
     this.canvas.dataset.hipsShown = 'wearer';
-    // `|| 0` keeps a sole a hair under its step from reading as minus nothing.
-    this.canvas.dataset.hipsSoles = body.feet.map(foot => (Math.round(soleAbove(body.positions, foot, view.suit.boxes) * 10) / 10 || 0).toFixed(1)).join(' ');
+    // Rounded before it is written, so a sole a hair under its step reads 0.0 and not -0.0.
+    this.canvas.dataset.hipsSoles = body.feet.map(foot => (Math.round(soleAbove(body.positions, foot, view.suit.boxes) * 10) / 10).toFixed(1)).join(' ');
 
     // The same elements are kept from view to view, so a label stays where it was placed until the next draw moves it.
     const labels = view.suit.labels;
