@@ -257,7 +257,8 @@ export function FloorMap({ sim, role, selected, onSelect, area }: Props) {
         const run = sim.stations[station.id];
         const look = STATUS_LOOK[run.status];
         const Icon = look.icon;
-        const open = sees(role, 'alarms') ? sim.alarms.filter(alarm => alarm.station === station.id && annunciated(alarm)) : [];
+        // Shelved and held-back alarms are off the list, so off the map; an alarm that has only returned to normal waits in the list but marks nothing.
+        const open = sees(role, 'alarms') ? sim.alarms.filter(alarm => alarm.station === station.id && annunciated(alarm) && alarm.active) : [];
         const urgent = PRIORITIES.find(priority => open.some(alarm => alarm.priority === priority));
         const mark = urgent && PRIORITY_LOOK[urgent];
         return <g key={station.id} role="button" tabIndex={0} aria-pressed={selected === station.id}

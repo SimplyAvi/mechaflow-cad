@@ -315,7 +315,7 @@ function TrendChart({ sim, station, reading }: { sim: Simulation; station: Stati
 /** The most urgent open alarm at the station, as a person deciding what to do needs it: what it is, its likely cause,
  * what happens if nobody acts, the response, and the step that waits for the person at the screen. */
 function AlarmResponse({ sim, station, person, onAct }: { sim: Simulation; station: StationDef; person: string; onAct: Props['onAct'] }) {
-  const open = sim.alarms.filter(alarm => alarm.station === station.id && annunciated(alarm))
+  const open = sim.alarms.filter(alarm => alarm.station === station.id && annunciated(alarm) && alarm.active)
     .sort((a, b) => PRIORITY_LOOK[a.priority].number - PRIORITY_LOOK[b.priority].number || a.at - b.at);
   const alarm = open[0];
   const steps = stepsFor(sim, person);

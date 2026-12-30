@@ -721,12 +721,12 @@ export const soapPlantShift: Journey = {
         await actAs(page, 'Lucía Ferrer, plant engineer');
         await tab(page, 'Drills').click();
         const failure = panel(page).getByRole('combobox', { name: 'Failure to drill' });
-        const agitator = (await failure.locator('option').allTextContents()).find(text => text.startsWith('R-311') && /agitator/i.test(text))!;
+        const agitator = (await failure.locator('option').allTextContents()).find(text => text.startsWith('R-311') && /agitator motor overload/i.test(text))!;
         await failure.selectOption({ label: agitator });
         await panel(page).getByRole('button', { name: 'Start the drill' }).click();
         await expect(said(page, 'Lucía Ferrer started a drill')).toBeVisible();
         await actAs(page, 'Owen Clarke, shift supervisor');
-        await take(page, /^Send a technician to R-311 premix reactor/);
+        await take(page, 'Send Marta Lindqvist');
         await actAs(page, 'Marta Lindqvist, maintenance technician');
         await runUntilNeeded(page);
         await tab(page, 'Work orders').click();
@@ -746,7 +746,9 @@ export const soapPlantShift: Journey = {
         await take(page, 'Verify zero energy at R-311 premix reactor');
         await take(page, 'Find the cause at R-311 premix reactor');
         await take(page, /^Repair /);
-        await runUntilNeeded(page);
+        // The repair takes 120 minutes, and other work needs people before it ends.
+        const close = nextStep(page).getByRole('button', { name: 'Close the permit for R-311 premix reactor', exact: true });
+        for (let tries = 0; tries < 6 && !(await close.isVisible()); tries += 1) await runUntilNeeded(page);
         await take(page, 'Close the permit for R-311 premix reactor');
         await expect(said(page, 'Marta Lindqvist closed P-001: the work is done and everyone is out.')).toBeVisible();
       },
@@ -784,9 +786,9 @@ export const soapPlantShift: Journey = {
         await actAs(page, 'Inés Duarte, operator');
         await tab(page, 'Safety').click();
         await panel(page).getByRole('button', { name: 'Clean up SP-01' }).click();
-        await expect(said(page, 'put on protective equipment first: nitrile gloves, chemical goggles and a face shield, for sodium hydroxide 50%.')).toBeVisible();
-        await machine(page, 'TK-113').click();
-        await panel(page).getByRole('button', { name: /^Open / }).first().click();
+        await expect(page.getByText('Not done: Put on protective equipment first: nitrile gloves, chemical goggles and a face shield, for sodium hydroxide 50%.')).toBeVisible();
+        await machine(page, 'U-101 Tanker unloading station').click();
+        await panel(page).getByRole('button', { name: 'Open U-101 unloading caustic soda', exact: true }).click();
         await expect(panel(page).getByRole('region', { name: 'Hazards and protective equipment' })).toContainText('Sodium hydroxide 50%');
         await panel(page).getByRole('button', { name: 'Put on protective equipment' }).click();
         await tab(page, 'Safety').click();

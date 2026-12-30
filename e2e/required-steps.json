@@ -236,6 +236,7 @@
     "plant.two-repairs",
     "plant.wear-warning",
     "soap-plant.call-and-hold",
+    "soap-plant.chart-adjust",
     "soap-plant.counts",
     "soap-plant.data-sheet",
     "soap-plant.flood-and-downtime",
@@ -245,12 +246,15 @@
     "soap-plant.jam",
     "soap-plant.open",
     "soap-plant.quality-panel",
+    "soap-plant.reject-batch",
     "soap-plant.release",
     "soap-plant.repair",
     "soap-plant.safety",
     "soap-plant.seed",
+    "soap-plant.spill",
     "soap-plant.unknown-plant",
-    "soap-plant.warning"
+    "soap-plant.warning",
+    "soap-plant.work-permit"
   ],
   "retired": {}
 }
