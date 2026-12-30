@@ -394,7 +394,7 @@ const EVERYDAY_CHECKS = [
 ];
 /** The checks the design passes on every simulated arm; the others still fail on some or all of them (docs/arm-assist-standard.md). */
 const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => ![
-  'Fits under a coat sleeve', 'Clear of a car seat', 'No higher than the head', 'Put on and taken off with one hand', 'Off for CPR within 10 s',
+  'Fits under a coat sleeve', 'Clear of a car seat', 'No higher than the head', 'Off for CPR within 10 s',
 ].includes(label));
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
