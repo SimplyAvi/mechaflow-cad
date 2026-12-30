@@ -271,8 +271,8 @@
       {
         "id": "everyday-reaches",
         "title": "Reaches that stop at the body",
-        "narration": "Combing the hair takes the hand to the back of the head. That's where a hard part comes nearest the skin it isn't worn on, the shoulder's sector, four millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
-        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the shoulder sector is marked 4 mm from the skin, and the bar says where the hand meets the trunk and the thigh."
+        "narration": "Combing the hair takes the hand to the back of the head. The forearm's ring bearing comes nearest the skin there, five and a half millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
+        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the forearm ring bearing is marked 5.5 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
       },
       {
         "id": "everyday-places",
