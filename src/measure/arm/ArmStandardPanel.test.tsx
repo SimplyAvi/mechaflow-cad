@@ -1,6 +1,6 @@
 /* The arm assist standard's panel, without a workspace or a kernel: it asks for a simulated arm first, draws the arm in one
- * click and moves on to its checks, says plainly what fails and what would make it pass, and keeps the export behind the
- * clinician's tick. */
+ * click and moves on to its checks, says plainly what fails and what would make it pass, shows beside each step what a
+ * day of wearing it asks, and keeps the export behind the clinician's tick. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -142,5 +142,26 @@ describe('the arm assist standard panel', () => {
     expect(exportButton).toBeEnabled();
     fireEvent.click(exportButton);
     expect(calls.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^AS1-/), passes: true }));
+  });
+
+  // Asked: each day-to-day aspect where it belongs in the standard, with its figure, its source and a short note on why it
+  // matters, read beside the result.
+  it('shows each step’s day-to-day checks and stated limits beside its own checks, each saying why it matters', () => {
+    render(<Harness start={drawArm(withSimulatedArm(blank(), arm('arm-12')), 2)} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    fireEvent.click(step(6));
+    const day = within(within(panel()).getByRole('list', { name: 'Day to day checks' })).getAllByRole('listitem');
+    expect(day.map(item => item.querySelector('strong')!.textContent)).toEqual(['Lasts a day of use', 'Charges overnight', 'Flies without asking the airline']);
+    // Arm 12's pack: 8 cells of 3.6 V and 4.5 Ah, 129.6 Wh.
+    expect(day[2]).toHaveTextContent(/^FailFlies without asking the airlineThe pack holds 129\.6 Wh, over the 100 Wh/);
+    expect(day[2]).toHaveTextContent('Why it matters: A wearer who needs the arm away from home');
+    expect(day[2]!.querySelector('details')).toHaveTextContent('faa.gov');
+    expect(within(panel()).getByRole('list', { name: 'Limits stated' })).toHaveTextContent(/^LimitKeeps splashed water out.*IPX4/);
+    expect(panel()).toHaveTextContent('What a day of wearing it asks: read beside the result, not yet part of it. 2 of 3 fail. One limit is stated');
+    fireEvent.click(step(2));
+    expect(within(panel()).getByRole('list', { name: 'Day to day checks' })).toHaveTextContent(/^PassLiners come out and wash/);
+    // Beside the result: the design is to the standard whatever they read.
+    fireEvent.click(step(9));
+    expect(within(within(panel()).getByRole('list', { name: 'Day to day checks' })).getAllByRole('listitem')).toHaveLength(6);
+    expect(panel()).toHaveTextContent(/All \d+ checks pass\. This design is to the standard\./);
   });
 });
