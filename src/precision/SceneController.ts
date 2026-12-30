@@ -445,8 +445,8 @@ export class SceneController {
    * before the next animation frame. Drawn only on that frame, the view would show blank each time its size changes, as
    * when a side panel closes, with only the names left over it. */
   private resized = () => {
-    this.resize();
     if (this.disposed) return;
+    this.resize();
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.render();
