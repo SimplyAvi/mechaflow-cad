@@ -48,23 +48,31 @@ const CHANGED = [
 const MARKED = { marked: true } as const;
 
 /** Moves the pointer to a part's name in the view, or to the marked part's. The names are painted over the canvas and let
- * the pointer through, and one is placed when the view is next drawn, so the pointer waits for that draw before it reads
- * where the name is. Each time the worn parts are drawn again, which the flashing light makes happen several times a
- * second, their names are put back hidden until the view is next drawn; so the name's box is read in a frame where it
- * shows. A name the view has not placed within a second fails the step: the words would tell of a part the pointer
- * cannot show. */
+ * the pointer through. Each time the worn parts are drawn again their names are put back hidden, and the view shows and
+ * places them as it is next drawn, in an animation frame of its own. While the arm moves, as it does lowering after a
+ * stop, that happens every frame, and a look in a frame of its own can come before the view's draw in each one and never
+ * see the name. So the name's box is read just after a draw shows or moves it, or, where nothing is drawn again, two
+ * frames from now. A name the view has not shown within a second fails the step: the words would tell of a part the
+ * pointer cannot show. */
 const pointAt = async (page: Page, name: string | typeof MARKED): Promise<void> => {
   const box = await page.evaluate(wanted => new Promise<{ x: number; y: number; width: number; height: number } | null>(done => {
-    const until = performance.now() + 1000;
     const look = () => {
       const shown = [...document.querySelectorAll<HTMLElement>('.worn-labels > *')]
         .find(label => !label.hidden && (wanted === null ? label.classList.contains('is-marked') : label.textContent === wanted));
-      if (shown) {
-        const { x, y, width, height } = shown.getBoundingClientRect();
-        done({ x, y, width, height });
-      } else if (performance.now() > until) done(null);
-      else requestAnimationFrame(look);
+      if (!shown) return;
+      const { x, y, width, height } = shown.getBoundingClientRect();
+      finish({ x, y, width, height });
     };
+    // A mutation is answered once the draw that made it has finished, before anything else can hide the names again.
+    const drawn = new MutationObserver(look);
+    const late = setTimeout(() => finish(null), 1000);
+    const finish = (box: { x: number; y: number; width: number; height: number } | null) => {
+      drawn.disconnect();
+      clearTimeout(late);
+      done(box);
+    };
+    const names = document.querySelector('.worn-labels');
+    if (names) drawn.observe(names, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'style'] });
     requestAnimationFrame(() => requestAnimationFrame(look));
   }), typeof name === 'string' ? name : null);
   if (!box) throw new Error(`${typeof name === 'string' ? name : 'The marked part'} is not named in the view to point at.`);
