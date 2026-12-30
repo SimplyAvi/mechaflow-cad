@@ -217,6 +217,39 @@ export const hipsAssist: Actions = {
     },
   },
 
+  'hips-stairs': {
+    actions: async ({ page }) => {
+      await sentence(page, 0, 0);
+      await step(page, 7).click();
+      await sentence(page, 1);
+      await panel(page).getByRole('button', { name: 'Show going up the stairs' }).hover();
+      await sentence(page, 2);
+      await panel(page).getByRole('button', { name: 'Show going up the stairs' }).click();
+      // Shown from the panel, a scenario plays at once; the film moves it by the words instead.
+      const toggle = tablet(page).getByRole('button', { name: /^(Pause|Play)/ });
+      if ((await toggle.textContent()) === 'Pause') await toggle.click();
+      await cut(() => time(page).fill('0'));
+      await along(page, 0, await end(page), 0.23, 0.56, 40);
+      await sentence(page, 6);
+      await cords(page).first().hover();
+      await sentence(page, 7);
+      await choose(page, 'stairs-down');
+      if ((await toggle.textContent()) === 'Pause') await toggle.click();
+      await cut(() => time(page).fill('0'));
+      await along(page, 0, await end(page), 0.69, 0.80, 30);
+      await sentence(page, 8);
+      await panel(page).getByRole('table', { name: /^With the left knee at \d+% of the right’s strength/ }).hover();
+      await sentence(page, 9);
+      await check(page, 'Checks of stairs, and one knee weaker', 'The links stay closed on the stairs').hover();
+    },
+    check: async ({ page, expect }) => {
+      await expect(check(page, 'Checks of stairs, and one knee weaker', 'The stairs raise no alert')).toContainText('Pass');
+      await expect(check(page, 'Checks of stairs, and one knee weaker', 'The links stay closed on the stairs')).toContainText('Pass');
+      await expect(scenario(page)).toHaveValue('stairs-down');
+      await expect(alerts(page)).toContainText('No alerts.');
+    },
+  },
+
   'hips-controls': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);

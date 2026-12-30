@@ -290,6 +290,12 @@
         "expected": "Step 5 of the standard and the knee-gives scenario in Steady: the knee bends under 20 degrees and straightens, and the tablet's alerts read Call: A knee gave way while standing."
       },
       {
+        "id": "hips-stairs",
+        "title": "Up and down the stairs",
+        "narration": "Stairs ask more of each leg, so the wearer goes both feet to each step. This stair has four steps, each one hundred and eighty-five millimetres up and two hundred and eighty deep. Going up, the stronger leg lifts first. Each leg is worked on its own, with its own share of the floor's push. While one foot is in the air, the other leg carries the body. Each leg's moments are set beside older adults' on the same stair, from a published study. The cords pull at most about forty-four newtons, far under the point where a harness link opens. Going down, the weaker leg goes first, and the standing leg bends to lower the body. With the left knee weaker, that knee uses more of its own strength, and less weight on the left foot eases it. The stairs raise no alert, and their checks pass.",
+        "expected": "Step 7 of the standard, Stairs, and one knee weaker: the stair drawn under the middling wearer going up with the stronger leg first and down with the weaker, each leg's muscles read apart on the tablet, the cords under their links at most 44 N in the air and no alert; the checks of the stairs pass, and with the left knee weaker the left knee uses more of its strength than the right."
+      },
+      {
         "id": "hips-controls",
         "title": "Controls by hand",
         "narration": "Every control works by hand, with nothing powered. Pulling the tabs lets both cords go at once, to take the suit off or free a cord that's doing harm. A cord hooks back on only with the wearer sitting back and the legs out, where its path is short.",
