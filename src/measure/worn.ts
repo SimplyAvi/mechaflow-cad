@@ -7,7 +7,7 @@ import { canonicalJson, isBought, resolvePart, type AssemblyDocument, type CadDo
 import { digest } from '../precision/exports';
 import { cuffRecord } from './cuff';
 import { handAssistRecord } from './hand/parts';
-import { isMarked, isMeasured, markWorn, withParts } from './share';
+import { isMarked, isMeasured, markWorn, referencesOf, withParts } from './share';
 import { ringRecord } from './testRings';
 
 export const WORN_NOTE = 'Design draft, not a medical device. A clinician must check fit, skin and joint movement before anyone wears this. Stop if it hurts, or if the skin is still red 20 minutes after taking it off.';
@@ -16,7 +16,7 @@ export const WORN_HEADER = 'MechaFlow, mm. DRAFT, not a medical device: clinicia
 export const WORN_TICK = 'A clinician will check this before anyone wears it';
 
 /** Whether the document says by itself that it is to be worn. */
-const saysWorn = (design: CadDocument): boolean => isMeasured(design.measuredReference) || isMarked(design)
+const saysWorn = (design: CadDocument): boolean => referencesOf(design).some(reference => isMeasured(reference)) || isMarked(design)
   || (design.kind === 'part' && (ringRecord(design) !== null || cuffRecord(design) !== null || handAssistRecord(design) !== null));
 /** Every part a design uses: those pinned in it, and those modeled for its plan. */
 const usedIn = (design: AssemblyDocument): string[] => [...design.parts.map(part => part.id), ...design.nodes.flatMap(node => node.part ? [node.part.documentId] : [])];

@@ -45,7 +45,7 @@ interface Props {
   units: Units;
   locked: boolean;
   /** A design for both arms: the radios switch the arm whose readings are shown, instead of saying which arm the readings are of. */
-  armTabs?: { sides: readonly Side[]; active: Side; onChange: (side: Side) => void; /** The cuff, rings and hand beside the readings are of the first arm measured only. */ readingsOnly: boolean };
+  armTabs?: { sides: readonly Side[]; active: Side; onChange: (side: Side) => void; /** The cuff, rings and hand beside the readings are of the first arm measured only. */ readingsOnly: boolean; /** Whether this arm has readings in the design, which Remove measurements takes off. */ held: boolean };
   /** The project's required safety factor and the solids built so far: what the cuff shell is checked and weighed by. */
   safetyFactor: number;
   rebuilt: Rebuilt;
@@ -304,7 +304,7 @@ export function MeasurePanel({ session, document, documents: given, units, locke
           Show bones
         </label>}
         <p className="measure-note">The measured arm is health information. It is saved with this design and left out of downloaded or exported copies unless you choose to include it. The one exception is the hand assist standard's exported parts, whose design sheet states the hand and wrist sizes, the forearm girth and the wearer's figures. It is never a part: it has no weight and is not printed.</p>
-        <button type="button" className="measure-remove" disabled={locked || !document.measuredReference} onClick={onRemove}>Remove measurements</button>
+        <button type="button" className="measure-remove" disabled={locked || !(armTabs ? armTabs.held : document.measuredReference)} onClick={onRemove}>Remove measurements</button>
       </section>
     </div>
     {photos && <PhotoDialog reference={reference} units={units} sample={drawn}

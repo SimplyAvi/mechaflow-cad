@@ -128,27 +128,32 @@ export const workedArm = (assembly: AssemblyDocument, asked: Side | null): Side 
   return asked && sides.includes(asked) ? asked : sides[0] ?? armSideOf(assembly.person ?? { arms: null });
 };
 
-/** The design for these arms. Going from both to one keeps the arm that stays as the design's own (the standard reads a design for one arm
- * as it always has) and takes the other arm's machine out of the layout; its reference and records are kept, so that choosing it again
- * finds its measurements, though its machine is to be drawn again. */
+/** The design for these arms. A reference taken with no arm named is stamped with the arm the design was for, so that it stays with that arm
+ * whichever arms are chosen next. Going to one arm keeps that arm as the design's own (the standard reads a design for one arm as it always
+ * has), taking its measurements from the other slot where they were kept, and takes the other arm's machine out of the layout; that arm's
+ * reference and records are kept, so that choosing it again finds its measurements, though its machine is to be drawn again. */
 export function withArmsChosen(assembly: AssemblyDocument, arms: BodySide | null): AssemblyDocument {
   const person = assembly.person;
   if (!person) return assembly;
   const before = armSides(person), after = armSides({ arms });
-  if (after.length >= 2 || before.length < 2 || after.length === 0) return editDocument(assembly, draft => { draft.person = { ...person, arms }; });
-  const stays = after[0]!, leaves = armSlot(assembly, stays) === 'main' ? 'other' : 'main';
-  const gone = ownedBy(assembly, leaves);
-  return editDocument(assembly, draft => {
+  const held = assembly.measuredReference;
+  const stamped = held && held.arm === null && before.length ? editDocument(assembly, draft => { draft.measuredReference = { ...held, arm: before[0]! }; }) : assembly;
+  if (after.length !== 1) return editDocument(stamped, draft => { draft.person = { ...person, arms }; });
+  const stays = after[0]!;
+  const inOther = mainSide(stamped) !== stays && (before.length >= 2 || stamped.otherReference?.arm === stays);
+  const leaves = inOther ? 'main' : 'other';
+  const gone = ownedBy(stamped, leaves);
+  return editDocument(stamped, draft => {
     draft.person = { ...person, arms };
-    if (leaves === 'main') {
+    if (inOther) {
       // The arm that stays was the other: it becomes the main one, and the arm that goes is kept in the other slot.
-      const [main, other] = [assembly.measuredReference, assembly.otherReference];
+      const [main, other] = [stamped.measuredReference, stamped.otherReference];
       if (other) draft.measuredReference = other; else delete draft.measuredReference;
       if (main) draft.otherReference = main; else delete draft.otherReference;
-      const swapped: Metadata = withoutRecords(assembly.metadata);
+      const swapped: Metadata = withoutRecords(stamped.metadata);
       for (const key of RECORDS) {
-        if (assembly.metadata[`${key}Other`] !== undefined) swapped[key] = assembly.metadata[`${key}Other`];
-        if (assembly.metadata[key] !== undefined) swapped[`${key}Other`] = assembly.metadata[key];
+        if (stamped.metadata[`${key}Other`] !== undefined) swapped[key] = stamped.metadata[`${key}Other`];
+        if (stamped.metadata[key] !== undefined) swapped[`${key}Other`] = stamped.metadata[key];
       }
       draft.metadata = swapped;
     }
@@ -161,5 +166,20 @@ export function withArmsChosen(assembly: AssemblyDocument, arms: BodySide | null
       draft.instances = draft.instances.filter(item => !instances.has(item.id));
       draft.mates = draft.mates.filter(item => !mates.has(item.id));
     }
+  });
+}
+
+/** The design with one arm's measurements taken off. Taking the first arm's off a design for both moves the other arm's reference and
+ * records into the main slot, so each stays with its own arm. */
+export function withoutReferenceFor(assembly: AssemblyDocument, side: Side): AssemblyDocument {
+  if (armSlot(assembly, side) === 'other') return withReferenceFor(assembly, side, null);
+  const other = assembly.otherReference;
+  if (!other || armSides(assembly.person).length < 2) return withReferenceFor(assembly, side, null);
+  return editDocument(assembly, draft => {
+    draft.measuredReference = other;
+    delete draft.otherReference;
+    const moved: Metadata = withoutRecords(assembly.metadata);
+    for (const key of RECORDS) if (assembly.metadata[`${key}Other`] !== undefined) moved[key] = assembly.metadata[`${key}Other`];
+    draft.metadata = moved;
   });
 }

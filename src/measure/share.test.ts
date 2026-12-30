@@ -10,7 +10,7 @@ import { SavedDocuments } from '../precision/savedDocuments';
 import { memoryProject } from '../test/memoryDirectory';
 import { Workspace } from '../workspace/workspace';
 import { newReference, withReference } from './reference';
-import { holdsMeasurements, withoutMeasurements } from './share';
+import { holdsMeasurements, isMarked, withoutMeasurements } from './share';
 import { makeRings, ringPart } from './testRings';
 import { keepWorn, wornIn } from './worn';
 
@@ -27,6 +27,20 @@ describe('a copy made to be shared', () => {
     expect((shared.document as AssemblyDocument).instances).toEqual((file.document as AssemblyDocument).instances);
     // The project's own copy still has them.
     expect(file.document.measuredReference).toEqual(reference);
+  });
+
+  it('leaves out the second arm of a design for both arms, and asks about a design measured on that arm alone', () => {
+    // Intent: the measured arm is health information, whichever of a design's two arms it is (MEC-366 review).
+    const second = { ...reference, id: 'second', arm: 'right' as const, notes: 'Right arm, a scar near the elbow' };
+    const both = { ...newAssembly('Two arms'), person: { regions: ['forearm' as const], arms: 'both' as const, legs: null, heightMm: 1750 }, otherReference: second };
+    expect(holdsMeasurements(both)).toBe(true);
+    expect(wornIn([both])(both)).toBe(true);
+    const shared = withoutMeasurements(saveDocument(withReference(both, { ...reference, arm: 'left' })));
+    expect(JSON.stringify(shared)).not.toContain('scar');
+    expect(JSON.stringify(shared)).not.toContain('Swollen');
+    expect((shared.document as AssemblyDocument).otherReference).toBeUndefined();
+    expect(isMarked(shared.document)).toBe(true);
+    expect(JSON.stringify(withoutMeasurements(saveDocument(both)))).not.toContain('scar');
   });
 
   it('leaves out those of a part pinned in an assembly or waiting in a proposal', () => {

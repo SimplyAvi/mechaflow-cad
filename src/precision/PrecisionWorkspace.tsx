@@ -163,7 +163,7 @@ import { StandardPanel, type StandardExport } from '../measure/hand/StandardPane
 import { madeParts, standardFiles } from '../measure/hand/standardExport';
 import { fitCuff, makeStep, stepInfo, updateToStandard, type StandardDesign } from '../measure/hand/standard';
 import { ArmStandardPanel, type ArmExport } from '../measure/arm/ArmStandardPanel';
-import { armMerge, armSlot, armView, withArmsChosen, withReferenceFor, workedArm } from '../measure/arm/arms';
+import { armMerge, armSlot, armView, referenceFor, withArmsChosen, withoutReferenceFor, withReferenceFor, workedArm } from '../measure/arm/arms';
 import { armSides, type Side } from '../body/sides';
 import { armDesignOf, drawArm, savedOf, simulatedReference, withClinicianCheck, withHandEnd, withSimulatedArm } from '../measure/arm/progress';
 import type { HipsBody } from '../measure/hips/HipsLayer';
@@ -1143,7 +1143,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setMeasureId(documentId);
     askNext();
   };
-  const sampledArm = activeDocument && sampled.get(activeDocument.id);
+  /* The sample is kept per design for the first arm measured, and the second arm's is read from its own reference's notes. */
+  const onSecondArm = activeDocument?.kind === 'assembly' && workArm !== null && armSlot(activeDocument, workArm) === 'other';
+  const sampledArm = onSecondArm ? sampleOf(measure.reference)?.id : activeDocument && sampled.get(activeDocument.id);
   const [armStartId, setArmStartId] = useState<string | null>(null);
   const beginArmStandard = useEffectEvent(() => { setArmStartId(null); openArmStandard(); });
   useEffect(() => {
@@ -1237,7 +1239,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const playHand = (settings: HandAssistSettings) => {
     if (activeDocument?.kind !== 'assembly') return;
     try {
-      const { layout, tables, figures } = assistFor(activeDocument, settings, projectWide());
+      const { layout, tables, figures } = assistFor(armDoc as AssemblyDocument, settings, projectWide());
       if (wristOpen) closeWrist();
       // An exploded view puts the parts off the hand.
       scene.current?.setExploded(false);
@@ -1249,7 +1251,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   const removeMeasured = () => {
     if (!activeDocument) return;
-    documents.apply(withReference(activeDocument, null), 'Remove measurements', 'Removed the measurements. Undo brings them back.');
+    documents.apply(activeDocument.kind === 'assembly' && workArm ? withoutReferenceFor(activeDocument, workArm) : withReference(activeDocument, null), 'Remove measurements', 'Removed the measurements. Undo brings them back.');
     closeMeasure();
   };
 
@@ -1295,7 +1297,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [standardExport, setStandardExport] = useState<(StandardExport & { documentId: string }) | null>(null);
   const exportStandard = async (design: StandardDesign) => {
     if (activeDocument?.kind !== 'assembly') return;
-    const assembly = activeDocument;
+    // The files are of the arm the standard was worked on, so they are made from that arm's view of the design.
+    const assembly = armDoc as AssemblyDocument;
     try {
       const entries = await standardFiles(design, assembly, projectWide(), modeling.meshSolid, (done, of) => setStandardExport({ documentId: assembly.id, done, of }));
       const said = await saveFile(`hand-assist-${design.code}.zip`, zip(entries), 'application/zip');
@@ -2639,7 +2642,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           'Choose the sides', `Designing for the ${personTitle({ ...person, ...sides }).toLowerCase()}.`)}
         onHeight={heightMm => documents.apply(withPerson(activeDocument as AssemblyDocument, { ...person, heightMm }), 'Set standing height', `Standing height is now ${(heightMm / 10).toFixed(0)} cm.`)} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching} safetyFactor={safetyFactor.value} rebuilt={assembling.rebuilt}
-        armTabs={workArm ? { sides: armSides(person), active: workArm, onChange: setArmAsked, readingsOnly: armSlot(activeDocument as AssemblyDocument, workArm) === 'other' } : undefined}
+        armTabs={workArm ? { sides: armSides(person), active: workArm, onChange: setArmAsked, readingsOnly: armSlot(activeDocument as AssemblyDocument, workArm) === 'other', held: referenceFor(activeDocument as AssemblyDocument, workArm) !== null } : undefined}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
         onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff}
         onProposeHand={proposeHand} onUpdateHand={updateHand} onPlayHand={playHand} onRemove={removeMeasured} onClose={closeMeasure}
@@ -2674,7 +2677,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         armTabs={workArm ? { sides: armSides(person), active: workArm, onChange: setArmAsked } : undefined}
         sampleHand={standardArm ? { lengthMm: standardArm.handLengthMm, breadthMm: standardArm.handBreadthMm } : null}
         exporting={standardExport?.documentId === activeDocument!.id ? standardExport : null}
-        worn={wornGate(activeDocument!, madeParts(activeDocument as AssemblyDocument, projectWide()).map(item => item.part), next => documents.apply(next, 'Clinician check'))}
+        worn={wornGate(armDoc as AssemblyDocument, madeParts(armDoc as AssemblyDocument, projectWide()).map(item => item.part), next => documents.apply(workArm ? armMerge(activeDocument as AssemblyDocument, workArm, next) : next, 'Clinician check'))}
         cupGrab={handRun && { playing: handRun.playing, seconds: handRun.seconds, durationS: handRun.scene.durationS }}
         onMeasure={measureForStandard} onSettings={setStandardFigures} onEndField={() => { typingFigure.current = null; }}
         onFitCuff={() => standardStep('Fit forearm cuff', 'The forearm cuff is in the design. Next: the finger rings and linings.', fitCuff)}

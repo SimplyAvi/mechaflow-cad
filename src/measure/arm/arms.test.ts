@@ -5,7 +5,7 @@ import saved from '../../../tests/fixtures/documents/v253-arm-designed.mfassembl
 import { openDocument } from '../../precision/documentFile';
 import type { AssemblyDocument } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
-import { armMerge, armSlot, armView, referenceFor, withArmsChosen, withReferenceFor, workedArm } from './arms';
+import { armMerge, armSlot, armView, referenceFor, withArmsChosen, withoutReferenceFor, withReferenceFor, workedArm } from './arms';
 import { simulatedReference } from './progress';
 
 const left = (() => {
@@ -67,5 +67,31 @@ describe('a design for both arms', () => {
     expect(workedArm(both(), null)).toBe('left');
     expect(workedArm(both(), 'right')).toBe('right');
     expect(workedArm(left, 'right')).toBe('left');
+  });
+
+  it('keeps each arm\'s readings with that arm through Both, Left, then Right', () => {
+    const rightRef = both().otherReference;
+    const chosen = withArmsChosen(withArmsChosen(both(), 'left'), 'right');
+    expect(chosen.person).toMatchObject({ arms: 'right' });
+    expect(chosen.measuredReference).toEqual(rightRef);
+    expect(armView(withArmsChosen(chosen, 'both'), 'left').measuredReference?.arm).toBe('left');
+  });
+
+  it('files a reading taken with no arm named under the arm the design was for when the other arm is added', () => {
+    const unlabelled = { ...left, measuredReference: { ...left.measuredReference!, arm: null } } as AssemblyDocument;
+    const added = withArmsChosen(unlabelled, 'both');
+    expect(referenceFor(added, 'left')?.arm).toBe('left');
+    expect(referenceFor(added, 'right')).toBeNull();
+  });
+
+  it('takes the readings off the arm shown, and brings the other arm\'s into the main slot', () => {
+    const second = withoutReferenceFor(both(), 'right');
+    expect(second.otherReference).toBeUndefined();
+    expect(second.measuredReference).toEqual(left.measuredReference);
+    const first = withoutReferenceFor(both(), 'left');
+    expect(first.measuredReference?.arm).toBe('right');
+    expect(first.otherReference).toBeUndefined();
+    expect(referenceFor(first, 'right')?.arm).toBe('right');
+    expect(referenceFor(first, 'left')).toBeNull();
   });
 });
