@@ -5,6 +5,7 @@
  * while still giving the rise its help. */
 import { describe, expect, it } from 'vitest';
 import { itemById } from '../../library/catalog';
+import { unitsFor } from '../../units/units';
 import { gramsPerMetre, PULL_CAP_N, WEARERS } from './design';
 import { peakEffort, type Run } from './sim';
 import { hipsStandard } from './standard';
@@ -95,5 +96,17 @@ describe('sitting hooked on', () => {
     }
     const fitting = standard.steps.find(step => step.id === 'fitting')!;
     expect(fitting.decided).toContainEqual({ label: 'Sitting hooked on', value: { text: 'As long as the wearer likes: no strap presses over 4.2 kPa seated upright' } });
+  });
+});
+
+describe('the stairs step in US customary', () => {
+  // The captain asked that a US customary project show what each standard's step decided and why in inches and
+  // pounds-force (docs/units.md). Each Why line is converted as the panel shows it, which turned only the first of two
+  // per-kilogram knee moments, so one sentence compared 10.1 lbf·in a kilogram with a bare 0.95. The middling wearer's
+  // knee strength is 0.95 N·m a kilogram and older adults make 1.14 going up this stair (Hood 2012): 120% of it.
+  const stairs = standards[1]!.steps.find(step => step.id === 'stairs')!;
+
+  it('compares older adults’ knee going up the stair with the wearer’s strength in a figure that needs no unit', () => {
+    expect(stairs.why.map(unitsFor('us').prose)).toContain('Going up this stair, older adults’ knees make 120% of this wearer’s knee strength (Hood 2012).');
   });
 });

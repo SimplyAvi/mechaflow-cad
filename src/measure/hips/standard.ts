@@ -399,7 +399,7 @@ function madeFor(id: StepId, d: HipsDesign): Made {
         why: [
           'Each leg is worked on its own, from its own share of the floor’s push through its own foot, shank and thigh. On the stairs the leg that stands carries the body while the other swings, so the two legs’ moments differ at each moment.',
           `The model’s moments run ${st.ratios.least.toFixed(1)} to ${st.ratios.most.toFixed(1)} times older adults’ on the same stair. Its body is lower than a person’s as each foot lands, so the knee that takes the weight bends further. The stairs are shown by each leg’s moments, not judged by the share of strength they use.`,
-          `Older adults make ${perKg(STAIR_MOMENTS.up.knee)} N·m a kilogram at the knee going up this stair (Hood 2012), more than the ${perKg(knee)} this wearer’s knees have.`,
+          `Going up this stair, older adults’ knees make ${pct(STAIR_MOMENTS.up.knee / knee)} of this wearer’s knee strength (Hood 2012).`,
           `The cords are loose for walking, and a step bends the legs only a little past it. They pull most on the swinging leg, whose hip and knee bend furthest: up to ${n(Math.max(up!.air.pull, down!.air.pull))}, holding back its hip by ${nm(Math.max(up!.air.hip, down!.air.hip))}. With the foot down they help the knee at most ${nm(Math.max(up!.down.knee, down!.down.knee))}.`,
           `A wearer whose left knee has ${pct(WEAK_KNEE.strength)} of the right’s strength puts less weight on the left foot standing up, as people do a month after a knee replacement (Christiansen et al. 2013). That lowers the left knee’s share of its strength from ${pct(peakEffort(weak.even, 'knee', 0))} to ${pct(shifted.knee)} and raises the right’s.`,
           hardest > 1
