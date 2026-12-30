@@ -295,7 +295,7 @@ On the six simulated arms, 01, 12 and 24 (left) and 03, 06 and 22 (right), each 
 | Charges overnight | 6 | Pass on all six: 1 h at full current, full within 1.5 h | The cells' maker's standard charge |
 | Flies without asking the airline | 6 | Fail on all six: the pack holds 129.6 Wh, so it flies only with the airline's approval | Two packs of four cells, 64.8 Wh each, joined in series on the back plate, would each fly without asking |
 | Keeps splashed water out | 6 | Stated on all six | No rating from the makers of the motors, the controller or the battery pack; the stop button's IP65 meets it |
-| Weight on the shoulders and hips | 7 | Pass on all six: 2.3 to 2.77 kg, 15.8 to 19 N on the shoulders and 6.8 to 8.2 N on the hips | The stop button, the back plate and the webbing have no mass yet |
+| Weight on the shoulders and hips | 7 | Pass on all six: 2.29 to 2.77 kg, 15.7 to 19 N on the shoulders and 6.7 to 8.2 N on the hips | The stop button, the back plate and the webbing have no mass yet |
 | No finger caught at the elbow hinge | 8 | Fail on all six: from 55 to 97 mm out from the hinge, the 25 mm and 22 mm bars close to a gap between 4 and 25 mm at full bend | Nothing covers the hinge; a guard 97 mm along both bars with no opening over 4 mm would pass |
 | Warm motors off the skin | 8 | Pass on all six: on arms 01, 12, 03 and 06 a motor comes 59, 69, 61 and 70 mm from the skin at the nearest; on arms 24 and 22 none comes within the 80 mm the check looks | Combing the hair brings the shoulder motor nearest the head |
 | Clear of a car seat | 8 | Fail on all six: the power cable 12 to 14 mm into the seat back | The power cable runs up the back plate's face ([decision 3](#design-decisions)), where a seat back up to the shoulders presses |
