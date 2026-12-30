@@ -318,11 +318,10 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
   const face = (outMm: number) => rings.map(ring => ring.round.map((_, i) => ring.at(i, outMm)));
   // The soft straps go from each edge of the shell round the rest of the arm on the skin of the upper arm, each as far as
   // the arm is clear of the chest: where the arm presses into the body they stop, and the two ends meet on the strap's
-  // own fastening there. The strap nearest the elbow closes where the other hand comes to it across the body: on the arm's
-  // inner side, toward the body, or where the arm presses into the body before that, at the end of the piece that comes
-  // round the front from the shell.
-  const nearest = layout.straps.length ? layout.straps.reduce((a, b) => b.atMm < a.atMm ? b : a) : null;
-  let closure: WornPart['fastens'] | null = null;
+  // own fastening there. The strap nearest the elbow closes where the other hand comes to it across the body: on the front
+  // of the arm turned halfway to its inner side, or, where the strap is cut back before the front, at the end of the piece
+  // from the shell's front edge. Further in, the hand would have to come between the arm and the body.
+  const closings: { atMm: number; closure: NonNullable<WornPart['fastens']> }[] = [];
   const strapPieces = (): { inner: Vec[][]; outer: Vec[][] }[] => settings.shellSpanDeg === undefined ? [] : layout.straps.flatMap(strap => {
     const station = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
     const own = skinRound(surface, [`upperarm.${wearer.side === 'left' ? 'L' : 'R'}`], plus(joints.elbow, times(axis, strap.atMm)), axis, across, up, NEAR_THE_ARM * station.oval.halfWidth);
@@ -339,17 +338,16 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
     while (a < AROUND && clear[a + 1]) a++;
     while (b > 0 && clear[b - 1]) b--;
     const runs = (a >= b ? [[0, AROUND]] : [[0, a], [b, AROUND]]).filter(([from, to]) => to! - from! >= 1);
-    if (strap === nearest) {
-      // The shell's front edge is whichever end of the strap faces the arm's front, `up`, more.
-      const frontEnd = Math.sin(direction(0)) > Math.sin(direction(AROUND)) ? 0 : AROUND, inner = outsideDirection + Math.PI;
-      // Without a piece round the front, the place nearest the inner side on what is left, so a drawn strap always closes.
-      const front = runs.find(([from, to]) => from! <= frontEnd && frontEnd <= to!);
-      const places = (front ? [front] : runs).flatMap(([from, to]) => Array.from({ length: to! - from! + 1 }, (_, k) => from! + k));
-      const fromInner = (i: number) => Math.abs(Math.atan2(Math.sin(direction(i) - inner), Math.cos(direction(i) - inner)));
-      if (places.length) {
-        const i = places.reduce((best, k) => fromInner(k) < fromInner(best) ? k : best);
-        closure = { at: rowAt(0, STRAP_MM)[i]!, facing: unitOf(plus(times(across, Math.cos(direction(i))), times(up, Math.sin(direction(i))))) };
-      }
+    // The shell's front edge is whichever end of the strap faces the arm's front, `up`, more; `wanted` is the direction
+    // halfway round from the front to the inner side. With no piece round the front, the place nearest it on what is left.
+    const frontEnd = Math.sin(direction(0)) > Math.sin(direction(AROUND)) ? 0 : AROUND, inner = outsideDirection + Math.PI;
+    const wanted = Math.atan2(1 + Math.sin(inner), Math.cos(inner));
+    const front = runs.find(([from, to]) => from! <= frontEnd && frontEnd <= to!);
+    const places = (front ? [front] : runs).flatMap(([from, to]) => Array.from({ length: to! - from! + 1 }, (_, k) => from! + k));
+    const fromWanted = (i: number) => Math.abs(Math.atan2(Math.sin(direction(i) - wanted), Math.cos(direction(i) - wanted)));
+    if (places.length) {
+      const i = places.reduce((best, k) => fromWanted(k) < fromWanted(best) ? k : best);
+      closings.push({ atMm: strap.atMm, closure: { at: rowAt(0, STRAP_MM)[i]!, facing: unitOf(plus(times(across, Math.cos(direction(i))), times(up, Math.sin(direction(i))))) } });
     }
     return runs.map(([from, to]) => {
       const rows = (outMm: number) => [-0.5, 0, 0.5].map(off => rowAt(off, outMm).slice(from, to! + 1));
@@ -357,6 +355,8 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
     });
   });
   const strapped = strapPieces().map(piece => shell(piece.inner, piece.outer));
+  // A strap the arm leaves nothing of is not drawn, and the next one along closes instead, so drawn straps always do.
+  const closure = closings.length ? closings.reduce((a, b) => b.atMm < a.atMm ? b : a).closure : null;
   const strapMesh: WornMesh | null = strapped.length ? strapped.reduce((all, mesh) => ({ positions: [...all.positions, ...mesh.positions], indices: [...all.indices, ...mesh.indices.map(index => index + all.positions.length / 3)] })) : null;
   const turned = (direction: number) => Math.abs(Math.atan2(Math.sin(direction - outside), Math.cos(direction - outside)));
   return {
