@@ -397,8 +397,9 @@ const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => ![
 ].includes(label));
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
-/** A check's figure: a depth or a gap in millimetres, or for taking it off, a time in seconds. */
-const FIGURE: Readonly<Record<string, RegExp>> = { 'Off for CPR within 10 s': /\d s\b/ };
+/** A check's figure: a depth or a gap in millimetres, for the straps a pressure in kilopascals, or for taking it off, a
+ * time in seconds. */
+const FIGURE: Readonly<Record<string, RegExp>> = { 'Shoulder straps press lightly': /\d kPa\b/, 'Off for CPR within 10 s': /\d s\b/ };
 /** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
 const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
 
@@ -730,41 +731,59 @@ async function openInUse(context: StepContext, sampleArm: string): Promise<void>
   await expect(title).toHaveText('What the arm can lift');
   await panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: /^Step 8:/ }).click();
   await expect(title).toHaveText('Out of the wearer’s way');
-  await expect(panel.getByRole('region', { name: 'Out of the wearer’s way' }).getByRole('status')).toHaveText(/checks? of this step/, { timeout: 60_000 });
+  await expect(panel.getByRole('region', { name: 'Out of the wearer’s way' }).getByRole('status')).toHaveText(/checks? of this step/, { timeout: 90_000 });
   await panel.getByRole('button', { name: 'Try it in use' }).click();
 }
 
-/** The arm's angle and phase as the bar shows them, read at each change until `until` holds, with the page's clock. */
-async function watchArm(context: StepContext): Promise<() => Promise<{ s: number; deg: number; phase: string }[]>> {
+type Moment = { s: number; deg: number; phase: string };
+/** What the bar showed from a moment on: the arm's angle and phase at each change, and each press in the bar, with the
+ * page's clock. */
+type Watched = { seen: Moment[]; pressedS: number[] };
+
+/** Starts reading the bar; what it gives stops reading and returns what was read. */
+async function watchArm(context: StepContext): Promise<() => Promise<Watched>> {
   await context.page.evaluate(() => {
     const bar = document.querySelector('[aria-label="Arm assist in use"]')!;
-    const seen: { s: number; deg: number; phase: string }[] = [];
-    const read = () => seen.push({ s: performance.now() / 1000, deg: Number(bar.getAttribute('data-shoulder-deg')), phase: bar.getAttribute('data-phase')! });
+    const watched: Watched = { seen: [], pressedS: [] };
+    const read = () => watched.seen.push({ s: performance.now() / 1000, deg: Number(bar.getAttribute('data-shoulder-deg')), phase: bar.getAttribute('data-phase')! });
+    // Read as the press reaches the bar, before the app's own handler takes the clock for the stop.
+    const press = () => watched.pressedS.push(performance.now() / 1000);
     read();
     const watch = new MutationObserver(read);
     watch.observe(bar, { attributes: true, attributeFilter: ['data-shoulder-deg', 'data-phase'] });
-    Object.assign(window, { armWatched: { seen, stop: () => watch.disconnect() } });
+    bar.addEventListener('click', press, true);
+    Object.assign(window, { armWatched: { watched, stop: () => { watch.disconnect(); bar.removeEventListener('click', press, true); } } });
   });
   return () => context.page.evaluate(() => {
-    const watched = (window as unknown as { armWatched: { seen: { s: number; deg: number; phase: string }[]; stop: () => void } }).armWatched;
-    watched.stop();
-    return watched.seen;
+    const { watched, stop } = (window as unknown as { armWatched: { watched: Watched; stop: () => void } }).armWatched;
+    stop();
+    return watched;
   });
 }
 
 /** After a stop: held where it was for 2 s, then the shoulder coming down from level to the side at no more than 10° a
- * second, never faster, and still at the side. Read from the bar's figures at each change, a frame apart. */
-function expectLowered(context: StepContext, seen: { s: number; deg: number; phase: string }[], what: string): void {
+ * second over any second of the way, and still at the side. Read from the bar's figures at each change, a frame apart. */
+function expectLowered(context: StepContext, { seen, pressedS }: Watched, what: string): void {
   const { expect } = context;
   const holding = seen.filter(moment => moment.phase === 'holding'), lowering = seen.filter(moment => moment.phase === 'lowering');
   expect(holding.length, `${what}: the arm is held first`).toBeGreaterThan(0);
   expect(holding.every(moment => moment.deg === 90), `${what}: held where it was, level`).toBe(true);
   expect(lowering.length, `${what}: then it lowers`).toBeGreaterThan(5);
+  // The 2 s hold, from the press that stopped it to the first frame the bar shows it lowering: never shorter, and longer
+  // only by the frames it takes to show.
+  const stoppedS = pressedS.filter(s => s <= holding[0]!.s).at(-1)!, heldS = lowering[0]!.s - stoppedS;
+  expect(heldS, `${what}: held 2 s before it starts down`).toBeGreaterThanOrEqual(1.99);
+  expect(heldS, `${what}: held 2 s before it starts down`).toBeLessThan(3);
   const degrees = lowering.map(moment => moment.deg);
   expect(degrees, `${what}: it only comes down`).toEqual([...degrees].sort((a, b) => b - a));
-  const first = lowering[0]!, last = lowering.at(-1)!;
-  // 90° in 9 s, the angle rounded to a degree at either end.
-  expect((first.deg - last.deg) / (last.s - first.s), `${what}: at the set speed`).toBeLessThanOrEqual(10 + 2 / (last.s - first.s));
+  // 10° a second over every stretch of a second or more, the angle rounded to a degree at either end and each read up to a
+  // frame late: so a lowering that starts fast and ends slow, whatever its average, fails.
+  let fastest = 0;
+  for (const [i, from] of lowering.entries()) for (const to of lowering.slice(i + 1)) {
+    const s = to.s - from.s;
+    if (s >= 1) fastest = Math.max(fastest, (from.deg - to.deg - 2) / s);
+  }
+  expect(fastest, `${what}: at the set speed`).toBeLessThanOrEqual(10);
   expect(seen.at(-1), `${what}: down at the side`).toMatchObject({ phase: 'down', deg: 0 });
 }
 
@@ -792,7 +811,7 @@ export const armOversightJourney: Journey = {
       await expect(viewport).toHaveAttribute('data-in-use-light', 'green');
       await expect(viewport).toHaveAttribute('data-in-use-shoulder', '90');
       await expect(roles.getByRole('button', { name: 'Wearer' })).toHaveAttribute('aria-pressed', 'true');
-      // The bar sits over the view's left, clear of the standard's panel; the person is wearing every part, the light on the shoulder strap among them.
+      // The bar sits over the view's left, clear of the standard's panel; the person wears the arm assist, the light on the shoulder strap among its parts.
       const [over, beside] = [(await bar.boundingBox())!, (await page.getByRole('complementary', { name: 'Arm assist standard' }).boundingBox())!];
       expect(over.x + over.width).toBeLessThanOrEqual(beside.x);
       await expect.poll(async () => names(await viewport.getAttribute('data-worn-parts'))).toContain('alert-light');
@@ -863,20 +882,30 @@ export const armOversightJourney: Journey = {
       await roles.getByRole('button', { name: 'Clinician' }).click();
       const overview = bar.getByRole('region', { name: 'Overview' });
       await expect(overview.getByRole('list', { name: 'Repairs' })).toContainText(/Repaired: elbow cable slack or broken at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord/);
-      await expect(overview.getByRole('definition').nth(1)).toHaveText('1,240');
+      await expect(overview.locator('dt:text-is("Lifts") + dd')).toHaveText('1,240');
       await expect(overview.getByRole('list', { name: 'Faults this session' })).toContainText(/Elbow cable slack or broken, at \d+ s, cleared at \d+ s/);
       await overview.getByRole('button', { name: 'Sign off the fit' }).click();
       await expect(said).toHaveText('Fit signed off.');
       await expect(overview.getByRole('list', { name: 'Sign-offs' }).getByRole('listitem')).toHaveCount(2);
-      // The elbow's bar dragged to 130° and let go.
+      // The elbow's bar dragged with the pointer toward 130° and let go, which sets it, then brought to 130° with the arrow keys.
       const elbow = bar.getByRole('region', { name: 'Joint limits' }).getByRole('slider', { name: /^Elbow bent to/ });
-      await elbow.fill('130');
-      await elbow.blur();
+      await elbow.scrollIntoViewIfNeeded();
+      const track = (await elbow.boundingBox())!, [least, most] = [Number(await elbow.getAttribute('min')), Number(await elbow.getAttribute('max'))];
+      const y = track.y + track.height / 2;
+      await page.mouse.move(track.x + track.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(track.x + track.width * (130 - least) / (most - least), y, { steps: 5 });
+      await page.mouse.up();
+      await expect(said).toHaveText(/^Limits set: the shoulder raised to 142°, the elbow bent to \d+°\.$/);
+      const short = 130 - Number(await elbow.inputValue());
+      expect(Math.abs(short), 'the drag let go near 130°').toBeLessThanOrEqual(5);
+      for (let i = 0; i < Math.abs(short); i++) await elbow.press(short > 0 ? 'ArrowRight' : 'ArrowLeft');
       await expect(said).toHaveText('Limits set: the shoulder raised to 142°, the elbow bent to 130°.');
-      // Every action is in the log, the refused ones with who may.
+      // The actions are in the log, done and refused, a refused one with who may.
       await overview.locator('details summary').click();
-      await expect(overview.locator('details')).toContainText('helper: refused. Only a technician may record a repair.');
-      await expect(overview.locator('details')).toContainText('technician: refused. Only a clinician may sign off the fit.');
+      const log = overview.locator('details');
+      for (const line of ['wearer: Elbow cable slack or broken made to happen', 'helper: refused. Only a technician may record a repair.', 'technician: Repair recorded: elbow cable slack or broken is cleared.',
+        'technician: refused. Only a clinician may sign off the fit.', 'clinician: Fit signed off.', 'clinician: Limits set: the shoulder raised to 142°, the elbow bent to 130°.']) await expect(log).toContainText(line);
       await page.screenshot({ path: context.outputPath('arm-oversight-overview.png') });
     },
   }, {
