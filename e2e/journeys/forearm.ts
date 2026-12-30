@@ -13,10 +13,11 @@ export const forearm: Journey = {
  * once kept the lever in millimetres beside the figure in inches, and the figures kept their forces in newtons beside
  * sentences in pounds-force; each is asked to read as the other does. The wearer's stiffness and grip fields once took
  * newtons there too, and the hand assist proposal's values and edit form once showed and took N·m and N; they are asked
- * to take and show lbf·in and lbf, keeping the numbers stored. */
+ * to take and show lbf·in and lbf, keeping the numbers stored. The checks then read such a figure back rounded in newtons
+ * before it was converted, 1 lbf as 0.989 lbf; they are asked to read it back as typed. */
 const handFigures: Step = {
   id: 'forearm.hand-figures',
-  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, the wearer’s stiffness and grip shown and typed in lbf·in and lbf and kept through a change back to metric, then shown and typed in lbf·in and lbf in the hand assist proposal’s values and edit form, and the workspace stays',
+  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, the wearer’s stiffness and grip shown and typed in lbf·in and lbf, read back as typed in the checks, and kept through a change back to metric, then shown and typed in lbf·in and lbf in the hand assist proposal’s values and edit form, and the workspace stays',
   run: async (context) => {
     const { page, expect } = context;
     await shared.openWorkspace(context);
@@ -83,6 +84,14 @@ const handFigures: Step = {
     await expect(figures.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' })).toHaveValue('0.674427');
     await figures.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' }).fill('1');
     await pounds('Grip to close the hand', /^up to ([\d.]+) lbf at a middle ring, against 1 lbf$/);
+    // The checks read it back as typed too, and a stiffness typed in lbf·in, which is put back as it was shown: the
+    // starting stiffness's own sentence says it is again.
+    await expect(effort).toContainText('against the 1 lbf the wearer can grip');
+    const stiffness = figures.getByRole('textbox', { name: 'Finger stiffness at each knuckle (lbf·in)' });
+    await stiffness.fill('0.5');
+    await expect(springs).toContainText('Your figure for a finger’s stiffness at its knuckle, 0.5 lbf·in with the wrist level.');
+    await stiffness.fill('0.265522');
+    await expect(springs).toContainText('A finger’s stiffness at its knuckle starts at 0.266 lbf·in with the wrist level');
     await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
     await expect(figures.getByRole('textbox', { name: 'Grip at a middle ring (N)' })).toHaveValue('4.44822');
 

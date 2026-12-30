@@ -236,7 +236,7 @@ The figures are typed from these publications, each with its source in the code;
 
 ## Same inputs, same design
 
-The design is worked out only from the measured arm (with its forearm and hand lengths where it holds them), the person's side and standing height, the hand end and its figures, and the safety factor. Nothing is random and nothing reads the clock; no layout or part id goes into the code. The code digests every step's decisions, every check's verdict and how every part is drawn. The checks of step 8 are not in it: they are worked out on the lifelike body in the app. The arm drawn into a design is the arm the standard would draw, so drawing it does not change the code; moving it by hand does.
+The design is worked out only from the measured arm (with its forearm and hand lengths where it holds them), the person's side and standing height, the hand end and its figures, and the safety factor. Nothing is random and nothing reads the clock; no layout or part id goes into the code. The code digests every step's decisions, every check's verdict and how every part is drawn. A failed hand grip check's words go into it with the grip to a tenth of a newton, as they always have, while step 9 shows the grip as it was typed. The checks of step 8 are not in it: they are worked out on the lifelike body in the app. The arm drawn into a design is the arm the standard would draw, so drawing it does not change the code; moving it by hand does.
 
 ## The simulated arms
 
@@ -256,6 +256,7 @@ The standard keeps the hand end chosen, how the machine in the layout was drawn 
 
 - `src/measure/arm/standard.test.ts`: the same design for the small, median and large arm, the rating and mass, a taller person, the failures and their remedies, the powered grip, the arm drawn into a design and one moved by hand, and a saved file read back.
 - `src/measure/arm/ArmStandardPanel.test.tsx` and `standardExport.test.ts`: the panel's steps and the design sheet.
+- `src/measure/hand/typedInUs.test.ts`: a hand grip typed in lbf that fails its check reads back as typed in step 9, and the arm's code is the one it had before.
 - `src/measure/arm/forearmPiece.test.ts`: the hand assist's forearm piece, built on the turned forearm side shell for a left and a right simulated arm, is one solid with a strap slot beside each edge and the spring housing's cable holes.
 - `src/body/activities.test.ts`: each activity's published angles, read from the globe where a study gives them, each cited; every motion starts and ends at rest; and the person sitting, lying and walking through the doorway.
 - `src/measure/arm/everyday.test.ts`: each check of step 8 failing by the depth a part is placed at where it presses, crosses or hits, and passing when it is clear; the palm hook not judged; each piece of a part read and the thumb strap not judged; a reach that meets the body stopped where it first does, in the same time, and one clear of the body not stopped; the joints check reading both halves of each of the shoulder's three bearings; and for simulated arms 01, 12 and 24 (left) and 03, 06 and 22 (right) every check read with its figures, its source and, failing, its fix, and the thirteen checks the design decisions made pass passing on each.

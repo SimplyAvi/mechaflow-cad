@@ -10,6 +10,7 @@
 import { canonicalJson, newPart, type AssemblyDocument, type CadDocument, type MeasuredReference, type Proposal } from '../../precision/documents';
 import { acceptProposals } from '../../precision/proposals';
 import { digest } from '../../precision/exports';
+import { typedText } from '../../units/typedFigure';
 import { itemById } from '../../library/catalog';
 import { drawableReadings } from '../armShape';
 import {
@@ -52,11 +53,13 @@ export const STEPS: readonly StepInfo[] = [
 export const stepInfo = (id: StepId): StepInfo => STEPS.find(step => step.id === id)!;
 export const stepNumber = (id: StepId): number => STEPS.findIndex(step => step.id === id) + 1;
 
-/** A figure a step decided. A length is kept in millimetres and shown in the user's units; anything else is words. */
+/** A figure a step decided. A length is kept in millimetres and shown in the user's units; anything else is words. Words
+ * may carry `shown`, which the panel and the design sheet show in place of `text`, where `text` gives a figure the wearer
+ * typed to fewer places than they typed it, as the design code has always read it. */
 export type Value =
   | { mm: number; digits?: number }
   | { mmRange: [number, number]; digits?: number }
-  | { text: string };
+  | { text: string; shown?: string };
 export interface Decided { label: string; value: Value }
 export interface Table { caption: string; columns: string[]; rows: { label: string; cells: Value[] }[] }
 
@@ -137,6 +140,12 @@ const n = (value: number, digits = 2) => String(round(value, digits));
 const count = (amount: number, one: string, many = `${one}s`) => `${amount} ${amount === 1 ? one : many}`;
 const length = (mm: number, digits = 1): Value => ({ mm: round(mm, 2), digits });
 const words = (text: string): Value => ({ text });
+/** A figure the wearer typed, in `unit`: rounded to `digits` places for the design code, and shown as typed (`typedText`),
+ * so one typed in US customary converts back to what was typed. */
+const typed = (value: number, digits: number, unit: string): Value => {
+  const text = `${n(value, digits)} ${unit}`, shown = `${typedText(value, n(value, digits))} ${unit}`;
+  return shown === text ? { text } : { text, shown };
+};
 const sideName = (reference: MeasuredReference) => reference.arm === 'left' ? 'Left' : reference.arm === 'right' ? 'Right' : 'Not said, so drawn as a right hand';
 const ringName = (ring: RingPlace) => ring.role === 'thumb' ? 'Thumb ring' : `${fingerNames[ring.digit as Exclude<Digit, 'thumb'>]}, middle ring`;
 /** The lines of a proposal's reasons that are about it alone: not the summary of checks, the power or the clinician. */
@@ -212,8 +221,8 @@ function measureStep({ reference, settings }: StandardInputs, model: HandModel):
       { label: 'Around the forearm, nearest the wrist', value: length(nearest.circumferenceMm, 0) },
       { label: 'Wrist, width', value: length(model.wrist.widthMm) },
       { label: 'Wrist, depth', value: length(model.wrist.depthMm) },
-      { label: 'Finger stiffness at each knuckle', value: words(`${n(settings.stiffnessNm, 3)} N·m`) },
-      { label: 'Wearer’s grip at a middle ring', value: words(`${n(settings.gripN)} N`) },
+      { label: 'Finger stiffness at each knuckle', value: typed(settings.stiffnessNm, 3, 'N·m') },
+      { label: 'Wearer’s grip at a middle ring', value: typed(settings.gripN, 2, 'N') },
       { label: 'Wrist raised in use', value: words(`${n(settings.wristRaiseDeg, 1)}°`) },
       { label: 'Grasps a day', value: words(String(settings.graspsPerDay)) },
     ],
@@ -346,7 +355,7 @@ function springsStep(layout: DeviceLayout, figures: AssistFigures, settings: Han
       })),
     }],
     why: [
-      `The limits: a spring opens every finger from the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised ${n(settings.wristRaiseDeg, 1)}°; the wearer closes the hand against it with no more than their grip, ${n(settings.gripN)} N at a middle ring; and at rest it pulls a finger at most ${n(SKIN.fingerN)} N (200 g) and presses the skin under a middle ring at most ${SKIN.longMmHg} mmHg, the limit for all-day wear.`,
+      `The limits: a spring opens every finger from the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised ${n(settings.wristRaiseDeg, 1)}°; the wearer closes the hand against it with no more than their grip, ${typedText(settings.gripN, n(settings.gripN))} N at a middle ring; and at rest it pulls a finger at most ${n(SKIN.fingerN)} N (200 g) and presses the skin under a middle ring at most ${SKIN.longMmHg} mmHg, the limit for all-day wear.`,
       !figures.chosen ? 'You chose this spring. The table shows how it stands against the hand and the limits.'
         : !used.opens ? `None of the three opens this hand, so the standard uses the strongest, the ${springLabel(spring.itemId)}, which comes nearest. The checks say what follows.`
         : used.fits ? 'The standard takes the lightest of the three that opens the hand: it is the easiest to close and the gentlest at rest.'

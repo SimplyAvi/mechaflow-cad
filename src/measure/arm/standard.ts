@@ -76,6 +76,8 @@ export interface ArmCheck {
   basis: string;
   /** What would make it pass, or null where it does. */
   fix: string | null;
+  /** `fix` as the design code reads it, where it gives a typed figure to more places than the code has always read it to. */
+  codeFix?: string;
 }
 
 export interface ArmInputs {
@@ -268,10 +270,11 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
 
   // The hand end.
   if (hand) {
+    const remedy = (text: string) => `${text} Change only what the wearer can really do, measured with a clinician, in the hand end’s figures.`;
     for (const check of hand.figures.checks) {
       checks.push({
         id: `hand-${check.id}`, step: 'hand', label: `Hand: ${check.label}`, pass: check.pass, text: check.text, basis: check.basis,
-        fix: check.pass ? null : `${check.text} Change only what the wearer can really do, measured with a clinician, in the hand end’s figures.`,
+        fix: check.pass ? null : remedy(check.text), ...!check.pass && check.codeText ? { codeFix: remedy(check.codeText) } : {},
       });
     }
   }
@@ -549,7 +552,7 @@ function summaryStep(checks: ArmCheck[], parts: ExportPart[]): Made {
       { label: 'Checks', value: words(`${checks.length - failed.length} of ${checks.length} pass`) },
       { label: 'Result', value: words(failed.length ? 'Fails: not to the standard yet' : 'Passes: to the standard') },
       { label: 'Printed parts', value: words(String(parts.reduce((sum, item) => sum + item.count, 0))) },
-      ...failed.map(check => ({ label: `To pass: ${check.label}`, value: words(check.fix ?? check.text) })),
+      ...failed.map(check => ({ label: `To pass: ${check.label}`, value: check.codeFix ? { text: check.codeFix, shown: check.fix! } : words(check.fix ?? check.text) })),
     ],
     tables: [],
     why: [

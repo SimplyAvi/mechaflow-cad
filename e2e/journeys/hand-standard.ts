@@ -16,8 +16,8 @@ interface Hand {
   fix?: { field: string; value: string };
   /** How its failing check's fix reads in a US customary project, with the figure in `start` converted. */
   fixInUs?: string;
-  /** The grip in `start` as its field shows it in lbf, a grip in lbf that passes, typed there, and that grip in newtons
-   * as the metric field then shows it. */
+  /** The grip in `start` as its field shows it in lbf, a grip in lbf that passes, typed there and read back as typed, and
+   * that grip in newtons as the metric field then shows it. */
   gripInUs?: { shown: string; typed: string; stored: string };
   /** A stiffer finger typed once its checks pass, the springs it takes, and the checks that then fail: the pieces are
    * made again to it, then to the starting stiffness again. */
@@ -163,6 +163,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     for (const label of hand.fails) await expect(checks.getByRole('listitem').filter({ hasText: label })).toContainText('Fail');
     await expect(panel.getByRole('button', { name: 'Next step' })).toBeEnabled();
     const system = page.getByRole('combobox', { name: 'Unit system' });
+    const decided = (label: string) => panel.getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
     if (hand.fixInUs) {
       // Asked: in a US customary project every check sentence shows its figures in inches and pounds-force; 200 g on a
       // finger, the limit its pull at rest is held to, is 0.441 lbf or 7.05 oz. Back in metric for the steps that follow.
@@ -173,7 +174,6 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
       await expect(checks.getByRole('listitem').filter({ hasText: 'Pull on a finger at rest' })).toContainText('against 0.441 lbf (7.05 oz)');
       // So does what each step decided and why: the grip to close the hand the checks step decided, the same figure as
       // its check, and the springs step's limits, the wearer's grip and 200 g on a finger among them.
-      const decided = (label: string) => panel.getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd');
       await expect(decided('Grip to close the hand')).toHaveText(/^[\d.]+ lbf: fail$/);
       const close = /^([\d.]+) lbf/.exec((await decided('Grip to close the hand').textContent())!)![1];
       await expect(checks.getByRole('listitem').filter({ hasText: hand.fails[0] })).toContainText(`takes up to ${close} lbf at a middle ring`);
@@ -201,10 +201,18 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
       await system.selectOption({ label: 'US customary' });
       await panel.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' }).fill(hand.gripInUs.typed);
       await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
+      // Asked: the grip check and what the Measure step decided read it back as typed, not first rounded in newtons.
+      await expect(checks.getByRole('listitem').filter({ hasText: 'Effort to close the hand' })).toContainText(`against the ${hand.gripInUs.typed} lbf the wearer can grip`);
+      await rail.getByRole('button', { name: /^Step 1: / }).click();
+      await expect(decided('Wearer’s grip at a middle ring')).toHaveText(`${hand.gripInUs.typed} lbf`);
+      // Once every check passes, the checks step opened again shows no figures to change, so the figure the design is
+      // exported to is typed here, on the Measure step.
       await system.selectOption({ label: 'Metric' });
       await expect(panel.getByRole('textbox', { name: hand.fix!.field })).toHaveValue(hand.gripInUs.stored);
-    }
-    if (hand.fix) await panel.getByRole('textbox', { name: hand.fix.field }).fill(hand.fix.value);
+      await panel.getByRole('textbox', { name: hand.fix!.field }).fill(hand.fix!.value);
+      await rail.getByRole('button', { name: /^Step 6: / }).click();
+      await expect(title).toHaveText('Check the springs, the grip and the skin');
+    } else if (hand.fix) await panel.getByRole('textbox', { name: hand.fix.field }).fill(hand.fix.value);
   }
   await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
   await page.screenshot({ path: context.outputPath(`hand-standard-${hand.name}-checks${rerun ? '-rerun' : ''}.png`) });
@@ -284,7 +292,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
 /** A hand through the standard twice, and then, if others are named, each of them measured to tell its design apart. */
 const handStandard = (hand: Hand, others: readonly Hand[] = []): Step => ({
   id: `hand-standard.${hand.name}`,
-  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.fixInUs ? 'what to change, what its steps decided and why read in US customary too, ' : ''}${hand.gripInUs ? 'its grip shown and typed in lbf there with its design code kept, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words and offers nothing powered, and back, ' : ''}and taken through again to the same design code and the same exported files${others.length ? `, with a design code none of the ${others.map(other => other.name).join(' and ')} hands has` : ''}`,
+  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.fixInUs ? 'what to change, what its steps decided and why read in US customary too, ' : ''}${hand.gripInUs ? 'its grip shown and typed in lbf there, read back as typed, with its design code kept, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words and offers nothing powered, and back, ' : ''}and taken through again to the same design code and the same exported files${others.length ? `, with a design code none of the ${others.map(other => other.name).join(' and ')} hands has` : ''}`,
   run: async (context) => {
     const { expect } = context;
     const first = await throughTheStandard(context, hand, false);

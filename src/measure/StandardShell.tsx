@@ -13,13 +13,13 @@ export const attempt = <T,>(work: () => T): { value: T | null; problem: string }
   try { return { value: work(), problem: '' }; } catch (cause) { return { value: null, problem: cause instanceof Error ? cause.message : String(cause) }; }
 };
 
-/** A decided figure in the user's units, to the three figures a tape or calipers read. Words are written in metric, as
- * the design code reads them, and their figures converted as they are shown. The design sheet keeps the millimetres to
- * the places the standard gives. */
+/** A decided figure in the user's units, to the three figures a tape or calipers read. Words are written in metric and
+ * their figures converted as they are shown, their `shown` words, where they have any, in place of the `text` the design
+ * code reads. The design sheet keeps the millimetres to the places the standard gives. */
 export function shown(value: Value, units: Units): string {
   if ('mm' in value) return units.text('length', value.mm);
   if ('mmRange' in value) return `${units.figure('length', value.mmRange[0])} to ${units.text('length', value.mmRange[1])}`;
-  return units.prose(value.text);
+  return units.prose(value.shown ?? value.text);
 }
 
 /** Another step opens at its top, with its heading focused for a screen reader; the first time it opens, nothing moves. */
