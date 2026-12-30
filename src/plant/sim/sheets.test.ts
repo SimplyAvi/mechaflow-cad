@@ -2,6 +2,7 @@
  * has in the simulation, and refuses a limit that does not say what it rests on. */
 import { describe, expect, it } from 'vitest';
 import { checkDefinition, type DataSheet, type PlantDefinition } from './index';
+import { placements } from './placement';
 
 const agitatorSheet: DataSheet = {
   tag: 'A-101',
@@ -99,5 +100,42 @@ describe('data sheets in a plant definition', () => {
     const [mode] = agitatorSheet.failureModes;
     const bare: DataSheet = { ...agitatorSheet, failureModes: [{ ...mode, basis: undefined }] };
     expect(checkDefinition(plantWith([bare]))).toEqual(['Data sheet A-101: the limits of "Gearbox bearing and gear wear" do not say what they rest on.']);
+  });
+});
+
+describe('where a sheet shared by two stations puts its lines', () => {
+  const mixer = plantWith([]).stations[0];
+  const blender: typeof mixer = {
+    ...mixer, id: 'blender', name: 'Blending vessel',
+    equipment: [{ id: 'paddle', name: 'Paddle', kind: 'machine', does: 'Stirs the batch.', failureModes: [] }],
+  };
+  const stations = [mixer, blender];
+  const shared: DataSheet = { ...agitatorSheet, at: [{ station: 'mixer' }, { station: 'blender' }] };
+  const withMode = (name: string, on?: string[]): DataSheet => ({ ...shared, failureModes: [{ name, on }], maintenance: [] });
+
+  // Intent: MEC-399's review: a line of a shared sheet that names no station is unplaced, not given to every station.
+  it('leaves a line that names none of the stations unplaced and says so', () => {
+    const sheet = withMode('Gearbox bearing and gear wear');
+    expect(placements(sheet, stations).map(line => line.equipment)).toEqual([null, null]);
+    const def = { ...plantWith([sheet]), stations };
+    expect(checkDefinition(def)).toEqual(['Data sheet A-101: "Gearbox bearing and gear wear" names none of the stations or equipment it could be on; give it an `on`.']);
+  });
+
+  // Intent: MEC-399's review: an `on` naming an id the sheet is not for is refused, and a station the `on` points away
+  // from does not take it for its only piece of equipment.
+  it('refuses an on that falls outside the sheet and puts a line on the station that owns the equipment it names', () => {
+    const outside = { ...shared, at: [{ station: 'mixer' }] };
+    const sheet: DataSheet = { ...outside, failureModes: [{ name: 'Gearbox bearing and gear wear', on: ['paddle'] }], maintenance: [] };
+    const def = { ...plantWith([sheet]), stations };
+    expect(checkDefinition(def)).toEqual(['Data sheet A-101: "Gearbox bearing and gear wear" is on "paddle", which is not one of the stations or equipment this sheet is for.']);
+    const both = placements(withMode('Gearbox bearing and gear wear', ['paddle']), stations);
+    expect(both.map(line => `${line.host.station.id}/${line.equipment}`)).toEqual(['blender/paddle']);
+  });
+
+  // Intent: MEC-399's review: a planned task whose `on` names equipment runs on the station that owns it.
+  it('puts a planned task on the station that owns the equipment it names', () => {
+    const task = { task: 'Change the gear oil', every: { hours: 1000 }, by: ['maintenance' as const], basis: { text: 'Estimate.', estimate: true }, on: ['paddle'] };
+    const sheet: DataSheet = { ...shared, failureModes: [], maintenance: [task] };
+    expect(placements(sheet, stations).map(line => `${line.host.station.id}/${line.equipment}`)).toEqual(['blender/paddle']);
   });
 });

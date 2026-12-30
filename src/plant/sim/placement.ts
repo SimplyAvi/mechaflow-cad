@@ -21,10 +21,10 @@ const wordsOf = (text: string): string[] => text.toLowerCase().split(/[^a-zà-ü
  * `on` names, the one whose tag it names, or the one whose name shares the most words with it ("Jacket fouling" is
  * the cooling jacket's). A station of one piece is that piece's. Null when nothing scores. */
 export function equipmentFor(station: StationDef, line: SheetLine): string | null {
-  if (station.equipment.length === 1) return station.equipment[0].id;
   const ids = station.equipment.map(item => item.id);
   const named = line.on?.find(id => ids.includes(id));
   if (named) return named;
+  if (station.equipment.length === 1) return station.equipment[0].id;
   const tagged = tagsIn(line.text).find(tag => ids.includes(tag));
   if (tagged) return tagged;
   const words = wordsOf(line.text);
@@ -66,7 +66,8 @@ export function hostsFor(hosts: Host[], line: SheetLine): Host[] | null {
   if (hosts.some(host => host.equipment)) return instrumentHosts(hosts, line.text);
   const on = hosts.filter(host => line.on?.includes(host.station.id));
   if (on.length) return on;
-  if (line.on?.length && line.on.some(id => hosts.some(host => host.station.equipment.some(item => item.id === id)))) return hosts;
+  const owners = hosts.filter(host => host.station.equipment.some(item => line.on?.includes(item.id)));
+  if (owners.length) return owners;
   const words = wordsOf(line.text);
   const score = (host: Host): number => {
     const names = wordsOf([host.station.name, ...host.station.equipment.map(item => item.name)].join(' '));
@@ -114,6 +115,8 @@ export function placements(sheet: DataSheet, stations: StationDef[]): Placement[
       const line = { text: task.task, on: task.on };
       // A task is every host's unless its tag or its `on` names stations: its words rarely name a whole station.
       if (line.on?.some(id => hosts.some(other => other.station.id === id)) && !line.on.includes(host.station.id)) continue;
+      const owners = hosts.filter(other => other.station.equipment.some(item => line.on?.includes(item.id)));
+      if (owners.length && !owners.includes(host)) continue;
       placed.push({ kind: 'task', text: task.task, line: task, host, equipment: host.equipment ?? equipmentFor(host.station, line) });
     }
   }
