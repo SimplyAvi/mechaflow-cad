@@ -11,6 +11,7 @@ import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell
 import '../hand/standard.css';
 import './arm.css';
 import { armDesignOf, armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
+import { stopWords } from './everyday';
 import type { EverydayState } from './useEveryday';
 import { ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type HandEnd, type StepId } from './standard';
 
@@ -201,6 +202,7 @@ function Hand({ document, units, locked, onHandEnd, onSettings, onEndField }: Wo
 
 function Everyday({ everyday, activitiesOpen, onActivities }: WorkProps) {
   const ready = everyday?.status === 'ready';
+  const stops = ready ? everyday.everyday.readings.filter(reading => reading.stop) : [];
   return <>
     <div className="standard-actions">
       <button type="button" className={activitiesOpen ? undefined : 'is-primary'} disabled={!ready || activitiesOpen} onClick={onActivities}>Play the activities</button>
@@ -208,6 +210,10 @@ function Everyday({ everyday, activitiesOpen, onActivities }: WorkProps) {
     <p className="measure-note">{activitiesOpen
       ? 'The activities play in the view: pick one to see the person wearing the arm assist go through it, the part nearest the skin marked.'
       : 'Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs. Play them to see where a check fails.'}</p>
+    {ready && stops.length > 0 && <div className="standard-stops" role="group" aria-label="Reaches stopped short">
+      <p className="measure-note">The person stops these reaches where the hand, or what is worn on the forearm or the hand, first meets the body, short of the angles the studies give:</p>
+      <ul>{stops.map(reading => <li key={reading.activity.id}><strong>{reading.activity.label}.</strong> {stopWords(reading.stop!)}</li>)}</ul>
+    </div>}
     {ready && everyday.leftAsIs.length > 0 && <p className="measure-note" data-left-as-is="true">Left where it is and not judged: {everyday.leftAsIs.join(', ').toLowerCase()}.</p>}
   </>;
 }

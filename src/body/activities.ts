@@ -3,7 +3,9 @@
  * going through a doorway, lying in bed, putting on a coat, bending the elbow all the way and the assisted lift. Each is a
  * few poses by joint angles (lifelike/joints.ts) that the body moves through in turn, and the place and turn of the whole
  * body. The peak angles are the published ones for that activity, each with its source; the body moves to them from the
- * arm at rest. Something worn on the arm is checked on the body at the shares of each motion that `looks` lists.
+ * arm at rest, unless a reach is stopped short where the hand, or what is worn on the forearm or the hand, first meets the
+ * body (`stoppedAt`; the everyday checks find where). Something worn on the arm is checked on the body at the shares of each motion that `looks`
+ * lists.
  *
  * The worn arm takes the activity's angles and the other arm its own. Nothing here knows what is worn. Millimetres and
  * degrees, in the frame of lifelike/joints.ts: x the way the person faces, y to their left, z up. */
@@ -229,6 +231,13 @@ const mixLeg = (a: LegPose, b: LegPose, k: number): LegPose => ({ hipDeg: mix(a.
 /** Eased in and out, so a motion starts and ends at rest, as a person's does. */
 const ease = (k: number) => k * k * (3 - 2 * k);
 
+/** The share of a reach (`reachesOut`) at which each of the worn arm's joints is `progress` of its way from rest to the
+ * peak: the easing on the way out, undone. */
+export function reachShare(progress: number): number {
+  const p = Math.max(0, Math.min(1, progress));
+  return (0.5 - Math.sin(Math.asin(1 - 2 * p) / 3)) / 2;
+}
+
 /** The pose at a share of the motion, between the frames on either side of it. */
 export function frameAt(activity: Activity, share: number): ActivityFrame {
   const s = Math.max(0, Math.min(1, share)), frames = activity.frames;
@@ -236,6 +245,21 @@ export function frameAt(activity: Activity, share: number): ActivityFrame {
   if (after <= 0) return { ...frames[Math.max(0, after)]!, share: s };
   const a = frames[after - 1]!, b = frames[after]!, k = ease((s - a.share) / (b.share - a.share));
   return { share: s, arm: mixArm(a.arm, b.arm, k), free: mixArm(a.free, b.free, k), legs: { left: mixLeg(a.legs.left, b.legs.left, k), right: mixLeg(a.legs.right, b.legs.right, k) } };
+}
+
+/** Whether a motion is a reach, as `outAndBack` makes it: the worn arm out to one pose at the middle and back, the legs
+ * still. A person stops a reach short where their hand meets their own body. A single stride swings the arm out and back
+ * too, but the legs step, so it is not one. */
+export function reachesOut(activity: Activity): boolean {
+  const { frames } = activity, legs = JSON.stringify(frames[0]?.legs);
+  return frames.length === 3 && frames[1]!.share === 0.5 && frames.every(frame => JSON.stringify(frame.legs) === legs);
+}
+
+/** A reach stopped `share` of the way through: out to the pose it has there and back, in the same time, so it is looked at
+ * the same shares of its motion. */
+export function stoppedAt(activity: Activity, share: number): Activity {
+  const [from, , to] = activity.frames;
+  return { ...activity, frames: [from!, { ...frameAt(activity, share), share: 0.5 }, to!] };
 }
 
 /** The joints' angles at a share of the motion, the worn arm on `side`. */

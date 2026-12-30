@@ -13,7 +13,10 @@ import { HEIGHT_OF, LENGTH_OF } from '../../body/proportions';
 import type { AssemblyDocument, MeasuredReference, PersonBrief, Proposal } from '../../precision/documents';
 import { AXIS_HEIGHT_MM, drawableReadings } from '../armShape';
 import { CUFF_RECIPE, placedCuff } from '../cuff';
-import { handSizesOf } from '../hand/handShape';
+import { poseAt } from '../hand/device';
+import { handModel, handSizesOf, poseHand } from '../hand/handShape';
+import { fitBody, groupFrames, poseSkin, type HandAssets } from '../hand/lifelike';
+import { forearmSections } from '../hand/view';
 import { HAND_RECIPE, placedHandAssist } from '../hand/parts';
 import { placedRings } from '../testRings';
 import { UPPER_ARM_RATIO } from './cuffs';
@@ -121,4 +124,23 @@ export function wearerOf(assembly: AssemblyDocument, reference: MeasuredReferenc
   const origin = new Vector3(...frame.origin).addScaledVector(z, -AXIS_HEIGHT_MM);
   const armFrame = new Matrix4().makeBasis(x, y, z).setPosition(origin);
   return { posed, side, armFrame, forearmToMm: handSizesOf(reference) ? size.arm.forearmMm - HAND_FOREARM_SHORT_MM : null };
+}
+
+/** The skin's points of the lifelike hand the view draws on `wearer` in place of the body's own, from the wrist crease to
+ * the fingertips, in the world: the hand as restView draws it beside the design, palm down, wrist level and fingers
+ * straight, carried by the arm frame. Null where the body keeps its own hand. */
+export function drawnHand(wearer: Wearer, reference: MeasuredReference, assets: HandAssets): Vec[] | null {
+  const sizes = handSizesOf(reference);
+  if (!sizes || !wearer.armFrame || wearer.forearmToMm === null) return null;
+  const model = handModel(sizes, reference), fitted = fitBody(assets, model, forearmSections(model, reference, wearer.forearmToMm));
+  const at = new Float32Array(fitted.vertexCount * 3), point = new Vector3(), out: Vec[] = [];
+  poseSkin(fitted, groupFrames(poseHand(model, poseAt(model, 0, 0))), at);
+  // The arm's coordinates run from the wrist crease toward the elbow: the hand is on the other side of it. The lifelike
+  // forearm on this side is left out, as a reach stops where the hand meets the body, not the forearm.
+  for (let i = 0; i < fitted.vertexCount; i++) {
+    if (at[i * 3]! > 0) continue;
+    point.set(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!).applyMatrix4(wearer.armFrame);
+    out.push([point.x, point.y, point.z]);
+  }
+  return out;
 }
