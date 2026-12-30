@@ -45,6 +45,8 @@ describe('the hip assist standard panel', () => {
     fireEvent.click(step(2));
     const seated = checkOf('Checks of the fitting, out of the way', 'Hip belt: sitting hooked on');
     expect(seated).toHaveTextContent(/^PassHip belt: sitting hooked on[\d.]+ psi at [\d.]+ lbf, sitting upright with the cords hooked on; within the 0\.609 psi worn all day\./);
+    // Leaning to a table the middling wearer's thigh cuffs press 7.96 kPa, 1.15 psi.
+    expect(screen.getAllByRole('definition').map(item => item.textContent).join('\n')).toMatch(/leaning to a table they press up to 1\.\d\d psi/);
     const pressure = checkOf('Checks of the fitting, out of the way', 'Hip belt: pressure');
     expect(pressure.querySelector('details')).toHaveTextContent('Discomfort starts from about 2.32 psi on the limbs');
   });

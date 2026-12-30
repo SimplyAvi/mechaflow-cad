@@ -56,7 +56,8 @@ export const PULL_CAP_N = Math.floor(0.9 * BREAK_N / 10) * 10;
 /** The pressure on the skin at which discomfort starts, kPa: the low end of what Kermavnar et al. (2018) collect. */
 export const PRESSURE_KPA = 16;
 /** A band round the waist worn all day is tolerated at only this, kPa (Lee et al. 2020). The cords are fitted so that seated
- * upright with them hooked on no strap presses more, and the wearer can sit hooked on as long as they like. */
+ * upright with them hooked on no waist or leg strap presses more, so the wearer can sit upright hooked on as long as they like.
+ * Leaning to a table is worked, not fitted to. */
 export const ALL_DAY_KPA = 4.2;
 /** The hip arc must clear the seat by this, mm. */
 export const SEAT_CLEARANCE_MM = 15;

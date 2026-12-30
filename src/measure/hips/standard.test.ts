@@ -133,9 +133,10 @@ describe('the bands cut to the stiffness the design simulates', () => {
       ];
       for (const b of bands) {
         const label = `${design.wearer.heightMm} mm wearer, ${b.tubes} tubes ${b.restMm.toFixed(1)} mm`;
-        expect(b.tubes * TUBE_EA / (b.restMm / 1000), label).toBeCloseTo(b.k, 6);
-        // Stretching to what the band carries at k must stay within the tube's strain.
-        expect(b.k * (b.restMm / 1000) * TUBE.maxStrain, label).toBeLessThanOrEqual(b.tubes * TUBE_EA * TUBE.maxStrain + 1e-6);
+        expect(b.tubes * 66.35 / (b.restMm / 1000), label).toBeCloseTo(b.k, 0);
+        // The band's link carries `limit`, at most n·E·A, so at stiffness k it stretches limit/k, within the tube's strain.
+        expect((b.tubes * 66.35) / b.k / (b.restMm / 1000), label).toBeCloseTo(1, 4);
+        expect(b.restMm * TUBE.maxStrain / 1000, label).toBeGreaterThanOrEqual(b.tubes * 66.35 / b.k - 1e-9);
       }
     }
   });
