@@ -1322,7 +1322,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   const closeHipsStandard = () => { setSide(null); focusViewport(); };
   const hipsWearer = hipsOpen ? hipsWearerOf(activeDocument as AssemblyDocument) : null;
-  const hips = useHipsStandard(hipsWearer);
+  // The suit has a cord on each leg the design is for: one leg's, or both.
+  const hips = useHipsStandard(hipsWearer, person?.legs ?? 'both');
   const hipsDesign = hips.standard?.design ?? null;
   const hipsRun = useHipsRun(hipsDesign);
   const hipsShown = hipsRun.shown;
@@ -2560,7 +2561,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           showBones={measure.showBones} onShowBones={measure.setShowBones}
           reducedMotion={prefersReducedMotion()} onPlay={assembling.playHand} onSeek={assembling.seekHand}
           onClose={() => { assembling.stopHand(); scene.current?.setView('isometric'); focusViewport(); }} />}
-        {!error && hipsOpen && hipsTablet && hipsDesign && hipsRun.played && hipsShown && hipsRun.run && <HipsSimBar scenarios={scenariosOf(hipsDesign)} played={hipsRun.played} shown={hipsShown}
+        {!error && hipsOpen && hipsTablet && hipsDesign && hipsRun.played && hipsShown && hipsRun.run && <HipsSimBar fitted={hipsDesign.fitted} scenarios={scenariosOf(hipsDesign)} played={hipsRun.played} shown={hipsShown}
           seconds={hipsRun.run.seconds} playing={hipsRun.run.playing} open={hipsRun.open} body={hipsBody} units={quantities} reducedMotion={prefersReducedMotion()} seeThrough={hipsSeeThrough} onSeeThrough={setHipsSeeThrough}
           onChoose={id => hipsRun.choose(id)} onPlay={hipsRun.setPlaying} onSeek={hipsRun.seek} onPress={hipsRun.press} onClose={() => { setHipsTablet(false); focusViewport(); }} />}
         {!error && <CanvasEditors modeling={modeling} scene={scene} onDone={focusViewport} />}

@@ -107,7 +107,7 @@ function Status({ state, step, standard }: { state: StepState; step: StepId; sta
   return <p className="standard-status" data-state={state} role="status">{text}</p>;
 }
 
-function Wearer({ wearer, locked, units, onWearer }: Props) {
+function Wearer({ wearer, locked, units, standard, onWearer }: Props) {
   const id = useId();
   return <div className="standard-fields">
     <label htmlFor={`${id}-wearer`}>Simulated wearer</label>
@@ -115,7 +115,7 @@ function Wearer({ wearer, locked, units, onWearer }: Props) {
       <option value="">Choose a simulated wearer</option>
       {WEARERS.map(item => <option key={item.id} value={item.id}>{item.name}: {units.prose(`${(item.heightMm / 10).toFixed(0)} cm, ${item.massKg} kg`)}</option>)}
     </select>
-    <p className="measure-note">A lifelike simulated person, not a real one, with {Math.round(WEARERS[0].strength * 100)}% of a healthy older adult’s leg strength. Choosing another works every step and every check again.</p>
+    <p className="measure-note">A lifelike simulated person, not a real one, with {Math.round(WEARERS[0].strength * 100)}% of a healthy older adult’s leg strength. Choosing another works every step and every check again.{standard && standard.design.cords.fitted && !standard.design.cords.fitted.every(Boolean) && ` The suit has one cord, on the ${standard.design.fitted[0] ? 'left' : 'right'} leg; the other leg stands up with its own strength, a healthy older adult’s.`}</p>
   </div>;
 }
 

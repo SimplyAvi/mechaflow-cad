@@ -3,7 +3,7 @@
  * it (scenarios.ts), so what is shown after it is what the cords and the monitor do. Nothing is saved. */
 import { useEffect, useMemo, useState } from 'react';
 import { attempt } from '../StandardShell';
-import type { HipsDesign, WearerId } from './design';
+import type { HipsDesign, SuitLegs, WearerId } from './design';
 import { isWorked, standardFor } from './progress';
 import { play, shownAt, type Played, type Press, type ScenarioId, type Shown } from './scenarios';
 import type { Alert } from './suit';
@@ -16,26 +16,26 @@ export const openAlerts = (shown: Shown): Alert[] => shown.alerts.filter(alert =
 
 /** The standard's design for a wearer, worked out after the view has drawn, so that choosing a wearer says it is working
  * first: it takes about a second. */
-export function useHipsStandard(wearer: WearerId | null) {
+export function useHipsStandard(wearer: WearerId | null, legs: SuitLegs = 'both') {
   const [failed, setFailed] = useState<{ wearer: WearerId; problem: string } | null>(null);
   const [, setWorked] = useState(0);
-  const ready = wearer !== null && isWorked(wearer);
+  const ready = wearer !== null && isWorked(wearer, legs);
   useEffect(() => {
     if (!wearer || ready) return;
     // Long enough for the panel to say it is working before the work holds up the page.
     const timer = setTimeout(() => {
-      const result = attempt(() => standardFor(wearer));
+      const result = attempt(() => standardFor(wearer, legs));
       if (result.problem) setFailed({ wearer, problem: result.problem });
       setWorked(count => count + 1);
     }, 30);
     return () => clearTimeout(timer);
-  }, [wearer, ready]);
+  }, [wearer, legs, ready]);
   const problem = failed && failed.wearer === wearer ? failed.problem : '';
-  return { standard: wearer && ready ? standardFor(wearer) : null, problem, working: Boolean(wearer && !ready && !problem) };
+  return { standard: wearer && ready ? standardFor(wearer, legs) : null, problem, working: Boolean(wearer && !ready && !problem) };
 }
 
 export function useHipsRun(design: HipsDesign | null) {
-  const key = design ? `${design.wearer.heightMm} ${design.wearer.massKg} ${design.wearer.strength}` : null;
+  const key = design ? `${design.wearer.heightMm} ${design.wearer.massKg} ${design.wearer.strength} ${design.wearer.legs ?? 'both'}` : null;
   const [state, setState] = useState<{ key: string; run: HipsRun } | null>(null);
   const run = key ? state?.key === key ? state.run : atStart('stand-up') : null;
   const scenario = run?.scenario, presses = run?.presses;
