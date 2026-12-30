@@ -11,25 +11,42 @@ const PULL_CAP_N = 160, BREAK_N = 180;
 const ALL_DAY_KPA = 4.2;
 
 /** The person's hips and legs picked on the body outline, at a standing height, and the hip assist standard opened on the
- * simulated wearer nearest it. A pick without the hip offers no standard. */
-async function startWearer(context: StepContext, heightCm: number): Promise<{ panel: Locator; tablet: Locator }> {
+ * simulated wearer nearest it. A pick without the hip offers no standard. Picked from the list, no leg is named and the legs
+ * start as both; picked on the figure's right leg, the right leg is named. Either way the suit is worn on both legs, so the
+ * design it starts is named for both. */
+async function startWearer(context: StepContext, heightCm: number, by: 'list' | 'figure' = 'list'): Promise<{ panel: Locator; tablet: Locator }> {
   const { page, expect } = context;
   await openWorkspace(context);
   const dialog = await newDesign(context);
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
-  for (const region of ['Thigh', 'Knee']) await dialog.getByRole('button', { name: region, exact: true }).click();
+  const pick = (region: string) => by === 'list'
+    ? dialog.getByRole('button', { name: region, exact: true }).click()
+    : dialog.locator(`.body-part[data-region="${region.toLowerCase()}"][data-side="right"]`).click();
+  for (const region of ['Thigh', 'Knee']) await pick(region);
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(dialog.getByRole('button', { name: /^Start designing for the/ })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Try a simulated wearer' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Back to the body' }).click();
-  await dialog.getByRole('button', { name: 'Hip', exact: true }).click();
+  await pick('Hip');
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(dialog).toContainText('Or try the hip assist standard on a lifelike simulated wearer');
+  const legs = dialog.getByRole('group', { name: 'Which legs?' });
+  if (by === 'list') {
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveText('Both-side hip, thigh and knee');
+    await expect(legs.getByRole('radio', { name: 'Both' })).toBeChecked();
+    await expect(dialog).not.toContainText('Trying it starts a design for both legs');
+  } else {
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveText('Right hip, thigh and knee');
+    await expect(legs.getByRole('radio', { name: 'Right' })).toBeChecked();
+    await expect(dialog).toContainText('Trying it starts a design for both legs, not the right leg alone.');
+  }
   await dialog.getByRole('spinbutton', { name: 'Standing height' }).fill(String(heightCm));
   await dialog.getByRole('button', { name: 'Try a simulated wearer' }).click();
 
   const panel = page.getByRole('complementary', { name: 'Hip assist standard' });
   await expect(panel.getByText(CODE)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue('Both-side hip, thigh and knee');
+  await expect(panel.getByText('Both-side hip, thigh and knee', { exact: true })).toBeVisible();
   // The lifelike body is drawn once its skin has loaded.
   await expect(page.locator('canvas[data-hips-shown="wearer"]')).toHaveCount(1, { timeout: 30_000 });
   const tablet = page.getByRole('region', { name: 'Overseer’s tablet' });
@@ -307,10 +324,10 @@ const stairs: Step = {
 
 const sizes: Step = {
   id: 'hips-standard.sizes',
-  title: 'The small and the large simulated wearer each get a design of their own that passes every check, and choosing the small wearer again shows its design',
+  title: 'Started on the figure\'s right leg, the hip assist is named for both legs, the legs its suit is worn on; the small and the large simulated wearer each get a design of their own that passes every check, and choosing the small wearer again shows its design',
   run: async (context) => {
     const { page, expect, memory } = context;
-    const { panel } = await startWearer(context, 155);
+    const { panel } = await startWearer(context, 155, 'figure');
     const wearer = panel.getByRole('combobox', { name: 'Simulated wearer' });
     await expect(wearer).toHaveValue('small');
     const codeOf = async () => (await panel.getByText(CODE).textContent())!;
