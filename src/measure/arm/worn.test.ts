@@ -26,7 +26,7 @@ import { bodySurface, skinDistance } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
-import { cornersOf, facesEye, minus, partCorners, times, type WornPart } from '../../body/wornShapes';
+import { cornersOf, facesEye, filled, minus, partCorners, times, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf } from '../../layout/geometry';
@@ -624,6 +624,55 @@ describe('the elbow guard over the hinge', () => {
           }
         }
       }
+    });
+  }
+});
+
+describe('the shoulder release on the back frame', () => {
+  /** Seen along the shoulders' line, where the points stand, x and z, as the corners of the outline round them in turn. */
+  const outline = (points: readonly Vec[]): [number, number][] => {
+    const flat = points.map((point): [number, number] => [point[0], point[2]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const turn = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (list: [number, number][]) => {
+      const kept: [number, number][] = [];
+      for (const point of list) { while (kept.length >= 2 && turn(kept.at(-2)!, kept.at(-1)!, point) <= 1e-9) kept.pop(); kept.push(point); }
+      return kept.slice(0, -1);
+    };
+    return [...half(flat), ...half([...flat].reverse())];
+  };
+  /** How far a place, seen along the shoulders' line, is from an outline going round anticlockwise: none inside it. */
+  const fromOutline = (corners: readonly [number, number][], [x, z]: [number, number]) => {
+    let inside = true, nearest = Infinity;
+    corners.forEach((a, i) => {
+      const b = corners[(i + 1) % corners.length]!, edge = [b[0] - a[0], b[1] - a[1]], to = [x - a[0], z - a[1]];
+      if (edge[0] * to[1] - edge[1] * to[0] < 0) inside = false;
+      const share = Math.max(0, Math.min(1, (to[0] * edge[0] + to[1] * edge[1]) / (edge[0] ** 2 + edge[1] ** 2)));
+      nearest = Math.min(nearest, Math.hypot(to[0] - share * edge[0], to[1] - share * edge[1]));
+    });
+    return inside ? 0 : nearest;
+  };
+  /** The shoulder cable is drawn as a tube 4 mm across. */
+  const CABLE_MM = 4;
+
+  for (const { id, side } of ARMS) {
+    it(`puts ${id}'s shoulder release on the frame's arm to the flexion bearing, clear of where the shoulder's sector turns and of its cable`, () => {
+      const { part, layout, ids } = wornFor(id, side), shoulder = pointOf(layout, ids.shoulder)!.atMm;
+      const release = part('shoulder-release'), handle = outline(partCorners(release));
+      // On the outside of the frame's tube from the flexion bearing to the nearest point of the mast: the tube's half and
+      // the handle's half thickness out from its line.
+      const bearing = part('flexion-bearing').at!, [top, bottom] = part('back-frame').path! as [Vec, Vec];
+      const nearest = (from: Vec, a: Vec, b: Vec): Vec => {
+        const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], share = Math.max(0, Math.min(1, ((from[0] - a[0]) * ab[0] + (from[1] - a[1]) * ab[1] + (from[2] - a[2]) * ab[2]) / (ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2)));
+        return [a[0] + share * ab[0], a[1] + share * ab[1], a[2] + share * ab[2]];
+      };
+      const onArm = nearest(release.at!, bearing, nearest(bearing, top, bottom));
+      expect(Math.hypot(release.at![0] - onArm[0], release.at![1] - onArm[1], release.at![2] - onArm[2])).toBeCloseTo(WORN.frameTubeMm / 2 + WORN.release.mm[2] / 2, 0);
+      // The sector and its cable's tie turn about the shoulders' line with the arm's flexion, so the handle stays outside
+      // the circle the furthest of them goes round, in every pose.
+      const sweptMm = Math.max(...partCorners(part('shoulder-pulley')).map(point => Math.hypot(point[0] - shoulder[0], point[2] - shoulder[2])));
+      expect(fromOutline(handle, [shoulder[0], shoulder[2]]) - sweptMm).toBeGreaterThan(WORN.clearMm);
+      // The shoulder cable comes down past it from the guide pulley onto the sector.
+      for (const point of filled(part('shoulder-cable').path!, 0.5)) expect(fromOutline(handle, [point[0], point[2]]) - CABLE_MM / 2).toBeGreaterThan(WORN.clearMm);
     });
   }
 });

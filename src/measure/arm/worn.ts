@@ -14,7 +14,7 @@ import { backRest, chestStrap, HARNESS, shoulderStrap, trunkOf, waistBelt, type 
 import { activitiesFor } from '../../body/activities';
 import { armJoints, forearmFrame, outwardOf, shoulderTurn, turnVec, ZERO_ARM, type BodySide, type Vec } from '../../body/lifelike/joints';
 import {
-  band, between, block, crossOf, dotOf, filled, lengthOf, mergeMeshes, minus, plus, sector, shell, times, tube, unitOf, wheel,
+  band, between, block, cornersOf, crossOf, dotOf, filled, lengthOf, mergeMeshes, minus, plus, sector, shell, times, tube, unitOf, wheel,
   type WornMesh, type WornPart,
 } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
@@ -77,9 +77,9 @@ export const WORN = {
   /** The light and buzzer's case across, up and out from the strap, mm: room for a 12 mm buzzer, its lens and a coin cell. */
   alertMm: [40, 30, 10],
   /** The shoulder release's handle, along the frame's arm to the flexion bearing, across it and out from it, mm, and how far
-   * along that arm from the bearing it sits: on the arm's outer face behind the shoulder, inside the planes the shoulder's
-   * cable and sector already stand in, where a helper beside the person reaches it over the shoulder. */
-  release: { mm: [40, 14, 6], alongShare: 0.35 },
+   * its near end stands past the circle the shoulder's sector turns through: on the arm's outer face behind the shoulder,
+   * where a helper beside the person reaches it. */
+  release: { mm: [40, 14, 6], pastSectorMm: 5 },
 } as const;
 
 const COLORS = {
@@ -749,19 +749,6 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   for (const point of [sheathEndAt, guide, flexionBearingAt]) frame.push(tube(filled([nearestOn(mast[0], mast[1], point), point], 20), WORN.frameTubeMm / 2));
   const struts = plate ? [1, 0].map(across => { const from = plate.top(across, WORN.frameTubeMm / 2); return [from, nearestOn(mast[0], mast[1], [mast[0][0], mast[0][1], from[2]])] as const; }) : [];
   for (const strut of struts) frame.push(tube(filled([...strut], 20), WORN.frameTubeMm / 2));
-  // The shoulder release: pulled, its cables draw the flexion link's axle out of the flexion bearing, free each cable from
-  // its drum and let go of the worn side's shoulder strap at the plate, so the arm parts from the back frame with
-  // everything strapped on it (stopping.ts, takingOff). Its handle lies along the frame's arm to the bearing.
-  // The handle lies flat against the arm's outer face, so its length is the run with the sideways part taken out.
-  const releaseRun = minus(nearestOn(mast[0], mast[1], flexionBearingAt), flexionBearingAt), flatRun: Vec = [releaseRun[0], 0, releaseRun[2]];
-  const releaseAlong = lengthOf(flatRun) > 1e-6 ? unitOf(flatRun) : times(X, -1), { release: RELEASE } = WORN;
-  const releaseAt = beside(plus(flexionBearingAt, times(releaseRun, RELEASE.alongShare)), WORN.frameTubeMm / 2 + RELEASE.mm[2] / 2);
-  const releasePart: WornPart = {
-    id: 'shoulder-release', name: 'Shoulder release', on: 'body', paddingMm: 0, at: releaseAt,
-    shapes: [{ color: COLORS.release, mesh: block(releaseAt, [releaseAlong, unitOf(crossOf(releaseAlong, Y)), Y], [...RELEASE.mm]) }],
-    label: { at: plus(releaseAt, times(Y, RELEASE.mm[2] / 2)), facing: Y },
-  };
-
   const motorParts: WornPart[] = [], drumParts: WornPart[] = [], cableParts: WornPart[] = [], powerRuns: Vec[][] = [];
   for (const { name, cable, drum, drumAt, motorId, planeMm } of cables) {
     const title = name === 'elbow' ? 'Elbow' : 'Shoulder', drumMm = cable.drive?.drumDiameterMm ?? DRUM_MM;
@@ -840,6 +827,24 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     pulley('elbow-pulley', 'Elbow sector', ids.elbow, elbowAt, Y, tie(elbowEndAt, stopBeside)),
     pulley('guide-pulley', 'Guide pulley', ids.guide, guideAt, backward, [pin(guideAt, mastMm, planes.shoulder + WORN.sheaveMm / 2, 6)]),
   ].flatMap(item => item ? [item] : []);
+
+  // The shoulder release: pulled, its cables draw the flexion link's axle out of the flexion bearing, free each cable from
+  // its drum and the sheath from its end, part the arm's sensor leads at their plug and let go of the worn side's shoulder
+  // strap at the plate, so the arm parts from the back frame with everything strapped on it (stopping.ts, takingOff). Its
+  // handle lies flat along the frame's arm to the bearing, which is on the shoulders' line, so how far along it is how far
+  // from that line: the handle starts past where the sector and its cable's tie turn as the arm is raised, in the plane
+  // the handle stands in. Where the arm is too short for that, the handle ends at the mast.
+  const { release: RELEASE } = WORN, sectorPart = pulleys.find(part => part.id === 'shoulder-pulley');
+  const releaseRun = minus(nearestOn(mast[0], mast[1], flexionBearingAt), flexionBearingAt), flatMm = Math.hypot(releaseRun[0], releaseRun[2]);
+  const sweptMm = sectorPart ? Math.max(...sectorPart.shapes.flatMap(shape => cornersOf(shape.mesh)).map(point => Math.hypot(point[0] - shoulderAt[0], point[2] - shoulderAt[2]))) : 0;
+  const releaseAlong = flatMm > 1e-6 ? unitOf([releaseRun[0], 0, releaseRun[2]]) : times(X, -1);
+  const releaseShare = flatMm > 1e-6 ? Math.min(sweptMm + RELEASE.pastSectorMm + RELEASE.mm[0] / 2, flatMm - RELEASE.mm[0] / 2) / flatMm : 0;
+  const releaseAt = beside(plus(flexionBearingAt, times(releaseRun, releaseShare)), WORN.frameTubeMm / 2 + RELEASE.mm[2] / 2);
+  const releasePart: WornPart = {
+    id: 'shoulder-release', name: 'Shoulder release', on: 'body', paddingMm: 0, at: releaseAt,
+    shapes: [{ color: COLORS.release, mesh: block(releaseAt, [releaseAlong, unitOf(crossOf(releaseAlong, Y)), Y], [...RELEASE.mm]) }],
+    label: { at: plus(releaseAt, times(Y, RELEASE.mm[2] / 2)), facing: Y },
+  };
 
   // The ring bearing's rail is as far out as the bar where it crosses it, or further, on a post from the bar, to clear the
   // skin and the cuff as the arm turns under it: the arm is deeper from its bone toward the back than at its outside.
