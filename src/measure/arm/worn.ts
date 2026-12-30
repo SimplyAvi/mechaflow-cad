@@ -14,7 +14,7 @@ import { backRest, chestStrap, HARNESS, shoulderStrap, trunkOf, waistBelt, type 
 import { activitiesFor } from '../../body/activities';
 import { armJoints, forearmFrame, outwardOf, shoulderTurn, turnVec, ZERO_ARM, type BodySide, type Vec } from '../../body/lifelike/joints';
 import {
-  band, between, block, crossOf, dotOf, filled, lengthOf, minus, plus, shell, times, tube, unitOf, wheel,
+  band, between, block, crossOf, dotOf, filled, lengthOf, mergeMeshes, minus, plus, shell, times, tube, unitOf, wheel,
   type WornMesh, type WornPart,
 } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
@@ -23,7 +23,7 @@ import { itemById } from '../../library/catalog';
 import { outlineOf } from '../../library/outline';
 import type { AssemblyDocument, Layout } from '../../precision/documents';
 import { AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
-import type { CuffLayout, CuffSettings } from '../cuff';
+import type { CuffLayout, CuffSettings, Strap } from '../cuff';
 import { cablePath as fingerCable, PIECE, poseAt, pulleyRun, thumbStrap } from '../hand/device';
 import { FINGERS, poseHand } from '../hand/handShape';
 import { FOREARM_RING } from './cuffs';
@@ -167,15 +167,17 @@ function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: M
   const raceAngles = Array.from({ length: 13 }, (_, i) => raceMiddle + (-1 + 2 * i / 12) * FOREARM_RING.halfSpanDeg * rad);
   const raceFace = (atMm: number, outMm: number) => [-0.5, 0.5].map(off => raceAngles.map(direction => place(atMm + off * FOREARM_RING.widthMm, middle.oval, direction, outMm)));
   // The soft straps go round the rest of the arm from one edge of the shell to the other, directly on the skin, through the
-  // shell's slots at its two edges.
+  // shell's slots at its two edges. Each strap is its own band: lofted through one shell, the rows of one strap would be
+  // joined to the next, laying webbing on all the skin between them, which the coat sleeve's cut would count.
   const strapAngles = Array.from({ length: AROUND + 1 }, (_, i) => centre + span / 2 + (2 * Math.PI - span) * i / AROUND);
-  const strapFace = (outMm: number) => layout.straps.flatMap(strap => {
+  const strapBand = (strap: Strap): WornMesh => {
     const here = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
-    return [-0.5, 0, 0.5].map(off => strapAngles.map(direction => place(strap.atMm + off * settings.strapWidthMm, here.oval, direction, here.flareMm + outMm)));
-  });
+    const rows = (outMm: number) => [-0.5, 0, 0.5].map(off => strapAngles.map(direction => place(strap.atMm + off * settings.strapWidthMm, here.oval, direction, here.flareMm + outMm)));
+    return shell(rows(0), rows(STRAP_MM));
+  };
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
-    straps: layout.straps.length && settings.shellSpanDeg !== undefined ? shell(strapFace(0), strapFace(STRAP_MM)) : null,
+    straps: layout.straps.length && settings.shellSpanDeg !== undefined ? mergeMeshes(layout.straps.map(strapBand)) : null,
     race: atMm => ({
       mesh: shell(raceFace(atMm, onShell), raceFace(atMm, onShell + FOREARM_RING.thickMm)),
       outer: place(atMm, middle.oval, raceMiddle, onShell + FOREARM_RING.thickMm),
