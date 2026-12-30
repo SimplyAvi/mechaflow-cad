@@ -5,7 +5,9 @@
  * simulated arms 01, 12 and 24 and right arm 06 the hand moves no faster than ISO 10218-1's reduced speed of 250 mm/s
  * while it does. The arm starts held out level in front, palm down, the top of the standard's assisted lift. And (the goal:
  * "a stop button ... that the other hand can reach (check the reach on the body)") on those arms the other hand's
- * fingertip comes onto the stop button's head with every angle inside the range daily activities take. */
+ * fingertip comes onto the stop button's head with every angle inside the range daily activities take. And (the goal: "a
+ * mechanical release that frees the cables in an emergency, and a helper can take the harness off quickly") the steps of
+ * taking it off free the cables first and every strap, cuff and the hand assist, in seconds a helper has. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bodySurface } from '../../body/bodySurface';
@@ -17,7 +19,7 @@ import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { armDesign } from './standard';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
-import { armAt, HELD_OUT, lifting, lowering, STOP, stopReach, type Motion } from './stopping';
+import { armAt, HELD_OUT, lifting, lowering, STOP, stopReach, takingOff, type Motion } from './stopping';
 import { wearerOf } from './wearer';
 import { wornArm } from './worn';
 
@@ -100,5 +102,21 @@ describe('the other hand reaching the stop button, on the simulated arms', () =>
     }
     // The worn arm is not moved to do it.
     expect(reach.posed.joints.arms[side]).toEqual(wearer.posed.joints.arms[side]);
+  });
+});
+
+describe('taking the arm assist off', () => {
+  it('frees the cables first, then every strap, cuff and the hand of arm 12’s design, in under half a minute', () => {
+    const drawn = drawnFor('arm-12', 'left'), wearer = wearerOf(drawn, drawn.measuredReference!)!;
+    const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
+    const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: armDesign(inputsOf(drawn, 2)!), wearer, surface: bodySurface(skin, wearer.posed) }).parts;
+    const steps = takingOff(parts), freed = steps.flatMap(step => step.frees);
+    expect(steps[0]!.frees).toEqual(['elbow-cable', 'shoulder-cable']);
+    // Everything that holds on to the wearer: each strap, belt and cuff the drawing has, and the hand assist.
+    const holding = parts.filter(part => /strap|belt|cuff/i.test(part.name) || part.id === 'hand-assist').map(part => part.id);
+    expect(holding.sort()).toEqual(['chest-strap', 'forearm-cuff', 'hand-assist', 'shoulder-strap-left', 'shoulder-strap-right', 'upper-cuff', 'waist-belt']);
+    for (const id of holding) expect(freed, id).toContain(id);
+    expect(steps.reduce((sum, step) => sum + step.seconds, 0)).toBeLessThan(30);
   });
 });
