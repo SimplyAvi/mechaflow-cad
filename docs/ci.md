@@ -34,7 +34,7 @@ The retry is started by the explain job through `.github/workflows/ci-retry.yml`
 
 ## Logs and outputs
 
-A job that does not pass uploads an artifact: `python-validation-logs` (pytest log and JUnit XML, local app smoke log), `frontend-tests-logs-<part>` (test log of that part), `frontend-smoke-logs` (smoke logs), `design-acceptance-failures-<journey>` (gate log, screenshots and Playwright traces of that journey's job), `mac-app-logs` (the Mac app's build log and the log of each of its two smokes) or `video-check-logs` (the video steps' log, Playwright's error context of each failed video step, and its screenshot from `video-out/failures/`). Each frontend test part that passes also keeps `frontend-test-times-<part>`, its vitest JSON report, which the record of test times below is refreshed from.
+A job that does not pass uploads an artifact: `python-validation-logs` (pytest log and JUnit XML, local app smoke log), `frontend-tests-logs-<part>` (test log and JSON report of that part), `frontend-smoke-logs` (smoke logs), `design-acceptance-failures-<journey>` (gate log, screenshots and Playwright traces of that journey's job), `mac-app-logs` (the Mac app's build log and the log of each of its two smokes) or `video-check-logs` (the video steps' log, Playwright's error context of each failed video step, and its screenshot from `video-out/failures/`). Each frontend test part that passes also keeps `frontend-test-times-<part>`, its vitest JSON report, which the record of test times below is refreshed from.
 
 ```sh
 gh run download <run-id> -n python-validation-logs

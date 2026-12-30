@@ -17,13 +17,13 @@ export const RECORD = 'src/test/fileSeconds.json';
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
- * A tested file's path from the repository root. A report names each file by its absolute path on the machine that
- * ran it, such as CI's checkout, so a path outside this checkout is matched by its longest ending that is a file here.
- * Null for a file this checkout no longer has.
+ * A tested file's path from the repository root, or null for a file this checkout does not have. A report names each
+ * file by its absolute path on the machine that ran it, such as CI's checkout, so a path that is not a file here is
+ * matched by its longest ending that is.
  */
 export function pathFrom(name, root) {
   const inside = relative(root, name);
-  if (!inside.startsWith('..') && !isAbsolute(inside)) return inside.split(sep).join('/');
+  if (!inside.startsWith('..') && !isAbsolute(inside) && existsSync(join(root, inside))) return inside.split(sep).join('/');
   const parts = name.split(/[\\/]/).filter(Boolean);
   for (let first = 0; first < parts.length; first++) {
     const ending = parts.slice(first).join('/');
