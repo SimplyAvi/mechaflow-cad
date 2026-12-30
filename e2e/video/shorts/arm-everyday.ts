@@ -41,7 +41,7 @@ const SPOKEN = [
 /** The parts the design changes moved or added, which the words about them name. */
 const CHANGED = [
   'stop-button', 'upper-cuff', 'upper-straps', 'forearm-straps', 'back-frame', 'elbow-motor', 'shoulder-drum', 'flexion-bearing', 'abduction-bearing',
-  'shoulder-joint', 'forearm-ring', 'elbow-sheath', 'upper-bar', 'sheath-stop',
+  'shoulder-joint', 'forearm-ring', 'elbow-sheath', 'upper-bar', 'sheath-stop', 'shoulder-release',
 ];
 
 /** The part nearest the skin, named while an activity plays, for `pointAt`. */
@@ -289,23 +289,20 @@ export const armEveryday: Actions = {
       await failsHere(page, 'Fits under a coat sleeve').hover();
       await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 137 mm past a sleeve’s ease; the forearm bar stands furthest out.');
       await sentence(page, 5);
-      await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
-      await sentence(page, 6);
-      await check(page, EVERYDAY, 'Off for CPR within 10 s').locator('.standard-remedy').hover();
+      await check(page, EVERYDAY, 'Fits under a coat sleeve').locator('.standard-remedy').hover();
     },
     check: async ({ page, expect }) => {
       const failing: Record<string, string> = {
         'Clear of a car seat': 'the power cable reaches 13 mm into the seat back',
         'No higher than the head': 'the shoulder drum stands 12 mm above the top of the head',
         'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 196 mm of girth, 137 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
-        'Off for CPR within 10 s': 'A helper takes it off in about 18 s, in 8 steps, 8 s past the 10 s before compressions start. Limit: 10 s.',
       };
       for (const [label, words] of Object.entries(failing)) {
         await expect(check(page, EVERYDAY, label)).toContainText('Fail');
         await expect(check(page, EVERYDAY, label)).toContainText(words);
         await expect(check(page, EVERYDAY, label).locator('.standard-remedy')).toContainText('To pass:');
       }
-      await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).locator('li[data-pass="false"]')).toHaveCount(4);
+      await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).locator('li[data-pass="false"]')).toHaveCount(3);
     },
   },
 
@@ -329,7 +326,7 @@ export const armEveryday: Actions = {
       await sentence(page, 5);
       await pointAt(page, 'Elbow motor');
       await sentence(page, 6);
-      await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop']);
+      await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop', 'shoulder-release']);
       await pointAt(page, 'Shoulder drum');
       await sentence(page, 7);
       await pointAt(page, 'Shoulder ring bearing');
@@ -337,6 +334,10 @@ export const armEveryday: Actions = {
       await check(page, EVERYDAY, 'The device’s joints follow the arm’s').hover();
       await sentence(page, 9);
       await pointAt(page, 'Sheath stop');
+      await sentence(page, 10);
+      await pointAt(page, 'Shoulder release');
+      await sentence(page, 11);
+      await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
     },
     check: async ({ page, expect }) => {
       const drawn = ((await viewport(page).getAttribute('data-worn-parts')) ?? '').split(' ');
@@ -347,6 +348,8 @@ export const armEveryday: Actions = {
         await expect(check(page, EVERYDAY, label)).toContainText('Pass');
       }
       await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('No part presses into the skin where it is not worn');
+      await expect(check(page, EVERYDAY, 'Off for CPR within 10 s')).toContainText('Pass');
+      await expect(check(page, EVERYDAY, 'Off for CPR within 10 s')).toContainText('A helper takes it off the trunk in about 7 s, in 4 steps, within the 10 s before compressions start. Limit: 10 s.');
     },
   },
 
