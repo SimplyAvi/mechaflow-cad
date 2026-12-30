@@ -123,11 +123,11 @@ jobs:
 
       - name: Run frontend tests
         # In one job the whole suite took 324 to 534 s, and over the 9 minute limit on a slow runner. Seven parts dealt
-        # out by vitest's hash order took 165 to 398 s on one slow runner; split by each file's recorded time instead
-        # (src/test/timedSequencer.ts), a replay of that run puts the slowest at 248 s, 46% of the limit.
-        # If a part grows past 70% of it, measure the times again (npm run test:times) or split a file that takes a
-        # long time alone; add a part (here, in the job's name and in the command below) only after that. Do not
-        # raise the limit.
+        # out by vitest's hash order took 165 to 398 s on one slow runner. Split by each file's time on CI instead
+        # (src/test/timedSequencer.ts), a replay of the run those times came from puts every part at 274 to 276 s,
+        # 51% of the limit. If a part grows past 70% of it, refresh the times from a passing run (docs/ci.md) or split
+        # a file that takes a long time alone; add a part (here, in the job's name and in the command below) only
+        # after that. Do not raise the limit.
         timeout-minutes: 9
         run: |
           mkdir -p ci-logs
