@@ -5,7 +5,7 @@
  * at its furthest moment, and the slider moves it. See docs/arm-assist-standard.md, "Out of the wearer's way". */
 import { useEffect, useId, useState } from 'react';
 import {
-  Armchair, ArrowLeftRight, ArrowRightToLine, ArrowUpToLine, BedSingle, BicepsFlexed, Brush, CupSoda, DoorOpen, Footprints, Pause, Play,
+  Armchair, ArrowLeftRight, ArrowRightToLine, ArrowUpToLine, BedSingle, BicepsFlexed, Brush, Car, CupSoda, DoorOpen, Footprints, Pause, Play,
   PersonStanding, Shirt, ShowerHead, Undo2, Weight, type LucideIcon,
 } from 'lucide-react';
 import type { ActivityId } from '../../body/activities';
@@ -18,7 +18,7 @@ import { frameAt } from '../../body/activities';
 
 const ICONS: Readonly<Record<ActivityId, LucideIcon>> = {
   rest: PersonStanding, walk: Footprints, mouth: CupSoda, comb: Brush, wash: ShowerHead, reach: ArrowRightToLine, across: ArrowLeftRight,
-  shelf: ArrowUpToLine, behind: Undo2, chair: Armchair, doorway: DoorOpen, bed: BedSingle, coat: Shirt, bend: BicepsFlexed, lift: Weight,
+  shelf: ArrowUpToLine, behind: Undo2, chair: Armchair, car: Car, doorway: DoorOpen, bed: BedSingle, coat: Shirt, bend: BicepsFlexed, lift: Weight,
 };
 
 /** Whole millimetres from 10, a tenth below, as the checks' sentences give them: the project's units convert these

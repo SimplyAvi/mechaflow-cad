@@ -29,8 +29,10 @@ import { PULLEYS, DRUM_MM, SHEATH, sizesOf, type MachineIds, type Sizes } from '
 import { LEAST_WALL_MM, lightestMotor, linksOf, proposeMachine } from './machineChoice';
 import { activitiesFor, frameAt, FULL_BEND_DEG } from '../../body/activities';
 import type { BodySide } from '../../body/lifelike/joints';
-import { DOOR_CLEAR_MM } from '../../body/surroundings';
-import { poseWords, SLEEVE_EASE_MM } from './everyday';
+import { DOOR_CLEAR_MM, HEAD_RESTRAINT } from '../../body/surroundings';
+import { CPR_S, CPR_SOURCE, EAR_DBA, EAR_SOURCE, poseWords, SKIN_C, SKIN_SOURCE, SLEEVE_EASE_MM } from './everyday';
+import { dayChecks, dayLimits, LOAD, LOAD_SOURCES } from './dayToDay';
+import { ON_IT_MM } from '../../body/reach';
 
 export type { Value, Decided, Table };
 
@@ -78,6 +80,20 @@ export interface ArmCheck {
   fix: string | null;
   /** `fix` as the design code reads it, where it gives a typed figure to more places than the code has always read it to. */
   codeFix?: string;
+  /** Why it matters to the person wearing it, in a sentence: said with each day-to-day check (dayToDay.ts, everyday.ts). */
+  matters?: string;
+}
+
+/** A limit the design is held to that it cannot yet be judged against, for want of a maker's figure: what the design must
+ * meet, worked out for it, and where the limit comes from. Read beside the result with the day-to-day checks. */
+export interface ArmLimit {
+  id: string;
+  step: StepId;
+  label: string;
+  /** What the design must meet, in figures, and what is missing to judge it. */
+  text: string;
+  basis: string;
+  matters: string;
 }
 
 export interface ArmInputs {
@@ -106,6 +122,11 @@ export interface ArmDesign {
   checks: ArmCheck[];
   /** The checks that fail, each with what would make it pass. */
   failures: ArmCheck[];
+  /** What a day of wearing it asks, beyond the lift, that the design alone answers (dayToDay.ts): read beside the result, so
+   * none of them is in `checks`, `failures`, `passes` or the code. */
+  dayToDay: ArmCheck[];
+  /** The limits stated beside them (dayToDay.ts), each what the design must meet where no figure yet says whether it does. */
+  limits: ArmLimit[];
   passes: boolean;
   sizes: Sizes;
   /** The machine the checks were run on, and whether it is the one in the design, or the one the standard would draw. */
@@ -294,6 +315,11 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
   const bought = hand ? hand.pieces.filter(piece => isBought(piece.part)).map(piece => ({ name: piece.name, count: piece.count })) : [];
 
   const failures = checks.filter(check => !check.pass);
+  const day = {
+    machine, ids, parts, machineKg: budget.totalKg,
+    cuffs: [{ name: 'Forearm cuff', settings: inputs.cuff }, { name: 'Upper arm cuff', settings: upperSet }],
+  };
+  const dayToDay = dayChecks(day), limits = dayLimits(day);
   const decided = {
     body: bodyStep(inputs, sizes), cuffs: cuffsStep(inputs, forearm, upper, upperRef, upperSet), hand: handStep(inputs, hand),
     motors: motorsStep(machine, ids, loads, sizes, safetyFactor), lift: liftStep(lift), motor: motorStep(loads, ids, advice, safetyFactor),
@@ -302,7 +328,7 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
   const steps = STEPS.map((info, index): StepDesign => ({ ...info, number: index + 1, ...decided[info.id] }));
   const code = designCode(steps, checks, parts, hand?.code ?? null);
   return {
-    inputs, code, steps, checks, failures, passes: failures.length === 0, sizes, machine, ids, source: proposed ? 'proposed' : 'drawn',
+    inputs, code, steps, checks, failures, dayToDay, limits, passes: failures.length === 0, sizes, machine, ids, source: proposed ? 'proposed' : 'drawn',
     lift, loads, budget, hand, parts, bought, forearmCuff: { settings: inputs.cuff, layout: forearm.layout, kg: forearm.kg },
     upperCuff: { reference: upperRef, settings: upperSet, layout: upper.layout, kg: upper.kg },
   };
@@ -529,6 +555,12 @@ function everydayStep(side: BodySide): Made {
       { label: 'Full elbow bend', value: words(`${FULL_BEND_DEG}°`) },
       { label: 'Doorway clear width', value: mm(DOOR_CLEAR_MM) },
       { label: 'Coat sleeve ease', value: mm(SLEEVE_EASE_MM) },
+      { label: 'Car seat', value: words(`a head restraint ${HEAD_RESTRAINT.behindHeadMm} mm behind the head and ${HEAD_RESTRAINT.widthMm} mm wide; nothing above the top of the head`) },
+      { label: 'Motors off the skin', value: words(`${SKIN_C} °C the most skin may touch all day`) },
+      { label: 'Buckles and straps', value: words(`within ${ON_IT_MM} mm of the other hand, sitting`) },
+      { label: 'Shoulder strap pressure', value: words(`${LOAD.strapKpa} kPa at most, ${Math.round(LOAD.shoulderShare * 100)}% of the weight on the shoulders`) },
+      { label: 'Taken off for CPR', value: words(`${CPR_S} s`) },
+      { label: 'Motors at the ear', value: words(`${EAR_DBA} dBA at most, stated`) },
       { label: 'Verdict', value: words('beside the standard’s own, not yet part of its pass or fail') },
     ],
     tables: [{
@@ -540,6 +572,11 @@ function everydayStep(side: BodySide): Made {
       'Each activity is a motion of the lifelike body wearing the device, its joint angles from published studies of the arm in daily living; the device goes with the piece of the person it is strapped to, and each cable runs straight between its pulleys.',
       'This is a step of its own because it needs the worn body and the activities’ motions, which no earlier step has. Its checks are read in the app on the worn body once the body is loaded, and are not yet part of the design’s pass or fail or its code.',
       'The palm hook is left where it is and is not judged.',
+      'A day’s wear asks more of the device than the activities: getting into a car seat, the motors’ heat on the skin and their noise at the ear, the other hand alone working every buckle and strap, the straps’ pressure all day, and a helper taking it all off for CPR. Each is read on the worn body with the activities; the noise is a limit stated, as no maker of the motors gives a sound level.',
+      `Skin against the motors: ${SKIN_SOURCE}`,
+      `The straps’ load and pressure: ${LOAD_SOURCES.share} ${LOAD_SOURCES.limits}`,
+      `Taking it off for CPR: ${CPR_SOURCE}`,
+      `At the ear: ${EAR_SOURCE}`,
       ...activities.map(activity => `${activity.label}: ${activity.source}`),
     ],
   };

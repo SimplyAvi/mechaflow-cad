@@ -30,6 +30,22 @@ describe('the design sheet of an arm made to the standard', () => {
     expect(sheet).toContain('A clinician must check fit, skin and joint movement before anyone wears this.');
   });
 
+  // Asked: each day-to-day aspect in the design sheet with its figure, its source and why it matters, in its step.
+  it('lists beside the result each day-to-day check and stated limit with its step, figure, why it matters and source', () => {
+    const design = designFor('arm-12');
+    const sheet = designSheet(design, files(design)), row = (label: string) => sheet.split('\n').find(line => line.startsWith(`| ${label} |`));
+    expect(sheet).toContain('## Beside the result: day to day');
+    // Arm 12's pack: 8 cells of 3.6 V and 4.5 Ah, 129.6 Wh, over the 100 Wh that flies without asking.
+    expect(row('Flies without asking the airline')).toMatch(/^\| Flies without asking the airline \| 6 \| Fail \| The pack holds 129\.6 Wh, over the 100 Wh .* \| A wearer who needs the arm away from home.* \| .*faa\.gov.* \| Make the pack two .* \|$/);
+    expect(row('Liners come out and wash')).toMatch(/^\| Liners come out and wash \| 2 \| Pass \| /);
+    expect(row('Weight on the shoulders and hips')).toMatch(/^\| Weight on the shoulders and hips \| 7 \| Pass \| /);
+    expect(row('No finger caught at the elbow hinge')).toMatch(/^\| No finger caught at the elbow hinge \| 8 \| Fail \| .*ISO 13854.* \| Cover the hinge .* \|$/);
+    expect(row('Keeps splashed water out')).toMatch(/^\| Keeps splashed water out \| 6 \| Limit stated \| .*IPX4.* \| .*IEC 60529.* \|  \|$/);
+    // The worn body's checks are worked out in the app, not in the sheet; step 8 keeps their limits and sources.
+    expect(sheet).toContain('3 of 6 checks fail, and one limit is stated');
+    expect(sheet).toContain('| Taken off for CPR | 10 s |');
+  });
+
   it('says for a design that fails how many checks fail and what would make each pass', () => {
     // The small arm's wearer with fingers twice a relaxed stroke hand's stiffness, whose springs press the skin past the limits.
     const small = measured('arm-01');

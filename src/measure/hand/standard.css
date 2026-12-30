@@ -82,6 +82,12 @@
 .standard-fix ul { margin: 6px 0 0; padding-left: 16px; }
 .standard-fix li + li { margin-top: 4px; }
 .standard-checks { margin-top: 12px; }
+.standard-day { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--pw-line); }
+.precision-app .standard-day h4 { margin: 0; color: var(--pw-graphite); font-size: 12px; font-weight: 700; }
+.precision-app .standard-day .measure-note { margin-top: 2px; }
+.precision-app .measure-hand-checks p.standard-matters { color: var(--pw-graphite); }
+.precision-app .measure-hand-checks p.standard-matters strong { display: inline; }
+.standard-limits li .measure-hand-verdict { background: #eef1f6; color: #33475b; }
 .standard-tick { margin-top: 12px; }
 
 .standard-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--pw-line); background: var(--pw-surface); }

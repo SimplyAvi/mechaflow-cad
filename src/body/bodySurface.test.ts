@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_ARMS } from '../measure/sample/arms';
-import { bodySurface, cutPoints, hullAround, insideBody, skinDistance, skinNearest } from './bodySurface';
+import { bodySurface, cutPoints, hullAround, insideBody, skinDistance, skinNearest, skinNearestByClass } from './bodySurface';
 import { BODY, parseBodySkin } from './lifelike/body';
 import { armJoints, crownOf, legJoints, poseAtJoints, STANDING, ZERO_ARM, type BodySide, type Vec } from './lifelike/joints';
 import { measuredSkeleton } from './lifelike/measured';
@@ -92,6 +92,20 @@ describe('how far a point is from the skin', () => {
       expect([`upperarm.${s}`, `forearm.${s}`]).toContain(name(elbow.group));
       expect(elbow.distanceMm).toBeLessThan(0);
       expect(skinNearest(surface, [crown[0], crown[1], crown[2] + 500], 60)).toEqual({ distanceMm: 60, group: -1, triangle: -1 });
+    });
+
+    it(`reads the nearest skin of each overlapping class on ${id}, not only the class of the one nearest triangle`, () => {
+      // Intent, from the everyday-use checks' cable figures: a cable close to one region's skin must still be measured against
+      // a neighbouring region a little further off. Over the crown, class 1 is all skin and class 2 all skin but the very
+      // nearest triangle, so class 2 must read a real, further distance; class 4 is the soles, past the 60 mm asked about.
+      const crown = crownOf(posed), point: Vec = [crown[0], crown[1], crown[2] + 40];
+      const nearest = skinNearest(surface, point, 60);
+      const foot = (t: number) => BODY.groups[surface.skin.groups[surface.skin.indices[t * 3]! * 4]!]?.name.startsWith('foot') ? 4 : 0;
+      const [all, rest, soles] = skinNearestByClass(surface, point, 60, t => 1 | (t === nearest.triangle ? 0 : 2) | foot(t), [1, 2, 4]);
+      expect(all).toBeCloseTo(nearest.distanceMm, 6);
+      expect(rest!).toBeGreaterThanOrEqual(all!);
+      expect(rest!).toBeLessThan(60);
+      expect(soles).toBe(Infinity);
     });
   }
 });

@@ -5,6 +5,8 @@
     "arm-everyday.median",
     "arm-everyday.right",
     "arm-everyday.small-large",
+    "arm-oversight.fault-repair",
+    "arm-oversight.stop-power",
     "arm-standard-right.arm-06",
     "arm-standard-right.worn",
     "arm-standard.large",

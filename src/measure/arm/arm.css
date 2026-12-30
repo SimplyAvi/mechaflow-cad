@@ -33,3 +33,46 @@
 .precision-app .activity-bar-source p { margin: 2px 0 0; color: var(--pw-muted); overflow-wrap: anywhere; }
 .standard-stops { margin: 6px 0; }
 .standard-stops ul { display: grid; gap: 4px; margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: var(--pw-graphite); }
+
+/* The arm assist in use: the roles, the arm's buttons, what was said, the faults, the repair and the overview. Always
+ * taller than the view, it stops above the view's bar under it, where the activities' shorter bar seldom reaches. */
+.hand-bar.in-use-bar { max-height: calc(100% - 66px); }
+.in-use-roles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.in-use-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin: 6px 0 4px; }
+.precision-app .hand-bar .in-use-actions button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 40px; padding: 3px 2px; font-size: 11px; line-height: 1.15; white-space: normal; text-align: center; }
+.precision-app .hand-bar .in-use-actions button.is-stop { border-color: #b42318; background: #d62828; color: white; font-weight: 700; }
+.in-use-actions svg, .in-use-make svg, .in-use-section button svg { flex: none; width: 15px; height: 15px; }
+.precision-app .in-use-said { margin: 4px 0; padding: 4px 6px; border-left: 3px solid #2e9e44; border-radius: 0 4px 4px 0; background: #ecf7ee; color: var(--pw-graphite); font-size: 12px; }
+.precision-app .in-use-said[data-outcome="refused"] { border-left-color: #e5484d; background: #fdecec; }
+.precision-app .in-use-next { margin: 2px 0 6px; font-weight: 600; }
+.in-use-make { display: grid; gap: 3px; justify-items: start; margin: 4px 0 6px; font-size: 12px; }
+.in-use-make label { color: var(--pw-muted); font-size: 11px; }
+.in-use-make select { width: 100%; min-width: 0; }
+.precision-app .hand-bar .in-use-make button, .precision-app .hand-bar .in-use-section > button, .precision-app .hand-bar .in-use-faults button { display: inline-flex; align-items: center; gap: 4px; }
+.in-use-section { margin: 6px 0; padding-top: 6px; border-top: 1px solid var(--pw-line, #dde2e7); font-size: 12px; }
+.precision-app .in-use-section h4 { margin: 0 0 4px; font-size: 12.5px; }
+.precision-app .in-use-section p { margin: 2px 0 4px; line-height: 1.4; }
+.in-use-section dl { display: grid; gap: 3px; margin: 4px 0; }
+.in-use-section dt { color: var(--pw-muted); font-size: 11px; }
+.in-use-section dd { margin: 0; }
+.in-use-section ul, .in-use-section ol { margin: 2px 0 4px; padding-left: 18px; }
+.in-use-faults { display: grid; gap: 4px; padding: 0 !important; list-style: none; }
+.in-use-faults li { padding: 4px 6px; border-left: 3px solid #f2b600; border-radius: 0 4px 4px 0; background: #fff8e1; }
+.in-use-faults li[data-severity="stop"] { border-left-color: #d62828; background: #fdecec; }
+.in-use-faults li[data-severity="service"] { border-left-color: #9aa7b4; background: var(--pw-canvas, #f6f7f9); }
+.precision-app .in-use-muted { color: var(--pw-muted); font-size: 11px; }
+.in-use-file { overflow-wrap: anywhere; font-size: 11px; }
+.in-use-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.in-use-figures dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.in-use-figure { font-variant-numeric: tabular-nums; }
+.in-use-steps li[data-done="true"] { color: var(--pw-muted); text-decoration: line-through; }
+.in-use-log { font-size: 11px; }
+.in-use-log li[data-outcome="refused"] { color: #b42318; }
+.in-use-limit { display: grid; gap: 2px; margin: 4px 0; }
+.in-use-limit input { width: 100%; }
+.in-use-light { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 50%; vertical-align: -1px; background: #2e9e44; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); }
+.in-use-light[data-colour="yellow"] { background: #f2b600; }
+.in-use-light[data-colour="red"] { background: #d62828; }
+.in-use-light[data-flash="true"] { animation: in-use-flash 0.5s steps(2, jump-none) infinite; }
+@keyframes in-use-flash { from { opacity: 1; } to { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .in-use-light[data-flash="true"] { animation: none; } }

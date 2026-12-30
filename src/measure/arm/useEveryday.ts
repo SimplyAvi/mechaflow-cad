@@ -1,13 +1,15 @@
 /* The out-of-the-way checks of the arm assist standard's everyday step, worked out in the app once the body's skin has
- * loaded: each activity in turn, giving the page back between them, so the panel can say how far it has got. They take
- * about two seconds for a design, most of it finding where the reaches stop short, too long to hold the page up in one
- * go. Nothing is saved. See everyday.ts and docs/arm-assist-standard.md, "Out of the wearer's way". */
+ * loaded: each activity in turn, then the other hand reaching each fastening, giving the page back between them, so the
+ * panel can say how far it has got. They take a few seconds for a design, most of it finding where the reaches stop short,
+ * too long to hold the page up in one go. Nothing is saved. See everyday.ts and docs/arm-assist-standard.md, "Out of the
+ * wearer's way". */
 import { useEffect, useState } from 'react';
 import { bodySurface } from '../../body/bodySurface';
 import { loadBodySkin } from '../../body/lifelike/body';
 import type { AssemblyDocument, MeasuredReference } from '../../precision/documents';
 import { loadHandAssets } from '../hand/lifelike';
-import { finish, prepareEveryday, readActivity, type ActivityReading, type Everyday, type EverydayPrepared } from './everyday';
+import { fasteningsOf, finish, prepareEveryday, reachFastening, readActivity, type ActivityReading, type Everyday, type EverydayPrepared, type Fastening, type Finding } from './everyday';
+import { carriedBy } from './dayToDay';
 import type { MachineIds } from './machine';
 import type { ArmDesign } from './standard';
 import { drawnForearm, drawnHand, type Wearer } from './wearer';
@@ -19,7 +21,7 @@ export interface EverydayInput { design: ArmDesign; wearer: Wearer; machine: Ass
 
 export type EverydayState =
   | { status: 'loading' }
-  | { status: 'working'; done: number; of: number }
+  | { status: 'working'; done: number; of: number; /** Once every activity is read, the other hand reaching each fastening. */ reaching?: { done: number; of: number } }
   | { status: 'ready'; everyday: Everyday; leftAsIs: string[] }
   | { status: 'problem'; problem: string };
 
@@ -40,8 +42,8 @@ export function useEveryday(input: EverydayInput | null): EverydayState | null {
       if (stopped) return;
       // Each piece of work waits for the page to draw first, the device put on the person too, so a design changed again
       // meanwhile, as a point dragged, stops it before it starts.
-      let prep: EverydayPrepared | null = null, leftAsIs: string[] = [];
-      const readings: ActivityReading[] = [];
+      let prep: EverydayPrepared | null = null, leftAsIs: string[] = [], fastenings: Fastening[] = [];
+      const readings: ActivityReading[] = [], reached: Finding[] = [];
       const next = () => {
         timer = null;
         if (stopped) return;
@@ -50,16 +52,18 @@ export function useEveryday(input: EverydayInput | null): EverydayState | null {
             const parts = wornArm({ machine: input.machine, ids: input.ids, design: input.design, wearer: input.wearer, surface: bodySurface(skin, input.wearer.posed) }).parts;
             const drawn = assets && input.reference ? drawnHand(input.wearer, input.reference, assets) : null;
             const forearm = assets && input.reference ? drawnForearm(input.wearer, input.reference, assets) : null;
-            prep = prepareEveryday({ skin, wearer: input.wearer, parts, linerMm: input.design.forearmCuff.settings.gapMm, hand: drawn, forearm });
+            prep = prepareEveryday({ skin, wearer: input.wearer, parts, linerMm: input.design.forearmCuff.settings.gapMm, hand: drawn, forearm, carriedKg: carriedBy(input.design.budget.totalKg).kg });
+            fastenings = fasteningsOf(prep);
             leftAsIs = parts.filter(part => part.leftAsIs).map(part => part.name);
-          } else readings.push(readActivity(prep, prep.activities[readings.length]!));
+          } else if (readings.length < prep.activities.length) readings.push(readActivity(prep, prep.activities[readings.length]!));
+          else reached.push(reachFastening(prep, fastenings[reached.length]!));
           const of = prep.activities.length;
-          if (readings.length < of) {
-            set({ status: 'working', done: readings.length, of });
+          if (readings.length < of || reached.length < fastenings.length) {
+            set(readings.length < of ? { status: 'working', done: readings.length, of } : { status: 'working', done: of, of, reaching: { done: reached.length, of: fastenings.length } });
             timer = setTimeout(next, 0);
             return;
           }
-          set({ status: 'ready', everyday: finish(prep, readings), leftAsIs });
+          set({ status: 'ready', everyday: finish(prep, readings, reached), leftAsIs });
         } catch (error) {
           failed(error);
         }

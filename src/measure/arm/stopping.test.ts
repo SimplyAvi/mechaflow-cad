@@ -1,0 +1,131 @@
+// @vitest-environment node
+/* The arm assist's stop. Intent (the goal: "on a stop or a power loss the arm holds and then lowers to the wearer's side at
+ * a slow set speed, with its source, and never drops"): after a stop, and after the battery is lost, the arm is held where
+ * it was for 2 s, then each driven joint comes down at no more than 10° a second to the side, where it stays; and on the
+ * simulated arms 01, 12 and 24 and right arm 06 the hand moves no faster than ISO 10218-1's reduced speed of 250 mm/s
+ * while it does. The arm starts held out level in front, palm down, the top of the standard's assisted lift. And (the goal:
+ * "a stop button ... that the other hand can reach (check the reach on the body)") on those arms the other hand's
+ * fingertip comes onto the stop button's head with every angle inside the range daily activities take. And (the goal: "a
+ * mechanical release that frees the cables in an emergency, and a helper can take the harness off quickly") the steps of
+ * taking it off free the cables first and every strap, cuff and the hand assist, in seconds a helper has. */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { bodySurface } from '../../body/bodySurface';
+import { parseBodySkin } from '../../body/lifelike/body';
+import { ON_IT_MM, REACH_RANGE } from '../../body/reach';
+import { personBrief, withPerson } from '../../body/person';
+import { armJoints, poseAtJoints, RELAXED_ARM, STRAIGHT_LEG, type ArmPose, type BodySide } from '../../body/lifelike/joints';
+import { newAssembly } from '../../precision/documents';
+import { SAMPLE_ARMS } from '../sample/arms';
+import { armDesign } from './standard';
+import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
+import { armAt, HELD_OUT, lifting, lowering, STOP, stopReach, takingOff, type Motion } from './stopping';
+import { wearerOf } from './wearer';
+import { wornArm } from './worn';
+
+const WHOLE_ARM = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const;
+/** The other arm, hanging a little out from the side as the worn view holds it (activities.ts). */
+const FREE: ArmPose = { ...RELAXED_ARM, abductionDeg: 12 };
+const at = (motion: Motion, s: number) => armAt(motion, s);
+const ARMS = [['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-06', 'right']] as const;
+const drawnFor = (id: string, side: BodySide) => drawArm(withSimulatedArm(withPerson(newAssembly(`Arm ${id}`), personBrief(WHOLE_ARM, side)), SAMPLE_ARMS.find(arm => arm.id === id)!), 2);
+
+describe('stopping the arm held out', () => {
+  // Stopped at 5 s of the session's clock, from flexion 90° and the forearm turned 90°, to the side's abduction 6° and
+  // elbow 12°: the shoulder has 90° to come down, 9 s at 10°/s, so it is down at 5 + 2 + 9 = 16 s.
+  for (const power of ['motors', 'reserve'] as const) {
+    it(`holds 2 s, then lowers at 10° a second to the side ${power === 'motors' ? 'after a stop' : 'after the power is lost, on the hold-up bank'}`, () => {
+      const stop = lowering(HELD_OUT, 5, power);
+      expect(stop).toMatchObject({ kind: 'lower', power, seconds: 9 });
+      expect(at(stop, 5)).toEqual({ arm: HELD_OUT, phase: 'holding' });
+      expect(at(stop, 6.9)).toEqual({ arm: HELD_OUT, phase: 'holding' });
+      expect(at(stop, 7.5)).toMatchObject({ phase: 'lowering', arm: { flexionDeg: expect.closeTo(85, 6), abductionDeg: expect.closeTo(6 / 18, 6), elbowDeg: expect.closeTo(12 / 18, 6) } });
+      expect(at(stop, 11.5)).toMatchObject({ phase: 'lowering', arm: { flexionDeg: expect.closeTo(45, 6), abductionDeg: expect.closeTo(3, 6), elbowDeg: expect.closeTo(6, 6), forearmDeg: expect.closeTo(45, 6) } });
+      expect(at(stop, 16)).toEqual({ arm: RELAXED_ARM, phase: 'down' });
+      expect(at(stop, 60)).toEqual({ arm: RELAXED_ARM, phase: 'down' });
+      // Never faster than the set speed at any joint, so it never drops: read every tenth of a second.
+      for (let s = 5; s < 17; s += 0.1) {
+        const a = at(stop, s).arm, b = at(stop, s + 0.1).arm;
+        for (const key of ['flexionDeg', 'abductionDeg', 'elbowDeg'] as const) expect(Math.abs(b[key] - a[key]) / 0.1, `${key} at ${s.toFixed(1)} s`).toBeLessThanOrEqual(STOP.degPerS + 1e-6);
+      }
+    });
+  }
+
+  it('lowers from where a lift had got to when it was stopped, at the same speed', () => {
+    // Half way through the 3 s lift the eased motion is half way: flexion 45°, abduction 3°, elbow 6°. 45° to come down is 4.5 s.
+    const lift = lifting(RELAXED_ARM, 0), midway = at(lift, 1.5).arm;
+    expect(midway).toMatchObject({ flexionDeg: expect.closeTo(45, 6), abductionDeg: expect.closeTo(3, 6), elbowDeg: expect.closeTo(6, 6) });
+    const stop = lowering(midway, 1.5, 'motors');
+    expect(stop).toMatchObject({ seconds: expect.closeTo(4.5, 6) });
+    expect(at(stop, 3.5 + 2.25).arm.flexionDeg).toBeCloseTo(22.5, 6);
+    expect(at(stop, 8).phase).toBe('down');
+  });
+
+  // A bug fixed: once a lift was over, each frame gave a new copy of the held-out pose, so the worn view, kept for as long
+  // as the pose is the same one, was drawn again on every render.
+  it('ends a lift on the held-out pose itself, not a new copy of it', () => {
+    const lift = lifting(RELAXED_ARM, 0);
+    expect(at(lift, 3)).toEqual({ arm: HELD_OUT, phase: 'still' });
+    expect(at(lift, 3).arm).toBe(HELD_OUT);
+    expect(at(lift, 40).arm).toBe(HELD_OUT);
+  });
+});
+
+describe('the hand while the arm lowers, on the simulated arms', () => {
+  it.each(ARMS)('arm %s (%s) moves the hand no faster than 250 mm/s', (id, side: BodySide) => {
+    const drawn = drawnFor(id, side);
+    const wearer = wearerOf(drawn, drawn.measuredReference!)!, other: BodySide = side === 'left' ? 'right' : 'left';
+    const place = { shoulder: { side, at: armJoints(wearer.posed, side).shoulder } };
+    const hand = (arm: ArmPose) => armJoints(poseAtJoints(wearer.posed.body, { arms: { [side]: arm, [other]: FREE } as Record<BodySide, ArmPose>, legs: { left: STRAIGHT_LEG, right: STRAIGHT_LEG } }, place), side);
+    const stop = lowering(HELD_OUT, 0, 'motors'), step = 0.05, speed = (a: readonly number[], b: readonly number[]) => Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!) / step;
+    let fastest = 0, elbowFastest = 0;
+    for (let s = 0; s < STOP.holdS + 9 + step; s += step) {
+      const a = hand(at(stop, s).arm), b = hand(at(stop, s + step).arm);
+      fastest = Math.max(fastest, speed(a.fingertip, b.fingertip));
+      elbowFastest = Math.max(elbowFastest, speed(a.elbow, b.elbow));
+    }
+    // The elbow turns about the shoulder on the upper arm's length at the set speed, the sideways turn of 6° in 9 s adding
+    // under 1% to it; the hand, further out, under the reduced speed.
+    const held = hand(HELD_OUT), upperMm = Math.hypot(held.elbow[0] - held.shoulder[0], held.elbow[1] - held.shoulder[1], held.elbow[2] - held.shoulder[2]);
+    expect(elbowFastest / (upperMm * STOP.degPerS * Math.PI / 180)).toBeGreaterThan(0.99);
+    expect(elbowFastest / (upperMm * STOP.degPerS * Math.PI / 180)).toBeLessThan(1.01);
+    expect(fastest).toBeLessThan(STOP.handMmPerS);
+  });
+});
+
+describe('the other hand reaching the stop button, on the simulated arms', () => {
+  const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
+  const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  it.each(ARMS)('arm %s (%s): the fingertip comes onto the button’s head, each angle within range', (id, side: BodySide) => {
+    const drawn = drawnFor(id, side), wearer = wearerOf(drawn, drawn.measuredReference!)!;
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: armDesign(inputsOf(drawn, 2)!), wearer, surface: bodySurface(skin, wearer.posed) }).parts;
+    const reach = stopReach(wearer, parts)!, head = parts.find(part => part.id === 'stop-button')!.label.at;
+    expect(reach.reaches).toBe(true);
+    expect(reach.missMm).toBeLessThanOrEqual(ON_IT_MM);
+    const tip = armJoints(reach.posed, side === 'left' ? 'right' : 'left').fingertip;
+    expect(Math.hypot(tip[0] - head[0], tip[1] - head[1], tip[2] - head[2])).toBeLessThanOrEqual(ON_IT_MM);
+    for (const [key, [low, high]] of Object.entries(REACH_RANGE)) {
+      const angle = reach.arm[key as keyof typeof REACH_RANGE];
+      expect(angle, key).toBeGreaterThanOrEqual(low);
+      expect(angle, key).toBeLessThanOrEqual(high);
+    }
+    // The worn arm is not moved to do it.
+    expect(reach.posed.joints.arms[side]).toEqual(wearer.posed.joints.arms[side]);
+  });
+});
+
+describe('taking the arm assist off', () => {
+  it('frees the cables first, then every strap, cuff and the hand of arm 12’s design, in under half a minute', () => {
+    const drawn = drawnFor('arm-12', 'left'), wearer = wearerOf(drawn, drawn.measuredReference!)!;
+    const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
+    const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: armDesign(inputsOf(drawn, 2)!), wearer, surface: bodySurface(skin, wearer.posed) }).parts;
+    const steps = takingOff(parts), freed = steps.flatMap(step => step.frees);
+    expect(steps[0]!.frees).toEqual(['elbow-cable', 'shoulder-cable']);
+    // Everything that holds on to the wearer: each strap, belt and cuff the drawing has, and the hand assist.
+    const holding = parts.filter(part => /strap|belt|cuff/i.test(part.name) || part.id === 'hand-assist').map(part => part.id);
+    expect(holding.sort()).toEqual(['chest-strap', 'forearm-cuff', 'forearm-straps', 'hand-assist', 'shoulder-strap-left', 'shoulder-strap-right', 'upper-cuff', 'upper-straps', 'waist-belt']);
+    for (const id of holding) expect(freed, id).toContain(id);
+    expect(steps.reduce((sum, step) => sum + step.seconds, 0)).toBeLessThan(30);
+  });
+});

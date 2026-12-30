@@ -206,6 +206,33 @@ export function skinNearest(surface: BodySurface, point: Vec, withinMm = 60): { 
   return { distanceMm: (insideBody(surface, point) ? -1 : 1) * Math.sqrt(nearest), group, triangle };
 }
 
+/**
+ * How far a point is from the nearest skin of each class, signed as skinNearest reads it, Infinity for a class with
+ * no skin within `withinMm`. `bitsOf` gives the classes a triangle belongs to as bits; a triangle may belong to several
+ * and the classes overlap, so each keeps its own running nearest rather than only the one nearest triangle's.
+ */
+export function skinNearestByClass(surface: BodySurface, point: Vec, withinMm: number, bitsOf: (triangle: number) => number, classBits: readonly number[]): number[] {
+  const { low, count, cellStart, cellTriangles, marks, question } = surface;
+  const from = [0, 1, 2].map(axis => Math.max(0, Math.floor((point[axis]! - withinMm - low[axis]!) / CELL_MM)));
+  const to = [0, 1, 2].map(axis => Math.min(count[axis]! - 1, Math.floor((point[axis]! + withinMm - low[axis]!) / CELL_MM)));
+  const nearest = classBits.map(() => withinMm * withinMm), found = classBits.map(() => false);
+  const mark = ++question.count;
+  for (let x = from[0]!; x <= to[0]!; x++) for (let y = from[1]!; y <= to[1]!; y++) for (let z = from[2]!; z <= to[2]!; z++) {
+    const cell = (x * count[1] + y) * count[2] + z;
+    for (let k = cellStart[cell]!; k < cellStart[cell + 1]!; k++) {
+      const t = cellTriangles[k]!;
+      if (marks[t] === mark) continue;
+      marks[t] = mark;
+      const bits = bitsOf(t);
+      if (!bits) continue;
+      const away = distanceSquared(point, corner(surface, t, 0), corner(surface, t, 1), corner(surface, t, 2));
+      for (let c = 0; c < classBits.length; c++) if ((bits & classBits[c]!) && away < nearest[c]!) { nearest[c] = away; found[c] = true; }
+    }
+  }
+  const sign = insideBody(surface, point) ? -1 : 1;
+  return nearest.map((d, c) => found[c] ? sign * Math.sqrt(d) : Infinity);
+}
+
 /** The groups a cut is taken through, by name: `spine` matches every piece of the spine, `upperarm.L` one group. */
 export type GroupFilter = readonly string[];
 const groupsMatching = (names: GroupFilter): Set<number> => new Set(BODY.groups.flatMap((group, i) => names.some(name => group.name === name || group.name.startsWith(name)) ? [i] : []));

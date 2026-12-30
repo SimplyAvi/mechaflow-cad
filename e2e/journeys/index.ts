@@ -1,5 +1,5 @@
 import type { Journey } from '../gate/types';
-import { armEverydayJourney, armEverydayRightJourney, armEverydayUsJourney, armStandardJourney, armStandardLargeJourney, armStandardRightJourney } from './arm-standard';
+import { armEverydayJourney, armEverydayRightJourney, armEverydayUsJourney, armOversightJourney, armStandardJourney, armStandardLargeJourney, armStandardRightJourney } from './arm-standard';
 import { bodyStart } from './body-start';
 import { forearm, forearmSample } from './forearm';
 import { handStandardJourney, handStandardLargeJourney, handStandardRightJourney } from './hand-standard';
@@ -10,4 +10,4 @@ import { robotArm, robotArmCheck, robotArmMake, robotArmWire } from './robot-arm
 import { soapPlant, soapPlantShift } from './soap-plant';
 import { carDrive, carDriveStall, carGuide, carLab, carParts, carService, vehicle } from './vehicle';
 
-export const journeys: Journey[] = [robotArm, robotArmCheck, robotArmWire, robotArmMake, humanHand, vehicle, carLab, carParts, carDrive, carDriveStall, carService, carGuide, forearm, forearmSample, bodyStart, handStandardJourney, handStandardLargeJourney, handStandardRightJourney, armStandardJourney, armStandardLargeJourney, armStandardRightJourney, armEverydayRightJourney, armEverydayUsJourney, armEverydayJourney, plant, soapPlant, soapPlantShift, hipsStandardJourney];
+export const journeys: Journey[] = [robotArm, robotArmCheck, robotArmWire, robotArmMake, humanHand, vehicle, carLab, carParts, carDrive, carDriveStall, carService, carGuide, forearm, forearmSample, bodyStart, handStandardJourney, handStandardLargeJourney, handStandardRightJourney, armStandardJourney, armStandardLargeJourney, armStandardRightJourney, armEverydayRightJourney, armEverydayUsJourney, armEverydayJourney, armOversightJourney, plant, soapPlant, soapPlantShift, hipsStandardJourney];

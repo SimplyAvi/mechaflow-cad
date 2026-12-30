@@ -11,7 +11,7 @@ const peak = (id: ActivityId) => frameAt(activity(id), 0.5).arm;
 
 describe('the everyday activities', () => {
   it('are the ones the everyday checks name, each citing where its angles come from', () => {
-    expect(activitiesFor('left').map(item => item.id)).toEqual(['rest', 'walk', 'mouth', 'comb', 'wash', 'reach', 'across', 'shelf', 'behind', 'chair', 'doorway', 'bed', 'coat', 'bend', 'lift']);
+    expect(activitiesFor('left').map(item => item.id)).toEqual(['rest', 'walk', 'mouth', 'comb', 'wash', 'reach', 'across', 'shelf', 'behind', 'chair', 'car', 'doorway', 'bed', 'coat', 'bend', 'lift']);
     for (const item of activitiesFor('right')) {
       // A published study by its year and link, or the project's own document for a pose of the standard's own.
       expect(item.source, item.id).toMatch(/(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/);
@@ -19,6 +19,7 @@ describe('the everyday activities', () => {
     }
     expect(activity('doorway').surroundings).toEqual(['doorway']);
     expect(activity('chair').surroundings).toEqual(['chair', 'armrests']);
+    expect(activity('car')).toMatchObject({ posture: 'sitting', surroundings: ['car-seat'] });
     expect(activity('mouth').surroundings).toEqual(['chair', 'table']);
     expect(activity('bed').posture).toBe('lying');
   });

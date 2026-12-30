@@ -14,7 +14,7 @@ import './arm.css';
 import { armDesignOf, armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
 import { stopWords } from './everyday';
 import type { EverydayState } from './useEveryday';
-import { ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type HandEnd, type StepId } from './standard';
+import { ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type ArmLimit, type HandEnd, type StepId } from './standard';
 
 /** How far an export of the parts has got. */
 export interface ArmExport { done: number; of: number; problem?: string; file?: string }
@@ -45,6 +45,10 @@ interface Props {
   /** Whether the activities are being played in the view, and the way to open them there. */
   activitiesOpen: boolean;
   onActivities: () => void;
+  /** Whether the arm assist is being used in the view, its faults made to happen, stopped and repaired, and the way to
+   * open that there. */
+  inUseOpen: boolean;
+  onInUse: () => void;
   onClose: () => void;
 }
 
@@ -52,6 +56,8 @@ const SHORT: Readonly<Record<StepId, string>> = { body: 'Body', cuffs: 'Cuffs', 
 
 /** The everyday step's own checks once they are worked out, or none. */
 const everydayChecks = (everyday: EverydayState | null): ArmCheck[] => everyday?.status === 'ready' ? everyday.everyday.checks : [];
+/** The limits stated beside the result: the design's, and once the worn body is worked out, its own. */
+const statedLimits = (design: ArmDesign, everyday: EverydayState | null): ArmLimit[] => [...design.limits, ...(everyday?.status === 'ready' ? everyday.everyday.limits : [])];
 
 export function ArmStandardPanel(props: Props) {
   const { units, title, exporting, onClose } = props;
@@ -106,6 +112,7 @@ export function ArmStandardPanel(props: Props) {
         <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
         {step && <StepDecisions step={step} units={units} />}
         {design && viewing !== 'summary' && <CheckList checks={viewing === 'everyday' ? daily : design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
+        {design && viewing !== 'summary' && <DayToDay checks={design.dayToDay.filter(check => check.step === viewing)} limits={statedLimits(design, props.everyday).filter(limit => limit.step === viewing)} units={units} />}
       </section>
     </div>
     <div className="standard-foot">
@@ -124,7 +131,7 @@ function Status({ state, step, design, progress, everyday, units }: { units: Uni
     const checks = everydayChecks(everyday), failing = checks.filter(check => !check.pass).length;
     text = !everyday ? 'Shown once the person is in the view wearing the arm assist.'
       : everyday.status === 'loading' ? 'Loading the lifelike body…'
-      : everyday.status === 'working' ? `Working out activity ${everyday.done + 1} of ${everyday.of}…`
+      : everyday.status === 'working' ? everyday.reaching ? `Reaching each buckle and strap with the other hand, ${everyday.reaching.done + 1} of ${everyday.reaching.of}…` : `Working out activity ${everyday.done + 1} of ${everyday.of}…`
       : failing ? `${failing} of ${checks.length} checks of this step fail. They are not yet part of the result in step ${STEPS.length}.`
       : `All ${checks.length} checks of this step pass.`;
   }
@@ -201,16 +208,19 @@ function Hand({ document, units, locked, onHandEnd, onSettings, onEndField }: Wo
   </>;
 }
 
-function Everyday({ everyday, activitiesOpen, onActivities }: WorkProps) {
+function Everyday({ everyday, activitiesOpen, onActivities, inUseOpen, onInUse }: WorkProps) {
   const ready = everyday?.status === 'ready';
   const stops = ready ? everyday.everyday.readings.filter(reading => reading.stop) : [];
   return <>
     <div className="standard-actions">
-      <button type="button" className={activitiesOpen ? undefined : 'is-primary'} disabled={!ready || activitiesOpen} onClick={onActivities}>Play the activities</button>
+      <button type="button" className={activitiesOpen || inUseOpen ? undefined : 'is-primary'} disabled={!ready || activitiesOpen} onClick={onActivities}>Play the activities</button>
+      <button type="button" disabled={!ready || inUseOpen} onClick={onInUse}>Try it in use</button>
     </div>
     <p className="measure-note">{activitiesOpen
       ? 'The activities play in the view: pick one to see the person wearing the arm assist go through it, the part nearest the skin marked.'
-      : 'Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs. Play them to see where a check fails.'}</p>
+      : inUseOpen
+        ? 'The arm assist is in use in the view: make a fault happen, look as the wearer and as a helper, stop it, repair it and look over its use.'
+        : 'Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs. Play them to see where a check fails. Try it in use to make a fault happen, stop the arm and repair it.'}</p>
     {ready && stops.length > 0 && <div className="standard-stops" role="group" aria-label="Reaches stopped short">
       <p className="measure-note">The person stops these reaches where the hand, or what is worn on the forearm or the hand, first meets the body, short of the angles the studies give:</p>
       <ul>{stops.map(reading => <li key={reading.activity.id}><strong>{reading.activity.label}.</strong> {stopWords(reading.stop!)}</li>)}</ul>
@@ -233,6 +243,7 @@ function Summary({ design, drawn, units, locked, exporting, cleared, onClinician
       <p className="measure-note">Out of the wearer’s way, step {STEPS.findIndex(step => step.id === 'everyday') + 1}: read beside the result, not yet part of it. {daily.filter(check => !check.pass).length} of {daily.length} fail.</p>
       <CheckList checks={daily} label="Out of the wearer’s way" units={units} />
     </>}
+    <DayToDay checks={design.dayToDay} limits={statedLimits(design, everyday)} units={units} />
     <label className="measure-check standard-tick">
       <input type="checkbox" checked={checked} disabled={locked || !ready} onChange={event => onClinician(design.code, event.target.checked)} />
       A clinician will check this before anyone wears it
@@ -255,9 +266,33 @@ function CheckList({ checks, label, units }: { checks: ArmCheck[]; label: string
       <div>
         <strong>{check.label}</strong>
         <p>{units.prose(check.text)}</p>
+        {check.matters && <p className="standard-matters"><strong>Why it matters:</strong> {check.matters}</p>}
         {!check.pass && check.fix && <p className="standard-remedy"><strong>To pass:</strong> {units.prose(check.fix)}</p>}
         <details><summary>Where the limit comes from</summary><p>{units.prose(check.basis)}</p></details>
       </div>
     </li>)}
   </ul>;
+}
+
+/** What a day of wearing it asks of this step's part of the design: its checks and its stated limits, read beside the
+ * result and not yet part of it, as the everyday step's are. */
+function DayToDay({ checks, limits, units }: { checks: ArmCheck[]; limits: ArmLimit[]; units: Units }) {
+  if (!checks.length && !limits.length) return null;
+  const failing = checks.filter(check => !check.pass).length;
+  return <div className="standard-day">
+    <h4>Day to day</h4>
+    <p className="measure-note">What a day of wearing it asks: read beside the result, not yet part of it.{checks.length ? ` ${failing} of ${checks.length} fail.` : ''}{limits.length === 1 ? ' One limit is stated where no maker’s figure yet says whether the design meets it.' : limits.length ? ` ${limits.length} limits are stated where no maker’s figure yet says whether the design meets them.` : ''}</p>
+    <CheckList checks={checks} label="Day to day checks" units={units} />
+    {limits.length > 0 && <ul className="measure-hand-checks standard-checks standard-limits" aria-label="Limits stated">
+      {limits.map(limit => <li key={limit.id} data-pass="stated">
+        <span className="measure-hand-verdict">Limit</span>
+        <div>
+          <strong>{limit.label}</strong>
+          <p>{units.prose(limit.text)}</p>
+          <p className="standard-matters"><strong>Why it matters:</strong> {limit.matters}</p>
+          <details><summary>Where the limit comes from</summary><p>{units.prose(limit.basis)}</p></details>
+        </div>
+      </li>)}
+    </ul>}
+  </div>;
 }
