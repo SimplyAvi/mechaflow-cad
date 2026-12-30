@@ -1043,10 +1043,10 @@ export const armOversightJourney: Journey = {
       // Down, the shoulder release pulled and the arm assist taken off the trunk in the listed steps: the buckles, then the
       // back plate with the frame on it.
       await arm.getByRole('button', { name: 'Pull the release' }).click();
-      await expect(said).toHaveText('Shoulder release pulled: both drums let go and the arm comes away from the back frame, its cuffs still on it.');
-      await expect(bar.getByText(/^Next: /)).toHaveText('Next: take it off with Take it off, or pin the arm back on its frame with Put it back on, as a helper or a technician, then restart it in two steps.');
+      await expect(said).toHaveText('Shoulder release pulled: both drums let go and the arm comes away from the back frame, with what is strapped on it.');
+      await expect(bar.getByText(/^Next: /)).toHaveText('Next: as a helper or a technician, take it off with Take it off, or pin the arm back on its frame with Put it back on and restart it in two steps.');
       await arm.getByRole('button', { name: 'Take it off' }).click();
-      await expect(said).toHaveText('The harness is off, in the steps listed. The cuffs, bars and hand assist stay strapped on the arm.');
+      await expect(said).toHaveText('The harness is off, in the steps listed. What is strapped on the arm stays on it.');
       const off = bar.getByRole('region', { name: 'Taking it off' });
       await expect(off.getByRole('heading')).toHaveText(/^Taking it off: 4 steps, about \d+ s$/);
       for (const part of ['shoulder release', 'chest strap', 'waist belt', 'shoulder strap', 'back plate']) await expect(off, part).toContainText(part);

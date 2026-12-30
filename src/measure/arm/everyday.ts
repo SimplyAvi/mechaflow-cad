@@ -46,8 +46,8 @@ const CABLES = ['elbow-cable', 'shoulder-cable', 'elbow-sheath'] as const;
  * the arm carries, from the shoulder's flexion link down. Its pin is the axle the link turns on in the flexion bearing,
  * which stays on the frame. */
 export const carriedByTheArm = (id: string): boolean => carrierOf(id) !== 'trunk';
-/** And what comes away with it: the cables, freed from their drums, and the elbow cable's sheath, lifted out of its end on
- * the frame, hang loose from the sectors and the upper bar they are tied to. */
+/** And what comes away with it: the cables, freed by the release from their drums, and the elbow cable's sheath, freed by it
+ * from its end on the frame, hang loose from the sectors and the upper bar they are tied to. */
 export const withTheArm = (id: string): boolean => carriedByTheArm(id) || (CABLES as readonly string[]).includes(id);
 /** What each cable wraps or passes through, each with the piece of the person it goes with. The elbow cable's sheath goes
  * into the upper bar at its top, the bar's carriage on the ring bearing. */
@@ -1133,7 +1133,7 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
     label: `Off for CPR within ${CPR_S} s`,
     basis: `For CPR a person lies flat on their back on something firm, the chest bare for compressions and a defibrillator’s pads. The back plate, with the battery on it, keeps them from lying flat and the straps cross the chest, so everything on the trunk comes off. What is strapped on the arm stays on it: the shoulder release parts it from the back frame, it covers neither the chest nor the back, and a helper moves the arm out from the side for the side pad as for anyone: ${PADS_SOURCE}. Compressions start within ${CPR_S} s: ${CPR_SOURCE}. The steps and their times are the standard’s own for taking it off (In use), for a helper who has done it before; the one pull that frees several fastenings is the vest’s: ${RELEASE_SOURCE}`,
     limit: `${CPR_S} s`,
-    fix: (worst) => `Let a helper free the trunk in ${CPR_S} s, ${round(worst.seconds! - CPR_S)} s sooner: open each buckle on it with one press, and leave on the arm what the shoulder release parts from the back frame.`,
+    fix: (worst) => `Let a helper free the trunk in ${CPR_S} s, ${round(worst.seconds! - CPR_S)} s sooner: every fastening on it opened with one press, or by the shoulder release's one pull.`,
     matters: 'If the wearer collapses, every second before chest compressions start counts against them; a device a helper cannot get off quickly delays them.',
   },
   sleeve: {

@@ -7,10 +7,10 @@
  * "a stop button ... that the other hand can reach (check the reach on the body)") on those arms the other hand's
  * fingertip comes onto the stop button's head with every angle inside the range daily activities take. And (the goal: "a
  * mechanical release that frees the cables in an emergency, and a helper can take the harness off quickly") the steps of
- * taking it off free the cables first and every strap, cuff and the hand assist. And (the goal: "Redesign the arm assist's
- * take-off so a helper can remove it for CPR within the check's 10 s") the first step, one pull of the shoulder release,
- * parts the arm from the back frame with its cuffs and hand assist still on, and the trunk's buckles and back plate follow;
- * how long that takes, against CPR's 10 s, is everyday.test.ts's. */
+ * taking it off free the cables first, and nothing is left holding on to the trunk. And (the goal: "Redesign the arm
+ * assist's take-off so a helper can remove it for CPR within the check's 10 s") the first step, one pull of the shoulder
+ * release, parts the arm from the back frame with its cuffs and hand assist still strapped on, and the trunk's buckles and
+ * back plate follow; how long that takes, against CPR's 10 s, is everyday.test.ts's. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bodySurface } from '../../body/bodySurface';

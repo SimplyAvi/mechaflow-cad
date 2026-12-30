@@ -110,13 +110,13 @@ export function takingOff(parts: readonly Pick<WornPart, 'id'>[], withTheArm: (i
   const onTheArm = ids.filter(withTheArm), buckled = ['chest-strap', 'waist-belt'].filter(has);
   const steps: (ReleaseStep | null)[] = [
     onTheArm.length ? {
-      text: 'Pull the red shoulder release on the back frame, behind the worn shoulder: its cables draw the pin the shoulder turns on, free both cables from their drums and let go of that side’s shoulder strap, so the arm comes away from the back frame with its cuffs, bars and hand assist still on.',
+      text: 'Pull the red shoulder release on the back frame, behind the worn shoulder. In one pull it draws the pin the shoulder turns on, frees both cables from their drums and the sheath from its end, parts the arm’s sensor leads at their plug and lets go of that side’s shoulder strap, so the arm comes away from the back frame with everything strapped on it.',
       frees: onTheArm, seconds: 1,
     } : null,
     has('chest-strap') ? { text: 'Press the chest strap’s buckle open.', frees: ['chest-strap'], seconds: 1 } : null,
     has('waist-belt') ? { text: 'Press the waist belt’s buckle open.', frees: ['waist-belt'], seconds: 1 } : null,
     {
-      text: onTheArm.length ? 'Slip the other shoulder strap off and lift the back plate away backwards, with the back frame, the motors and the battery on it.' : 'Slip both shoulder straps off and lift the back plate away backwards.',
+      text: onTheArm.length ? 'Slip the other shoulder strap off and lift the back plate away backwards, with the belt, both shoulder straps, the back frame, the motors and the battery on it.' : 'Slip both shoulder straps off and lift the back plate away backwards.',
       frees: ids.filter(id => !withTheArm(id) && !buckled.includes(id)), seconds: 4,
     },
   ];

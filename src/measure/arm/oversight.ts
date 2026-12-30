@@ -172,12 +172,12 @@ export function act(before: Session, faults: readonly Fault[], role: Role, { act
     case 'free-cables': {
       if (!session.stopped || phase !== 'down') return log('refused', 'Stop the arm and wait until it is down at the side: the release frees the cables, which would let a raised arm fall.');
       if (session.cablesFree) return log('refused', 'The shoulder release is already pulled.');
-      return log('done', 'Shoulder release pulled: both drums let go and the arm comes away from the back frame, its cuffs still on it.', { ...session, cablesFree: true });
+      return log('done', 'Shoulder release pulled: both drums let go and the arm comes away from the back frame, with what is strapped on it.', { ...session, cablesFree: true });
     }
     case 'harness-off': {
       if (!session.stopped || phase !== 'down') return log('refused', 'Stop the arm and wait until it is down at the side first.');
       if (session.harnessOff) return log('refused', 'The harness is already off.');
-      return log('done', 'The harness is off, in the steps listed. The cuffs, bars and hand assist stay strapped on the arm.', { ...session, cablesFree: true, harnessOff: true });
+      return log('done', 'The harness is off, in the steps listed. What is strapped on the arm stays on it.', { ...session, cablesFree: true, harnessOff: true });
     }
     case 'refit': {
       if (!session.cablesFree && !session.harnessOff) return log('refused', 'The arm assist is already on.');

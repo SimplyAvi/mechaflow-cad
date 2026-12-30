@@ -85,7 +85,7 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 function nextStep(session: Session, phase: Phase, faults: readonly Fault[]): string {
   const open = openFaults(session, faults);
   if (session.harnessOff) return 'Next: put the arm assist back on, as a helper or a technician, then restart it in two steps.';
-  if (session.cablesFree) return 'Next: take it off with Take it off, or pin the arm back on its frame with Put it back on, as a helper or a technician, then restart it in two steps.';
+  if (session.cablesFree) return 'Next: as a helper or a technician, take it off with Take it off, or pin the arm back on its frame with Put it back on and restart it in two steps.';
   if (session.stopped) {
     if (phase === 'holding' || phase === 'lowering') return `The arm is coming down at ${STOP.degPerS}° a second and cannot drop. Hold it under the elbow and wait until it is down.`;
     if (open.some(fault => fault.severity === 'stop')) return 'Next: as a technician, open the repair of the fault and record it once it is done.';
