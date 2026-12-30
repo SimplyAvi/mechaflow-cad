@@ -3,7 +3,7 @@
  * rest (docs/arm-assist-standard.md, design decision 6): the cuff tool builds that shell, centred underneath the arm or
  * turned toward one side, with the real kernel. Intent: the shell covers the span asked, round the middle asked. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CUFF_DEFAULTS, cuffLayout, EDGE_WEB_MM, SLOT_HEIGHT_MM, settingsProblem, SIDE_SHELL_SPAN_DEG, type CuffSettings } from './cuff';
+import { CUFF_DEFAULTS, cuffLayout, EDGE_WEB_MM, settingsProblem, SIDE_SHELL_SPAN_DEG, type CuffSettings } from './cuff';
 import { ovalPoint } from './armShape';
 import { built, measured, piece, slice, startKernel } from './cuffTestSupport';
 
