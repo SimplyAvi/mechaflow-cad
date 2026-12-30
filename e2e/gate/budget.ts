@@ -95,11 +95,11 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   'hips-standard': 16,
   // Four simulated arms' out-of-the-way checks worked out in the browser, and the activities played on the person wearing
   // the arm assist, sixteen of them in real time in the first step, each reach stopped where the hand meets the body:
-  // 48.6 s, 16.6 s and 9.7 s on a laptop before the car seat was added, 25 s a step. Times 1.8, that is 45 s.
-  'arm-everyday': 45,
+  // at most 53.9 s, 18.2 s and 9.7 s on a laptop in ten runs, 27.3 s a step. Times 1.8, that is 49.1 s, so 50 s.
+  'arm-everyday': 50,
   // The small and the large right arms' out-of-the-way checks worked out in the browser, each with the doorway and the
-  // bed shown: 17.2 s on a laptop. Times 1.8, that is 31 s.
-  'arm-everyday-right': 31,
+  // bed shown: at most 18.7 s on a laptop in ten runs. Times 1.8, that is 34 s.
+  'arm-everyday-right': 34,
   // The median arm's step in a US customary project: 22.7 s on a laptop with its start, 40 s times 1.8 is 72 s, over a step's own work of 10 to 22 s.
   'arm-everyday-us': 40,
   // The arm assist in use on the median arm: the first step draws it and works out its everyday checks, then waits out
