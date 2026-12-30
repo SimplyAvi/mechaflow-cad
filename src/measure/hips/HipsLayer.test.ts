@@ -2,6 +2,7 @@
  * that the suit be shown worn on a lifelike body: without the body the suit alone would hang in the air. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { Mesh } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadBodySkin, parseBodySkin } from '../../body/lifelike/body';
 import { METRIC } from '../../units/units';
@@ -48,6 +49,37 @@ describe('the hip assist’s wearer in the view', () => {
     expect(shown()).toBeGreaterThan(view.suit.lines.length);
     expect(labels()).toBe(view.suit.labels.length);
     expect(canvas.dataset.hipsShown).toBe('wearer');
+  });
+
+  // Asked: the wearer's buttocks and thighs press onto the seat, where the skin was drawn some 20 mm into it.
+  it('draws the wearer’s flesh lying on the chair’s seat, and says how deep the seat pressed and that no skin is left in it', async () => {
+    load.mockResolvedValue(skin);
+    const { drawn, onBody } = layer();
+    drawn.set(view);
+    await vi.waitFor(() => expect(onBody).toHaveBeenLastCalledWith('shown'));
+    const seat = view.suit.seat!;
+    const body = drawn.group.children.find((child): child is Mesh => child instanceof Mesh && child.geometry.getAttribute('position').count > 10_000)!;
+    const points = body.geometry.getAttribute('position');
+    let lowest = Infinity;
+    for (let i = 0; i < points.count; i++) {
+      if (points.getX(i) > seat.low[0] && points.getX(i) < seat.high[0] && points.getY(i) > seat.low[1] && points.getY(i) < seat.high[1]) lowest = Math.min(lowest, points.getZ(i));
+    }
+    // On the seat's top: not under it, and not over it by more than the rounding of the skin's 32-bit numbers.
+    expect(lowest).toBeGreaterThanOrEqual(seat.topMm);
+    expect(lowest - seat.topMm).toBeLessThan(0.001);
+    expect(canvas.dataset.hipsInSeat).toBe('0.0');
+    expect(Number(canvas.dataset.hipsSeatPress)).toBeGreaterThan(20);
+  });
+
+  // On the stairs there is no chair: a reading left from the chair would say the wearer is on a seat.
+  it('says nothing of a seat once the wearer is shown without a chair', async () => {
+    load.mockResolvedValue(skin);
+    const { drawn, onBody } = layer();
+    drawn.set(view);
+    await vi.waitFor(() => expect(onBody).toHaveBeenLastCalledWith('shown'));
+    expect(canvas.dataset.hipsInSeat).toBe('0.0');
+    drawn.set({ ...view, suit: wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, METRIC) });
+    expect([canvas.dataset.hipsInSeat, canvas.dataset.hipsSeatPress]).toEqual([undefined, undefined]);
   });
 
   // With no body to wear it, a drawn suit and its labels would hang in the air.

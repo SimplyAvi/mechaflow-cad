@@ -6,6 +6,7 @@
  * docs/hips-assist-standard.md. */
 import type { Matrix4 } from 'three';
 import { bodyFrames, carried, GROUP_NAMES, reachOf, sectionOf, type BodyPose, type FittedBody, type GroupName, type ToeBends, type Vec3 } from '../../body/lifelike/body';
+import type { Seat } from '../../body/lifelike/seat';
 import type { Units } from '../../units/units';
 import { ARMREST_GAP_MM, FRAME_MM, PANEL_STANDOFF_MM, type HipsDesign } from './design';
 import { poseAt, toeBendsAt, type MoveSample } from './rise';
@@ -22,6 +23,8 @@ export interface WornSuit {
   lines: WornLine[];
   boxes: WornBox[];
   labels: { text: string; at: Vec3 }[];
+  /** The top of the chair's seat, where there is a chair: the wearer's flesh is pressed onto it (seat.ts). */
+  seat?: Seat;
 }
 
 /** How far a strap stands off the skin's oval, mm: its own thickness and the padding under it. */
@@ -182,6 +185,7 @@ export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, st
   labels.push({ text: 'Hip belt, slides and tabs', at: onTrunk([belt.atMm[0] + belt.depthMm / 2, belt.widthMm / 2, belt.atMm[2] + 30]) });
 
   const chair: WornBox[] = scene.stairs ? stairBoxes(scene.stairs) : [];
+  let seat: Seat | undefined;
   if (scene.chair) {
     // The chair the wearer stands up from, at the plan's height: they sit on its front, as they are taught to, so the thighs
     // leave the seat short of the knees. Its arms are the standard's gap apart.
@@ -189,6 +193,7 @@ export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, st
     const front = seatedHip[0] * 1000 + SEAT_AHEAD_MM, back = front - SEAT_DEPTH_MM;
     const depth = front - back, mid = (front + back) / 2, gap = ARMREST_GAP_MM / 2;
     chair.push({ id: 'chair-seat', kind: 'chair', at: [mid, 0, seatZ - 20], sizeMm: [depth, 2 * gap, 40] });
+    seat = { topMm: seatZ, low: [back, -gap], high: [front, gap] };
     chair.push({ id: 'chair-back', kind: 'chair', at: [back - 15, 0, seatZ + 260], sizeMm: [30, 2 * gap, 520] });
     for (const y of [-1, 1]) {
       chair.push({ id: `chair-arm-${y}`, kind: 'chair', at: [mid - 0.1 * depth, y * (gap + 25), seatZ + 220], sizeMm: [0.8 * depth, 50, 30] });
@@ -196,5 +201,5 @@ export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, st
       for (const x of [back + 20, front - 20]) chair.push({ id: `chair-leg-${y}-${Math.round(x)}`, kind: 'chair', at: [x, y * (gap - 20), (seatZ - 40) / 2], sizeMm: [30, 30, seatZ - 40] });
     }
   }
-  return scene.suit ? { pose, toes, lines, boxes: [...boxes, ...chair], labels } : { pose, toes, lines: [], boxes: chair, labels: [] };
+  return scene.suit ? { pose, toes, lines, boxes: [...boxes, ...chair], labels, seat } : { pose, toes, lines: [], boxes: chair, labels: [], seat };
 }

@@ -3,12 +3,14 @@
  * grey loose, amber pulling and brighter the harder, blue in Steady, dashed where it is let go and red where a link
  * opened. Like the hand assist's person it is a reference, not geometry: it casts no shadow and cannot be picked. The
  * labels repeat what the tablet says, so they are hidden from assistive technology. Until the body has loaded nothing is
- * drawn, as the suit alone would hang in the air. */
+ * drawn, as the suit alone would hang in the air. On a chair the flesh is pressed onto the seat (seat.ts), and the canvas
+ * says how deep the seat pressed and how far the skin drawn is still under its top, in millimetres. */
 import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Vector3, type Camera } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { bodyFrames, fitBody, loadBodySkin, poseBody, type BodySize, type BodySkin, type FittedBody } from '../../body/lifelike/body';
+import { pressOntoSeat, sunkInto } from '../../body/lifelike/seat';
 import type { CordState } from './suit';
 import { feetOf, soleAbove, type WornKind, type WornSuit } from './worn';
 
@@ -84,6 +86,16 @@ export class HipsLayer {
     });
   }
 
+  private seated(on: { pressMm: number; inMm: number } | null): void {
+    if (!on) {
+      delete this.canvas.dataset.hipsSeatPress;
+      delete this.canvas.dataset.hipsInSeat;
+      return;
+    }
+    this.canvas.dataset.hipsSeatPress = on.pressMm.toFixed(1);
+    this.canvas.dataset.hipsInSeat = on.inMm.toFixed(1);
+  }
+
   private clear(): void {
     this.body?.mesh.geometry.dispose();
     for (const line of this.lines) { line.geometry.dispose(); line.material.dispose(); }
@@ -141,6 +153,7 @@ export class HipsLayer {
       this.root.replaceChildren();
       delete this.canvas.dataset.hipsShown;
       delete this.canvas.dataset.hipsSoles;
+      this.seated(null);
       this.failedFor = null;
       return;
     }
@@ -154,6 +167,7 @@ export class HipsLayer {
       const failed = this.failedFor === sizeKey(view.size);
       this.canvas.dataset.hipsShown = failed ? 'failed' : 'loading';
       delete this.canvas.dataset.hipsSoles;
+      this.seated(null);
       this.report(failed ? 'failed' : 'loading');
       return;
     }
@@ -163,6 +177,9 @@ export class HipsLayer {
     this.skinMaterial.depthWrite = view.opacity >= 1;
     this.skinMaterial.needsUpdate = true;
     poseBody(body.fitted, bodyFrames(body.fitted, view.suit.pose), body.positions, {}, view.suit.toes);
+    // Before the normals are worked out, so the light falls on the skin as it lies on the seat.
+    const seat = view.suit.seat;
+    this.seated(seat ? { pressMm: pressOntoSeat(body.fitted, body.positions, seat).deepestMm, inMm: sunkInto(body.positions, seat) } : null);
     const geometry = body.mesh.geometry;
     geometry.getAttribute('position').needsUpdate = true;
     geometry.computeVertexNormals();
