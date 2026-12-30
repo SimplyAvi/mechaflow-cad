@@ -509,11 +509,11 @@ describe('the worn picture against the layout the figures are worked from', () =
         }
       }
       expect(laid).toBeGreaterThan(0);
-      // The sector and its tie, the ring bearing's rail and the abduction link round it end before the upper arm's cuff,
-      // where a coat sleeve goes round the arm.
+      // The sector, its tie and its cable, the ring bearing's rail and the abduction link round it end before the upper
+      // arm's cuff, where a coat sleeve goes round the arm.
       const joints = armJoints(wearer.posed, side), length = Math.hypot(joints.elbow[0] - joints.shoulder[0], joints.elbow[1] - joints.shoulder[1], joints.elbow[2] - joints.shoulder[2]);
       const armward: Vec = [(joints.elbow[0] - joints.shoulder[0]) / length, (joints.elbow[1] - joints.shoulder[1]) / length, (joints.elbow[2] - joints.shoulder[2]) / length];
-      for (const name of ['shoulder-pulley', 'shoulder-joint', 'abduction-link']) {
+      for (const name of ['shoulder-pulley', 'shoulder-cable', 'shoulder-joint', 'abduction-link']) {
         expect(Math.max(...partCorners(part(name)).map(corner => about(corner, joints.shoulder, armward).along)), name).toBeLessThan(length - UPPER_CUFF[1]);
       }
     });

@@ -8,7 +8,7 @@
  * cable runs in a plane of its own beside it and keeps its routed length in the layout's plane, and the upper bar leans in
  * along the arm. The lift, motor and mass figures are worked from the layout and nothing here changes it: this file only
  * reads it. */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { cutPoints, insideBody, skinDistance, type BodySurface, type GroupFilter } from '../../body/bodySurface';
 import { backRest, chestStrap, HARNESS, shoulderStrap, trunkOf, waistBelt, type StrapRows } from '../../body/harness';
 import { activitiesFor } from '../../body/activities';
@@ -53,9 +53,10 @@ export const WORN = {
    * hand up to it, so a wider bearing or one further out or in meets one or the other. The shoulder cable's plane is
    * `laneMm` beyond the flexion bearing. The ring bearing's rail goes round the upper arm's line `railAlongMm` down it from
    * the shoulder's middle, so the rail, the abduction link's yoke round it and the bar's carriage on it end 46 mm down the
-   * arm, before the upper arm's cuff, where a coat sleeve goes round the arm. It stands `railClearMm` off the skin and the
-   * cuff under it as the arm is drawn: putting on a coat, the upper arm swells toward the abduction link as the arm goes
-   * back, into it from 8 mm off; washing under the other arm, the skin of the arm's inside bunches up toward the rail. */
+   * arm, above where the upper arm's cuff starts for a person 1750 mm tall, where a coat sleeve goes round the arm. It
+   * stands `railClearMm` off the skin, and off the cuff where a shorter arm brings the cuff under it, as the arm is drawn:
+   * putting on a coat, the upper arm swells toward the abduction link as the arm goes back, into it from 8 mm off; washing
+   * under the other arm, the skin of the arm's inside bunches up toward the rail. */
   shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 38, railClearMm: 10 },
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
@@ -112,6 +113,8 @@ const X: Vec = [1, 0, 0], Z: Vec = [0, 0, 1];
 const BRACKET_MM = 5;
 /** A cable's tie on its sector, mm across, and the radius of the flexion link's pin the shoulder's sector turns on, mm. */
 const TIE_MM = 10, PIN_MM = 8;
+/** The axis raising the arm forward turns it about in the layout, which is drawn with x forward and z up for either arm. */
+const RAISING: Vec = [0, -1, 0];
 const vec = (v: Vector3): Vec => [v.x, v.y, v.z];
 /** The place between `a` and `b` nearest to a point, never past either end. Where the two are one place it is that
  * place, so what is fixed on a bar dragged to no length still has somewhere to be. */
@@ -784,21 +787,32 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     const middle = beside(at, cables.find(({ cable }) => cable.fittings?.some(item => item.pointId === pointId && item.diameterMm))!.pulleyMm);
     return { id, name, on: 'body', paddingMm: 0, at: middle, shapes: [...sheaves, ...extra], label: { at: plus(middle, times(Y, WORN.sheaveMm)), facing } };
   };
-  // The shoulder's sector is drawn only where its cable can lie on it: from its tie over the top and round behind, as far
-  // as the cable comes onto it with the arm swung furthest back in the activities, which turns the sector back under the
-  // cable. Below the tie, down the arm in front, where a coat sleeve goes round the upper arm, there is nothing for it to
-  // carry. Its hub is the flexion link's pin.
-  const upward = unitOf(minus(Z, times(armward, dotOf(Z, armward))));
+  // The shoulder's sector is drawn only where its cable lies on it: where the layout's own route lays the cable on its rim
+  // with the arm raised or lowered to each activity's flexion, read on the sector, which turns with the arm, and under the
+  // whole tie. Toward the elbow past the tie, where a coat sleeve goes round the upper arm, the cable never lies. Its hub
+  // is the flexion link's pin. Angles on it are read the way raising the arm turns it, so a layout dragged by hand, with
+  // its arm pointing up or down, reads them the same way.
+  const upward = unitOf(crossOf(RAISING, armward));
   const degOf = (point: Vec) => Math.atan2(dotOf(minus(point, shoulderAt), upward), alongOf(point)) * 180 / Math.PI;
-  const designFlexion = wearer.posed.joints.arms[side].flexionDeg;
-  const backDeg = designFlexion - Math.min(designFlexion, ...activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.flexionDeg)));
   const shoulderSector = (centre: Vec, radiusMm: number): WornMesh => {
-    const line = cableParts.find(part => part.id === 'shoulder-cable')?.path ?? [];
-    const onRim = line.filter(point => Math.hypot(alongOf(point), dotOf(minus(point, shoulderAt), upward)) <= radiusMm + 1);
-    if (!endAt || !onRim.length) return wheel(centre, Y, radiusMm, WORN.sheaveMm);
-    // From under the tie's middle, so the tie sits on it.
-    const fromDeg = degOf(endAt) - TIE_MM / 2 / radiusMm * 180 / Math.PI;
-    return sector(centre, armward, upward, radiusMm, PIN_MM, WORN.sheaveMm, fromDeg, Math.max(...onRim.map(degOf)) + backDeg);
+    const cable = layout.cables.find(item => item.id === ids.shoulderCable);
+    if (!endAt || !ids.sectorEnd || !cable) return wheel(centre, Y, radiusMm, WORN.sheaveMm);
+    const tieDeg = degOf(endAt), tieHalfDeg = TIE_MM / 2 / radiusMm * 180 / Math.PI, design = wearer.posed.joints.arms[side].flexionDeg;
+    // The end of the cable's arc next to the tie is read nearest the tie, and the other end on from it the way the cable
+    // goes round, so an arc past half the rim, as reaching behind the back, is not folded back to the tie's other side.
+    const tieLast = cable.via.indexOf(ids.sectorEnd) > cable.via.indexOf(ids.shoulder);
+    const origin = new Vector3(...shoulderAt), axis = new Vector3(...RAISING), carried = new Set([ids.sectorEnd]);
+    let [low, high] = [-tieHalfDeg, tieHalfDeg];
+    for (const deg of new Set([design, ...activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.flexionDeg))])) {
+      const turnDeg = deg - design, rotation = new Quaternion().setFromAxisAngle(axis, turnDeg * Math.PI / 180);
+      const bend = routeCable(layout, cable, { origin, rotation, carried }).bends.find(item => item.pointId === ids.shoulder);
+      if (!bend?.radiusMm) continue;
+      const sweepDeg = bend.side * Math.sign(dotOf(vec(bend.axis), RAISING)) * bend.wrapRad * 180 / Math.PI;
+      const fromDeg = degOf(vec(bend.from)) - turnDeg - tieDeg, nearDeg = tieLast ? fromDeg + sweepDeg : fromDeg;
+      const near = (nearDeg % 360 + 540) % 360 - 180, far = tieLast ? near - sweepDeg : near + sweepDeg;
+      [low, high] = [Math.min(low, near, far), Math.max(high, near, far)];
+    }
+    return sector(centre, armward, upward, radiusMm, PIN_MM, WORN.sheaveMm, tieDeg + low, tieDeg + high);
   };
   const pin = (at: Vec, fromMm: number, toMm: number, radiusMm: number) => ({ color: COLORS.hinge, mesh: wheel(beside(at, (fromMm + toMm) / 2), Y, radiusMm, Math.abs(toMm - fromMm)) });
   const tie = (at: Vec | null, planeMm: number): WornPart['shapes'] => at ? [{ color: COLORS.hinge, mesh: block(beside(at, planeMm), [X, Z, Y], [TIE_MM, TIE_MM, WORN.sheaveMm + 2], TIE_MM) }] : [];

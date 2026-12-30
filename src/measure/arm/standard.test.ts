@@ -63,13 +63,15 @@ describe('the arm assist standard', () => {
     const design = work(designOf(id)), layout = layoutOf(design.machine), { ids } = design;
     const cable = layout.cables.find(item => item.id === ids.shoulderCable)!, shoulder = new Vector3(...pointOf(layout, ids.shoulder)!.atMm);
     const highest = Math.max(...activitiesFor('left').flatMap(activity => activity.frames.map(frame => frame.arm.flexionDeg)));
-    const pulls = [];
-    // The arm is drawn level, 90° forward; raising it turns the tie up about the line across the shoulders.
+    const pulls = [], raising = new Vector3(0, -1, 0);
+    // The arm is drawn level, 90° forward; raising it turns the tie up about the line across the shoulders. The lever is
+    // the cable's pull on the tie turned about the shoulder the way that raises the arm, so a pull lowering it reads less
+    // than nothing.
     for (let deg = 90; deg <= highest; deg += 2) {
-      const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, -1, 0), (deg - 90) * Math.PI / 180);
+      const rotation = new Quaternion().setFromAxisAngle(raising, (deg - 90) * Math.PI / 180);
       const route = routeCable(layout, cable, { origin: shoulder, rotation, carried: new Set([ids.sectorEnd!]) }), last = route.segments.at(-1)!;
-      const along = last.to.clone().sub(last.from).normalize(), off = shoulder.clone().sub(last.from);
-      pulls.push({ deg, onSector: !route.lifted.includes(ids.shoulder), leverMm: off.sub(along.multiplyScalar(off.dot(along))).length() });
+      const pull = last.from.clone().sub(last.to).normalize(), tie = last.to.clone().sub(shoulder);
+      pulls.push({ deg, onSector: !route.lifted.includes(ids.shoulder), leverMm: tie.cross(pull).dot(raising) });
     }
     expect(pulls.at(-1)!.deg).toBeGreaterThan(highest - 2);
     expect(pulls.filter(pull => pull.leverMm < PULLEYS.shoulderMm / 2 - 1e-6)).toEqual([]);
