@@ -63,10 +63,11 @@ export const WORN = {
   /** A side-release buckle's length along its strap, mm: one for the chest strap's 25 mm webbing and one for the belt's
    * 50 mm. Each buckle is on the front and ends at the inner edge of the worn arm's shoulder strap: there the other hand
    * comes to the chest strap's on every arm of the samples, where nearer the free arm a long arm's hand is too near its
-   * own shoulder to bend back to it. The belt's then lies between that shoulder strap's end and the stop button. */
+   * own shoulder to bend back to it. The belt's lies between that shoulder strap's end and the stop button; on a shorter
+   * person, whose harness is narrower, it keeps its gap from the button and runs onto the shoulder strap's end. */
   chestBuckleLongMm: 60,
   beltBuckleLongMm: 90,
-  /** The least gap along the belt between its buckle and the stop button's head, mm, so a squeeze of the buckle does not
+  /** The least gap across the body between the belt's buckle and the stop button's head, mm, so a squeeze of the buckle does not
    * come onto the button. */
   buckleClearOfStopMm: 5,
   /** The light and buzzer lie on the front of the free arm's shoulder strap this far below the shoulder joints, on the
@@ -449,8 +450,8 @@ function clearOfTurning(points: readonly Vec[], turns: readonly Matrix4[], path:
 }
 
 /** Where a strap's buckle is pressed open: on the strap's outer face, on its front at `y` across the body, between the
- * strap's two places either side of it, which round a belt are 13 mm apart. Where no part of the front reaches `y`, the
- * place along it nearest, so a drawn strap always has its buckle. */
+ * strap's two places either side of it. Where no part of the front reaches `y`, the place on the front nearest it, or on
+ * a strap with no front the place along it nearest, so a drawn strap always has its buckle. */
 function buckled(part: WornPart, strap: StrapRows, thickMm: number, y: number): WornPart {
   const middle = strap.rows[1]!, ways = strap.outward[1]!;
   for (let k = 0; k + 1 < middle.length; k++) {
@@ -460,7 +461,8 @@ function buckled(part: WornPart, strap: StrapRows, thickMm: number, y: number): 
       return { ...part, fastens: { at: plus(plus(a, times(minus(b, a), t)), times(way, thickMm)), facing: way } };
     }
   }
-  const i = middle.reduce((best, point, k) => Math.abs(point[1] - y) < Math.abs(middle[best]![1] - y) ? k : best, 0);
+  const front = middle.map((_, k) => k).filter(k => ways[k]![0] > 0), places = front.length ? front : middle.map((_, k) => k);
+  const i = places.reduce((best, k) => Math.abs(middle[k]![1] - y) < Math.abs(middle[best]![1] - y) ? k : best);
   return { ...part, fastens: { at: plus(middle[i]!, times(ways[i]!, thickMm)), facing: ways[i]! } };
 }
 
