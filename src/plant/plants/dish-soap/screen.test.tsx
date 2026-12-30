@@ -148,33 +148,47 @@ describe('the dish soap plant in the plant screen', () => {
     expect(stations[0]).toBe('Open P-322 transfer to holding');
   });
 
-  // Intent: a seed control; the shift is deterministic from its seed. The first batch is
-  // held for quality at 09:05 whatever the seed (docs/dish-soap-plant.md); what chance decides by then is which
-  // machines jam and how many bottles the vision inspection rejects: seven in seed 7's shift and one in seed 12's.
-  it('starts the shift again from another seed, replays a seed it has run, and keeps its seed when one is refused', async () => {
-    const { machine } = open();
-    actAs('hana');
-    await runUntilNeeded();
-    expect(clock()).toBe('09:05');
-    expect(visionRejects(machine)).toBe('7');
+  describe('the seed', () => {
+    const seedField = () => screen.getByRole('textbox', { name: 'Seed' });
+    const restartFrom = (seed: string) => {
+      fireEvent.change(seedField(), { target: { value: seed } });
+      fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
+    };
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '7.5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('A seed is a whole number from 1 to 999,999. The shift keeps seed 7.');
-    expect(clock()).toBe('09:05');
+    // Intent: a seed control; the shift is deterministic from its seed. The first batch is
+    // held for quality at 09:05 whatever the seed (docs/dish-soap-plant.md); what chance decides by then is which
+    // machines jam and how many bottles the vision inspection rejects: seven in seed 7's shift and one in seed 12's.
+    // A run to 09:05 is most of a test's time on a loaded runner, so no test here runs more than two.
+    it('runs another shift from another seed, and keeps its seed when one is refused', async () => {
+      const { machine } = open();
+      actAs('hana');
+      restartFrom('12');
+      expect(seedField()).toHaveValue('12');
+      await runUntilNeeded();
+      expect(clock()).toBe('09:05');
+      expect(visionRejects(machine)).toBe('1');
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '12' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
-    expect(clock()).toBe('06:00');
-    expect(screen.getByRole('textbox', { name: 'Seed' })).toHaveValue('12');
-    await runUntilNeeded();
-    expect(clock()).toBe('09:05');
-    expect(visionRejects(machine)).toBe('1');
+      restartFrom('7.5');
+      expect(screen.getByRole('alert')).toHaveTextContent('A seed is a whole number from 1 to 999,999. The shift keeps seed 12.');
+      expect(clock()).toBe('09:05');
+    });
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '7' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
-    await runUntilNeeded();
-    expect(visionRejects(machine)).toBe('7');
+    it('starts the shift again from another seed, and replays a seed it has run', async () => {
+      const { machine } = open();
+      actAs('hana');
+      await runUntilNeeded();
+      expect(clock()).toBe('09:05');
+      expect(visionRejects(machine)).toBe('7');
+
+      restartFrom('12');
+      expect(clock()).toBe('06:00');
+      expect(seedField()).toHaveValue('12');
+      restartFrom('7');
+      expect(clock()).toBe('06:00');
+      await runUntilNeeded();
+      expect(clock()).toBe('09:05');
+      expect(visionRejects(machine)).toBe('7');
+    });
   });
 
   // Intent: a run button that says what it does. The run leaves the steps already waiting and stops at the
