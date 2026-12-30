@@ -27,6 +27,8 @@ The host check lives in `create_app`, so it covers `scripts/run-dev.py` and the 
 | admin | catalog, platform status and integrations, every audit log | read or change project content or jobs, including the demo project and `/api/catalog/seed` |
 | service | read projects, run analysis jobs, solver and slicer | change projects, read audit |
 
+The arm assist's wearer, helper, clinician and technician ([in use](arm-assist-standard.md#in-use-faults-stop-repair-and-who-may-do-what)) are roles in a simulation in the window, not these: anyone at the window picks one, and the API enforces nothing for them. Their log of every action, done or refused, follows this audit log's pattern.
+
 Routes are classified in `required_permission` in `backend/mechaflow_api/access.py`; a route not listed there is refused (403) while enforcement is on. A missing or wrong token gets 401, a role without the permission gets 403.
 
 ## Audit log

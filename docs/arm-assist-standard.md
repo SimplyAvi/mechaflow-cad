@@ -32,6 +32,7 @@ With the **Layout** panel open the layout's lines, points and names are drawn ov
 | Battery: an 8S1P pack of Molicel INR-21700-P45B cells (28.8 V, 130 Wh) | This drawing, from the parts library | On the back plate, low, nearest the belt that carries its weight |
 | Controller: an Arduino Uno Rev3 board | This drawing, from the parts library | On the back plate, above the battery |
 | Stop button: a 22 mm latching emergency stop (Maple Systems PBS113), and its cable | This drawing, from the parts library | On the front of the waist belt, 45 mm from the body's middle toward the free arm, where that hand reaches it ([decision 1](#design-decisions)); its cable runs along the belt round the free arm's side to the middle of the back and up to the controller |
+| Light and buzzer: a box 40 by 30 by 10 mm with a lens | This drawing | On the front of the free arm's shoulder strap, 70 mm below the shoulder joints, where the wearer sees it looking down and a helper in front sees it ([decision 1 in use](#design-decisions-in-use)); its lens lights in the alert's colour [in use](#in-use-faults-stop-repair-and-who-may-do-what) |
 | Shoulder drum, elbow drum, guide pulley, sheath end | The standard's layout | At the layout's own forward and upward places behind the shoulder, each as wide as the layout has it; the sheath end is where the elbow cable goes into its sheath |
 | Shoulder motor, elbow motor | The standard's layout | One for each motor the layout mounts, at the drum of the cable it winds |
 | Back frame | This drawing | A mast between the two drums, an arm to the guide pulley, to the sheath end and to the shoulder's flexion bearing, and two struts from the top edge of the back plate that carries it, one from its corner and one from over the spine, above a chair's backrest |
@@ -53,7 +54,7 @@ The battery, the controller and the stop button are picked from the parts librar
 - **The controller** is the library's one controller board.
 - **The stop button** is the library's one emergency stop. It latches, so a press stays pressed until it is released by hand.
 
-Nothing here checks the pack's voltage, current or run time against the standard's motors, or says what the controller and the stop are wired to.
+Nothing here checks the pack's current or run time against the standard's motors, or says how the controller and the stop are wired. What the stop does, and the pack's voltages the controller tells a low and an empty battery by, are [in use](#in-use-faults-stop-repair-and-who-may-do-what).
 
 ### The picture agrees with the figures
 
@@ -97,7 +98,7 @@ The panel shows the nine steps as dots on a line, the step to do next marked, an
 5. **What the arm can lift.** The most the hand can lift with the elbow bent and with the arm stretched out, against the rating of the 5 kg arm study: **25 lb** with the elbow bent and **20 lb** at full reach.
 6. **Motor check and cable sides.** Each joint's motor at the worst pose, and the cable-side warning: which side of each pulley a cable passes, drawn on the side that asks less.
 7. **Mass and the lightest walls.** The whole machine against **5 kg**, with every link at the thinnest wall that holds its bending at the safety factor (never under 1 mm). The motors and gearboxes, the links as tubes, the cables by the metre, and the cuffs, the forearm ring bearing's races, elbow hardware and hand end as allowances are added up by the layout's mass budget.
-8. **Out of the wearer's way.** The arm assist worn through fifteen everyday activities on the person in the view, from eating to lying in bed, with a chair, a table, a doorway and a bed round them: where a part presses into the skin, a cable crosses it, the cuffs meet or the device catches on what is round the person ([out of the wearer's way](#out-of-the-wearers-way)). Its checks are read beside the result, not yet part of it.
+8. **Out of the wearer's way.** The arm assist worn through fifteen everyday activities on the person in the view, from eating to lying in bed, with a chair, a table, a doorway and a bed round them: where a part presses into the skin, a cable crosses it, the cuffs meet or the device catches on what is round the person ([out of the wearer's way](#out-of-the-wearers-way)). Its checks are read beside the result, not yet part of it. **Try it in use** puts the arm assist to use there: faults, the stop, repairs and who may do what ([in use](#in-use-faults-stop-repair-and-who-may-do-what)).
 9. **Pass or fail, design code and parts.** Every check in one list. For each failure, **To pass** says what would make it pass: a motor and reduction that holds, a wall, the other side of a pulley, a mass to take off, or the hand end's own words. Then the design code, a clinician's tick and **Export the parts**. Under them, the checks of step 8, under their own heading.
 
 ### When a check fails
@@ -238,6 +239,100 @@ Each decision below changed the design one way, and the checks above decided it:
 
 The figures are typed from these publications, each with its source in the code; no data file is added.
 
+## In use: faults, stop, repair and who may do what
+
+**Try it in use**, under step 8's **Play the activities**, puts the arm assist to use on the person in the view: the person stands holding the arm out level in front, the top of the standard's assisted lift, and the **Arm assist in use** bar opens over the view's left side. On it a person makes a fault happen, sees it as the wearer and as a helper, stops the arm and watches it lower, opens the repair, records it as a technician and looks over the use as a clinician. Everything in it is simulated: the arm assist, its faults, its sensors and the people. Nothing is saved, and closing the bar and opening it again starts again, the arm held out and nothing wrong. The bar changes nothing in the design.
+
+The bar says what it is for at its top, and under it:
+
+- **Looking as**: **Wearer**, **Helper**, **Clinician** or **Technician**, with what that person does. Each sees only their own part ([below](#who-may-do-what)).
+- **What is going on**: what the arm is doing (held out, lifting, stopped and held where it was, lowering to the side, down at the side with the motors let go), the shoulder's and the elbow's angles, the time since a stop and when the arm will be down, and the light and buzzer on the shoulder strap: its colour, how it flashes and how many times it buzzes, the colour flashing on the bar and lit on the person's chest.
+- **Arm**: **Stop** (for the wearer, **Press the stop**: their button on the belt), **Reset stop**, **Restart**, **Lift**, **Free the cables**, **Take it off** and **Put it back on**. What a press did, or why it was refused and who may do it, is said under them, and then what to do next.
+- **Make a fault happen**: any fault in the list below, made to happen on the spot.
+- For the wearer, **What you notice**: the light, the buzz and what the arm does, where their stop is and that their other hand reaches it (**Show my hand on the stop** moves the hand onto it on the person), and how hard they push against the arm before it gives way.
+- For the others, **Faults**: each fault open, its severity, what it means and what to do, with **Open the repair**; **Repair**: how to tell, the part, the spares, the tools, the steps, the check afterwards and how often to inspect, with **Record the repair**; **Taking it off**, once a helper has done it.
+- For a clinician and a technician, **Overview**: hours of use, lifts, faults, repairs and sign-offs, the session's faults with when each was cleared, the repairs and sign-offs, **Sign off the fit**, and the log. For a clinician, **Joint limits**: how far the shoulder may be raised and the elbow bent, set by dragging each bar.
+
+The person in the view stays standing and is framed close enough to see the light on the shoulder strap and the stop button on the belt: the arm moves as the bar says, the light's lens takes the alert's colour, and taken off, the arm assist leaves the person. `src/measure/arm/InUseBar.tsx` draws the bar, `faults.ts` the faults and repairs, `stopping.ts` the stop, `oversight.ts` the roles, the log and the overview.
+
+### The faults and how each is sensed
+
+| Fault | Severity | Sensed by | Told by | Where the limit comes from |
+| --- | --- | --- | --- | --- |
+| Elbow or shoulder cable slack or broken | Stop | The drum's angle against the joint's own angle sensor, worked back through the cable, and the motor's current falling to its no-load draw | More than 5° apart | The standard's own: further apart than that the cable cannot be carrying the arm; taut, the two read within about a degree |
+| Elbow or shoulder cable due for changing (fraying) | Service | The controller counts each lift the cable bends over its pulleys through | 80% of 50,000 lifts | The standard's own; no published fatigue life is known for this cord over pulleys this small, so it is set to be checked on the bench. Look for cut strands: two or more side by side and the cord is changed (Samson Rope 2024) |
+| Elbow or shoulder motor too hot | Warning | The temperature sensor in the motor's winding | 70 °C | The standard's own: the parts library gives no temperature rating for the motors |
+| Elbow or shoulder motor stalled or over current | Stop | The motor driver's current, and its angle not changing while it is asked to move | More than the rated current for 2 s | The motor's rated current from its library entry, such as 2 A a phase for the NEMA 17 stepper; the 2 s is the standard's own |
+| Battery low | Warning | The controller measures the pack's voltage | 27.2 V, 3.4 V a cell | The standard's own: about a fifth of the charge left in the pack's 8 Molicel INR-21700-P45B cells, whose maker ends discharge at 2.5 V |
+| Battery empty or power lost | Stop | The same | 24 V, 3.0 V a cell | The standard's own: above the cell's 2.5 V end, so what is left lowers the arm |
+| Upper arm cuff or forearm cuff loose | Warning | A motion sensor on the cuff against the angle of the joint it is strapped beside | More than 8° apart | The standard's own: within it the cuff moves with the arm as its liner gives; further apart, it has slipped |
+| Harness strap open | Warning | A switch in each buckle of the chest strap and the waist belt | A buckle open | A switch reads only open or closed |
+| Shoulder or elbow past its limit | Warning | The joint's angle sensor against the limit the clinician set | Past the limit | 142° raised by default (reaching up to a shelf, Oosterwijk 2018) and 150° bent (Soucie 2011) |
+| Controller signal lost | Stop | Each motor driver times the messages from the controller | Nothing heard for 100 ms | The standard's own: ten of the controller's usual message gaps, short enough that the arm has not moved far |
+
+The sixteen faults are these, each joint and each cuff on its own. The sensors are the simulation's; the standard names none of them, and the parts library holds only the cuff's motion sensor and the buckle's switch among them.
+
+### What the wearer notices, and what a helper reads
+
+| Severity | Light on the shoulder strap | Buzz | The arm |
+| --- | --- | --- | --- |
+| Stop | Red, flashing 2 times a second | 10 buzzes | Stops where it is, is held there 2 s, then lowers to the side slowly and lets go |
+| Warning | Yellow, flashing 0.6 times a second | 3 buzzes | Keeps working, its help eased to half, so the wearer can finish and stop |
+| Service | Yellow, steady | 1 buzz | Nothing changes in how it moves |
+| None | Green, steady | None | Helps as the wearer lifts |
+
+The colours and flash rates are ISO 9703-1's for a high, a medium and a low priority alarm, and the buzzes IEC 60601-1-8's 10, 3 and 1 pulses. With more than one fault open the light shows the most serious. A helper reads each fault with its severity, what it means and what to do now; the wearer is not given the list, only what they see, hear and feel.
+
+### Stopping
+
+The arm stops on the wearer's stop button, on **Stop** in the app (anyone may press it), on a fault that stops it and on a loss of power. Each is a controlled stop (IEC 60204-1's category 1): the motors hold the arm where it is for 2 s, time for the wearer to feel the buzz and let go of what they hold and for anyone near to see it stopped, then lower it to the wearer's side and only then let go. The joint with furthest to go lowers at 10° a second and the other slower, so both arrive together: from held out level the arm is down after 11 s. At that speed the hand moves at no more than 250 mm a second, the reduced speed ISO 10218-1 sets for a robot working beside a person, on every simulated arm. The arm is never let go raised, so it never drops.
+
+- **A loss of power.** An empty battery or a lost supply lowers the arm the same way on the charge kept back for it: the pack is called empty at 3.0 V a cell, with charge left above the cell's 2.5 V end, and the motor drivers lower the arm themselves when they hear nothing from the controller.
+- **Restarting takes two steps** (ISO 13850): the stop is reset first (the button twisted out, or the app's stop reset), which starts nothing, then **Restart**, and only with the arm down at the side and no fault that stops it still open.
+- **The cable release** frees both drums once the arm is down, so the arm hangs free of the motors. Freed with the arm raised it would let it fall, so it is refused until then.
+- **Taking it off.** A helper takes the arm assist off in the steps the bar lists, the cables freed first: 8 steps, about 16 s for arm 12's design, the standard's own estimate of each.
+- **Moving against the motors.** A cable only pulls, so the arm goes freely the way it is helped. Against the help, each joint gives way at the most torque the standard's lift asks of it, which the controller holds it to: on arm 12's design about 74 N at the hand at the shoulder (about 8 kg) and 129 N at the elbow (about 13 kg). A wearer too weak for that still wins: held against for 2 s, the motor stalls and the arm stops and lowers.
+
+The wearer's stop is the red button on the front of the belt, toward the free arm ([decision 1](#design-decisions)). On the lifelike body their other hand [reaches it](lifelike-body.md#reaching-a-place-on-the-body): on arms 01, 12 and 24 (left) and 06 (right) the free arm comes 13° to 17° forward, 40° to 69° out and its elbow 99° to 121° bent, the fingertip within 1 mm of the button's head, each angle inside the range daily activities take.
+
+### Repairs
+
+Each fault has a repair: how to tell, the part at fault, the spares, the tools, the steps, the check afterwards and how often to inspect. A spare is a part from the parts library, named as the library names it: the cord (cut to the cable's route with its splices), the joint's motor, the battery pack and a 10 A fuse, the controller board, the cuff's motion sensor, the buckle's switch. Or it is a printed part with the export's own print file, as `arm-assist-<design code>/print/<part>.stl` for a loose cuff's liner. A spare no library holds yet, such as a hook-and-loop strap or a side-release buckle, is named as such. **Record the repair** clears the fault and puts the repair in the log and on the overview.
+
+### Who may do what
+
+| Role | Sees | May |
+| --- | --- | --- |
+| Wearer | What they notice | Stop, reset the stop, restart, lift |
+| Helper | The faults and their repairs | Stop, reset the stop, restart, free the cables, take it off and put it back on |
+| Clinician | The faults, their repairs, the overview and the joint limits | Stop, take it off, sign off the fit (with no fault open), set the joint limits |
+| Technician | The faults, their repairs and the overview | Stop, reset the stop, restart, free the cables, take it off and put it back on, record a repair |
+
+Anyone may make a fault happen: it stands for the world, not a person. Anyone may always stop the arm. An action a role may not take is refused, with who may: "Only a technician may record a repair." As the API's [audit log](access.md#audit-log) does, every action, done or refused, goes in the log with when, who, what and how it ended. These are roles in the simulation, not a sign-in: anyone at the window picks one, so they show how the arm assist would divide the work and change nothing the API enforces.
+
+### The overview
+
+The overview adds this session to the use before it, simulated as a fortnight since the fit was signed off: 31.5 hours and 1,240 lifts. It counts the time the arm assist is on and not stopped, the lifts, the faults with when each was made to happen and cleared, the repairs with their spares, and the sign-offs.
+
+### Design decisions in use
+
+1. **The light and buzzer are on the front of the free arm's shoulder strap, 70 mm below the shoulder joints.** A box 40 mm wide, 30 mm tall and 10 mm deep, its lens lit. The wearer sees it looking down and feels the buzz on the upper chest; a helper in front sees it. On the chest strap, 45 mm from the body's middle toward the free arm, the worn forearm washing under the other arm pressed into it 4.6 to 8.8 mm on arms 12, 24, 06 and 22. On the free arm's shoulder strap 40, 70 or 100 mm below the shoulder joints, and on the belt, nothing presses into it on any of the six simulated arms; on the worn arm's shoulder strap the upper arm reaching across pressed it up to 16 to 23 mm, by arm.
+2. **The stop button stays on the belt.** On the chest strap, at the middle or 45 or 88 mm toward the free arm, the worn arm washing under the other arm pressed into it 2.8 to 27 mm on the six simulated arms; 45 and 80 mm toward the worn arm, washing and reaching across pressed it up to 47 mm. On the belt nothing presses it.
+3. **A stop holds 2 s, then lowers at 10° a second.** Held, the wearer has time to let go and nobody is surprised by the arm moving; lowered, it never drops. The hand stays under ISO 10218-1's 250 mm a second.
+4. **Each joint gives way at what the lift needs.** The motors could hold more; held to the lift's own torque, the wearer pushes against no more than the lift itself.
+
+### Sources in use
+
+- ISO 9703-1:1992, Anaesthesia and respiratory care alarm signals, Part 1: Visual alarm signals. International Organization for Standardization, 1992. <https://www.iso.org/standard/17559.html>
+- Sahu U, Pithadia S. Demystifying medical alarm designs, Part 1: IEC 60601-1-8 standard requirements. Texas Instruments, SSZT261, 2020. <https://www.ti.com/lit/pdf/sszt261>
+- IEC 60204-1:2016, Safety of machinery: electrical equipment of machines, Part 1: General requirements, 9.2.2. International Electrotechnical Commission, 2016. <https://webstore.iec.ch/en/publication/26037>
+- ISO 10218-1:2011, Robots and robotic devices: safety requirements for industrial robots, Part 1: Robots, 5.6. International Organization for Standardization, 2011. <https://www.iso.org/standard/51330.html>
+- ISO 13850:2015, Safety of machinery: emergency stop function, principles for design. International Organization for Standardization, 2015. <https://www.iso.org/standard/59970.html>; as Pilz GmbH explains resetting it: <https://www.pilz.com/en-INT/support/faq/standards/articles/180045>
+- Samson Rope Technologies. Visual rope inspection, 2024. <https://samsonrope.com/docs/default-source/technical-bulletins/visual_rope_inspection_guide_web.pdf>
+- Namdari 2012, Soucie 2011 and Oosterwijk 2018, for the reach and the joint limits, as [above](#sources).
+
+The figures are typed from these publications, each with its source in the code and in the bar's **Where the figures come from**; no data file is added.
+
 ## Same inputs, same design
 
 The design is worked out only from the measured arm (with its forearm and hand lengths where it holds them), the person's side and standing height, the hand end and its figures, and the safety factor. Nothing is random and nothing reads the clock; no layout or part id goes into the code. The code digests every step's decisions, every check's verdict and how every part is drawn. A failed hand grip check's words go into it with the grip to a tenth of a newton, as they always have, while step 9 shows the grip as it was typed. The checks of step 8 are not in it: they are worked out on the lifelike body in the app. The arm drawn into a design is the arm the standard would draw, so drawing it does not change the code; moving it by hand does.
@@ -263,11 +358,15 @@ The standard keeps the hand end chosen, how the machine in the layout was drawn 
 - `src/measure/hand/typedInUs.test.ts`: a hand grip typed in lbf that fails its check reads back as typed in step 9, and the arm's code is the one it had before.
 - `src/measure/arm/forearmPiece.test.ts`: the hand assist's forearm piece, built on the turned forearm side shell for a left and a right simulated arm, is one solid with a strap slot beside each edge and the spring housing's cable holes.
 - `src/body/activities.test.ts`: each activity's published angles, read from the globe where a study gives them, each cited; every motion starts and ends at rest; and the person sitting, lying and walking through the doorway.
-- `src/measure/arm/everyday.test.ts`: each check of step 8 failing by the depth a part is placed at where it presses, crosses or hits, and passing when it is clear; the palm hook not judged; each piece of a part read and the thumb strap not judged; a reach that meets the body stopped where it first does, in the same time, and one clear of the body not stopped; the joints check reading both halves of each of the shoulder's three bearings; and for simulated arms 01, 12 and 24 (left) and 03, 06 and 22 (right) every check read with its figures, its source and, failing, its fix, and the thirteen checks the design decisions made pass passing on each.
+- `src/measure/arm/everyday.test.ts`: each check of step 8 failing by the depth a part is placed at where it presses, crosses or hits, and passing when it is clear; the palm hook not judged; each piece of a part read and the thumb strap not judged; a reach that meets the body stopped where it first does, in the same time, and one clear of the body not stopped; the joints check reading both halves of each of the shoulder's three bearings; and for simulated arms 01, 12 and 24 (left) and 03, 06 and 22 (right) every check read with its figures, its source and, failing, its fix, and the thirteen checks the design decisions made pass passing on each, with nothing pressing into the light and buzzer.
 - `src/measure/arm/wearer.test.ts`: the person standing in the view, sized, posed along the layout and joined to the simulated hand ([lifelike body](lifelike-body.md#in-an-arm-assist-design)).
 - `src/measure/arm/worn.test.ts`: the arm assist worn on the body for simulated arms 01, 12 and 24 (left) and 06 (right): every part drawn, each attachment (the cuffs' inner faces on the skin within their liner, the back plate on the back, the straps over the shoulders, nothing inside the skin past its padding), the cables from drum to their ties on the sectors at three poses, the worn picture against the layout, the shoulder's three axes meeting at its middle with the abduction link's yoke clear of the upper bar, and which parts are named from the person's front, side and back.
-- `e2e/journeys/arm-standard.ts`: the gate journeys, three simulated left arms each taken through the whole standard twice to the same design code and the same exported files, the person standing in the view for each wearing every part of the arm assist, and a right arm (sample arm 06) drawn along the standing person, whose elbow and worn parts follow the layout's when it is dragged, and who is turned to their back, side and front. That right arm's worn step also holds each motor drawn once, and a picked motor's card clear of the bar that turns the person. `arm-everyday` reads step 8 for simulated arms 01, 12, 24 and 06, and plays each activity on the person wearing the arm assist with what is round them and the part nearest the skin marked, its name in the view the bar's, whole inside the view and covered by no bar, chip or other name at the moment each activity is shown at. The `arm-everyday-us` journey reads a check sentence, a step decision and the activity bar, with the part nearest the skin and its mark in the view, in inches in a US customary project. `arm-everyday-right` reads it for the small and the large right arms, 03 and 22. Both hold the thirteen checks the design passes on every arm at Pass, and read each reach stopped short in the step and, for the activities played, on the bar.
+- `src/measure/arm/faults.test.ts`: every fault the goal names listed once, each sensed at a limit its reading is past when made to happen, the four that stop the arm, a helper's meaning and what to do, and a whole repair for each, its bought spares named as the library's parts and a cuff's liner as the export's own print file, on arms 12 (left) and 06 (right); the light's and the buzz's figures by severity.
+- `src/measure/arm/stopping.test.ts`: the arm held 2 s and lowered at 10° a second after a stop and after the battery is lost, the hand no faster than 250 mm/s and the other hand reaching the stop button on arms 01, 12, 24 and 06, and the arm assist taken off in under half a minute.
+- `src/measure/arm/oversight.test.ts`: each role's limits, every refusal naming who may, a broken cable stopping the arm and a technician's repair clearing it into the log, the two-step restart, the cables freed and the harness taken off only with the arm down, the overview's hours, lifts, faults, repairs and sign-offs.
+- `src/body/reach.test.ts`: a hand reaching a place on the body, and missing one too far.
+- `e2e/journeys/arm-standard.ts`: the gate journeys, three simulated left arms each taken through the whole standard twice to the same design code and the same exported files, the person standing in the view for each wearing every part of the arm assist, and a right arm (sample arm 06) drawn along the standing person, whose elbow and worn parts follow the layout's when it is dragged, and who is turned to their back, side and front. That right arm's worn step also holds each motor drawn once, and a picked motor's card clear of the bar that turns the person. `arm-everyday` reads step 8 for simulated arms 01, 12, 24 and 06, and plays each activity on the person wearing the arm assist with what is round them and the part nearest the skin marked, its name in the view the bar's, whole inside the view and covered by no bar, chip or other name at the moment each activity is shown at. The `arm-everyday-us` journey reads a check sentence, a step decision and the activity bar, with the part nearest the skin and its mark in the view, in inches in a US customary project. `arm-everyday-right` reads it for the small and the large right arms, 03 and 22. Both hold the thirteen checks the design passes on every arm at Pass, and read each reach stopped short in the step and, for the activities played, on the bar. `arm-oversight` tries the arm assist in use on arm 12: a broken cable made to happen and seen by the wearer and a helper, the arm held then lowered at no more than 10° a second, read at each change of the bar, the repair a helper may not record and a technician does, the two-step restart, the clinician's overview, sign-off and limits, the wearer's stop button reached and pressed, an empty battery lowering the arm on the charge kept back, and a helper freeing the cables and taking it off.
 
 ## Code
 
-`src/measure/arm/`: `standard.ts` (the steps and checks), `machine.ts` and `machineChoice.ts` (the arm drawn from a person's sizes and its motors chosen), `cuffs.ts`, `progress.ts` (where a design stands and the actions on the document), `wearer.ts` (the person standing in the view), `worn.ts` (the arm assist as they wear it), `everyday.ts` and `useEveryday.ts` (step 8's checks, worked out in the app), `ActivityBar.tsx` (the activity bar), `standardExport.ts` and `ArmStandardPanel.tsx`. The activities and what is round the person are the body's own: `src/body/activities.ts`, `surroundings.ts`, `skinRegions.ts` and `SurroundingsLayer.ts`.
+`src/measure/arm/`: `standard.ts` (the steps and checks), `machine.ts` and `machineChoice.ts` (the arm drawn from a person's sizes and its motors chosen), `cuffs.ts`, `progress.ts` (where a design stands and the actions on the document), `wearer.ts` (the person standing in the view), `worn.ts` (the arm assist as they wear it), `everyday.ts` and `useEveryday.ts` (step 8's checks, worked out in the app), `ActivityBar.tsx` (the activity bar), `faults.ts`, `stopping.ts`, `oversight.ts` and `InUseBar.tsx` (the arm assist in use), `standardExport.ts` and `ArmStandardPanel.tsx`. The activities and what is round the person are the body's own: `src/body/activities.ts`, `surroundings.ts`, `skinRegions.ts` and `SurroundingsLayer.ts`; so is whether a hand reaches a place on the body, `src/body/reach.ts`.
