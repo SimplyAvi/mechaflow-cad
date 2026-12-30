@@ -1,9 +1,10 @@
 /* Video 06 of the arm series, The arm assist in everyday life. It opens on the simulated person wearing the arm assist,
  * turned to their back and their side so the harness, the battery, the motors and the cables along the body are seen first.
  * Then it reads the standard's eighth step on sample arm 12: everyday activities played on the person with their checks,
- * what still fails, and the parts the design moved out of the way or added so the device follows the arm. Then the arm assist in use: a broken cable as the wearer
- * notices it and as a helper reads it, the hold and the slow lowering, the repair a helper may not record and a technician
- * does, the wearer's own stop, and the clinician's overview. It ends on what a day of wearing asks and on the person again. */
+ * what still fails, and the parts the design moved out of the way or added so the device follows the arm. Then the arm
+ * assist in use: a broken cable as the wearer notices it and as a helper reads it, the hold and the slow lowering, the
+ * repair a helper may not record and a technician does, the wearer's own stop, and the clinician's overview. It ends on
+ * what a day of wearing asks and on the person again. */
 import type { Locator, Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
 import { openWorkspace } from '../../journeys/shared';
