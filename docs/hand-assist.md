@@ -127,7 +127,7 @@ A relaxed hand's fingers curl as the wrist rises, because the finger tendons run
 
 `src/measure/hand/myoPull.json` is a table of that pull for each finger and wrist angle, read from MyoHand with muscles relaxed (`scripts/hand-assets/passive-pull.py`, MuJoCo 4.2.0, run once; the app does not load MuJoCo). `src/measure/hand/wristPull.ts` looks it up as the torque on a finger's knuckle and middle joint, scaled to the hand's size, and the design turns it into the tension the cable must add over its lever about each joint. It is up to about 0.07 N on the middle finger at a 20° raise and next to nothing on the others, and is added wherever the springs must hold the hand open. It comes from a healthy hand: a stuck-closed hand pulls harder, which this does not count.
 
-A finger's stiffness at its knuckle is a setting: the torque that holds the stuck finger's knuckle straight with the wrist level. It starts at 0.03 N·m, a relaxed stroke hand's (Binder-Markey, Murray and Dewald, [Front Neurol 2021;12:687624](https://doi.org/10.3389/fneur.2021.687624), figure 3A, read from the figure: about 10 to 15 N·cm at the four knuckles together, split evenly), to be measured on the person: the stuck finger's own, since the wrist's own pull is added from the table. The design turns it into the pull the cable must give at every pose, over the cable's lever about the knuckle there. A finger is taken to start opening at half of it. The wearer's grip at a middle ring is a setting too (3 N unless changed), to be measured with a spring scale hooked under the middle ring as the finger closes.
+A finger's stiffness at its knuckle is a setting: the torque that holds the stuck finger's knuckle straight with the wrist level. It starts at 0.03 N·m, a relaxed stroke hand's (Binder-Markey, Murray and Dewald, [Front Neurol 2021;12:687624](https://doi.org/10.3389/fneur.2021.687624), figure 3A, read from the figure: about 10 to 15 N·cm at the four knuckles together, split evenly), to be measured on the person: the stuck finger's own, since the wrist's own pull is added from the table. The design turns it into the pull the cable must give at every pose, over the cable's lever about the knuckle there. A finger is taken to start opening at half of it. The wearer's grip at a middle ring is a setting too (3 N unless changed), to be measured with a spring scale hooked under the middle ring as the finger closes. Both are shown and typed in the project's [units](units.md): N·m and N, or lbf·in and lbf in US customary. The design keeps them in N·m and N, so a figure left as it was moves no number and no design code.
 
 The spring is chosen by the design unless one is picked: the lightest of the three that opens the hand, which is the easiest to close and the gentlest at rest. When none opens it, the strongest is used and the checks say what follows.
 
@@ -187,8 +187,8 @@ The section says when the hand, the cuff or a figure has changed since the hand 
 | The parts, the proposals and updating | `src/measure/hand/parts.ts` |
 | The cup grab's steps | `src/measure/hand/sim.ts` |
 | What the 3D view draws | `src/measure/hand/view.ts` and `src/measure/hand/HandLayer.ts` |
-| The panel section and the play bar | `src/measure/hand/HandAssistSection.tsx` and `src/measure/hand/HandAssistBar.tsx` |
-| Tests | `src/measure/hand/hand.test.ts`, `src/measure/hand/handAssist.sample.test.ts` and `src/measure/hand/fit.test.ts` |
+| The panel section and the play bar | `src/measure/hand/HandAssistSection.tsx` and `src/measure/hand/HandAssistBar.tsx`; the wearer's figure fields, shared with the standards' steps, in `src/measure/hand/wearerFigures.ts` |
+| Tests | `src/measure/hand/hand.test.ts`, `src/measure/hand/handAssist.sample.test.ts`, `src/measure/hand/fit.test.ts` and `src/measure/hand/HandAssistSection.test.tsx` |
 
 ## Fitted to the lifelike skin
 

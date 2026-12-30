@@ -33,7 +33,7 @@ function open(document: AssemblyDocument, { checked = false, sampleHand = null a
 const panel = () => screen.getByRole('complementary', { name: 'Hand assist standard' });
 const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
 
-function Harness({ start }: { start: AssemblyDocument }) {
+function Harness({ start, units = METRIC }: { start: AssemblyDocument; units?: Units }) {
   const [document, setDocument] = useState(start);
   const session = {
     change: (update: (draft: MeasuredReference) => void) => setDocument(current => {
@@ -43,7 +43,7 @@ function Harness({ start }: { start: AssemblyDocument }) {
     }),
     endField: () => {},
   } as unknown as MeasureSession;
-  return <StandardPanel document={document} documents={[]} session={session} units={METRIC} locked={false} title="Left hand and fingers"
+  return <StandardPanel document={document} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
     sampleHand={{ lengthMm: 218, breadthMm: 99 }} exporting={null} worn={null} cupGrab={null} onMeasure={() => {}}
     onSettings={settings => setDocument(current => withHandAssistSettings(current, settings))} onEndField={() => {}}
     onFitCuff={() => setDocument(fitCuff)} onMake={step => setDocument(current => makeStep(current, step))}
@@ -118,6 +118,43 @@ describe('the hand assist standard panel', () => {
     expect(finger.querySelector('details')).toHaveTextContent('It gives 3.53 to 7.05 oz as the steady pull on a finger.');
     const change = within(panel()).getByRole('group', { name: /^What to change\./ });
     expect(within(change).getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringMatching(/^Effort to close the hand\. .* against the 0\.112 lbf the wearer can grip\./)]);
+  });
+
+  // Asked: in a US customary project the wearer's stiffness and grip are shown and typed in lbf·in and lbf, and the design
+  // is unchanged. The figures are worked out from the saved ones: the starting 0.03 N·m is 0.265522 lbf·in, a grip of
+  // 0.5 N is 0.112404 lbf, 0.75 lbf is 3.33617 N, and the limits of 0.2 to 50 N are 0.045 to 11.2 lbf.
+  it('shows and takes the wearer’s stiffness and grip in US customary, keeping the saved figures as they are', () => {
+    const calls = open(built(withHandAssistSettings(assemblyFor(arm('arm-24')), { ...ASSIST_DEFAULTS, gripN: 0.5 })), { units: US_CUSTOMARY });
+    const stiffness = screen.getByRole('textbox', { name: 'Finger stiffness at each knuckle (lbf·in)' });
+    const grip = screen.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' });
+    expect(stiffness).toHaveValue('0.265522');
+    expect(grip).toHaveValue('0.112404');
+    expect(grip).toHaveAccessibleDescription('From 0.045 to 11.2');
+    // Another figure typed leaves the stiffness and the grip at the numbers saved, not at what their fields show.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Wrist raised in use (°)' }), { target: { value: '25' } });
+    expect(calls.onSettings).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 0.5, wristRaiseDeg: 25 }, 'figures.wristRaiseDeg');
+    fireEvent.change(grip, { target: { value: '0.75' } });
+    expect(calls.onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: expect.closeTo(3.33617, 5), stiffnessNm: ASSIST_DEFAULTS.stiffnessNm }), 'figures.gripN');
+    fireEvent.change(grip, { target: { value: '3 N' } });
+    expect(calls.onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ gripN: 3 }), 'figures.gripN');
+    fireEvent.change(grip, { target: { value: '20' } });
+    expect(within(panel()).getAllByRole('alert').map(item => item.textContent)).toContain('The wearer’s grip at a middle ring is 0.045 to 11.2 lbf.');
+    expect(grip).toHaveValue('20');
+  });
+
+  // The figures typed keep their numbers when the project changes system: 0.75 lbf is 3.33617 N.
+  it('keeps a figure typed in US customary when the project goes back to metric, with the same design code', () => {
+    const start = built(withHandAssistSettings(assemblyFor(arm('arm-24')), { ...ASSIST_DEFAULTS, gripN: 0.5 }));
+    const { rerender } = render(<Harness start={start} units={US_CUSTOMARY} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' }), { target: { value: '0.75' } });
+    expect(panel()).toHaveTextContent('All 13 checks pass. This design is to the standard.');
+    const code = screen.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent;
+    rerender(<Harness start={start} units={METRIC} />);
+    expect(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' })).toHaveValue('3.33617');
+    expect(screen.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent).toBe(code);
+    rerender(<Harness start={start} units={US_CUSTOMARY} />);
+    expect(screen.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' })).toHaveValue('0.75');
+    expect(screen.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent).toBe(code);
   });
 
   // The approved plan: a hand too stiff for the springs gets its figures shown plainly, with nothing powered offered.

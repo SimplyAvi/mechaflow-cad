@@ -9,12 +9,13 @@ import { LengthField, useSteadyDocuments } from '../fields';
 import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell';
 import type { MeasureSession } from '../useMeasure';
 import type { WornGate } from '../worn';
-import { ASSIST_LIMITS, settingsProblem, SPRINGS, type HandAssistSettings } from './assist';
+import { settingsProblem, SPRINGS, type HandAssistSettings } from './assist';
 import { springLabel } from './parts';
 import {
   checksInOrder, inputsOf, standardDesign, standardProgress, STANDARD, STEPS, stepMakes,
   type StandardDesign, type StepId, type StepState,
 } from './standard';
+import { figureLabel, figureLimits, figureText, figureValue, typedSettings, typeFigure, WEARER_FIGURES, type Typing, type WearerFigure } from './wearerFigures';
 import './standard.css';
 
 /** How far an export of the parts has got. */
@@ -215,56 +216,42 @@ function Measure({ document, session, units, locked, sampleHand, progress, probl
         </button>
       </div>}
     </fieldset>
-    <FiguresFields document={document} locked={locked} onSettings={onSettings} onEndField={onEndField} />
+    <FiguresFields document={document} units={units} locked={locked} onSettings={onSettings} onEndField={onEndField} />
     {!done && problem && <p className="standard-problem" role="alert">{problem}</p>}
   </>;
 }
 
-type Draft = { stiffnessNm: string; gripN: string; wristRaiseDeg: string; graspsPerDay: string };
-const FIELDS: { key: keyof Draft; label: string }[] = [
-  { key: 'stiffnessNm', label: 'Finger stiffness at each knuckle (N·m)' },
-  { key: 'gripN', label: 'Grip at a middle ring (N)' },
-  { key: 'wristRaiseDeg', label: 'Wrist raised in use (°)' },
-  { key: 'graspsPerDay', label: 'Grasps a day' },
-];
-
 /** The wearer's own figures, kept with the design as they are typed. */
-export function FiguresFields({ document, locked, onSettings, onEndField }: { document: AssemblyDocument; locked: boolean; onSettings: Props['onSettings']; onEndField: () => void }) {
+export function FiguresFields({ document, units, locked, onSettings, onEndField }: {
+  document: AssemblyDocument; units: Units; locked: boolean; onSettings: Props['onSettings']; onEndField: () => void;
+}) {
   const id = useId();
   const saved = inputsOf(document)?.settings ?? null;
   const key = canonicalJson(saved);
-  const [draft, setDraft] = useState<{ from: string; values: Draft } | null>(null);
+  const [draft, setDraft] = useState<{ from: string; typing: Typing } | null>(null);
   if (!saved) return null;
-  const current: Draft = draft && draft.from === key ? draft.values
-    : { stiffnessNm: String(saved.stiffnessNm), gripN: String(saved.gripN), wristRaiseDeg: String(saved.wristRaiseDeg), graspsPerDay: String(saved.graspsPerDay) };
-  const typed = (field: keyof Draft, text: string) => {
-    const values = { ...current, [field]: text };
-    const number = (value: string) => value.trim() ? Number(value) : Number.NaN;
-    const next: HandAssistSettings = { ...saved, stiffnessNm: number(values.stiffnessNm), gripN: number(values.gripN), wristRaiseDeg: number(values.wristRaiseDeg), graspsPerDay: number(values.graspsPerDay) };
-    const fine = !settingsProblem(next);
-    setDraft({ from: fine ? canonicalJson(next) : key, values });
-    if (fine) onSettings(next, `figures.${field}`);
+  const typing = draft && draft.from === key ? draft.typing : {};
+  const typed = (figure: WearerFigure, text: string) => {
+    const next = typeFigure(figure, text, saved, typing, units);
+    const settings = typedSettings(saved, next);
+    const fine = !settingsProblem(settings);
+    setDraft({ from: fine ? canonicalJson(settings) : key, typing: next });
+    if (fine) onSettings(settings, `figures.${figure.key}`);
   };
-  const problem = (() => {
-    const number = (value: string) => value.trim() ? Number(value) : Number.NaN;
-    return settingsProblem({ ...saved, stiffnessNm: number(current.stiffnessNm), gripN: number(current.gripN), wristRaiseDeg: number(current.wristRaiseDeg), graspsPerDay: number(current.graspsPerDay) });
-  })();
+  const problem = settingsProblem(typedSettings(saved, typing));
   return <fieldset className="standard-fields" disabled={locked}>
     <legend>The wearer’s figures</legend>
     <div className="measure-grid">
-      {FIELDS.map(({ key: field, label }) => {
-        const limits = ASSIST_LIMITS[field];
-        return <div key={field} className="standard-figure">
-          <label>{label}
-            <input type="text" inputMode="decimal" value={current[field]} aria-describedby={`${id}-${field}`}
-              aria-invalid={!current[field].trim() || !Number.isFinite(Number(current[field])) || undefined}
-              onChange={event => typed(field, event.target.value)} onBlur={onEndField} />
-          </label>
-          <span id={`${id}-${field}`} className="sr-only">From {limits[0]} to {limits[1]}</span>
-        </div>;
-      })}
+      {WEARER_FIGURES.map(figure => <div key={figure.key} className="standard-figure">
+        <label>{figureLabel(figure, units)}
+          <input type="text" inputMode="decimal" value={figureText(figure, saved, typing, units)} aria-describedby={`${id}-${figure.key}`}
+            aria-invalid={!Number.isFinite(figureValue(figure, saved, typing)) || undefined}
+            onChange={event => typed(figure, event.target.value)} onBlur={onEndField} />
+        </label>
+        <span id={`${id}-${figure.key}`} className="sr-only">{figureLimits(figure, units)}</span>
+      </div>)}
     </div>
-    {problem ? <p className="standard-problem" role="alert">{problem}</p>
+    {problem ? <p className="standard-problem" role="alert">{units.prose(problem)}</p>
       : <p className="measure-note">Starting values until a clinician measures the wearer’s: the stiffness as the torque that holds the knuckle straight with the wrist level, the stuck finger’s own, and the grip with a spring scale hooked under a middle ring.</p>}
   </fieldset>;
 }
@@ -291,7 +278,7 @@ function Checks({ design, document, units, locked, onSettings, onEndField }: Wor
     {(failed.length > 0 || fixing) && <div className="standard-fix" role="group" aria-labelledby={`${id}-fix`}>
       <p id={`${id}-fix`}><strong>What to change.</strong> Each failing check says what would make it pass. Change only what the wearer can really do: measure it with a clinician.</p>
       {failed.length > 0 && <ul>{failed.map(check => <li key={check.id}><strong>{check.label}.</strong> {units.prose(check.text)}</li>)}</ul>}
-      <FiguresFields document={document} locked={locked} onSettings={onSettings} onEndField={onEndField} />
+      <FiguresFields document={document} units={units} locked={locked} onSettings={onSettings} onEndField={onEndField} />
     </div>}
     {!design.figures.springs.some(option => option.fits) && <p className="measure-worn" role="status">
       None of the springs fits this hand within every limit: the checks below say by how much. Nothing powered is offered in its place, so a clinician judges what follows.

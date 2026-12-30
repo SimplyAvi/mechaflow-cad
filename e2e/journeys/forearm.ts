@@ -11,10 +11,11 @@ export const forearm: Journey = {
 /** The bug this step guards: the panel once asked for these two figures to no significant figures, which threw, and the
  * page showed The 3D workspace could not start in place of the workspace. In US customary the springs check's sentence
  * once kept the lever in millimetres beside the figure in inches, and the figures kept their forces in newtons beside
- * sentences in pounds-force; each is asked to read as the other does. */
+ * sentences in pounds-force; each is asked to read as the other does. The wearer's stiffness and grip fields once took
+ * newtons there too; they are asked to take and show lbf·in and lbf, keeping the numbers stored. */
 const handFigures: Step = {
   id: 'forearm.hand-figures',
-  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, and the workspace stays',
+  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, the wearer’s stiffness and grip shown and typed in lbf·in and lbf and kept through a change back to metric, and the workspace stays',
   run: async (context) => {
     const { page, expect } = context;
     await shared.openWorkspace(context);
@@ -74,6 +75,15 @@ const handFigures: Step = {
     const [rest] = await pounds('Finger force at rest', /^([\d.]+) lbf, against 0\.441 lbf$/);
     await expect(atRest).toContainText(`with up to ${rest} lbf all the time it is worn`);
     await expect(hand.getByRole('combobox', { name: 'Spring on each cable' }).getByRole('option', { name: `${spring} lbf constant-force spring` })).toHaveCount(1);
+    // The wearer's figures are shown in lbf·in and lbf, and a grip typed in lbf is kept in newtons: the starting 0.03 N·m
+    // is 0.265522 lbf·in, 3 N is 0.674427 lbf, and 1 lbf is 4.44822 N.
+    const figures = hand.getByRole('group', { name: 'The wearer’s figures' });
+    await expect(figures.getByRole('textbox', { name: 'Finger stiffness at each knuckle (lbf·in)' })).toHaveValue('0.265522');
+    await expect(figures.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' })).toHaveValue('0.674427');
+    await figures.getByRole('textbox', { name: 'Grip at a middle ring (lbf)' }).fill('1');
+    await pounds('Grip to close the hand', /^up to ([\d.]+) lbf at a middle ring, against 1 lbf$/);
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
+    await expect(figures.getByRole('textbox', { name: 'Grip at a middle ring (N)' })).toHaveValue('4.44822');
     await expect(page.getByRole('main', { name: /3D workspace/ })).toBeVisible();
   },
 };
