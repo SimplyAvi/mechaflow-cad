@@ -1,8 +1,8 @@
 /* The everyday activities, played on the person wearing the arm assist: which activity, play and the moment shown, what
- * the activity is for and where its angles come from, the part nearest the skin (marked in the view), and which of the
- * everyday step's checks fail in it. It changes nothing in the design and saves nothing. Under reduced motion nothing
- * plays: an activity picked is shown at its furthest moment, and the slider moves it. See docs/arm-assist-standard.md,
- * "Out of the wearer's way". */
+ * the activity is for and where its angles come from, where the person stops a reach short because their hand or what it
+ * wears meets their body, the part nearest the skin (marked in the view), and which of the everyday step's checks fail in
+ * it. It changes nothing in the design and saves nothing. Under reduced motion nothing plays: an activity picked is shown
+ * at its furthest moment, and the slider moves it. See docs/arm-assist-standard.md, "Out of the wearer's way". */
 import { useEffect, useId, useState } from 'react';
 import {
   Armchair, ArrowLeftRight, ArrowRightToLine, ArrowUpToLine, BedSingle, BicepsFlexed, Brush, CupSoda, DoorOpen, Footprints, Pause, Play,
@@ -11,7 +11,7 @@ import {
 import type { ActivityId } from '../../body/activities';
 import '../measure.css';
 import './arm.css';
-import { poseWords, type ActivityReading, type Everyday } from './everyday';
+import { poseWords, stopWords, type ActivityReading, type Everyday } from './everyday';
 import type { ArmCheck } from './standard';
 import { frameAt } from '../../body/activities';
 
@@ -98,6 +98,7 @@ export function ActivityBar({ everyday, play, reducedMotion, onChoose, onPlay, o
     </div>
     <dl className="activity-bar-now" aria-label="What is going on">
       <div><dt>The worn arm</dt><dd>{poseWords(frameAt(activity, play.share).arm)}</dd></div>
+      {reading.stop && <div data-stop="true"><dt>Stops short of the study</dt><dd>{stopWords(reading.stop)}</dd></div>}
       <div data-marked={near?.partId}><dt>Nearest the skin</dt><dd>{near ? `${near.partName}, ${round(Math.abs(near.gapMm))} mm ${near.gapMm < 0 ? 'into' : 'from'} the skin` : 'Nothing near'}</dd></div>
     </dl>
     <section aria-label="Checks in this activity" className="activity-bar-checks">

@@ -374,8 +374,10 @@ const EVERYDAY_CHECKS = [
   'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Clear of the chair', 'Clear of the armrests', 'Clear of the table',
   'Clear of the door frame', 'Narrower than an accessible doorway', 'Clear of the bed', 'Fits under a coat sleeve',
 ];
-/** The checks the design passes on every simulated arm; the other three still fail (docs/arm-assist-standard.md). */
-const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => !['Presses only where it is worn', 'The device’s joints follow the arm’s', 'Fits under a coat sleeve'].includes(label));
+/** The checks the design passes on every simulated arm; the other two still fail (docs/arm-assist-standard.md). */
+const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => !['The device’s joints follow the arm’s', 'Fits under a coat sleeve'].includes(label));
+/** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
+const STOP_WORDS = /^The (hand|hand assist) meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
 /** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
 const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
 
@@ -384,9 +386,11 @@ const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
  * worked out in the app on the person wearing the arm assist, and each check read Pass or Fail in millimetres, in an
  * activity at an angle, with where its limit comes from and, failing, what would make it pass; the palm hook listed as
  * left where it is and judged by none of them. The step's verdict is its own: the result in the last step is `result`,
- * as it was before this step was added, with the step's checks read beside it. Answers the labels of the checks that fail.
+ * as it was before this step was added, with the step's checks read beside it. The reaches the person stops short, where
+ * the hand or the hand assist meets the body, are listed in words. Answers the labels of the checks that fail, and the
+ * words of each reach stopped short by its activity's label.
  */
-async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string): Promise<string[]> {
+async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string): Promise<{ fails: string[]; stops: Record<string, string> }> {
   const { page, expect } = context;
   await startDesign(context, side, sampleArm);
   const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
@@ -424,11 +428,20 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   await expect(status).toHaveText(fails.length ? `${fails.length} of 14 checks of this step fail. They are not yet part of the result in step 9.` : 'All 14 checks of this step pass.');
   await expect(step(8)).toHaveAccessibleName(`Step 8: Out of the wearer’s way, ${fails.length ? 'fails' : 'passes'}`);
   await expect(panel.getByText('Left where it is and not judged: palm hook.')).toBeVisible();
+  const stopped = await panel.getByRole('group', { name: 'Reaches stopped short' }).getByRole('listitem').evaluateAll(items => items.map(item => {
+    const label = item.querySelector('strong')!.textContent!;
+    return [label.replace(/\.$/, ''), item.textContent!.slice(label.length).trim()] as const;
+  }));
+  const stops = Object.fromEntries(stopped);
+  for (const [label, words] of stopped) {
+    expect(ACTIVITIES.map(activity => activity.label), 'a reach stopped short is one of the activities').toContain(label);
+    expect(words, label).toMatch(STOP_WORDS);
+  }
   // Where a limit comes from opens under its check.
   const first = rows.first();
   await first.getByText('Where the limit comes from').click();
   await expect(first.locator('details p')).toBeVisible();
-  writeFileSync(context.outputPath(`arm-everyday-${name}-checks.json`), JSON.stringify(read, null, 2));
+  writeFileSync(context.outputPath(`arm-everyday-${name}-checks.json`), JSON.stringify({ checks: read, stops }, null, 2));
   await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-checks.png`) });
 
   await step(9).click();
@@ -437,16 +450,17 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   await expect(panel).toContainText(`Out of the wearer’s way, step 8: read beside the result, not yet part of it. ${fails.length} of 14 fail.`);
   await expect(panel.getByRole('list', { name: 'Out of the wearer’s way', exact: true }).getByRole('listitem')).toHaveCount(14);
   await step(8).click();
-  return fails;
+  return { fails, stops };
 }
 
 /**
  * The activity bar: opened from the step, each activity picked in turn on the person wearing the arm assist, with what
  * is round them in it drawn in the view and the part nearest the skin marked there and named on the bar. `motion` plays
  * each from its start to its end; under reduced motion nothing plays, and each is shown at its furthest moment. `pictures`
- * are the activities photographed. Closed, the person stands as the design has them again.
+ * are the activities photographed. A reach the panel lists as stopped short, in `stops`, says so on the bar in the same
+ * words; any other says nothing of stopping. Closed, the person stands as the design has them again.
  */
-async function playEveryday(context: StepContext, name: string, motion: boolean, activities: readonly (typeof ACTIVITIES)[number][], pictures: readonly string[]): Promise<void> {
+async function playEveryday(context: StepContext, name: string, motion: boolean, activities: readonly (typeof ACTIVITIES)[number][], pictures: readonly string[], stops: Record<string, string>): Promise<void> {
   const { page, expect } = context;
   const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
   const viewport = page.getByRole('application', { name: '3D viewport' });
@@ -499,6 +513,9 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
     } else await expect(bar.getByRole('button', { name: /^Play/ })).toHaveCount(0);
     await expect(viewport).toHaveAttribute('data-activity-share', activity.furthest.toFixed(2));
     await expect(slider).toHaveAttribute('aria-valuetext', `${Math.round(activity.furthest * 100)}% through`);
+    const stop = bar.locator('[data-stop]');
+    if (stops[activity.label]) await expect(stop).toHaveText(`Stops short of the study${stops[activity.label]}`);
+    else await expect(stop).toHaveCount(0);
     // The part nearest the skin: named on the bar, and marked and named in the view.
     const nearest = bar.getByRole('definition').filter({ hasText: / mm/ });
     await expect(nearest).toHaveText(/^.+, \d+(\.\d)? mm (from|into) the skin$/);
@@ -529,9 +546,11 @@ export const armEverydayJourney: Journey = {
     title: 'The median simulated arm (sample arm 12): its out-of-the-way checks read Pass or Fail with their figures and sources, beside a result they leave as it was, then each of the fifteen activities played on the person wearing the arm assist, with what is round them and the part nearest the skin marked',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'no-preference' });
-      const fails = await readEveryday(context, 'Left', '12', 'median', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+      const { fails, stops } = await readEveryday(context, 'Left', '12', 'median', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
       context.memory['arm-everyday-fails-median'] = fails.join('; ');
-      await playEveryday(context, 'median', true, ACTIVITIES, ['mouth', 'behind', 'chair', 'doorway', 'bed', 'lift']);
+      // Every activity is played on this arm, so the bar is read for each reach it stops short and each it does not.
+      context.expect(Object.keys(stops).length, 'the median arm stops a reach short of a study').toBeGreaterThan(0);
+      await playEveryday(context, 'median', true, ACTIVITIES, ['mouth', 'behind', 'wash', 'chair', 'doorway', 'bed', 'lift'], stops);
       await expectStanding(context, 'left');
       await expectWorn(context, 'left');
     },
@@ -542,8 +561,8 @@ export const armEverydayJourney: Journey = {
       // Steps share one page, so the motion the step before asked for is put back.
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       for (const [arm, name] of [['01', 'small'], ['24', 'large']] as const) {
-        await readEveryday(context, 'Left', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
-        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway']);
+        const { stops } = await readEveryday(context, 'Left', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway'], stops);
       }
     },
   }, {
@@ -551,8 +570,8 @@ export const armEverydayJourney: Journey = {
     title: 'A right arm (sample arm 06): its out-of-the-way checks read with their figures and sources, and the activities that reach across the body, behind it and up shown on the right side',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
-      await readEveryday(context, 'Right', '06', 'right', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
-      await playEveryday(context, 'right', false, ACTIVITIES.filter(activity => ['across', 'behind', 'shelf', 'mouth'].includes(activity.id)), ['across', 'mouth']);
+      const { stops } = await readEveryday(context, 'Right', '06', 'right', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+      await playEveryday(context, 'right', false, ACTIVITIES.filter(activity => ['across', 'behind', 'shelf', 'mouth'].includes(activity.id)), ['across', 'behind', 'mouth'], stops);
       await expectStanding(context, 'right');
     },
   }],
@@ -572,8 +591,8 @@ export const armEverydayRightJourney: Journey = {
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       for (const [arm, name] of [['03', 'small-right'], ['22', 'large-right']] as const) {
-        await readEveryday(context, 'Right', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
-        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway']);
+        const { stops } = await readEveryday(context, 'Right', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway'], stops);
       }
     },
   }],

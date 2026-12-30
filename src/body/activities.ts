@@ -3,7 +3,9 @@
  * going through a doorway, lying in bed, putting on a coat, bending the elbow all the way and the assisted lift. Each is a
  * few poses by joint angles (lifelike/joints.ts) that the body moves through in turn, and the place and turn of the whole
  * body. The peak angles are the published ones for that activity, each with its source; the body moves to them from the
- * arm at rest. Something worn on the arm is checked on the body at the shares of each motion that `looks` lists.
+ * arm at rest, unless a reach is stopped short where the hand, or what it wears, first meets the body (`stoppedAt`; the
+ * everyday checks find where). Something worn on the arm is checked on the body at the shares of each motion that `looks`
+ * lists.
  *
  * The worn arm takes the activity's angles and the other arm its own. Nothing here knows what is worn. Millimetres and
  * degrees, in the frame of lifelike/joints.ts: x the way the person faces, y to their left, z up. */
@@ -236,6 +238,17 @@ export function frameAt(activity: Activity, share: number): ActivityFrame {
   if (after <= 0) return { ...frames[Math.max(0, after)]!, share: s };
   const a = frames[after - 1]!, b = frames[after]!, k = ease((s - a.share) / (b.share - a.share));
   return { share: s, arm: mixArm(a.arm, b.arm, k), free: mixArm(a.free, b.free, k), legs: { left: mixLeg(a.legs.left, b.legs.left, k), right: mixLeg(a.legs.right, b.legs.right, k) } };
+}
+
+/** Whether a motion goes out to one pose at its middle and back, as `outAndBack` makes it: a reach, which a person stops
+ * short where their hand meets their own body. */
+export const reachesOut = (activity: Activity): boolean => activity.frames.length === 3 && activity.frames[1]!.share === 0.5;
+
+/** A reach stopped `share` of the way through: out to the pose it has there and back, in the same time, so it is looked at
+ * the same shares of its motion. */
+export function stoppedAt(activity: Activity, share: number): Activity {
+  const [from, , to] = activity.frames;
+  return { ...activity, frames: [from!, { ...frameAt(activity, share), share: 0.5 }, to!] };
 }
 
 /** The joints' angles at a share of the motion, the worn arm on `side`. */

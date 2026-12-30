@@ -2,14 +2,15 @@
 /* The arm assist's out-of-the-way checks (docs/arm-assist-standard.md, "Out of the wearer's way"). Intent: each check
  * fails with a part placed where it presses or hits, by a depth typed or worked out from where it is placed, and passes
  * when the part is clear; each hard piece of a part is read, and webbing on it is not; the palm hook is left where it is
- * and not judged; and on the simulated arms 01, 12 and 24 and a right arm every check reads Pass or Fail with the part,
- * the activity, the angle, the millimetres, where its limit comes from, and for a failure what would make it pass. The
- * parts here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every piece
- * of the person is where the parts were placed. */
+ * and not judged; a reach that would carry the hand, or what it wears, into the body stops where they first meet, as the
+ * ask chose over redrawing the hand assist, and says how far short of the study's angles; and on the simulated arms 01,
+ * 12 and 24 and a right arm every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where
+ * its limit comes from, and for a failure what would make it pass. The parts here are points placed on the worn body of
+ * simulated arm 12 in the pose the design is drawn in, where every piece of the person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { activitiesFor, type ActivityId } from '../../body/activities';
+import { activitiesFor, frameAt, type ActivityId } from '../../body/activities';
 import { bodySurface } from '../../body/bodySurface';
 import { BODY, parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, type Vec } from '../../body/lifelike/joints';
@@ -19,7 +20,7 @@ import type { Slab, Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
-import { bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, finish, poseOf, prepareEveryday, sleeveAt, SLEEVE_EASE_MM, type EverydayInput, type Finding } from './everyday';
+import { bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, finish, poseOf, poseWords, prepareEveryday, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, type EverydayInput, type Finding } from './everyday';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 import { wearerOf } from './wearer';
@@ -182,7 +183,7 @@ describe('the device’s joints following the arm’s', () => {
     // At rest the halves are carried 1 mm apart and walking 2.5 mm: both within the 3 mm liner, the walk the furthest.
     const prep = prepared(bars), apartBy = (id: ActivityId, mm: number) => {
       const lift = new Matrix4().makeTranslation(0, 0, mm), pose = poseOf(prep, activity(id), 0, posed);
-      return { activity: activity(id), findings: findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, upper: lift, elbow: lift, fore: lift } }, surface, NOTHING), nearest: [], surroundings: NOTHING };
+      return { activity: activity(id), stop: null, findings: findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, upper: lift, elbow: lift, fore: lift } }, surface, NOTHING), nearest: [], surroundings: NOTHING };
     };
     const joints = finish(prep, [apartBy('rest', 1), apartBy('walk', 2.5)]).checks.find(check => check.id === 'everyday-joints')!;
     expect(joints.pass).toBe(true);
@@ -289,6 +290,38 @@ describe('a coat sleeve over the arm', () => {
   });
 });
 
+describe('a reach that meets the body', () => {
+  const { drawn, design } = designFor('arm-12', 'left');
+  const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface }).parts;
+  const prep = prepareEveryday({ skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm });
+  const reading = (id: ActivityId) => readActivity(prep, prep.activities.find(item => item.id === id)!);
+
+  // On the median arm, reaching behind the back to the study's angles puts the hand into the hips, and washing under the
+  // other arm puts the hand assist into the trunk.
+  it.each([['behind', 'the hand', 'the hips'], ['wash', 'the hand assist', 'the chest']] as const)('%s stops where %s meets %s, and is read and played there', (id, by, against) => {
+    const study = activity(id), read = reading(id);
+    expect(read.stop).toMatchObject({ by, against, peak: frameAt(study, 0.5).arm });
+    const { share, arm } = read.stop!;
+    expect(share).toBeGreaterThan(0);
+    expect(share).toBeLessThan(0.5);
+    expect(arm).toEqual(frameAt(study, share).arm);
+    // The motion read, and played in the view, goes out to the stop and back in the study's time.
+    expect(frameAt(read.activity, 0.5).arm).toEqual(arm);
+    expect(frameAt(read.activity, 1).arm).toEqual(frameAt(study, 1).arm);
+    expect(read.activity.seconds).toBe(study.seconds);
+    expect(read.findings.filter(finding => finding.check === 'presses' && finding.fails)).toEqual([]);
+    expect(stopWords(read.stop!)).toBe(`${by[0]!.toUpperCase()}${by.slice(1)} meets ${against}, so the person stops at ${poseWords(arm)}, short of the study’s ${poseWords(frameAt(study, 0.5).arm)}.`);
+  });
+
+  it('does not stop a reach that is clear of the body, nor a motion that is not a reach', () => {
+    for (const id of ['shelf', 'walk', 'lift'] as const) {
+      const read = reading(id);
+      expect(read.stop, id).toBeNull();
+      expect(read.activity, id).toEqual(activity(id));
+    }
+  });
+});
+
 describe('on the simulated arms', () => {
   const ORDER = ['presses', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'cuffs', 'joints', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'sleeve'];
   it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('arm %s (%s) reads every check with its figures, its source and, failing, its fix', (id, side) => {
@@ -298,8 +331,8 @@ describe('on the simulated arms', () => {
     const everyday = everydayChecks(input);
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The other
-    // three still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['cuffs', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
+    // two still fail (docs/arm-assist-standard.md#what-todays-design-fails).
+    const passing = ['presses', 'cuffs', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     for (const check of everyday.checks) {
       expect(check.step).toBe('everyday');

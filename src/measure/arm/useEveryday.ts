@@ -1,7 +1,7 @@
 /* The out-of-the-way checks of the arm assist standard's everyday step, worked out in the app once the body's skin has
  * loaded: each activity in turn, giving the page back between them, so the panel can say how far it has got. They take
- * about half a second for a design, too long to hold the page up in one go. Nothing is saved. See everyday.ts and
- * docs/arm-assist-standard.md, "Out of the wearer's way". */
+ * about a second and a half for a design, most of it finding where the reaches stop short, too long to hold the page up
+ * in one go. Nothing is saved. See everyday.ts and docs/arm-assist-standard.md, "Out of the wearer's way". */
 import { useEffect, useState } from 'react';
 import { bodySurface } from '../../body/bodySurface';
 import { loadBodySkin } from '../../body/lifelike/body';
