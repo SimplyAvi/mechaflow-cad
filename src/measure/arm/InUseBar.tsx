@@ -223,7 +223,7 @@ function TakingOff({ parts, all }: { parts: Everyday['prep']['input']['parts']; 
   const steps = takingOff(parts, withTheArm), seconds = steps.reduce((sum, step) => sum + step.seconds, 0);
   return <section className="in-use-section" aria-label="Taking it off">
     <h4>Taking it off: {steps.length} steps, about {seconds} s</h4>
-    <ol className="in-use-steps">{steps.map((step, i) => <li key={step.text} data-done={all || i === 0 ? 'true' : 'false'}>{step.text} <span className="in-use-muted">{step.seconds} s</span></li>)}</ol>
+    <ol className="in-use-steps">{steps.map((step, i) => <li key={step.text} data-done={all || i === 0 && step.frees.some(withTheArm) ? 'true' : 'false'}>{step.text} <span className="in-use-muted">{step.seconds} s</span></li>)}</ol>
   </section>;
 }
 

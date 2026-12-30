@@ -116,7 +116,7 @@ export function takingOff(parts: readonly Pick<WornPart, 'id'>[], withTheArm: (i
     has('chest-strap') ? { text: 'Press the chest strap’s buckle open.', frees: ['chest-strap'], seconds: 1 } : null,
     has('waist-belt') ? { text: 'Press the waist belt’s buckle open.', frees: ['waist-belt'], seconds: 1 } : null,
     {
-      text: onTheArm.length ? 'Slip the other shoulder strap off and lift the back plate away backwards, with the belt, both shoulder straps, the back frame, the motors and the battery on it.' : 'Slip both shoulder straps off and lift the back plate away backwards.',
+      text: onTheArm.length ? 'Slip the other shoulder strap off and lift the back plate away backwards, with both shoulder straps, the opened chest strap and belt, the back frame, the motors and the battery on it.' : 'Slip both shoulder straps off and lift the back plate away backwards.',
       frees: ids.filter(id => !withTheArm(id) && !buckled.includes(id)), seconds: 4,
     },
   ];
