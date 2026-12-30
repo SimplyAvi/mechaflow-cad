@@ -16,7 +16,7 @@ import { CUFF_MATERIALS, linerChoiceNames, type CuffSettings } from '../cuff';
 import { HOLD_UP, holdUpOf, itemOfInstance } from './faults';
 import { guardOf, TUBES, type MachineIds } from './machine';
 import type { ArmCheck, ArmLimit, ExportPart } from './standard';
-import { BATTERY_ITEM, CONTROLLER_ITEM, STOP_ITEM } from './worn';
+import { BATTERY_ITEM, CONTROLLER_ITEM, STOP_ITEM, coreKg, coreParts, type CorePart } from '../../suit/core';
 
 /** The figures a day is held to, each with the source it is from; DAY_SOURCES cites each source in full. */
 export const DAY = {
@@ -68,6 +68,8 @@ export interface DayInput {
   parts: readonly ExportPart[];
   /** The machine's mass as the mass budget weighs it, kg. */
   machineKg: number;
+  /** The core worn with the machine, weighed; one arm module's on a person 1750 mm tall where the wearer's body is not at hand. */
+  core?: readonly CorePart[];
 }
 
 const round = (value: number, digits = 1) => Number(value.toFixed(digits));
@@ -164,13 +166,12 @@ function washCheck(input: DayInput): ArmCheck {
 
 /* ---- The weight on the body ---- */
 
-/** What the back plate carries that the mass budget, which weighs the machine, does not. */
-const ON_THE_PLATE = [{ id: BATTERY_ITEM, name: 'battery pack' }, { id: CONTROLLER_ITEM, name: 'controller' }, { id: STOP_ITEM, name: 'stop button' }] as const;
-/** What the harness carries, kg: the machine and what the back plate carries, each where its maker gives a mass. */
-export function carriedBy(machineKg: number): { kg: number; added: { name: string; kg: number }[]; unweighed: string[] } {
-  const added = ON_THE_PLATE.flatMap(part => { const g = itemById(part.id)?.mass?.g; return g ? [{ name: part.name, kg: g / 1000 }] : []; });
-  const unweighed = ON_THE_PLATE.filter(part => !added.some(item => item.name === part.name)).map(part => part.name);
-  return { kg: machineKg + added.reduce((sum, item) => sum + item.kg, 0), added, unweighed };
+/** The core worn for one arm module on a person 1750 mm tall: what a design is weighed with when the wearer's own body is not at hand. */
+const ARM_CORE = coreParts({ arms: ['left'], legs: [] }, { heightMm: 1750, chestGirthMm: 900, beltGirthMm: 900 });
+/** What the harness carries, kg: the machine and the core, every part of it weighed (src/suit/core.ts). */
+export function carriedBy(machineKg: number, core: readonly CorePart[] = ARM_CORE): { kg: number; added: { name: string; kg: number }[]; unweighed: string[] } {
+  const added = core.map(part => ({ name: part.name.toLowerCase(), kg: part.grams / 1000 }));
+  return { kg: machineKg + coreKg(core), added, unweighed: [] };
 }
 
 /** The device's weight and how a harness with a hip belt shares it between the shoulders and the hips, N. */
@@ -180,12 +181,12 @@ export function weightOn(carriedKg: number): { weightN: number; shouldersN: numb
 }
 
 function weightCheck(input: DayInput): ArmCheck {
-  const carried = carriedBy(input.machineKg), on = weightOn(carried.kg), pass = on.shouldersN <= LOAD.shoulderN && on.hipsN <= LOAD.lumbarN;
-  const what = [`the machine’s ${round(input.machineKg, 2)} kg, as the mass budget weighs it`, ...carried.added.map(item => `the ${item.name}’s ${Math.round(item.kg * 1000)} g`)];
+  const carried = carriedBy(input.machineKg, input.core), on = weightOn(carried.kg), pass = on.shouldersN <= LOAD.shoulderN && on.hipsN <= LOAD.lumbarN;
+  const what = [`the machine’s ${round(input.machineKg, 2)} kg, as the mass budget weighs it`, `the core’s ${round(carried.kg - input.machineKg, 2)} kg: ${list(carried.added.map(item => `the ${item.name}’s ${Math.round(item.kg * 1000)} g`))}`];
   const most = Math.min(LOAD.shoulderN / LOAD.shoulderShare, LOAD.lumbarN / (1 - LOAD.shoulderShare)) / GRAVITY;
   return {
     id: 'day-weight', step: 'mass', label: 'Weight on the shoulders and hips', pass,
-    text: `The harness carries ${round(carried.kg, 2)} kg, ${list(what)}, ${round(on.weightN)} N: ${round(on.shouldersN)} N on the shoulders and ${round(on.hipsN)} N on the hips, ${pass ? 'under' : 'past'} the ${LOAD.shoulderN} N and ${LOAD.lumbarN} N a carried load may put on them. The ${list([...carried.unweighed, 'back plate', 'webbing'])} have no mass yet.`,
+    text: `The harness carries ${round(carried.kg, 2)} kg, ${list(what)}, ${round(on.weightN)} N: ${round(on.shouldersN)} N on the shoulders and ${round(on.hipsN)} N on the hips, ${pass ? 'under' : 'past'} the ${LOAD.shoulderN} N and ${LOAD.lumbarN} N a carried load may put on them.`,
     basis: `How a harness with a hip belt shares a load: ${LOAD_SOURCES.share}. The most on each: ${LOAD_SOURCES.limits}`,
     fix: pass ? null : `Bring the device under ${round(most, 1)} kg, the most whose shares stay within both limits.`,
     matters: 'The harness is worn all day; a load past what the shoulders and the lower back bear for a day aches by evening and wears the wearer out.',
