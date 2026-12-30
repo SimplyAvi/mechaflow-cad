@@ -131,7 +131,17 @@ jobs:
         timeout-minutes: 9
         run: |
           mkdir -p ci-logs
-          npm test -- --reporter=verbose --shard=${{ matrix.part }}/7 2>&1 | tee ci-logs/frontend-tests.log
+          npm test -- --reporter=verbose --reporter=json --outputFile.json=ci-logs/frontend-tests.json --shard=${{ matrix.part }}/7 2>&1 | tee ci-logs/frontend-tests.log
+
+      - name: Keep each test file's time
+        # The record the parts are split by is refreshed from these, the seven parts of one run (docs/ci.md).
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-times-${{ matrix.part }}
+          path: ci-logs/frontend-tests.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload logs
         if: ${{ !success() }}

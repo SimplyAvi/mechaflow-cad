@@ -1,25 +1,53 @@
 #!/usr/bin/env node
 // Measures how long each test file takes and writes src/test/fileSeconds.json, the times CI's frontend test parts are
 // split by (src/test/timedSequencer.ts).
-//   npm run test:times                         runs the whole suite once and writes the times from it
-//   node scripts/test-times.mjs <report.json>  writes them from a vitest JSON report of the whole suite
-// The record is replaced whole, so every time in it comes from one run on one machine: only the times relative to
-// each other matter. Nothing is written when a test failed, or when the run left out a test file the record has.
+//   node scripts/test-times.mjs <report.json>...  writes them from vitest JSON reports that cover the whole suite
+//                                                   together, such as the seven reports one CI run keeps (docs/ci.md)
+//   npm run test:times                            runs the whole suite here once and writes the times from it
+// The record is replaced whole, so every time in it comes from one run: only the times relative to each other matter.
+// Nothing is written when a test failed, or when the run left out a test file the record has.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const RECORD = 'src/test/fileSeconds.json';
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/**
+ * A tested file's path from the repository root. A report names each file by its absolute path on the machine that
+ * ran it, such as CI's checkout, so a path outside this checkout is matched by its longest ending that is a file here.
+ * Null for a file this checkout no longer has.
+ */
+export function pathFrom(name, root) {
+  const inside = relative(root, name);
+  if (!inside.startsWith('..') && !isAbsolute(inside)) return inside.split(sep).join('/');
+  const parts = name.split(/[\\/]/).filter(Boolean);
+  for (let first = 0; first < parts.length; first++) {
+    const ending = parts.slice(first).join('/');
+    if (existsSync(join(root, ending))) return ending;
+  }
+  return null;
+}
+
 /** Each file's seconds in a vitest JSON report, from its first test's start to its last test's end, to a tenth. */
 export function secondsFrom(report, root) {
   return Object.fromEntries(report.testResults
-    .map(file => [relative(root, file.name).split(sep).join('/'), Math.round((file.endTime - file.startTime) / 100) / 10])
+    .map(file => [pathFrom(file.name, root), Math.round((file.endTime - file.startTime) / 100) / 10])
+    .filter(([path]) => path !== null)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/** One report of the run that wrote these, such as the seven parts of one CI run, each a share of the suite. */
+export function joined(reports) {
+  return {
+    success: reports.every(report => report.success),
+    numFailedTests: reports.reduce((sum, report) => sum + report.numFailedTests, 0),
+    numFailedTestSuites: reports.reduce((sum, report) => sum + report.numFailedTestSuites, 0),
+    testResults: reports.flatMap(report => report.testResults),
+  };
 }
 
 /** Why a report cannot replace the record, or null when it can. A recorded file that no longer exists is dropped. */
@@ -36,17 +64,18 @@ export function refusal(report, record, root) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = resolve(import.meta.dirname, '..');
-  let reportPath = process.argv[2] && resolve(process.argv[2]);
-  const scratch = reportPath ? null : mkdtempSync(join(tmpdir(), 'test-times-'));
+  const reportPaths = process.argv.slice(2).map(path => resolve(path));
+  const scratch = reportPaths.length ? null : mkdtempSync(join(tmpdir(), 'test-times-'));
   try {
     if (scratch) {
-      reportPath = join(scratch, 'report.json');
+      reportPaths.push(join(scratch, 'report.json'));
       // vitest exits non-zero when a test fails but still writes the report, which says so.
-      spawnSync('npx', ['vitest', 'run', '--reporter=dot', '--reporter=json', `--outputFile.json=${reportPath}`],
+      spawnSync('npx', ['vitest', 'run', '--reporter=dot', '--reporter=json', `--outputFile.json=${reportPaths[0]}`],
         { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
     }
-    if (!existsSync(reportPath)) throw new Error(`No report at ${reportPath}: vitest did not finish.`);
-    const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+    const missing = reportPaths.find(path => !existsSync(path));
+    if (missing) throw new Error(`No report at ${missing}: vitest did not finish.`);
+    const report = joined(reportPaths.map(path => JSON.parse(readFileSync(path, 'utf8'))));
     const record = JSON.parse(readFileSync(join(root, RECORD), 'utf8'));
     const why = refusal(report, record, root);
     if (why) {
