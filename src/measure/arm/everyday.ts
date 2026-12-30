@@ -561,7 +561,10 @@ function warmOffSkin(prep: Prepared, pose: EverydayPose, surface: BodySurface): 
     if (!WARM.has(part.id)) continue;
     const m = pose.carry[carrierOf(part.id)];
     for (const point of prep.probes.get(part.id)!) {
-      const near = skinNearest(surface, moved(m, point), WARM_REACH_MM), gap = near.group >= 0 ? near.distanceMm : WARM_REACH_MM;
+      // With no skin within reach the distance is the reach, signed: outside the body that is clear; inside, the point is
+      // deeper than the reach, so its depth is looked for further, as a part pressing in is.
+      const at = moved(m, point), close = skinNearest(surface, at, WARM_REACH_MM);
+      const near = close.group >= 0 || close.distanceMm > 0 ? close : skinNearest(surface, at, DEEP_MM), gap = near.distanceMm;
       if (!best || gap < best.gap) best = { part, gap, group: near.group };
     }
   }
@@ -1059,7 +1062,7 @@ function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepar
   if (id === 'joints') text = pass ? `The device’s joints stay together within the ${round(prep.input.linerMm)} mm liner in every activity: at most ${round(worst.mm)} mm apart, ${worst.against}, in ${where}.` : `In ${where}, the two halves of the device’s joint ${worst.against} come ${round(worst.mm)} mm apart, past the ${round(prep.input.linerMm)} mm liner.`;
   else if (id === 'doorway-width') text = `In ${where}, across at the widest, the person and the device are ${round(worst.mm)} mm ${pass ? 'narrower' : 'wider'} than the ${round(DOOR_CLEAR_MM)} mm doorway; the ${what} stands furthest out on the worn side.`;
   else if (id === 'sleeve') text = pass ? `In ${where}, ${worst.against}, the device adds ${round(SLEEVE_EASE_MM - worst.mm)} mm of girth, within a sleeve’s ${SLEEVE_EASE_MM} mm; the ${what} stands furthest out.` : `In ${where}, ${worst.against}, the device adds ${round(SLEEVE_EASE_MM + worst.mm)} mm of girth, ${round(worst.mm)} mm past a sleeve’s ${SLEEVE_EASE_MM} mm; the ${what} stands furthest out.`;
-  else if (id === 'warm') text = pass ? `The nearest a motor comes to the skin is ${round(worst.mm)} mm, the ${what} in ${where}. Its winding may reach ${SENSING.hotC} °C, above the ${SKIN_C} °C skin may touch.` : `In ${where}, the ${what} touches ${worst.against}, ${round(worst.mm)} mm in; its winding may reach ${SENSING.hotC} °C, above the ${SKIN_C} °C skin may touch.`;
+  else if (id === 'warm') text = pass ? `${worst.mm >= WARM_REACH_MM ? `No motor comes within ${WARM_REACH_MM} mm of the skin in any activity. A motor’s winding` : `The nearest a motor comes to the skin is ${round(worst.mm)} mm, the ${what} in ${where}. Its winding`} may reach ${SENSING.hotC} °C, above the ${SKIN_C} °C skin may touch.` : `In ${where}, the ${what} touches ${worst.against}, ${round(worst.mm)} mm in; its winding may reach ${SENSING.hotC} °C, above the ${SKIN_C} °C skin may touch.`;
   else if (id === 'head-height') text = pass ? `Standing, the highest part, the ${what}, is ${round(worst.mm)} mm below the top of the head.` : `Standing, the ${what} stands ${round(worst.mm)} mm above the top of the head.`;
   else if (id === 'fastenings') {
     const names = mine.map(finding => finding.partName.toLowerCase());

@@ -445,6 +445,8 @@ describe('the motors’ heat against the skin', () => {
     const warm = (mm: number) => findings([pointPart('elbow-motor', 'Elbow motor', along(vertex(upperBack), normal(upperBack), mm))]).find(item => item.check === 'warm')!;
     expect(warm(-5)).toMatchObject({ fails: true, partId: 'elbow-motor', mm: expect.closeTo(5, 0) });
     expect(warm(20)).toMatchObject({ fails: false, mm: expect.closeTo(20, 0) });
+    // A bug fixed: a motor deeper in the body than the 80 mm the check looks for skin read as clear of it.
+    expect(warm(-90)).toMatchObject({ fails: true, mm: expect.toSatisfy((mm: number) => mm > 80 && mm <= 90) });
   });
 });
 
@@ -561,7 +563,7 @@ describe('on the simulated arms', () => {
       expect(check.text.split(' Limit:')[0], check.id).toMatch(figure);
       // Each check reads with the part, the activity and the angle it is read at; a cable that comes nowhere near a place
       // has no part or moment to name, and one read standing no activity.
-      if (!check.text.startsWith('No tight cable comes within') && !STANDING.includes(name)) expect(check.text, check.id).toMatch(/\d+°/);
+      if (!/^No (tight cable|motor) comes within/.test(check.text) && !STANDING.includes(name)) expect(check.text, check.id).toMatch(/\d+°/);
       expect(check.text, check.id).toMatch(/Limit: .+\.$/);
       // Where its limit and the activity's angles come from: a published study with its year and link, or the body's own doc.
       expect(check.basis, check.id).toMatch(/(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/);
@@ -569,6 +571,10 @@ describe('on the simulated arms', () => {
       if (check.pass) expect(check.fix, check.id).toBeNull();
       else expect(check.fix, check.id).toMatch(figure);
     }
+    // A bug fixed: with every motor further from the skin than the 80 mm the warm check looks, it gave the 80 mm as the
+    // nearest. It now says none comes that near, and a distance it does give is one it found.
+    const warm = everyday.checks.find(check => check.id === 'everyday-warm')!, nearest = warm.text.match(/^The nearest a motor comes to the skin is ([\d.]+) mm/);
+    expect(nearest ? Number(nearest[1]) < 80 : warm.text.startsWith('No motor comes within 80 mm of the skin in any activity.'), warm.text).toBe(true);
     // Each day-to-day aspect says why it matters to the wearer.
     for (const check of everyday.checks.filter(item => ['warm', 'chair', 'armrests', 'car-seat', 'head-height', 'bed', 'fastenings', 'straps', 'emergency'].includes(item.id.replace('everyday-', '')))) expect(check.matters, check.id).toMatch(/^[A-Z].{30,}\.$/);
     // The motors' noise at the ear is stated, with each motor's distance from it and what it may make a metre away.
