@@ -24,7 +24,7 @@ const check = (design: ArmDesign, id: string) => design.dayToDay.find(item => it
 function changed(more: Partial<DayInput>) {
   const design = ARMS['arm-12'];
   return dayChecks({
-    person: design.inputs.person, reference: design.inputs.reference, machine: design.machine, ids: design.ids, parts: design.parts, machineKg: design.budget.totalKg,
+    machine: design.machine, ids: design.ids, parts: design.parts, machineKg: design.budget.totalKg,
     cuffs: [{ name: 'Forearm cuff', settings: design.forearmCuff.settings }, { name: 'Upper arm cuff', settings: design.upperCuff.settings }], ...more,
   });
 }

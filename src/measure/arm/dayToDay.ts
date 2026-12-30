@@ -11,7 +11,6 @@
 import { FULL_BEND_DEG, SOURCES as ACTIVITY_SOURCES } from '../../body/activities';
 import { isLink, layoutOf, standInOf } from '../../layout/geometry';
 import { itemById } from '../../library/catalog';
-import type { MeasuredReference, PersonBrief } from '../../precision/documents';
 import type { AssemblyDocument } from '../../precision/documents';
 import { CUFF_MATERIALS, linerChoiceNames, type CuffSettings } from '../cuff';
 import { HOLD_UP, holdUpOf, itemOfInstance } from './faults';
@@ -42,13 +41,13 @@ export const DAY = {
 /** A load carried on the back: the share of its weight the shoulders take with a hip belt, the most force a load may put
  * on the shoulders and on the lower back, and the pressure under a strap that starts to stop the blood under it, kPa. */
 export const LOAD = { shoulderShare: 0.7, shoulderN: 145, lumbarN: 135, strapKpa: 5.6 } as const;
-export const GRAVITY = 9.81;
+const GRAVITY = 9.81;
 export const LOAD_SOURCES = {
   share: 'LaFiandra M, Harman E. The distribution of forces between the upper and lower back during load carriage. Medicine & Science in Sports & Exercise 36(3), 2004: with a hip belt, about 70% of a pack’s weight is borne at the shoulders and 30% at the lower back. https://doi.org/10.1249/01.MSS.0000117113.77904.46',
   limits: 'Wettenschwiler PD, Lorenzetti S, Stämpfli R, Rossi RM, Ferguson SJ, Annaheim S. Mechanical predictors of discomfort during load carriage. PLOS ONE 10(11), 2015, giving Bryant et al. (2001): at most 145 N on the shoulders and 135 N on the lower back, and an average 20 kPa at the shoulders uncomfortable for 90% of soldiers; and Sangeorzan et al.: 5.6 to 9.5 kPa enough to starve the tissue under it of blood. https://doi.org/10.1371/journal.pone.0142004',
 } as const;
 
-export const DAY_SOURCES = {
+const DAY_SOURCES = {
   activeHours: 'Bailey RR, Lang CE. Upper-limb activity in adults: referent values using accelerometry. Journal of Rehabilitation Research and Development 50(9), 2013: over 25 hours worn, the dominant arm active 9.1 ± 1.9 h and the other 8.6 ± 2.0 h. https://pmc.ncbi.nlm.nih.gov/articles/PMC3905245/',
   sleepHours: 'Watson NF, Badr MS, Belenky G, et al. Recommended amount of sleep for a healthy adult: a joint consensus statement of the American Academy of Sleep Medicine and Sleep Research Society. Sleep 38(6), 2015: 7 or more hours a night. https://doi.org/10.5665/sleep.4716',
   flight: 'US Federal Aviation Administration. PackSafe: lithium batteries, and Airline passengers and batteries (2026): a lithium-ion battery of 100 Wh or less flies without asking, 101 to 160 Wh only with the airline’s approval, and over 160 Wh not at all; spares go in the cabin only. https://www.faa.gov/hazmat/packsafe/lithium-batteries. IATA. Passengers travelling with lithium batteries, revised for the 2026 regulations, Table 1: the same limits for a battery in a portable electronic or medical device. https://www.iata.org/contentassets/6fea26dd84d24b26a7a1fd5788561d6e/passengers_travelling_with_lithium_batteries.pdf',
@@ -62,8 +61,6 @@ export const DAY_SOURCES = {
 
 /** What the checks are worked from: the design as standard.ts has it so far. */
 export interface DayInput {
-  person: PersonBrief;
-  reference: MeasuredReference;
   machine: AssemblyDocument;
   ids: MachineIds;
   /** Each cuff's settings, and the parts the export holds. */
@@ -81,7 +78,7 @@ const inSentence = (name: string) => name.replace(/\b([A-Z])([a-z])/g, (_, first
 /* ---- The battery ---- */
 
 /** The pack the drawing carries, and the energy it holds at the least capacity its cells' maker guarantees, Wh. */
-export function packOf(): { name: string; energyWh: number; leastWh: number; capacityAh: number; chargeA: number | null } {
+function packOf(): { name: string; energyWh: number; leastWh: number; capacityAh: number; chargeA: number | null } {
   const item = itemById(BATTERY_ITEM)!, battery = item.battery!;
   const cell = itemById(BATTERY_ITEM.split('~')[1]!);
   // The cell's standard charge is its maker's "Up to … A" charge; the larger figure the library rates is the most it takes.

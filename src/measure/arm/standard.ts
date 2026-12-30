@@ -316,7 +316,7 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
 
   const failures = checks.filter(check => !check.pass);
   const day = {
-    person, reference, machine, ids, parts, machineKg: budget.totalKg,
+    machine, ids, parts, machineKg: budget.totalKg,
     cuffs: [{ name: 'Forearm cuff', settings: inputs.cuff }, { name: 'Upper arm cuff', settings: upperSet }],
   };
   const dayToDay = dayChecks(day), limits = dayLimits(day);
