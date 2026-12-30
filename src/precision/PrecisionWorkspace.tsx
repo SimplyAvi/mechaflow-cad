@@ -2538,7 +2538,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {!error && acting && <ActivityBar everyday={acting.everyday} play={acting.play} units={quantities} reducedMotion={prefersReducedMotion()}
           onChoose={id => activities.choose(id, !prefersReducedMotion())} onPlay={activities.setPlaying} onSeek={activities.seek}
           onClose={() => { setActivitiesOpen(false); focusViewport(); }} />}
-        {!error && inUsePose && inUseShown && wornDesign && <InUseBar inUse={inUse} everyday={inUseShown} design={wornDesign} reducedMotion={prefersReducedMotion()}
+        {!error && inUsePose && inUseShown && wornDesign && <InUseBar inUse={inUse} everyday={inUseShown} design={wornDesign} units={quantities} reducedMotion={prefersReducedMotion()}
           onClose={() => { setInUseAt(null); focusViewport(); }} />}
         {(carried?.snapping ?? assembling.snapping) && <p className="snap-chip" role="status" aria-label="Mate preview">{carried?.snapping ?? assembling.snapping}</p>}
         {relation && !assembling.snapping && !assembling.ranging && !error && <p className="relation-chip" role="status" aria-label="Relationship">

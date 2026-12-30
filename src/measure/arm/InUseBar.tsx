@@ -1,8 +1,9 @@
 /* The arm assist in use, on the person wearing it: make a fault happen, see it as the wearer and as a helper, stop the
  * arm and watch it lower, open the repair, record it as a technician and look over the use as a clinician. Each role
  * sees and does only its own (oversight.ts); what another role may do is refused, saying who may. The clock is the
- * page's own, so the arm holds and lowers in real time. It changes nothing in the design and saves nothing. See
- * docs/arm-assist-standard.md, "In use: faults, stop, repair and who may do what". */
+ * page's own, so the arm holds and lowers in real time. It changes nothing in the design and saves nothing. A fault, its
+ * repair and what the log says of it are written in metric (faults.ts, oversight.ts) and shown in the project's units.
+ * See docs/arm-assist-standard.md, "In use: faults, stop, repair and who may do what". */
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import {
   ArrowUp, ClipboardCheck, Hand, HandHelping, OctagonX, Play, RotateCcw, Shirt, Stethoscope, TriangleAlert, Undo2, Unlink, Wrench,
@@ -11,6 +12,7 @@ import {
 import { REACH_SOURCE } from '../../body/reach';
 import type { ArmPose } from '../../body/lifelike/joints';
 import { lowerFirst } from '../../library/holeFit';
+import type { Units } from '../../units/units';
 import '../measure.css';
 import './arm.css';
 import { standingPose, withTheArm, type Everyday } from './everyday';
@@ -107,10 +109,10 @@ const ACTIONS: readonly { id: ActionId; label: string; Icon: LucideIcon }[] = [
   { id: 'refit', label: 'Put it back on', Icon: Undo2 },
 ];
 
-export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
-  inUse: InUse; everyday: Everyday; design: ArmDesign; reducedMotion: boolean; onClose: () => void;
+export function InUseBar({ inUse, everyday, design, units, reducedMotion, onClose }: {
+  inUse: InUse; everyday: Everyday; design: ArmDesign; units: Units; reducedMotion: boolean; onClose: () => void;
 }) {
-  const id = useId();
+  const id = useId(), say = units.prose;
   const { state, nowS, phase, arm, faults, alert, reach } = inUse, { session, role } = state;
   const [making, setMaking] = useState(faults[0]?.id ?? '');
   const open = openFaults(session, faults);
@@ -147,7 +149,7 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
         <Icon aria-hidden="true" />{action === 'stop' && role === 'wearer' ? 'Press the stop' : label}
       </button>)}
     </div>
-    {state.said && <p className="in-use-said" role="status" data-outcome={state.said.done ? 'done' : 'refused'}>{state.said.text}</p>}
+    {state.said && <p className="in-use-said" role="status" data-outcome={state.said.done ? 'done' : 'refused'}>{say(state.said.text)}</p>}
     <p className="hand-bar-note in-use-next">{nextStep(session, phase, faults)}</p>
 
     <div className="in-use-make">
@@ -173,10 +175,10 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
       {open.length === 0 ? <p className="in-use-muted">No faults: the light is {session.stopped ? 'red and steady, as the arm is stopped' : 'green'}.</p> : <ul className="in-use-faults">
         {open.map(fault => <li key={fault.id} data-severity={fault.severity} data-fault={fault.id}>
           <strong>{SEVERITY[fault.severity].name}: {fault.name}</strong>
-          <p><b>What it means.</b> {fault.meaning}</p>
-          <p><b>What to do.</b> {fault.toDo}</p>
-          <p className="in-use-muted">{fault.sensedBy} Read {fault.reading.happened}, past {fault.reading.limit}.</p>
-          <details className="activity-bar-source"><summary>Where the limit comes from</summary><p>{fault.basis}</p></details>
+          <p><b>What it means.</b> {say(fault.meaning)}</p>
+          <p><b>What to do.</b> {say(fault.toDo)}</p>
+          <p className="in-use-muted">{say(`${fault.sensedBy} Read ${fault.reading.happened}, past ${fault.reading.limit}.`)}</p>
+          <details className="activity-bar-source"><summary>Where the limit comes from</summary><p>{say(fault.basis)}</p></details>
           {sees(role, 'repair') && <button type="button" onClick={() => inUse.openRepair(fault.id)}><Wrench aria-hidden="true" />Open the repair</button>}
         </li>)}
       </ul>}
@@ -185,24 +187,25 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
     {sees(role, 'repair') && repair && <section className="in-use-section in-use-repair" aria-label="Repair">
       <h4>Repair: {repair.name}</h4>
       <dl>
-        <div><dt>How to tell</dt><dd>{repair.repair.howToTell}</dd></div>
-        <div><dt>The part</dt><dd>{repair.repair.part}</dd></div>
+        <div><dt>How to tell</dt><dd>{say(repair.repair.howToTell)}</dd></div>
+        <div><dt>The part</dt><dd>{say(repair.repair.part)}</dd></div>
+        {/* A printed spare's file is a path in the export, shown as it is named there. */}
         <div><dt>Spares</dt><dd><ul>{repair.repair.spares.map(spare => <li key={spare.name}>{spare.kind === 'printed'
           ? <>Print <span className="inf-mono in-use-file">{spare.file}</span> from the export</>
-          : spare.kind === 'bought' ? <>{spare.name}, {spare.amount}, from the parts library</> : spare.name}</li>)}</ul></dd></div>
-        <div><dt>Tools</dt><dd>{repair.repair.tools.join(', ')}</dd></div>
+          : say(spare.kind === 'bought' ? `${spare.name}, ${spare.amount}, from the parts library` : spare.name)}</li>)}</ul></dd></div>
+        <div><dt>Tools</dt><dd>{say(repair.repair.tools.join(', '))}</dd></div>
       </dl>
-      <ol>{repair.repair.steps.map(step => <li key={step}>{step}</li>)}</ol>
+      <ol>{repair.repair.steps.map(step => <li key={step}>{say(step)}</li>)}</ol>
       <dl>
-        <div><dt>Check afterwards</dt><dd>{repair.repair.checkAfter}</dd></div>
-        <div><dt>Inspect</dt><dd>{repair.repair.inspectEvery}</dd></div>
+        <div><dt>Check afterwards</dt><dd>{say(repair.repair.checkAfter)}</dd></div>
+        <div><dt>Inspect</dt><dd>{say(repair.repair.inspectEvery)}</dd></div>
       </dl>
       <button type="button" className="is-primary" onClick={() => inUse.act({ action: 'record-repair', faultId: repair.id })}><ClipboardCheck aria-hidden="true" />Record the repair</button>
     </section>}
 
     {(session.cablesFree || session.harnessOff) && role !== 'wearer' && <TakingOff parts={everyday.prep.input.parts} all={session.harnessOff} />}
 
-    {sees(role, 'overview') && <Overview session={session} nowS={nowS} onSignOff={() => inUse.act({ action: 'sign-off' })} />}
+    {sees(role, 'overview') && <Overview session={session} nowS={nowS} units={units} onSignOff={() => inUse.act({ action: 'sign-off' })} />}
     {sees(role, 'limits') && <Limits limits={session.limits} onSet={limits => inUse.act({ action: 'set-limit', limits })} />}
 
     <details className="activity-bar-source"><summary>Where the figures come from</summary>
@@ -227,7 +230,7 @@ function TakingOff({ parts, all }: { parts: Everyday['prep']['input']['parts']; 
   </section>;
 }
 
-function Overview({ session, nowS, onSignOff }: { session: Session; nowS: number; onSignOff: () => void }) {
+function Overview({ session, nowS, units, onSignOff }: { session: Session; nowS: number; units: Units; onSignOff: () => void }) {
   const overview = overviewOf(session, nowS), at = (s: number) => `at ${Math.round(s)} s`;
   return <section className="in-use-section" aria-label="Overview">
     <h4>Overview</h4>
@@ -239,11 +242,11 @@ function Overview({ session, nowS, onSignOff }: { session: Session; nowS: number
       <div><dt>Sign-offs</dt><dd>{overview.signOffs.length}</dd></div>
     </dl>
     {overview.faults.length > 0 && <ul aria-label="Faults this session">{overview.faults.map(line => <li key={`${line.faultId}-${line.atS}`}>{line.name}, {at(line.atS)}{line.clearedS === null ? ', open' : `, cleared ${at(line.clearedS)}`}</li>)}</ul>}
-    {overview.repairs.length > 0 && <ul aria-label="Repairs">{overview.repairs.map(line => <li key={`${line.faultId}-${line.atS}`}>Repaired: {line.name.toLowerCase()} {at(line.atS)}, with {line.spares.map(lowerFirst).join(', ')}</li>)}</ul>}
+    {overview.repairs.length > 0 && <ul aria-label="Repairs">{overview.repairs.map(line => <li key={`${line.faultId}-${line.atS}`}>Repaired: {line.name.toLowerCase()} {at(line.atS)}, with {units.prose(line.spares.map(lowerFirst).join(', '))}</li>)}</ul>}
     <ul aria-label="Sign-offs">{overview.signOffs.map(line => <li key={`${line.atS}`}>{line.atS === null ? line.text : `${line.text} ${at(line.atS)}`}</li>)}</ul>
     <button type="button" onClick={onSignOff}><ClipboardCheck aria-hidden="true" />Sign off the fit</button>
     <details className="activity-bar-source"><summary>Log, {session.log.length} lines</summary>
-      <ol className="in-use-log">{session.log.map((line, i) => <li key={i} data-outcome={line.outcome}>{at(line.atS)}, {roleName(line.role).toLowerCase()}: {line.outcome === 'done' ? '' : 'refused. '}{line.text}</li>)}</ol>
+      <ol className="in-use-log">{session.log.map((line, i) => <li key={i} data-outcome={line.outcome}>{at(line.atS)}, {roleName(line.role).toLowerCase()}: {line.outcome === 'done' ? '' : 'refused. '}{units.prose(line.text)}</li>)}</ol>
     </details>
   </section>;
 }
