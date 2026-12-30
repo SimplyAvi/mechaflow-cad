@@ -37,13 +37,17 @@ export const DRUM_MM = 50;
  * Its friction is a guide's, e^-μθ over each bend, μ from the push-pull cable Grosu et al. measured for powered orthoses
  * (Front. Robot. AI 2018, 5:105): 40% of the pull passed at 720° of bend, μ = ln(2.5)/4π. */
 export const SHEATH = { friction: 0.073, stopBeforeElbowMm: PULLEYS.elbowMm / 2 + 30 } as const;
-/** Where the shoulder cable is tied on its sector, mm from the shoulder and degrees below the arm's line: in front, below,
- * just past the rim, so the cable wraps the sector's top and front and lifts the arm with the sector's radius. */
-export const SECTOR_END = { mm: PULLEYS.shoulderMm / 2 + 3, belowDeg: 30 } as const;
+/** Where the shoulder cable is tied on its sector, mm from the shoulder and degrees above the arm's line: in front, above,
+ * just past the rim, so the cable comes over the sector's top onto its front and lifts the arm with the sector's radius.
+ * Tied below the line, the sector's rim would reach 60 mm down the arm, into the upper arm's cuff where a coat sleeve goes
+ * round it; tied here the sector and the tie end 46 mm down it. With the arm raised forward past about 128°, the cable
+ * leaves the sector and pulls on the tie in a straight line, still as far from the shoulder as the rim or further up to
+ * 160°. */
+export const SECTOR_END = { mm: PULLEYS.shoulderMm / 2 + 3, aboveDeg: 50 } as const;
 /** Where the elbow cable is tied on the elbow's sector, which turns with the forearm, mm from the elbow and degrees below the
- * forearm's line: the same, so the cable stays on the sector to the elbow's full bend. Tied on the forearm beyond the
- * sector, the cable would need a block there clear of the hand assist as the forearm turns, standing it and the forearm's
- * bar out from the arm. */
+ * forearm's line: in front, below, just past the rim, so the cable stays on the sector to the elbow's full bend. Tied on
+ * the forearm beyond the sector, the cable would need a block there clear of the hand assist as the forearm turns,
+ * standing it and the forearm's bar out from the arm. */
 export const ELBOW_END = { mm: PULLEYS.elbowMm / 2 + 3, belowDeg: 30 } as const;
 /** The study's hardware beyond the person's size, kg: the elbow joint, and the hand end the palm hook hangs from. */
 export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
@@ -66,9 +70,10 @@ export const guardOf = (machine: AssemblyDocument, ids: MachineIds): typeof ELBO
   ids.elbowGuardBox && standInOf(layoutOf(machine), ids.elbowGuardBox) ? ELBOW_GUARD : null;
 /** Which drawing of the standard's machine this is, kept with each drawn design: raise it whenever the same sizes would
  * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing,
- * bringing the back unit forward, ending the forearm cuff short of the elbow and guarding the elbow's hinge did, so a
- * design drawn by an earlier one reads as needing to be drawn again instead of keeping the old machine. */
-export const MACHINE_DRAWING = 6;
+ * bringing the back unit forward, ending the forearm cuff short of the elbow, guarding the elbow's hinge and tying the
+ * shoulder cable above the arm's line did, so a design drawn by an earlier one reads as needing to be drawn again instead
+ * of keeping the old machine. */
+export const MACHINE_DRAWING = 7;
 /** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder beside the
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
  * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
@@ -163,12 +168,12 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
   const shoulder = layoutOf(upper.assembly).points[0]!.id, sheathStop = upper.toId, elbow = upperEnd.toId, anchor = lower.toId, hook = hand.toId;
   // The shoulder's sector turns with the upper arm about the shoulder, the elbow's with the forearm about the elbow; each
   // cable is tied on its own.
-  const tiedAt = (end: { mm: number; belowDeg: number }, fromMm: number): [number, number, number] => {
-    const turn = -end.belowDeg * Math.PI / 180;
-    return [fromMm + end.mm * Math.cos(turn), 0, shoulderAt[2] + end.mm * Math.sin(turn)];
+  const tiedAt = (mm: number, aboveDeg: number, fromMm: number): [number, number, number] => {
+    const turn = aboveDeg * Math.PI / 180;
+    return [fromMm + mm * Math.cos(turn), 0, shoulderAt[2] + mm * Math.sin(turn)];
   };
-  const sector = addLink(hand.assembly, { pointId: shoulder }, { atMm: tiedAt(SECTOR_END, 0) });
-  const elbowSector = addLink(sector.assembly, { pointId: elbow }, { atMm: tiedAt(ELBOW_END, sizes.upperMm) });
+  const sector = addLink(hand.assembly, { pointId: shoulder }, { atMm: tiedAt(SECTOR_END.mm, SECTOR_END.aboveDeg, 0) });
+  const elbowSector = addLink(sector.assembly, { pointId: elbow }, { atMm: tiedAt(ELBOW_END.mm, -ELBOW_END.belowDeg, sizes.upperMm) });
   const sectorEnd = sector.toId, elbowEnd = elbowSector.toId;
   a = elbowSector.assembly;
   a = updatePoint(updatePoint(updatePoint(updatePoint(a, shoulder, { name: 'Shoulder' }), elbow, { name: 'Elbow' }), anchor, { joint: null, name: 'Forearm cuff' }), hook, { name: 'Palm hook' });

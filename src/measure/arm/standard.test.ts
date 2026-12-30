@@ -3,15 +3,19 @@
  * design and code every time and every step says what it decided; a different arm or hand end changes it and runs the
  * checks again; the arm drawn into a design is the arm the standard would draw, and one moved by hand is kept and followed;
  * and a design that fails says what would make each failure pass. The whole path in the app is the gate's arm-standard journey. */
+import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { activitiesFor } from '../../body/activities';
 import { personBrief, withPerson } from '../../body/person';
-import { layoutOf } from '../../layout/geometry';
+import { routeCable } from '../../layout/cables';
+import { layoutOf, pointOf } from '../../layout/geometry';
 import { movePoint, removePoint } from '../../layout/edit';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
+import { PULLEYS } from './machine';
 import { armDesign, ARM_STANDARD, STEPS, TARGET_KG } from './standard';
 
 const arm = (id: string) => SAMPLE_ARMS.find(item => item.id === id)!;
@@ -51,6 +55,25 @@ describe('the arm assist standard', () => {
     expect(design.checks.find(check => check.id === 'lift-bent')!.pass).toBe(true);
     expect(design.checks.find(check => check.id === 'mass')!.pass).toBe(true);
     for (const name of ['motor-shoulder', 'motor-elbow', 'cable-side']) expect(design.checks.find(check => check.id === name)!.pass, name).toBe(true);
+  });
+
+  it.each([[SMALL], [MEDIAN], [LARGE]])('pulls arm %s up with at least its shoulder sector’s radius wherever the everyday activities raise it forward', id => {
+    // The lift is worked with the arm level, where the cable lies on the sector. Its tie is above the arm's line, so raised
+    // far enough the cable leaves the sector and pulls on the tie straight from the guide pulley.
+    const design = work(designOf(id)), layout = layoutOf(design.machine), { ids } = design;
+    const cable = layout.cables.find(item => item.id === ids.shoulderCable)!, shoulder = new Vector3(...pointOf(layout, ids.shoulder)!.atMm);
+    const highest = Math.max(...activitiesFor('left').flatMap(activity => activity.frames.map(frame => frame.arm.flexionDeg)));
+    const pulls = [];
+    // The arm is drawn level, 90° forward; raising it turns the tie up about the line across the shoulders.
+    for (let deg = 90; deg <= highest; deg += 2) {
+      const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, -1, 0), (deg - 90) * Math.PI / 180);
+      const route = routeCable(layout, cable, { origin: shoulder, rotation, carried: new Set([ids.sectorEnd!]) }), last = route.segments.at(-1)!;
+      const along = last.to.clone().sub(last.from).normalize(), off = shoulder.clone().sub(last.from);
+      pulls.push({ deg, onSector: !route.lifted.includes(ids.shoulder), leverMm: off.sub(along.multiplyScalar(off.dot(along))).length() });
+    }
+    expect(pulls.at(-1)!.deg).toBeGreaterThan(highest - 2);
+    expect(pulls.filter(pull => pull.leverMm < PULLEYS.shoulderMm / 2 - 1e-6)).toEqual([]);
+    expect(pulls.some(pull => !pull.onSector)).toBe(true);
   });
 
   it('works the whole standard again for another arm, and the arm’s own sizes change what is decided', () => {
