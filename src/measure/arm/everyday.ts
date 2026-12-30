@@ -471,8 +471,9 @@ function meshCut(mesh: WornMesh, at: Vec, normal: Vec): Vec[] {
 /** How far round the upper arm and the forearm the device adds to the arm's own girth, against a coat sleeve's ease: the
  * skin and every part on the arm cut through, round the upper arm at its cuff's middle and round the forearm every
  * SLEEVE_STEP_MM along its cuff, where it is read at its worst. The forearm thins toward the wrist while what is on it
- * does not, so its cuff's middle is not where it is worst. Nearer the shoulder than the upper arm cuff's middle, the cut
- * takes in the shoulder's links and ring bearing, which this check leaves out (docs/arm-assist-standard.md). */
+ * does not, so its cuff's middle is not where it is worst. The upper arm is read only at its cuff's middle: in that cuff's
+ * last 15 mm toward the shoulder the cut takes in the shoulder's ring bearing and the link round it, which this check
+ * leaves out (docs/arm-assist-standard.md). */
 function underSleeve(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
   const s = SUFFIX[prep.side], joints = armJoints(pose.posed, prep.side), out: Finding[] = [];
   // The forearm a sleeve goes over is the one the view draws: the lifelike forearm, carried with the forearm, and what is
