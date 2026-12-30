@@ -342,10 +342,12 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
     if (strap === nearest) {
       // The shell's front edge is whichever end of the strap faces the arm's front, `up`, more.
       const frontEnd = Math.sin(direction(0)) > Math.sin(direction(AROUND)) ? 0 : AROUND, inner = outsideDirection + Math.PI;
+      // Without a piece round the front, the place nearest the inner side on what is left, so a drawn strap always closes.
       const front = runs.find(([from, to]) => from! <= frontEnd && frontEnd <= to!);
+      const places = (front ? [front] : runs).flatMap(([from, to]) => Array.from({ length: to! - from! + 1 }, (_, k) => from! + k));
       const fromInner = (i: number) => Math.abs(Math.atan2(Math.sin(direction(i) - inner), Math.cos(direction(i) - inner)));
-      if (front) {
-        const i = Array.from({ length: front[1]! - front[0]! + 1 }, (_, k) => front[0]! + k).reduce((best, k) => fromInner(k) < fromInner(best) ? k : best);
+      if (places.length) {
+        const i = places.reduce((best, k) => fromInner(k) < fromInner(best) ? k : best);
         closure = { at: rowAt(0, STRAP_MM)[i]!, facing: unitOf(plus(times(across, Math.cos(direction(i))), times(up, Math.sin(direction(i))))) };
       }
     }
