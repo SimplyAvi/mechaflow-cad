@@ -117,30 +117,6 @@ export const twoArmsJourney: Journey = {
       expect(await code('Left')).toBe(left);
     },
   }, {
-    id: 'two-arms.whole-body',
-    title: 'A design for the whole body takes Both for the arms and Both for the legs, is titled for them, and after it is saved and opened again its arms keep their own codes and the hip assist standard opens on it',
-    run: async (context) => {
-      const { page, expect } = context;
-      const arm = await wholeBody(context, 'Both');
-      await expect(page.getByRole('button', { name: /^Designing for a person: Both-side/ })).toBeVisible();
-      const left = await armCode(context, arm, 'Left');
-      const right = await armCode(context, arm, 'Right');
-      expect(left).not.toBe(right);
-      await page.screenshot({ path: context.outputPath('two-arms-whole-body.png') });
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-      await page.reload();
-      await page.getByRole('button', { name: /^Both-side shoulder/ }).first().click();
-      await page.getByRole('button', { name: /^Designing for a person: Both-side/ }).click();
-      const person = page.getByRole('complementary', { name: 'Designing for a person' });
-      await expect(person.getByRole('group', { name: 'Which arms?' }).getByRole('radio', { name: 'Both' })).toBeChecked();
-      await expect(person.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: 'Both' })).toBeChecked();
-      await person.getByRole('button', { name: 'Open the arm assist standard' }).click();
-      expect(await armCode(context, armPanel(context), 'Right'), 'the right arm\'s code after the design is opened again').toBe(right);
-      await page.getByRole('button', { name: 'Hip standard', exact: true }).click();
-      await expect(page.getByRole('complementary', { name: 'Hip assist standard' })).toBeVisible();
-    },
-  }, {
     id: 'two-arms.legs-sides',
     title: 'A design for the hips and thighs asks Which legs? and no arm question, names the legs left, right or both, keeps the choice when it is changed on the person panel, and the hip assist standard opens on it',
     run: async (context) => {
@@ -171,8 +147,42 @@ export const twoArmsJourney: Journey = {
       await expect(page.getByRole('complementary', { name: 'Designing for a person' }).getByText('Left hip and thigh', { exact: true })).toBeVisible();
       await expect(page.getByRole('complementary', { name: 'Designing for a person' }).getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: 'Left' })).toBeChecked();
     },
+  }],
+};
+
+/**
+ * The whole body and the hip standard on a design for both arms: a journey of its own, because each step starts its own
+ * design and the four steps together passed the share of one job's limit (docs/design-acceptance-gate.md, "Time limits").
+ */
+export const twoArmsBodyJourney: Journey = {
+  id: 'two-arms-body',
+  title: 'One design for the whole body: both arms and both legs, and the arms back when the hip assist standard closes',
+  steps: [{
+    id: 'two-arms-body.whole-body',
+    title: 'A design for the whole body takes Both for the arms and Both for the legs, is titled for them, and after it is saved and opened again its arms keep their own codes and the hip assist standard opens on it',
+    run: async (context) => {
+      const { page, expect } = context;
+      const arm = await wholeBody(context, 'Both');
+      await expect(page.getByRole('button', { name: /^Designing for a person: Both-side/ })).toBeVisible();
+      const left = await armCode(context, arm, 'Left');
+      const right = await armCode(context, arm, 'Right');
+      expect(left).not.toBe(right);
+      await page.screenshot({ path: context.outputPath('two-arms-whole-body.png') });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+      await page.reload();
+      await page.getByRole('button', { name: /^Both-side shoulder/ }).first().click();
+      await page.getByRole('button', { name: /^Designing for a person: Both-side/ }).click();
+      const person = page.getByRole('complementary', { name: 'Designing for a person' });
+      await expect(person.getByRole('group', { name: 'Which arms?' }).getByRole('radio', { name: 'Both' })).toBeChecked();
+      await expect(person.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: 'Both' })).toBeChecked();
+      await person.getByRole('button', { name: 'Open the arm assist standard' }).click();
+      expect(await armCode(context, armPanel(context), 'Right'), 'the right arm\'s code after the design is opened again').toBe(right);
+      await page.getByRole('button', { name: 'Hip standard', exact: true }).click();
+      await expect(page.getByRole('complementary', { name: 'Hip assist standard' })).toBeVisible();
+    },
   }, {
-    id: 'two-arms.hips-return',
+    id: 'two-arms-body.hips-return',
     title: 'In a design for both arms and both legs the hip assist standard shows its wearer alone, and when it closes the drawn arms are back, each arm with its own design code',
     run: async (context) => {
       const { page, expect } = context;

@@ -6,7 +6,7 @@ import { openDocument } from '../../precision/documentFile';
 import type { AssemblyDocument } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { armMerge, armSlot, armView, referenceFor, withArmsChosen, withoutReferenceFor, withReferenceFor, workedArm } from './arms';
-import { simulatedReference } from './progress';
+import { drawArm, simulatedReference } from './progress';
 
 const left = (() => {
   const opened = openDocument(saved).document;
@@ -97,5 +97,14 @@ describe('a design for both arms', () => {
     expect(machine(armView(first, 'right'))).toEqual({ points: 0, standIns: 0, cables: 0, instances: 0 });
     expect(referenceFor(first, 'right')?.arm).toBe('right');
     expect(referenceFor(first, 'left')).toBeNull();
+  });
+  // The fixture's machine was drawn by an older drawing with eight points; the current drawing makes eleven, and a view that
+  // missed the three added ones left them in the other arm's view (found when main's new drawing came in).
+  it('takes the whole of a machine drawn by the current drawing out of the other arm\'s view and back', () => {
+    const drawn = drawArm(left, 2);
+    const design = withReferenceFor(withArmsChosen(drawn, 'both'), 'right', simulatedReference(rightArm));
+    expect(machine(drawn).points).toBe(11);
+    expect(machine(armView(design, 'right'))).toEqual({ points: 0, standIns: 0, cables: 0, instances: 0 });
+    expect(machine(armMerge(design, 'right', armView(design, 'right')))).toEqual(machine(drawn));
   });
 });

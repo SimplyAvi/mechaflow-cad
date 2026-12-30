@@ -353,8 +353,12 @@ jobs:
             step_minutes: 5
           - journey: two-arms
             name: one design for both arms of a person
-            limit_minutes: 6
-            step_minutes: 7
+            limit_minutes: 4
+            step_minutes: 5
+          - journey: two-arms-body
+            name: one design for the whole body, both arms and both legs
+            limit_minutes: 5
+            step_minutes: 6
           - journey: two-hands
             name: the hand assist standard on each arm of a person
             limit_minutes: 4
