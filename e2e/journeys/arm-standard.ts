@@ -846,7 +846,7 @@ export const armOversightJourney: Journey = {
     },
   }, {
     id: 'arm-oversight.stop-power',
-    title: 'The wearer\'s stop button reached by the other hand and pressed, the arm held then lowered at the set speed and restarted in two steps, an empty battery lowering it on the charge kept back, and a helper freeing the cables and taking it off',
+    title: 'The wearer\'s stop button reached by the other hand and pressed, the arm held then lowered at the set speed and restarted in two steps, the same from a helper\'s stop in the app, an empty battery lowering it on the charge kept back, and a helper freeing the cables and taking it off',
     run: async (context) => {
       const { page, expect } = context;
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -888,8 +888,25 @@ export const armOversightJourney: Journey = {
       await expect(viewport).toHaveAttribute('data-in-use-shoulder', '90', { timeout: 6_000 });
       await expect(viewport).toHaveAttribute('data-in-use-phase', 'still');
 
+      // A helper's stop in the app: the same hold, then the same slow lowering to the side.
+      const roles = bar.getByRole('group', { name: 'Looking as' });
+      await roles.getByRole('button', { name: 'Helper' }).click();
+      const fromApp = await watchArm(context);
+      await arm.getByRole('button', { name: 'Stop', exact: true }).click();
+      await expect(said).toHaveText('Stopped in the app: the arm holds, then lowers to the side.');
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
+      expectLowered(context, await fromApp(), 'stopped in the app by a helper');
+      await arm.getByRole('button', { name: 'Reset stop' }).click();
+      await expect(said).toHaveText('Stop reset. It does not start the arm: press Restart for that.');
+      await arm.getByRole('button', { name: 'Restart' }).click();
+      await expect(said).toHaveText('Restarted: the arm assist helps again from the side.');
+      await roles.getByRole('button', { name: 'Wearer' }).click();
+      await arm.getByRole('button', { name: 'Lift' }).click();
+      await expect(viewport).toHaveAttribute('data-in-use-shoulder', '90', { timeout: 6_000 });
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'still');
+
       // A helper: the battery goes empty with the arm held out, and the charge kept back lowers it.
-      await bar.getByRole('group', { name: 'Looking as' }).getByRole('button', { name: 'Helper' }).click();
+      await roles.getByRole('button', { name: 'Helper' }).click();
       const power = await watchArm(context);
       await bar.getByLabel('Make a fault happen').selectOption({ label: 'Battery empty or power lost' });
       await bar.getByRole('button', { name: 'Make it happen' }).click();
