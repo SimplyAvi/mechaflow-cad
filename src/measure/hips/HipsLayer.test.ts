@@ -72,13 +72,17 @@ describe('the hip assist’s wearer in the view', () => {
   });
 
   // On the stairs there is no chair: a reading left from the chair would say the wearer is on a seat.
-  it('says nothing of a seat once the wearer is shown without a chair', async () => {
+  it('says nothing of a seat once the wearer is shown without a chair, or is not shown', async () => {
     load.mockResolvedValue(skin);
     const { drawn, onBody } = layer();
     drawn.set(view);
     await vi.waitFor(() => expect(onBody).toHaveBeenLastCalledWith('shown'));
     expect(canvas.dataset.hipsInSeat).toBe('0.0');
     drawn.set({ ...view, suit: wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, METRIC) });
+    expect([canvas.dataset.hipsInSeat, canvas.dataset.hipsSeatPress]).toEqual([undefined, undefined]);
+    drawn.set(view);
+    expect(canvas.dataset.hipsInSeat).toBe('0.0');
+    drawn.set(null);
     expect([canvas.dataset.hipsInSeat, canvas.dataset.hipsSeatPress]).toEqual([undefined, undefined]);
   });
 

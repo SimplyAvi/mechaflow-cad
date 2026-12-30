@@ -179,7 +179,10 @@ export class HipsLayer {
     poseBody(body.fitted, bodyFrames(body.fitted, view.suit.pose), body.positions, {}, view.suit.toes);
     // Before the normals are worked out, so the light falls on the skin as it lies on the seat.
     const seat = view.suit.seat;
-    this.seated(seat ? { pressMm: pressOntoSeat(body.fitted, body.positions, seat).deepestMm, inMm: sunkInto(body.positions, seat) } : null);
+    if (seat) {
+      const pressMm = pressOntoSeat(body.fitted, body.positions, seat).deepestMm;
+      this.seated({ pressMm, inMm: sunkInto(body.positions, body.fitted.indices, seat) });
+    } else this.seated(null);
     const geometry = body.mesh.geometry;
     geometry.getAttribute('position').needsUpdate = true;
     geometry.computeVertexNormals();
