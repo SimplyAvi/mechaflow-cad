@@ -6,9 +6,9 @@
  * default standing height of 1750 mm, the upper arm the standard proportions' 18.6% of it, 325.5 mm. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_ARMS } from '../../measure/sample/arms';
+import { SAMPLE_ARMS, trueSize } from '../../measure/sample/arms';
 import { GROUP_NAMES, parseBodySkin, type GroupName, type Vec3 } from './body';
-import { fitMeasured, measuredSkeleton, proportionalArm } from './measured';
+import { fitMeasured, measuredSkeleton, proportionalArm, type ForearmSection } from './measured';
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -28,13 +28,19 @@ const GIRTH_SHARE = 0.03;
 
 /** The person an arm assist is designed for: the sample arm's lengths and girths, the upper arm taken to be 1.1 times as
  * big round as the forearm, the ratio the arm assist's upper-arm cuff is sized by. */
-const skeletonFor = (id: string) => {
+const skeletonFor = (id: string, forearmSections?: readonly ForearmSection[]) => {
   const arm = SAMPLE_ARMS.find(item => item.id === id)!;
   return measuredSkeleton({ heightMm: HEIGHT_MM, arm: {
     upperArmMm: UPPER_ARM_MM, forearmMm: arm.forearmLengthMm, handMm: arm.handLengthMm,
     forearmGirthMm: arm.forearmCircumferenceMm, upperArmGirthMm: 1.1 * arm.forearmCircumferenceMm, handBreadthMm: arm.handBreadthMm,
+    ...(forearmSections ? { forearmSections } : {}),
   } });
 };
+/** The sample arm's own sections at places from the wrist crease, where the arm assist's flow takes its five readings. */
+const sectionsOf = (id: string, places = [15, 60, 105, 150, 195]): ForearmSection[] => places.map(atMm => {
+  const size = trueSize(SAMPLE_ARMS.find(item => item.id === id)!, atMm);
+  return { atMm, girthMm: size.circumferenceMm, widthMm: size.widthMm };
+});
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -140,4 +146,60 @@ describe('the skin fitted to the person', () => {
       expect(Math.abs(furthest - distance(skeleton.fingertips[side], wrist))).toBeLessThan(TOLERANCE_MM);
     });
   }
+});
+
+describe('the forearm fitted to its sections along it', () => {
+  /** How close the skin's girth must be to the one asked for, where it is given: 1%, a third of what a tape reads differently
+   * pulled snug or loose. Past the sections given, where the forearm is held to the mesh's shape less firmly, 1.5%. */
+  const PLACED_SHARE = 0.01, HELD_SHARE = 0.015;
+  /** The forearm's girth `fromWristMm` from the wrist, cut square to the forearm on the fitted skin. */
+  const girthFrom = (rest: Float32Array, skeleton: ReturnType<typeof skeletonFor>, side: 'L' | 'R', fromWristMm: number) => {
+    const elbow = skeleton.pivots[`forearm.${side}`], wrist = skeleton.pivots[`hand.${side}`];
+    return girthAt(rest, `forearm.${side}`, elbow, wrist, 1 - fromWristMm / distance(wrist, elbow));
+  };
+
+  for (const { id } of ARMS) {
+    const sections = sectionsOf(id), skeleton = skeletonFor(id, sections), body = fitMeasured(skin, skeleton);
+
+    it(`is as big round as arm ${id} at each place its forearm's section is given, and between them, on both arms`, () => {
+      for (const side of ['L', 'R'] as const) {
+        for (const { atMm, girthMm } of sections) expect(Math.abs(girthFrom(body.rest, skeleton, side, atMm) / girthMm - 1), `${side} at ${atMm} mm`).toBeLessThan(PLACED_SHARE);
+        // Half way between two places it follows the straight line between their girths.
+        for (let k = 0; k + 1 < sections.length; k++) {
+          const [a, b] = [sections[k]!, sections[k + 1]!];
+          expect(Math.abs(girthFrom(body.rest, skeleton, side, (a.atMm + b.atMm) / 2) / ((a.girthMm + b.girthMm) / 2) - 1), `${side} between ${a.atMm} and ${b.atMm} mm`).toBeLessThan(PLACED_SHARE);
+        }
+      }
+    });
+
+    it(`moves only arm ${id}'s forearm skin from where its thickest girth alone puts it`, () => {
+      const alone = fitMeasured(skin, skeletonFor(id)), forearms = new Set([GROUP_NAMES.indexOf('forearm.L'), GROUP_NAMES.indexOf('forearm.R')]);
+      let moved = 0;
+      for (let i = 0; i < body.vertexCount; i++) {
+        const shift = Math.hypot(body.rest[i * 3]! - alone.rest[i * 3]!, body.rest[i * 3 + 1]! - alone.rest[i * 3 + 1]!, body.rest[i * 3 + 2]! - alone.rest[i * 3 + 2]!);
+        const forearm = [0, 1, 2, 3].some(k => skin.weights[i * 4 + k]! > 0 && forearms.has(skin.groups[i * 4 + k]!));
+        if (!forearm) expect(shift, `vertex ${i}`).toBe(0);
+        else moved = Math.max(moved, shift);
+      }
+      expect(moved).toBeGreaterThan(1);
+      expect(skeletonFor(id, sections).pivots).toEqual(skeletonFor(id).pivots);
+    });
+  }
+
+  it('keeps the mesh’s own shape past the first and last section given, no bigger round than the biggest, joined without a step', () => {
+    // Only the middle of arm 24's forearm measured: from 60 to 150 mm of its 308. Past 150 mm the mesh's forearm swells
+    // toward the elbow, bigger round than the biggest girth given.
+    const sections = sectionsOf('arm-24', [60, 105, 150]), skeleton = skeletonFor('arm-24', sections), body = fitMeasured(skin, skeleton);
+    const alone = fitMeasured(skin, skeletonFor('arm-24')), biggest = Math.max(...sections.map(item => item.girthMm));
+    const girth = (rest: Float32Array, atMm: number) => girthFrom(rest, skeleton, 'L', atMm);
+    // Stretched across as at the nearest girth given, the forearm keeps the shape the mesh has there: its girth in step with
+    // the forearm fitted to one girth alone, which keeps the mesh's shape all along, until it is as big round as the biggest.
+    const expected = (atMm: number, from: number, given: number) => Math.min(biggest, given * girth(alone.rest, atMm) / girth(alone.rest, from));
+    for (const atMm of [20, 40]) expect(Math.abs(girth(body.rest, atMm) / expected(atMm, 60, sections[0]!.girthMm) - 1), `at ${atMm} mm`).toBeLessThan(HELD_SHARE);
+    for (const atMm of [160, 170, 200, 240, 270]) expect(Math.abs(girth(body.rest, atMm) / expected(atMm, 150, sections[2]!.girthMm) - 1), `at ${atMm} mm`).toBeLessThan(HELD_SHARE);
+    expect(girth(alone.rest, 240) / girth(alone.rest, 150) * sections[2]!.girthMm).toBeGreaterThan(1.03 * biggest);
+    // No step either side of the measured part: 5 mm further on, the girth is within 3% of the last given.
+    expect(Math.abs(girth(body.rest, 155) / sections[2]!.girthMm - 1)).toBeLessThan(0.03);
+    expect(Math.abs(girth(body.rest, 55) / sections[0]!.girthMm - 1)).toBeLessThan(0.03);
+  });
 });
