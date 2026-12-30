@@ -46,8 +46,8 @@ export type Motion =
 /** Where the arm is in its motion: held out working, lifting, held after a stop, lowering, or down at the side and still. */
 export type Phase = 'still' | 'lifting' | 'holding' | 'lowering' | 'down';
 
-/** The joints the cables turn, which the set speed is for. The forearm's turn and the wrist are the wearer's own and come
- * along with them. */
+/** The joints the set speed is for: the shoulder's raising and the elbow, which the cables turn, and the shoulder's swing
+ * out, which comes back to the side with them. The forearm's turn and the wrist are the wearer's own and come along. */
 const DRIVEN = ['flexionDeg', 'abductionDeg', 'elbowDeg'] as const;
 const KEYS = Object.keys(ZERO_ARM) as (keyof ArmPose)[];
 const mix = (a: ArmPose, b: ArmPose, k: number): ArmPose => Object.fromEntries(KEYS.map(key => [key, a[key] + (b[key] - a[key]) * k])) as unknown as ArmPose;
