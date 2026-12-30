@@ -67,7 +67,7 @@ const middling: Step = {
     const seated = await reading(tablet);
     expect(seated.left).toMatch(/^Pulling, \d+ N$/);
     // The wearer's flesh lies on the seat: unpressed, the skin's deepest point would be more than 20 mm under the seat's
-    // top, and no point of the skin drawn is.
+    // top, and no part of the skin drawn is.
     const view = page.locator('canvas[data-hips-shown="wearer"]');
     expect(Number(await view.getAttribute('data-hips-seat-press'))).toBeGreaterThan(20);
     await expect(view).toHaveAttribute('data-hips-in-seat', '0.0');
@@ -109,6 +109,8 @@ const middling: Step = {
     await panel.getByRole('button', { name: 'Show the technique' }).click();
     let most = 0, effort = 0;
     for (let t = 0.5; t <= 4.5; t += 0.25) {
+      // The reading of the moment before is taken off the view, so that only this moment's drawing can give the next.
+      await view.evaluate(canvas => canvas.removeAttribute('data-hips-in-seat'));
       await time(tablet).fill(t.toFixed(2));
       const now = await reading(tablet);
       most = Math.max(most, newtons(now.left), newtons(now.right));
