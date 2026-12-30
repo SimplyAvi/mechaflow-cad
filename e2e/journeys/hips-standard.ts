@@ -84,7 +84,10 @@ const middling: Step = {
       await expect(check(panel, fitting, label)).toContainText('Pass');
       await expect(check(panel, fitting, label)).toContainText(`within the ${ALL_DAY_KPA} kPa worn all day`);
     }
-    await expect(panel.getByRole('definition').filter({ hasText: `As long as the wearer likes: no strap presses over ${ALL_DAY_KPA} kPa seated upright` })).toBeVisible();
+    await expect(panel.getByRole('definition').filter({ hasText: new RegExp(`^As long as the wearer likes, seated upright: no waist or leg strap presses over ${ALL_DAY_KPA} kPa; leaning to a table they press up to \\d\\.\\d kPa, so the wearer pulls the tabs first$`) })).toBeVisible();
+    // Leaning to a table the cords pull about twice as hard: the claim is for sitting upright, and the table is shown.
+    await expect(panel.getByRole('row', { name: /^Thigh cuffs/ }).filter({ hasText: 'kPa' }).last()).toContainText(/\d\.\d kPa$/);
+    await expect(panel.getByRole('columnheader', { name: 'Leaning to a table: pressure' })).toBeVisible();
     await page.screenshot({ path: context.outputPath('hips-fitting.png') });
 
     // Walking leaves the cords loose.
