@@ -233,8 +233,8 @@ export type Twists = Partial<Record<GroupName, number>>;
  * way each point lies from that line: all of the angle ahead of a plane leaning TOES_LEVEL forward of the sole, none
  * behind one leaning FOOT_RIGID, and in step between, so the top of the forefoot creases and the sole folds at the ball.
  * Every point keeps its distance from the line, and a foot pitched toes down by the same angle, no further than TOES_LEVEL,
- * brings no point at or above the ball's height below it. Nothing is carried by the toes: the foot's frame says where the
- * rest of it is. */
+ * brings no point at or above the ball's height below it. Past about 50° the skin between the two planes would fold over
+ * itself; a heel lifts 30° on a stair. Nothing is carried by the toes: the foot's frame says where the rest of it is. */
 export interface ToeBend { ball: [x: number, z: number]; angle: number }
 export type ToeBends = Partial<Record<Side, ToeBend>>;
 const TOES_LEVEL = Math.PI / 4, FOOT_RIGID = 2 * Math.PI / 3;

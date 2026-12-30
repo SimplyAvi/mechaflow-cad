@@ -48,6 +48,15 @@ describe('a left foot bent 30° at the ball', () => {
     expect(behind.length).toBeGreaterThan(50);
   });
 
+  // The shin's lowest skin is moved a little by the foot, and the lines the bend is shared out between stand upright above
+  // the forefoot so that none of it is turned: left leaning back, they would move the shin's skin by up to 0.7 mm.
+  it('leaves all the skin above the ankle joint where it stood', () => {
+    const above = [...Array(body.vertexCount).keys()].filter(i => still[i * 3 + 2]! > ankle[2]);
+    for (const i of above) expect([bent[i * 3], bent[i * 3 + 1], bent[i * 3 + 2]]).toEqual([still[i * 3], still[i * 3 + 1], still[i * 3 + 2]]);
+    const sharedWithTheFoot = above.filter(i => [0, 1, 2, 3].some(k => body.group[i * 4 + k] === foot && body.weight[i * 4 + k]! > 0));
+    expect(sharedWithTheFoot.length).toBeGreaterThan(50);
+  });
+
   it('leaves every point the left foot does not move where it stood', () => {
     const others = [...Array(body.vertexCount).keys()].filter(i => ![0, 1, 2, 3].some(k => body.group[i * 4 + k] === foot && body.weight[i * 4 + k]! > 0));
     for (const i of others) expect([bent[i * 3], bent[i * 3 + 1], bent[i * 3 + 2]]).toEqual([still[i * 3], still[i * 3 + 1], still[i * 3 + 2]]);
