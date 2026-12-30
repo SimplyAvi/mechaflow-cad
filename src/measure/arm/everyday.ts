@@ -993,7 +993,7 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   fastenings: {
     label: 'Put on and taken off with one hand',
-    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where the hook-and-loop strap nearest the elbow on each cuff closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone.`,
+    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where the hook-and-loop strap nearest the elbow on each cuff closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The reach does not yet keep the arm out of the body, so one that comes to a fastening only through the trunk still counts.`,
     limit: `${ON_IT_MM} mm`,
     fix: (worst) => `Move the ${worst.partName.toLowerCase()} where the other hand reaches: today its fingertip misses by ${round(worst.mm)} mm.`,
     matters: 'A wearer often puts the arm assist on alone with the one hand that works; a buckle that hand cannot reach means waiting for someone each morning.',
