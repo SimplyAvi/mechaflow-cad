@@ -70,8 +70,15 @@ function restsOn(id: string, side: BodySide): Set<number> {
 
 /** Rounding in the skin's distance and the carried meshes, mm: a part this far in is touching, not pressing. */
 const SLACK_MM = 0.5;
-/** At most this many of a part's points are asked about, spread through its mesh. */
+/** At most this many of a piece's points are asked about, spread through its mesh, where a check reads a spread of them:
+ * what is round the person, the doorway's width and the part nearest the skin. */
 const PROBES = 90;
+/** The longest edge, mm, between the points of a hard piece the presses check and a reach's stop read: every corner of
+ * its mesh, and the new corners of its triangles halved across their longest edge until none is longer. Every place on
+ * its faces is then within SURFACE_MM / √3 of a point read, and skin of radius R mm can come into a face between those
+ * points by at most (SURFACE_MM / √3)² / 2R: under SLACK_MM for skin of 8.3 mm radius or more, about a finger's. The
+ * corners alone are up to 75 mm apart on the parts drawn today. */
+const SURFACE_MM = 5;
 /** The most of the drawn hand's skin points asked about in finding where a reach stops: about as many as the body's own
  * hand has, some 6 mm apart. */
 const HAND_POINTS = 1600;
@@ -110,6 +117,8 @@ interface Prepared {
   design: Record<Piece, Matrix4>;
   undo: Record<Piece, Matrix4>;
   probes: Map<string, Vec[]>;
+  /** Each hard part's surface as the presses check reads it (surfaceOf), but the cables', which are run again in each pose. */
+  surfaces: Map<string, Float64Array>;
   cables: Map<string, { at: Vec; carrier: Carrier }[]>;
   regions: Uint8Array;
   activities: Activity[];
@@ -136,9 +145,32 @@ const spread = (points: readonly Vec[], most: number): Vec[] => {
 };
 const cornersOf = (mesh: WornMesh): Vec[] => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [mesh.positions[i * 3]!, mesh.positions[i * 3 + 1]!, mesh.positions[i * 3 + 2]!] as const);
 const cornersOfPart = (part: WornPart): Vec[] => part.shapes.flatMap(shape => cornersOf(shape.mesh));
-/** The points of a part the checks ask about: up to PROBES of each of its hard pieces, so a small piece beside a large one,
- * as a finger ring beside the hand piece, is read as well as the large one. Webbing is not asked about. */
+/** The points of a part a spread of them is read at: up to PROBES of each of its hard pieces, so a small piece beside a
+ * large one, as a finger ring beside the hand piece, is read as well as the large one. Webbing is not asked about. */
 const probesOf = (part: WornPart): Vec[] => part.shapes.filter(shape => !shape.webbing).flatMap(shape => spread(cornersOf(shape.mesh), PROBES));
+/** Every point of a part's hard pieces the presses check reads, three numbers each: each corner, and each new corner of
+ * halving their triangles across the longest edge until none is longer than SURFACE_MM. Two triangles halve the edge they
+ * share into the same points, and a corner drawn twice is one place, so each is kept once. Webbing is not read. */
+function surfaceOf(part: WornPart): Float64Array {
+  const seen = new Set<string>(), out: number[] = [];
+  const keep = (p: Vec) => { const key = `${p[0]},${p[1]},${p[2]}`; if (!seen.has(key)) { seen.add(key); out.push(p[0], p[1], p[2]); } };
+  const apart = (p: Vec, q: Vec) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const halve = (a: Vec, b: Vec, c: Vec): void => {
+    const ab = apart(a, b), bc = apart(b, c), ca = apart(c, a), longest = Math.max(ab, bc, ca);
+    if (longest <= SURFACE_MM) return;
+    const [p, q, r] = longest === ab ? [a, b, c] : longest === bc ? [b, c, a] : [c, a, b], m: Vec = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    keep(m);
+    halve(p, m, r);
+    halve(m, q, r);
+  };
+  for (const shape of part.shapes) {
+    if (shape.webbing) continue;
+    const corners = cornersOf(shape.mesh), { indices } = shape.mesh;
+    corners.forEach(keep);
+    for (let t = 0; t < indices.length; t += 3) halve(corners[indices[t]!]!, corners[indices[t + 1]!]!, corners[indices[t + 2]!]!);
+  }
+  return Float64Array.from(out);
+}
 
 /** `indices` with each hole closed. Skin cut away leaves a loop of edges that only one triangle has; a fan of triangles from
  * one of the loop's points closes it, so that whether a point is inside the skin reads true across the cut. */
@@ -166,7 +198,12 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const design = carriersOf(wearer.posed, side);
   const undo = { trunk: design.trunk.clone().invert(), upper: design.upper.clone().invert(), elbow: design.elbow.clone().invert(), fore: design.fore.clone().invert() };
   const probes = new Map<string, Vec[]>();
-  for (const part of parts) probes.set(part.id, part.path && CABLES.includes(part.id as typeof CABLES[number]) ? spread(filled(part.path, 8), PROBES) : probesOf(part));
+  const surfaces = new Map<string, Float64Array>();
+  for (const part of parts) {
+    const cable = CABLES.includes(part.id as typeof CABLES[number]);
+    probes.set(part.id, part.path && cable ? spread(filled(part.path, 8), PROBES) : probesOf(part));
+    if (!cable && !part.leftAsIs && !LIES_ON_SKIN(part)) surfaces.set(part.id, surfaceOf(part));
+  }
   // A fitting is what a cable's design line comes within its reach of, across the layout's plane (the cable runs in a
   // plane to one side of it): its first shape's reach.
   const fittingsOf = (ids: readonly string[]) => ids.flatMap(id => {
@@ -195,7 +232,7 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const hand = BODY.groups.findIndex(group => group.name === `hand.${SUFFIX[side]}`);
   const drawn = input.hand?.length ? spread(input.hand, HAND_POINTS) : null;
   return {
-    input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, probes, cables,
+    input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, probes, surfaces, cables,
     regions: skinRegions(skin, wearer.posed.body, side), activities: activitiesFor(side),
     rest: { ...skin, indices: closeHoles(trimmedIndices(skin, wearer.posed.body, side, 0)) },
     hand: drawn ? { drawn } : { own: Array.from({ length: skin.positions.length / 3 }, (_, i) => i).filter(i => skin.groups[i * 4] === hand) },
@@ -217,16 +254,18 @@ export interface EverydayPose {
   armFrame: Matrix4 | null;
 }
 
-function carriedMesh(mesh: WornMesh, m: Matrix4): WornMesh {
-  const e = m.elements, from = mesh.positions, to = new Array<number>(from.length);
+/** Points, three numbers each, carried by `m` into `to`. */
+function carriedPoints<T extends number[] | Float64Array>(from: ArrayLike<number>, m: Matrix4, to: T): T {
+  const e = m.elements;
   for (let i = 0; i < from.length; i += 3) {
     const x = from[i]!, y = from[i + 1]!, z = from[i + 2]!;
     to[i] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!;
     to[i + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!;
     to[i + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!;
   }
-  return { positions: to, indices: mesh.indices };
+  return to;
 }
+const carriedMesh = (mesh: WornMesh, m: Matrix4): WornMesh => ({ positions: carriedPoints(mesh.positions, m, new Array<number>(mesh.positions.length)), indices: mesh.indices });
 
 function cableLine(prep: Prepared, id: string, carry: Record<Carrier, Matrix4>): Vec[] | null {
   const kept = prep.cables.get(id);
@@ -344,20 +383,37 @@ const judged = (parts: readonly WornPart[]) => parts.filter(part => !part.leftAs
 const LIES_ON_SKIN = (part: WornPart) => part.paddingMm > 0 || part.id === 'stop-cable';
 /** How far inside the body a hard part's point is looked for skin from: past the upper arm's thickness. */
 const DEEP_MM = 150;
+/** How far skin is looked for from a point inside the body, nearest first: most such points are a part resting a few
+ * millimetres into the skin it is worn on, and a search reads every triangle in the grid's boxes it reaches. */
+const SKIN_REACHES_MM = [5, 40, DEEP_MM] as const;
 
-/** Where each part presses into the skin past its padding, other than where it is worn. */
+/** The skin nearest a point inside the body: looked for close by first, and one further in found where it is, so its
+ * depth is read whole rather than as a search's own reach. */
+function skinOver(surface: BodySurface, point: Vec): ReturnType<typeof skinNearest> {
+  let near = skinNearest(surface, point, SKIN_REACHES_MM[0]);
+  for (const reach of SKIN_REACHES_MM.slice(1)) if (near.group < 0) near = skinNearest(surface, point, reach);
+  return near;
+}
+
+/** The points of a part the presses check reads in a pose, three numbers each: a cable along its whole line, run again
+ * between its fittings, and any other part's surface (surfaceOf) carried with what it is strapped to. */
+function surfaceIn(prep: Prepared, pose: EverydayPose, part: WornPart): Float64Array {
+  if (CABLES.includes(part.id as typeof CABLES[number])) return Float64Array.from(filled(part.path ?? [], SURFACE_MM).flat());
+  const surface = prep.surfaces.get(part.id)!;
+  return carriedPoints(surface, pose.carry[carrierOf(part.id)], new Float64Array(surface.length));
+}
+
+/** Where each part presses into the skin past its padding, other than where it is worn: read all over each hard piece. */
 function pressesIn(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
   const out: Finding[] = [];
   for (const part of judged(pose.parts)) {
     if (LIES_ON_SKIN(part)) continue;
-    const rests = restsOn(part.id, prep.side), m = pose.carry[carrierOf(part.id)];
-    const points = CABLES.includes(part.id as typeof CABLES[number]) ? spread(filled(part.path ?? [], 8), PROBES) : prep.probes.get(part.id)!.map(point => moved(m, point));
+    const rests = restsOn(part.id, prep.side), points = surfaceIn(prep, pose, part);
     let worst = SLACK_MM, against = '';
-    for (const point of points) {
+    for (let i = 0; i < points.length; i += 3) {
+      const point: Vec = [points[i]!, points[i + 1]!, points[i + 2]!];
       if (!insideBody(surface, point)) continue;
-      // Most points inside are near the skin, so they are looked for close by first; one past that is found where it is,
-      // so its depth is read whole rather than as the search's own reach.
-      const close = skinNearest(surface, point, 40), near = close.group >= 0 ? close : skinNearest(surface, point, DEEP_MM);
+      const near = skinOver(surface, point);
       if (near.group >= 0 && rests.has(near.group)) continue;
       const depth = -near.distanceMm;
       if (depth > worst) { worst = depth; against = groupWords(near.group, prep.side); }
@@ -814,17 +870,18 @@ const STOP_STEPS = 5;
 
 type Meeting = { by: string; against: string };
 
-/** What meets the rest of the body at a share of an activity: the hand as the view draws it, or a hard piece of what is
- * worn on the forearm or the hand, inside the body without the worn forearm and hand past the rounding; or null where
- * none is. That body leaves out what the hand and the parts on the forearm rest on or move with. Points named in
- * `resting` are passed over; given `all`, every point that meets the body is named in it, not only the first. */
+/** What meets the rest of the body at a share of an activity: the hand as the view draws it, or any place on a hard piece
+ * of what is worn on the forearm or the hand (surfaceOf), inside the body without the worn forearm and hand past the
+ * rounding; or null where none is. That body leaves out what the hand and the parts on the forearm rest on or move with.
+ * Points named in `resting` are passed over; given `all`, every point that meets the body is named in it, not only the
+ * first. */
 function meetsBody(prep: Prepared, activity: Activity, share: number, resting: ReadonlySet<string>, all?: Set<string>): Meeting | null {
   const posed = activityBody(prep.input.wearer.posed.body, activity, share, prep.side, prep.shoulderAt).posed;
   const rest = bodySurface(prep.rest, posed), carry = carriersOf(posed, prep.side);
   const on = { fore: carry.fore.clone().multiply(prep.undo.fore), elbow: carry.elbow.clone().multiply(prep.undo.elbow) };
   const meets = (key: string, point: Vec, by: string): Meeting | null => {
     if (resting.has(key) || !insideBody(rest, point)) return null;
-    const close = skinNearest(rest, point, 40), near = close.group >= 0 ? close : skinNearest(rest, point, DEEP_MM);
+    const near = skinOver(rest, point);
     if (-near.distanceMm <= SLACK_MM) return null;
     all?.add(key);
     return { by, against: groupWords(near.group, prep.side) };
@@ -841,9 +898,9 @@ function meetsBody(prep: Prepared, activity: Activity, share: number, resting: R
   for (const part of judged(prep.input.parts)) {
     const carrier = carrierOf(part.id);
     if ((carrier !== 'fore' && carrier !== 'elbow') || LIES_ON_SKIN(part)) continue;
-    const probes = prep.probes.get(part.id)!;
-    for (let j = 0; j < probes.length; j++) {
-      const met = meets(`${part.id} ${j}`, moved(on[carrier], probes[j]!), `the ${part.name.toLowerCase()}`);
+    const surface = prep.surfaces.get(part.id)!, points = carriedPoints(surface, on[carrier], new Float64Array(surface.length));
+    for (let j = 0; j < points.length / 3; j++) {
+      const met = meets(`${part.id} ${j}`, [points[j * 3]!, points[j * 3 + 1]!, points[j * 3 + 2]!], `the ${part.name.toLowerCase()}`);
       if (met && !all) return met;
       first ??= met;
     }
@@ -936,7 +993,7 @@ interface CheckSpec { label: string; basis: string; limit: string; fix: (worst: 
 const SPECS: Record<EverydayCheckId, CheckSpec> = {
   presses: {
     label: 'Presses only where it is worn',
-    basis: 'No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged. A reach that would carry the hand, or anything hard worn on the forearm or the hand, into the rest of the body stops where they first meet, as a person’s does; the activity says how far short of the study’s angles that is.',
+    basis: `No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read all over, at every corner and across its faces no more than ${SURFACE_MM} mm apart; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged. A reach that would carry the hand, or anything hard worn on the forearm or the hand, into the rest of the body stops where they first meet, as a person’s does; the activity says how far short of the study’s angles that is.`,
     limit: 'its padding',
     fix: (worst) => `Move the ${worst.partName.toLowerCase()} ${round(worst.mm)} mm clear of ${worst.against}, or shape it round ${worst.against} with padding there.`,
   },

@@ -1,23 +1,24 @@
 // @vitest-environment node
 /* The arm assist's out-of-the-way checks (docs/arm-assist-standard.md, "Out of the wearer's way" and "Day to day").
  * Intent: each check fails with a part placed where it presses or hits, by a depth typed or worked out from where it is
- * placed, and passes when the part is clear; each hard piece of a part is read, and webbing on it is not; the palm hook is
- * left where it is and not judged; a reach that would carry the hand, or what is worn on the forearm or the hand, into the
- * body stops where they first meet, as the ask chose over redrawing the hand assist, and says how far short of the study's
- * angles; the day-to-day aspects the standard was asked to add (getting into a car seat, the motors' heat and noise,
- * one-handed buckles, the straps' pressure, taking it off in an emergency) each read their figure from what is placed; on
- * the simulated arms 01, 12 and 24 and right arms every check reads Pass or Fail with the part, the activity, the angle,
- * the millimetres, where its limit comes from, and for a failure what would make it pass; and, from the ask for the
- * shoulder's flexion and abduction links, the joints check reads both halves of each of the shoulder's three bearings and
- * passes on all six arms. The parts here are points placed on the worn body of simulated arm 12 in the pose the design is
- * drawn in, where every piece of the person is where the parts were placed. */
+ * placed, and passes when the part is clear; each hard piece of a part is read all over, at every corner and across its
+ * faces, and webbing on it is not; the palm hook is left where it is and not judged; a reach that would carry the hand,
+ * or what is worn on the forearm or the hand, into the body stops where they first meet, as the ask chose over
+ * redrawing the hand assist, and says how far short of the study's angles; the day-to-day aspects the standard was
+ * asked to add (getting into a car seat, the motors' heat and noise, one-handed buckles, the straps' pressure, taking
+ * it off in an emergency) each read their figure from what is placed; on the simulated arms 01, 12 and 24 and right
+ * arms every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where its limit comes
+ * from, and for a failure what would make it pass; and, from the ask for the shoulder's flexion and abduction links,
+ * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms. The parts
+ * here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every piece of
+ * the person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { activitiesFor, frameAt, type ActivityId } from '../../body/activities';
-import { bodySurface, insideBody, skinNearest } from '../../body/bodySurface';
+import { bodySurface, insideBody } from '../../body/bodySurface';
 import { BODY, parseBodySkin } from '../../body/lifelike/body';
-import { armJoints, type ArmPose, type Vec } from '../../body/lifelike/joints';
+import { armJoints, crownOf, type ArmPose, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
 import { REGION_BIT, type SkinRegion } from '../../body/skinRegions';
 import { legJoints } from '../../body/lifelike/joints';
@@ -25,10 +26,12 @@ import { trunkOf } from '../../body/harness';
 import type { Slab, Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
+import { startingSettings } from '../cuff';
 import { parseHandAssets } from '../hand/lifelike';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { carriedBy } from './dayToDay';
 import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
+import { forearmShelled } from './cuffs';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 import { drawnForearm, drawnHand, wearerOf } from './wearer';
@@ -119,6 +122,31 @@ describe('a part pressing into the body', () => {
     const clear = along(vertex(back), normal(back), 10), large = Array.from({ length: 300 }, () => clear).flat();
     const part = pointPart('battery', 'Battery', clear, { shapes: [{ color: '#000000', mesh: { positions: large, indices: [0, 1, 2] } }, pointPart('battery', 'Battery', along(vertex(back), normal(back), -15)).shapes[0]!] });
     expect(findings([part]).filter(item => item.check === 'presses')[0]).toMatchObject({ partId: 'battery', fails: true, mm: expect.closeTo(15, 0) });
+  });
+
+  // A bug fixed: the check read at most 90 of a piece's corners, spread through its mesh, and passed the forearm cuff's end
+  // in the upper arm, which none of the 90 was at (the forearm cuff short of the elbow, below).
+  it('reads every corner of a piece, not a spread of them', () => {
+    const clear = along(vertex(back), normal(back), 10), inside = along(vertex(back), normal(back), -15);
+    const positions = [...clear, ...inside, ...Array.from({ length: 398 }, () => clear).flat()];
+    const part = pointPart('battery', 'Battery', clear, { shapes: [{ color: '#000000', mesh: { positions, indices: [0, 1, 2] } }] });
+    expect(findings([part]).filter(item => item.check === 'presses')[0]).toMatchObject({ partId: 'battery', fails: true, mm: expect.closeTo(15, 0) });
+  });
+
+  // A bug fixed: only the corners were read, and a face's corners can be far apart (up to 75 mm on the parts drawn today),
+  // so skin curving up between them into the face was missed.
+  it('reads a press across the middle of a face, away from its corners and edges', () => {
+    // One flat triangle across the top of the head, level, 2 mm under the skin at the crown. The head is higher than it
+    // only within about 20 mm of the crown, and 45 mm toward the back, where the head is flatter, and its edges are further
+    // out, where the head has curved away below them.
+    const crown = crownOf(posed), z = crown[2] - 2;
+    const corners: Vec[] = [[crown[0] - 80, crown[1] - 70, z], [crown[0] - 80, crown[1] + 70, z], [crown[0] + 50, crown[1], z]];
+    for (const [i, from] of corners.entries()) {
+      const to = corners[(i + 1) % 3]!;
+      for (let k = 0; k <= 20; k++) expect(insideBody(surface, [from[0] + (to[0] - from[0]) * k / 20, from[1] + (to[1] - from[1]) * k / 20, z])).toBe(false);
+    }
+    const plate = pointPart('battery', 'Battery', crown, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] });
+    expect(findings([plate]).filter(item => item.check === 'presses')[0]).toMatchObject({ partId: 'battery', against: 'the head', fails: true, mm: expect.closeTo(2, 0) });
   });
 
   // The hand assist's thumb strap is webbing on the skin: it goes with the skin, so it is not judged for pressing.
@@ -655,21 +683,24 @@ describe('on the simulated arms', () => {
 describe('the forearm cuff short of the elbow', () => {
   // From fitting the forearm under a coat sleeve, where the forearm cuff's end was found inside the upper arm: sitting back
   // with the forearms on a chair's armrests, the elbow bent 90°, the end of the cuff's shell over the top of the forearm
-  // meets the upper arm unless the cuff ends clear of the elbow. Arms 01 and 03 have the shortest forearms. Every corner of
-  // every part on the forearm is read, not the spread of them the presses check reads.
-  it.each([['arm-01', 'left'], ['arm-03', 'right']] as const)('on %s (%s), nothing on the forearm is inside the upper arm sitting back at a chair', (id, side) => {
+  // meets the upper arm unless the cuff ends clear of the elbow. Arms 01 and 03 have the shortest forearms.
+  const pressing = (id: string, side: 'left' | 'right', long: boolean) => {
     const { drawn, design, wearer: armWearer } = designFor(id, side);
-    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
-    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm, carriedKg: CARRIED_KG });
-    const pose = everydayPose(prep, activitiesFor(side).find(item => item.id === 'chair')!, 0), posedSurface = bodySurface(skin, pose.posed);
-    const upperArm = BODY.groups.findIndex(group => group.name === `upperarm.${side === 'left' ? 'L' : 'R'}`), into = new Set<string>();
-    for (const part of pose.parts.filter(item => carrierOf(item.id) === 'fore')) for (const shape of part.shapes) {
-      const p = shape.mesh.positions;
-      for (let i = 0; i < p.length; i += 3) {
-        const at: Vec = [p[i]!, p[i + 1]!, p[i + 2]!];
-        if (insideBody(posedSurface, at) && skinNearest(posedSurface, at, 150).group === upperArm) into.add(part.id);
-      }
-    }
-    expect([...into]).toEqual([]);
+    // The cuff as the standard made it before it ended 40 mm short of the elbow: at the forearm's last reading.
+    const worn = long ? armDesign({ ...inputsOf(drawn, SAFETY)!, cuff: forearmShelled(startingSettings(drawn.measuredReference!), side) }) : design;
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: worn, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: worn.forearmCuff.settings.gapMm, carriedKg: CARRIED_KG });
+    return readActivity(prep, activitiesFor(side).find(item => item.id === 'chair')!).findings.filter(finding => finding.check === 'presses' && finding.fails);
+  };
+
+  it.each([['arm-01', 'left'], ['arm-03', 'right']] as const)('on %s (%s), nothing presses sitting back at a chair', (id, side) => {
+    expect(pressing(id, side, false).map(finding => `${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
+  });
+
+  // A bug fixed: the presses check read 90 of the shell's 350 corners and passed each cuff at the forearm's last reading,
+  // though its end was in the upper arm: arm 01's 15 mm short of the elbow at a corner it passed over, and arm 03's 23 mm
+  // short across a face, with no corner of the shell inside the upper arm.
+  it.each([['arm-01', 'left'], ['arm-03', 'right']] as const)('fails %s (%s) with its cuff at the forearm\'s last reading, pressing into the upper arm', (id, side) => {
+    expect(pressing(id, side, true)).toEqual([expect.objectContaining({ partId: 'forearm-cuff', against: 'the upper arm', fails: true, mm: expect.any(Number) })]);
   });
 });
