@@ -477,7 +477,7 @@ describe('getting into a car', () => {
 });
 
 describe('putting it on and taking it off with one hand', () => {
-  it('reaches the buckles at the middle of the chest and the belt with the other hand', () => {
+  it('reaches the chest strap’s and the belt’s buckles with the other hand', () => {
     const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
     const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
@@ -489,7 +489,8 @@ describe('putting it on and taking it off with one hand', () => {
   });
 
   it('fails a buckle the other hand cannot come to, at the middle of the back', () => {
-    const prep = prepared([pointPart('waist-belt', 'Waist belt', along(vertex(upperBack), normal(upperBack), 4))]);
+    const at = along(vertex(upperBack), normal(upperBack), 4);
+    const prep = prepared([pointPart('waist-belt', 'Waist belt', at, { fastens: { at, facing: normal(upperBack) } })]);
     const [buckle] = fasteningsOf(prep);
     const reached = reachFastening(prep, buckle!);
     expect(reached.fails).toBe(true);
@@ -551,7 +552,7 @@ describe('on the simulated arms', () => {
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The others
     // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'straps'];
+    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     // Nothing presses into the light and buzzer on the free arm's shoulder strap; on the chest strap the worn forearm,
     // washing under the other arm, pressed into it 4.6 to 8.8 mm (docs/arm-assist-standard.md, "Design decisions in use").
