@@ -103,7 +103,7 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
     const parts = new Map<string, PartDocument>();
     for (const instance of worn.instances) parts.set(instance.reference.versionId, resolvePart(worn, instance.reference));
     const kinds = [...parts.values()].map(part => handAssistRecord(part)?.piece ?? null);
-    expect(new Set(kinds)).toEqual(new Set([null, 'anchor-ring', 'thumb-ring', 'ring-lining', 'hand-shell', 'cable-cover', 'hand-lining', 'forearm-piece', 'coil-carrier']));
+    expect(new Set(kinds)).toEqual(new Set([null, 'anchor-ring', 'thumb-ring', 'ring-lining', 'hand-shell', 'cable-cover', 'hand-lining', 'forearm-piece', 'coil-carrier', 'coil-lid']));
     const linings = [...parts.values()].filter(part => handAssistRecord(part)?.piece.endsWith('lining'));
     expect(linings.length).toBeGreaterThan(FINGERS.length);
     // The cuff liner's material: soft, washable and not harmed by sweat.
@@ -132,7 +132,7 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
       solids.set(part.versionId, solid!);
       if (findingsFor(part, { mesh: solid!, faces: solid!.faces }).find(finding => finding.id === 'overhang')?.state !== 'ok') supported.push(part.name);
     }
-    expect(supported.sort()).toEqual(['Back-of-hand shell', 'Cuff liner', 'Forearm piece']);
+    expect(supported.sort()).toEqual(['Back-of-hand shell', 'Coil lid', 'Cuff liner', 'Forearm piece']);
 
     // Each small pulley's pin goes through a hole made for it in both cheeks of its fork, so the pin's row in Checks
     // reads the two, and nothing there disagrees with the pin.

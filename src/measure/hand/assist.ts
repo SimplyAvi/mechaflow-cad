@@ -421,7 +421,7 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
     {
       id: 'spring-travel', label: 'Spring travel', pass: layout.housing.travelMm + spring.coil.outsideMm * 1.5 <= 610,
       basis: 'The maker’s extended length, 610 mm, less 1½ coils left wound.',
-      text: `Each coil travels up to ${fixed(layout.housing.travelMm, 0)} mm along its slot, from the finger closed with the wrist down ${Math.abs(WRIST_LOWEST_DEG)}° to straight with the wrist up ${WRIST_EXTENSION_MAX_DEG}°, of its 610 mm strip: half the cable its finger takes up, since the cable runs round the pulley the coil pulls. It lasts ${spring.cycles.toLocaleString('en-US')} cycles: about ${fixed(figures.springMonths, 0)} months at ${settings.graspsPerDay} grasps a day.`,
+      text: `Each carrier travels up to ${fixed(layout.housing.travelMm, 0)} mm along its lane, from the finger closed with the wrist down ${Math.abs(WRIST_LOWEST_DEG)}° to straight with the wrist up ${WRIST_EXTENSION_MAX_DEG}°, drawing that much of its 610 mm strip from the coil: half the cable its finger takes up, since the cable runs round the pulley the strip pulls. It lasts ${spring.cycles.toLocaleString('en-US')} cycles: about ${fixed(figures.springMonths, 0)} months at ${settings.graspsPerDay} grasps a day.`,
     },
   ];
 }

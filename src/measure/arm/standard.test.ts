@@ -177,10 +177,10 @@ describe('the arm assist standard', () => {
   it('exports the cuffs of the forearm and the upper arm and the printed parts of the hand, and buys the springs, bearings and pins', () => {
     const design = work(designOf(MEDIAN));
     const names = design.parts.map(part => part.name);
-    expect(names).toEqual(expect.arrayContaining(['Forearm cuff liner', 'Upper arm cuff shell', 'Upper arm cuff liner', 'Forearm piece', 'Coil carrier']));
+    expect(names).toEqual(expect.arrayContaining(['Forearm cuff liner', 'Upper arm cuff shell', 'Upper arm cuff liner', 'Forearm piece', 'Pulley carrier', 'Coil lid']));
     // The small pulleys' bearings and pins are bought as the springs' pulleys are, so none of them is a print file.
     expect(design.bought).toEqual([
-      { name: '625ZZ deep groove ball bearing', count: 4 }, { name: 'Constant-force spring, 1.78 N (0.4 lb)', count: 4 },
+      { name: '683ZZ deep groove ball bearing', count: 4 }, { name: 'Constant-force spring, 1.78 N (0.4 lb)', count: 4 },
       { name: '683ZZ deep groove ball bearing', count: 8 }, { name: 'Ø3 × 8 hardened dowel pin', count: 8 },
     ]);
     expect(names.filter(name => design.bought.some(item => item.name === name))).toEqual([]);

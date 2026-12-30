@@ -11,7 +11,7 @@ import { SAMPLE_ARMS } from '../sample/arms';
 import { sampleReference } from '../sample/reference';
 import { ASSIST_DEFAULTS, assistFigures, coilSlideMm, settingsProblem, SPRINGS } from './assist';
 import {
-  backClearance, cableLength, cablePath, coilMiddle, PIECE, poseAt, strapInPalmMm, thumbStrap, WRIST_DOWN_DEG, WRIST_LOWEST_DEG,
+  backClearance, cableLength, cablePath, PIECE, poseAt, pulleyMiddle, strapInPalmMm, thumbStrap, WRIST_DOWN_DEG, WRIST_LOWEST_DEG,
 } from './device';
 import { FINGERS, fingertip, handModel, handProblem, poseHand, toRadians } from './handShape';
 import {
@@ -152,19 +152,19 @@ describe('the springs open the hand and the wearer closes it', () => {
       expect(length(0, 1)).toBeGreaterThan(length(0, 0) + 30);
       expect(length(-30, 0)).toBeGreaterThan(length(0, 0));
       expect(length(20, 0)).toBeLessThan(length(0, 0));
-      // The coil rolls toward the wrist as the finger closes and back toward the elbow as it opens.
-      const coilX = (closure: number) => coilMiddle(layout, finger, coilSlideMm(tables, finger, 0, closure)).x;
+      // The carrier is drawn toward the wrist as the finger closes and back toward the elbow as it opens.
+      const coilX = (closure: number) => pulleyMiddle(layout, finger, coilSlideMm(tables, finger, 0, closure)).x;
       expect(coilX(0)).toBeGreaterThan(coilX(1) + 30);
     }
   });
 
   // The captain's choice on this change's plan: a pulley at each spring, so the longer cable a tine pays out fits the
   // forearm piece.
-  it('rolls each coil half as far as its finger pays out cable, round a pulley that takes about half the spring’s pull', () => {
+  it('draws each carrier half as far as its finger pays out cable, round a pulley that takes about half the spring’s pull', () => {
     const { model } = layout;
     for (const finger of FINGERS) {
       const paidOut = cableLength(layout, finger, poseAt(model, 0, 1)) - cableLength(layout, finger, poseAt(model, 0, 0));
-      const rolled = coilMiddle(layout, finger, coilSlideMm(tables, finger, 0, 0)).distanceTo(coilMiddle(layout, finger, coilSlideMm(tables, finger, 0, 1)));
+      const rolled = pulleyMiddle(layout, finger, coilSlideMm(tables, finger, 0, 0)).distanceTo(pulleyMiddle(layout, finger, coilSlideMm(tables, finger, 0, 1)));
       expect(rolled).toBeCloseTo(paidOut / 2, 0);
     }
     // The two legs share the spring's pull, and the bearing passes 98% of the tension round it (The Crosby Group's
