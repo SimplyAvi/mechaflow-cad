@@ -17,10 +17,25 @@ afterEach(cleanup);
 
 /** The large simulated hand with its cuff fitted along the palm side and its hand assist proposed at the starting figures. */
 const proposed: AssemblyDocument = proposeHandAssist(fitCuff(assemblyFor(arm('arm-24'))), ASSIST_DEFAULTS);
+/** The same design as a file saved before 2.54 keeps it: the stiffness and grip have no unit of their own and their
+ * labels name N·m and N. */
+const savedBefore: AssemblyDocument = {
+  ...proposed,
+  proposals: proposed.proposals.map(proposal => proposal.title !== 'Finger rings' ? proposal : {
+    ...proposal,
+    source: {
+      ...proposal.source,
+      parameters: proposal.source.parameters.map(parameter => ({
+        'hand.stiffness': { ...parameter, label: 'Finger stiffness at each knuckle, N·m', unit: null },
+        'hand.grip': { ...parameter, label: 'Wearer’s grip at a middle ring, N', unit: null },
+      } as Record<string, ProposalParameter>)[parameter.name] ?? parameter),
+    },
+  }),
+};
 
-/** The panel on that design, in a unit system that can be switched, keeping each document an edit makes. */
-function panel(start: UnitSystem) {
-  let document: CadDocument = proposed;
+/** The panel on a design, in a unit system that can be switched, keeping each document an edit makes. */
+function panel(start: UnitSystem, from: CadDocument = proposed) {
+  let document: CadDocument = from;
   let system = start;
   const documents = {
     get active() { return { file: { document } }; },
@@ -102,5 +117,19 @@ describe('the hand assist proposal in the Proposals panel', () => {
     update();
     expect(value('Wearer’s grip at a middle ring')).toBe('4.5 N');
     expect(kept('hand.grip').value).toBe(4.5);
+  });
+
+  // A proposal saved before its values had units is shown as saved, its labels naming N·m and N; edited, it is made again
+  // with them. 5 N is 1.12404 lbf.
+  it('brings a proposal saved before 2.54 to the project’s units once it is edited', () => {
+    const { kept } = panel('us', savedBefore);
+    expect(value('Wearer’s grip at a middle ring, N')).toBe('3');
+    edit();
+    fireEvent.change(field('Wearer’s grip at a middle ring, N'), { target: { value: '5' } });
+    update();
+    expect(value('Wearer’s grip at a middle ring')).toBe('1.12404 lbf');
+    expect(value('Finger stiffness at each knuckle')).toBe('0.265522 lbf·in');
+    expect(kept('hand.grip')).toMatchObject({ value: 5, unit: 'N' });
+    expect(kept('hand.stiffness')).toMatchObject({ value: 0.03, unit: 'N·m' });
   });
 });
