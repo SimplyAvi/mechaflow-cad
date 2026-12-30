@@ -816,9 +816,9 @@ export const armEverydayUsJourney: Journey = {
 
       // The broken cable: the cord's 10,231 N is the 2,300 lbf its maker gives, and each eye splice's 150 mm is 5.91 in.
       await make('Elbow cable slack or broken');
-      // The stop holds the arm 2 s before it is down, and the bar's lines above the repair change then: the pictures
-      // wait for it.
-      await expect(bar).toHaveAttribute('data-phase', 'down');
+      // The stop holds the arm 2 s and lowers it from level over 9 s, in real time, and the bar's lines above the repair
+      // change when it is down: the repair and its pictures wait for that.
+      await expect(bar).toHaveAttribute('data-phase', 'down', { timeout: 20_000 });
       await faults.getByRole('listitem').filter({ hasText: 'Elbow cable slack or broken' }).getByRole('button', { name: 'Open the repair' }).click();
       await expect(repair.getByRole('heading')).toHaveText('Repair: Elbow cable slack or broken');
       await expect(told('How to tell')).toHaveText(/It carries at most [\d.,]+ lbf against the 2,300 lbf it breaks at\.$/);
