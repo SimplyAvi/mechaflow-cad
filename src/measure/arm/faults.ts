@@ -317,7 +317,9 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     toDo: empty ? 'Hold the wearer’s arm under the elbow while it lowers. Put in a charged pack before restarting.' : 'Finish what the wearer is doing and put in a charged pack within the hour.',
     powerLoss: empty,
     repair: {
-      howToTell: empty ? 'The pack reads under 24 V, or its fuse is open or its lead loose.' : 'The pack reads under 27.2 V.',
+      howToTell: empty
+        ? `The pack reads under ${volts(CELLS * SENSING.emptyCellV)}, or its fuse is open or its lead loose.`
+        : `The pack reads under ${volts(CELLS * SENSING.lowCellV)}.`,
       part: 'The battery pack on the back plate',
       spares: [bought(BATTERY_ITEM, '1, charged'), ...(empty ? [bought('fuse-eaton-atc-10')] : [])],
       tools: empty ? ['Charger for the pack', 'Fuse puller'] : ['Charger for the pack'],
