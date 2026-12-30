@@ -3,8 +3,8 @@
  * going through a doorway, lying in bed, putting on a coat, bending the elbow all the way and the assisted lift. Each is a
  * few poses by joint angles (lifelike/joints.ts) that the body moves through in turn, and the place and turn of the whole
  * body. The peak angles are the published ones for that activity, each with its source; the body moves to them from the
- * arm at rest, unless a reach is stopped short where the hand, or what it wears, first meets the body (`stoppedAt`; the
- * everyday checks find where). Something worn on the arm is checked on the body at the shares of each motion that `looks`
+ * arm at rest, unless a reach is stopped short where the hand, or what is worn on the forearm or the hand, first meets the
+ * body (`stoppedAt`; the everyday checks find where). Something worn on the arm is checked on the body at the shares of each motion that `looks`
  * lists.
  *
  * The worn arm takes the activity's angles and the other arm its own. Nothing here knows what is worn. Millimetres and
@@ -230,6 +230,13 @@ const mixArm = (a: ArmPose, b: ArmPose, k: number): ArmPose => Object.fromEntrie
 const mixLeg = (a: LegPose, b: LegPose, k: number): LegPose => ({ hipDeg: mix(a.hipDeg, b.hipDeg, k), kneeDeg: mix(a.kneeDeg, b.kneeDeg, k) });
 /** Eased in and out, so a motion starts and ends at rest, as a person's does. */
 const ease = (k: number) => k * k * (3 - 2 * k);
+
+/** The share of a reach (`reachesOut`) at which each of the worn arm's joints is `progress` of its way from rest to the
+ * peak: the easing on the way out, undone. */
+export function reachShare(progress: number): number {
+  const p = Math.max(0, Math.min(1, progress));
+  return (0.5 - Math.sin(Math.asin(1 - 2 * p) / 3)) / 2;
+}
 
 /** The pose at a share of the motion, between the frames on either side of it. */
 export function frameAt(activity: Activity, share: number): ActivityFrame {

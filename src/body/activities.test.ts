@@ -2,8 +2,8 @@
  * worn body, with joint angles from published studies of upper-limb activities of daily living, each cited, and at least
  * the activities the arm assist's everyday checks name (docs/arm-assist-standard.md, "Out of the wearer's way"). */
 import { describe, expect, it } from 'vitest';
-import { activitiesFor, activityBody, frameAt, fromGlobe, FULL_BEND_DEG, reachesOut, SWING, type ActivityId } from './activities';
-import { crownOf, legJoints, poseAtJoints, STANDING, type PosedBody } from './lifelike/joints';
+import { activitiesFor, activityBody, frameAt, fromGlobe, FULL_BEND_DEG, reachesOut, reachShare, SWING, type ActivityId } from './activities';
+import { crownOf, legJoints, poseAtJoints, STANDING, type ArmPose, type PosedBody } from './lifelike/joints';
 import { measuredSkeleton, proportionalArm } from './lifelike/measured';
 
 const activity = (id: ActivityId) => activitiesFor('left').find(item => item.id === id)!;
@@ -62,6 +62,16 @@ describe('the everyday activities', () => {
   // the arm out to one pose and back with the legs still. Walking swings the arm out and back too, but steps.
   it('tells the reaches from the motions that are not reaches', () => {
     expect(activitiesFor('left').filter(reachesOut).map(item => item.id)).toEqual(['mouth', 'comb', 'wash', 'reach', 'across', 'shelf', 'behind', 'coat', 'bend']);
+  });
+
+  // Where a reach stops is looked for at even steps of the arm's angles (decision 8), so a step never hides a long stretch
+  // of the way the hand moves.
+  it('finds the share of a reach at which each joint is part of its way to the peak', () => {
+    const comb = activity('comb'), [rest, peak] = comb.frames.map(frame => frame.arm) as [ArmPose, ArmPose];
+    for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+      const arm = frameAt(comb, reachShare(progress)).arm;
+      for (const key of Object.keys(rest) as (keyof ArmPose)[]) expect(arm[key], `${key} at ${progress}`).toBeCloseTo(rest[key] + progress * (peak[key] - rest[key]), 6);
+    }
   });
 
   describe('moves the whole body as its posture needs', () => {

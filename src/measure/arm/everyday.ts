@@ -11,7 +11,7 @@
  * would have to do to follow is a check of its own: where the person turns in a way the device cannot, the two halves of
  * a device joint come apart. */
 import { Matrix4, Vector3 } from 'three';
-import { activitiesFor, activityBody, frameAt, FULL_BEND_DEG, IN_DOORWAY_SHARE, reachesOut, stoppedAt, type Activity, type ActivityId } from '../../body/activities';
+import { activitiesFor, activityBody, frameAt, FULL_BEND_DEG, IN_DOORWAY_SHARE, reachesOut, reachShare, stoppedAt, type Activity, type ActivityId } from '../../body/activities';
 import { bodySurface, cutPoints, hullAround, insideBody, skinNearest, type BodySurface } from '../../body/bodySurface';
 import { BODY, type BodySkin } from '../../body/lifelike/body';
 import { armJoints, poseAtJoints, skinOf, trimmedIndices, type ArmPose, type BodySide, type JointPose, type PosedBody, type Vec } from '../../body/lifelike/joints';
@@ -468,7 +468,8 @@ function cuffOverlap(prep: Prepared, elbowDeg: number): number | null {
   return -gap;
 }
 
-/** Where a reach stops short of the study's peak, because the hand, or what it wears, meets the rest of the body. */
+/** Where a reach stops short of the study's peak, because the hand, or what is worn on the forearm or the hand, meets the
+ * rest of the body. */
 export interface ReachStop {
   /** The share of the study's motion it stops at, on the way out. */
   share: number;
@@ -550,63 +551,81 @@ export function findingsAt(prep: Prepared, pose: EverydayPose, surface: BodySurf
 /** What the device adds round the arm in a pose, against a coat sleeve's ease. */
 export const sleeveAt = (prep: Prepared, pose: EverydayPose): Finding[] => underSleeve(prep, pose, bodySurface(prep.input.skin, pose.posed));
 
-/** The shares of a reach's way out at which it is first asked whether the hand meets the body, and the halvings of the
- * step it first meets in: 0.125 / 2^6 of the motion, half a degree or so of the joint that moves furthest. */
-const STOP_LOOKS = [0.125, 0.25, 0.375, 0.5];
-const STOP_STEPS = 6;
+/** Between two looks along a reach's way out, at most this many degrees of the joint that moves furthest: the hand, some
+ * 600 mm from the shoulder, moves about 100 mm, a hand's width, so it can pass into the body and out again between two
+ * looks only across less of the body than that. The step it first meets the body in is then halved this many times, to
+ * a third of a degree. */
+const STOP_LOOK_DEG = 10;
+const STOP_STEPS = 5;
+
+type Meeting = { by: string; against: string };
 
 /** What meets the rest of the body at a share of an activity: the hand as the view draws it, or a hard piece of what is
  * worn on the forearm or the hand, inside the body without the worn forearm and hand past the rounding; or null where
- * none is. Read against that body, as the hand and what is on the forearm rest on the forearm and the hand alone. */
-function meetsBody(prep: Prepared, activity: Activity, share: number): { by: string; against: string } | null {
+ * none is. That body leaves out what the hand and the parts on the forearm rest on or move with. Points named in
+ * `resting` are passed over; given `all`, every point that meets the body is named in it, not only the first. */
+function meetsBody(prep: Prepared, activity: Activity, share: number, resting: ReadonlySet<string>, all?: Set<string>): Meeting | null {
   const posed = activityBody(prep.input.wearer.posed.body, activity, share, prep.side, prep.shoulderAt).posed;
   const rest = bodySurface(prep.rest, posed), carry = carriersOf(posed, prep.side);
   const on = { fore: carry.fore.clone().multiply(prep.undo.fore), elbow: carry.elbow.clone().multiply(prep.undo.elbow) };
-  const into = (point: Vec): string | null => {
-    if (!insideBody(rest, point)) return null;
+  const meets = (key: string, point: Vec, by: string): Meeting | null => {
+    if (resting.has(key) || !insideBody(rest, point)) return null;
     const close = skinNearest(rest, point, 40), near = close.group >= 0 ? close : skinNearest(rest, point, DEEP_MM);
-    return -near.distanceMm > SLACK_MM ? groupWords(near.group, prep.side) : null;
+    if (-near.distanceMm <= SLACK_MM) return null;
+    all?.add(key);
+    return { by, against: groupWords(near.group, prep.side) };
   };
   const { positions } = rest, hand = 'drawn' in prep.hand
     ? prep.hand.drawn.map(point => moved(on.fore, point))
     : prep.hand.own.map((i): Vec => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]);
-  for (const point of hand) {
-    const against = into(point);
-    if (against) return { by: 'the hand', against };
+  let first: Meeting | null = null;
+  for (let i = 0; i < hand.length; i++) {
+    const met = meets(`hand ${i}`, hand[i]!, 'the hand');
+    if (met && !all) return met;
+    first ??= met;
   }
   for (const part of judged(prep.input.parts)) {
     const carrier = carrierOf(part.id);
     if ((carrier !== 'fore' && carrier !== 'elbow') || LIES_ON_SKIN(part)) continue;
-    for (const point of prep.probes.get(part.id)!) {
-      const against = into(moved(on[carrier], point));
-      if (against) return { by: `the ${part.name.toLowerCase()}`, against };
+    const probes = prep.probes.get(part.id)!;
+    for (let j = 0; j < probes.length; j++) {
+      const met = meets(`${part.id} ${j}`, moved(on[carrier], probes[j]!), `the ${part.name.toLowerCase()}`);
+      if (met && !all) return met;
+      first ??= met;
     }
   }
-  return null;
+  return first;
 }
 
 /** Where a person stops a reach short of the study's peak: where the hand, or what is worn on the forearm or the hand,
- * first meets the rest of their body on the way out. Null for a motion that is not a reach, for one that is clear of the
- * body all the way to its peak, and for one that meets the body at its start, before the arm has moved. */
+ * first meets the rest of their body on the way out. What already meets it with the arm at rest, as a large hand against
+ * the thigh, is passed over: the reach does not start by meeting it. Null for a motion that is not a reach, and for one
+ * clear of the body all the way to its peak. */
 export function reachStop(prep: Prepared, activity: Activity): ReachStop | null {
   if (!reachesOut(activity)) return null;
-  let clear = 0, meets = -1, met: { by: string; against: string } | null = null;
-  for (const share of STOP_LOOKS) {
-    met = meetsBody(prep, activity, share);
-    if (met) { meets = share; break; }
-    clear = share;
+  const resting = new Set<string>();
+  meetsBody(prep, activity, 0, new Set(), resting);
+  const from = frameAt(activity, 0).arm, peak = frameAt(activity, 0.5).arm;
+  const furthest = Math.max(...(Object.keys(peak) as (keyof ArmPose)[]).map(key => Math.abs(peak[key] - from[key])));
+  const looks = Math.max(1, Math.ceil(furthest / STOP_LOOK_DEG));
+  // How far along the way out, each joint alike: 0 at rest, 1 at the peak.
+  let clear = 0, meets = 1, met: Meeting | null = null;
+  for (let i = 1; i <= looks && !met; i++) {
+    met = meetsBody(prep, activity, reachShare(i / looks), resting);
+    if (met) meets = i / looks; else clear = i / looks;
   }
-  if (!met || (clear === 0 && meetsBody(prep, activity, 0))) return null;
+  if (!met) return null;
   // Clear at one look and meeting the body at the next: where it first meets is between them, found by halving.
   for (let k = 0; k < STOP_STEPS; k++) {
-    const mid = (clear + meets) / 2, at = meetsBody(prep, activity, mid);
+    const mid = (clear + meets) / 2, at = meetsBody(prep, activity, reachShare(mid), resting);
     if (at) { meets = mid; met = at; } else clear = mid;
   }
-  return { share: clear, arm: frameAt(activity, clear).arm, peak: frameAt(activity, 0.5).arm, by: met.by, against: met.against };
+  const share = reachShare(clear);
+  return { share, arm: frameAt(activity, share).arm, peak, by: met.by, against: met.against };
 }
 
-/** Reads one activity at each share it is looked at, as the person does it: a reach stopped where the hand, or what it
- * wears, first meets the body. */
+/** Reads one activity at each share it is looked at, as the person does it: a reach stopped where the hand, or what is
+ * worn on the forearm or the hand, first meets the body. */
 export function readActivity(prep: Prepared, study: Activity): ActivityReading {
   const stop = reachStop(prep, study), activity = stop ? stoppedAt(study, stop.share) : study;
   const surroundings = surroundingsFor(prep, activity), findings: Finding[] = [], nearest: ActivityReading['nearest'] = [];

@@ -2,8 +2,8 @@
 /* The arm assist's out-of-the-way checks (docs/arm-assist-standard.md, "Out of the wearer's way"). Intent: each check
  * fails with a part placed where it presses or hits, by a depth typed or worked out from where it is placed, and passes
  * when the part is clear; each hard piece of a part is read, and webbing on it is not; the palm hook is left where it is
- * and not judged; a reach that would carry the hand, or what it wears, into the body stops where they first meet, as the
- * ask chose over redrawing the hand assist, and says how far short of the study's angles; and on the simulated arms 01,
+ * and not judged; a reach that would carry the hand, or what is worn on the forearm or the hand, into the body stops where
+ * they first meet, as the ask chose over redrawing the hand assist, and says how far short of the study's angles; and on the simulated arms 01,
  * 12 and 24 and a right arm every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where
  * its limit comes from, and for a failure what would make it pass. The parts here are points placed on the worn body of
  * simulated arm 12 in the pose the design is drawn in, where every piece of the person is where the parts were placed. */
@@ -307,15 +307,15 @@ describe('a reach that meets the body', () => {
   const near = (arm: ArmPose) => Object.fromEntries(Object.entries(arm).map(([key, value]) => [key, expect.closeTo(value as number, 6)]));
 
   // Going to the study's angles carries the lifelike hand, or the hand assist on it, into the body: on the median arm the
-  // hand into the hips reaching behind the back and into the trunk washing under the other arm; on the large arm the hand
-  // assist into the chest bending fully, and the hand through the head on its way up combing the hair. Where each stops
-  // is typed as the app read it; the study's angles are the study's own.
+  // hand through the thigh on its way behind the back and into the trunk washing under the other arm; on the large arm
+  // the hand assist into the chest bending fully, and the hand through the head on its way up combing the hair. Where
+  // each stops is typed as the app read it; the study's angles are the study's own.
   it.each([
-    ['arm-12', 'behind', 'The hand meets the hips, so the person stops at shoulder 62° back and 22° out, elbow bent 92°, short of the study’s shoulder 68° back and 23° out, elbow bent 101°.'],
+    ['arm-12', 'behind', 'The hand meets the thigh, so the person stops at shoulder 36° back and 15° out, elbow bent 59°, short of the study’s shoulder 68° back and 23° out, elbow bent 101°.'],
     ['arm-12', 'wash', 'The hand meets the trunk, so the person stops at shoulder 51° forward and 7° across, elbow bent 97°, short of the study’s shoulder 55° forward and 8° across, elbow bent 104°.'],
     ['arm-24', 'bend', 'The hand assist meets the chest, so the person stops at shoulder 0° forward and 6° out, elbow bent 148°, short of the study’s shoulder 0° forward and 6° out, elbow bent 150°.'],
     ['arm-24', 'comb', 'The hand meets the head, so the person stops at shoulder 103° forward and 31° out, elbow bent 111°, short of the study’s shoulder 137° forward and 39° out, elbow bent 144°.'],
-  ] as const)('on %s, %s stops where the hand or what it wears first meets the body, and is read and played there', (arm, id, words) => {
+  ] as const)('on %s, %s stops where the hand or what is worn on it first meets the body, and is read and played there', (arm, id, words) => {
     const study = activity(id), read = reading(arm, id);
     expect(stopWords(read.stop!)).toBe(words);
     const { share, arm: stopped } = read.stop!;
@@ -330,7 +330,7 @@ describe('a reach that meets the body', () => {
   });
 
   it('says beside the worn arm\'s angles only what meets the body and the study\'s angles', () => {
-    expect(stopWords(reading('arm-12', 'behind').stop!, true)).toBe('The hand meets the hips, short of the study’s shoulder 68° back and 23° out, elbow bent 101°.');
+    expect(stopWords(reading('arm-12', 'behind').stop!, true)).toBe('The hand meets the thigh, short of the study’s shoulder 68° back and 23° out, elbow bent 101°.');
   });
 
   it('does not stop a reach that is clear of the body, nor a motion that is not a reach', () => {
