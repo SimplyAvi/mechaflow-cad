@@ -2,6 +2,7 @@
  * steps: the finger stiffness and the grip in the project's units, the wrist's raise in degrees and the grasps a day as
  * plain numbers. What a field holds is kept as the number it stores, in newton-metres and newtons whatever the system,
  * so a field left as it was, or shown again in the other system, moves no stored number and no design code. */
+import { typedFigure } from '../../units/typedFigure';
 import type { Quantity, UnitSystem, Units } from '../../units/units';
 import { ASSIST_LIMITS, type HandAssistSettings } from './assist';
 
@@ -43,33 +44,14 @@ export function figureText(figure: WearerFigure, saved: HandAssistSettings, typi
   return figure.quantity ? units.value(figure.quantity, value) : String(value);
 }
 
-const EXPONENT = /^\s*[-+]?(?:\d+\.?\d*|\.\d+)e[-+]?\d+\s*$/i;
-
 /** The typing with this text in a field: a bare number is in the unit on its label, and the text the field showed when
  * typing in this system began reads as the number it held then, to the last figure, however it was edited on the way. */
 export function typeFigure(figure: WearerFigure, text: string, saved: HandAssistSettings, typing: Typing, units: Units): Typing {
   const typed = typing[figure.key];
   const from = typed && typed.system === units.system ? typed.from : figureValue(figure, saved, typing);
-  let value = Number.NaN;
-  if (text.trim() && !figure.quantity) value = Number(text);
-  else if (text.trim()) {
-    const quantity = figure.quantity!, original = Number.isFinite(from) ? from : undefined;
-    let read = units.read(quantity, text, original);
-    // The units' reader takes no exponent, which a bare number here always could.
-    if (!read.ok && EXPONENT.test(text)) read = units.read(quantity, String(Number(text)), original);
-    if (read.ok) value = atLimit(figure, read.value, units);
-  }
+  const value = !text.trim() ? Number.NaN : !figure.quantity ? Number(text)
+    : typedFigure(figure.quantity, text, units, { original: Number.isFinite(from) ? from : undefined, limits: ASSIST_LIMITS[figure.key] });
   return { ...typing, [figure.key]: { text, system: units.system, value, from } };
-}
-
-/** The limits are exact in the stored units, metric's, and in US customary they are shown converted to three figures, so
- * a figure typed as the shown limit can fall just outside the stored one: 0.00885 lbf·in is 0.000999916 N·m. There, one
- * outside that reads as a limit at those figures is that limit. A metric figure is never moved. */
-function atLimit(figure: WearerFigure, value: number, units: Units): number {
-  const [low, high] = ASSIST_LIMITS[figure.key];
-  if (units.system === 'metric' || (value >= low && value <= high)) return value;
-  const end = value < low ? low : high;
-  return units.figure(figure.quantity!, value) === units.figure(figure.quantity!, end) ? end : value;
 }
 
 /** The saved settings with every typed figure in place of its saved one. */

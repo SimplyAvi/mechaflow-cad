@@ -12,10 +12,11 @@ export const forearm: Journey = {
  * page showed The 3D workspace could not start in place of the workspace. In US customary the springs check's sentence
  * once kept the lever in millimetres beside the figure in inches, and the figures kept their forces in newtons beside
  * sentences in pounds-force; each is asked to read as the other does. The wearer's stiffness and grip fields once took
- * newtons there too; they are asked to take and show lbf·in and lbf, keeping the numbers stored. */
+ * newtons there too, and the hand assist proposal's values and edit form once showed and took N·m and N; they are asked
+ * to take and show lbf·in and lbf, keeping the numbers stored. */
 const handFigures: Step = {
   id: 'forearm.hand-figures',
-  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, the wearer’s stiffness and grip shown and typed in lbf·in and lbf and kept through a change back to metric, and the workspace stays',
+  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, the forces in pounds-force as the checks give them, the wearer’s stiffness and grip shown and typed in lbf·in and lbf and kept through a change back to metric, then shown and typed in lbf·in and lbf in the hand assist proposal’s values and edit form, and the workspace stays',
   run: async (context) => {
     const { page, expect } = context;
     await shared.openWorkspace(context);
@@ -84,6 +85,24 @@ const handFigures: Step = {
     await pounds('Grip to close the hand', /^up to ([\d.]+) lbf at a middle ring, against 1 lbf$/);
     await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
     await expect(figures.getByRole('textbox', { name: 'Grip at a middle ring (N)' })).toHaveValue('4.44822');
+
+    // Proposed in US customary, the hand assist's values and its edit form read the same figures in lbf·in and lbf, and
+    // 2 lbf typed in the form is 8.89644 N.
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
+    await hand.getByRole('button', { name: 'Propose hand assist' }).click();
+    const rings = page.getByRole('complementary', { name: 'Proposals' }).getByRole('article', { name: 'Finger rings', exact: true });
+    // Each value is followed by where it came from: here, the figures typed in the panel.
+    const proposed = (term: string) => rings.getByRole('term').filter({ hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd');
+    await expect(proposed('Finger stiffness at each knuckle')).toHaveText(/^0\.265522 lbf·in\s*You set$/);
+    await expect(proposed('Wearer’s grip at a middle ring')).toHaveText(/^1 lbf\s*You set$/);
+    await rings.getByRole('button', { name: 'Edit' }).click();
+    await expect(rings.getByRole('textbox', { name: 'Finger stiffness at each knuckle (lbf·in)' })).toHaveValue('0.265522');
+    await rings.getByRole('textbox', { name: 'Wearer’s grip at a middle ring (lbf)' }).fill('2');
+    await rings.getByRole('button', { name: 'Update proposal' }).click();
+    await expect(proposed('Wearer’s grip at a middle ring')).toHaveText(/^2 lbf\s*You set$/);
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
+    await expect(proposed('Wearer’s grip at a middle ring')).toHaveText(/^8\.89644 N\s*You set$/);
+    await expect(proposed('Finger stiffness at each knuckle')).toHaveText(/^0\.03 N·m\s*You set$/);
     await expect(page.getByRole('main', { name: /3D workspace/ })).toBeVisible();
   },
 };

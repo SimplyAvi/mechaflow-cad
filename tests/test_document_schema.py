@@ -1149,6 +1149,21 @@ def test_a_forearm_length_round_trips_is_refused_when_not_a_length_and_a_2_52_ar
     assert dump_document(read_document({**plain, "schema_version": "2.52"})) == plain
 
 
+def test_a_proposal_value_may_be_a_force_or_a_torque_and_a_2_53_file_opens_unchanged() -> None:
+    """Asked: a US customary project shows and takes the hand assist proposal's stiffness and grip in lbf·in and lbf,
+    so since 2.54 a proposal's value says it is a torque or a force, as a length says it is in millimetres."""
+    saved = load("full.mfassembly.json")
+    unit = "/document/parts/0/proposals/0/source/parameters/0/unit"
+    for value in ("N", "N·m"):
+        changed = patched(saved, {unit: value})
+        schema_validator().validate(changed)
+        assert dump_document(read_document(changed)) == changed
+    for value in ("lbf", "Nm"):
+        with pytest.raises(ValueError, match="unit"):
+            read_document(patched(saved, {unit: value}))
+    assert dump_document(read_document({**saved, "schema_version": "2.53"})) == saved
+
+
 def test_a_measured_hand_round_trips_and_a_2_50_arm_opens_unchanged_with_no_hand() -> None:
     handed = with_measurement(load("referenced.mfpart.json"), {**MEASURED_REFERENCE, "hand": {"lengthMm": 189, "breadthMm": 87}})
     schema_validator().validate(handed)

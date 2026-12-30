@@ -7350,7 +7350,11 @@
         "unit": {
           "anyOf": [
             {
-              "const": "mm",
+              "enum": [
+                "mm",
+                "N",
+                "N\u00b7m"
+              ],
               "type": "string"
             },
             {
@@ -9620,7 +9624,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.53",
+      "const": "2.54",
       "title": "Schema Version",
       "type": "string"
     },

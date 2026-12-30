@@ -34,6 +34,9 @@ export interface Recipe {
   documentName: string;
   /** The values a request states. Anything it does not say is left to defaults. */
   read(prompt: string): Record<string, Value>;
+  /** By name, the ends of the range `build` accepts for a force or torque, in newtons or newton-metres: a figure typed as
+   * an end is shown in US customary is taken as that end. */
+  limits?: Readonly<Record<string, readonly [number, number]>>;
   build(document: CadDocument, groupId: string, prompt: string | null, given: GivenValues): Proposal[];
 }
 

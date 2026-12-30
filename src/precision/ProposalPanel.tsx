@@ -1,7 +1,9 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
+import { typedFigure } from '../units/typedFigure';
 import { typedLength } from '../units/typedLength';
+import type { Quantity, Units } from '../units/units';
 import { useUnits } from '../units/UnitsContext';
 import { describeProposal, type DiffLine } from './describeProposal';
 import type { CadDocument, Proposal, ProposalParameter } from './documents';
@@ -16,6 +18,7 @@ import { PIN_RECIPE } from '../library/pinCheck';
 import { HOLE_RECIPE } from '../library/holeFit';
 import { PASSAGE_RECIPE } from './wirePassage';
 import { SIZING_RECIPE } from '../library/sizing';
+import { recipeById } from './recipes';
 import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import { studyProvenanceLabels } from './studies';
 import { SystemTreeReview } from './SystemTreeReview';
@@ -43,8 +46,16 @@ function Diff({ lines, label }: { lines: DiffLine[]; label?: string }) {
   </ul>;
 }
 
-const valueText = ({ value, unit }: ProposalParameter, units: AuthoringUnit) =>
-  unit === 'mm' && typeof value === 'number' ? `${lengthText(value, units)} ${units}` : String(value);
+const quantities = { N: 'force', 'N·m': 'torque' } as const satisfies Record<string, Quantity>;
+/** A force or torque, stored in newtons or newton-metres and shown and typed in the project's units. */
+const quantityOf = ({ unit, value }: ProposalParameter): { quantity: Quantity; stored: number } | null =>
+  (unit === 'N' || unit === 'N·m') && typeof value === 'number' ? { quantity: quantities[unit], stored: value } : null;
+
+function valueText(parameter: ProposalParameter, units: AuthoringUnit, system: Units): string {
+  const { value, unit } = parameter, figure = quantityOf(parameter);
+  if (figure) return `${system.value(figure.quantity, figure.stored)} ${system.unit(figure.quantity)}`;
+  return unit === 'mm' && typeof value === 'number' ? `${lengthText(value, units)} ${units}` : String(value);
+}
 
 /** Where each value came from, and why the proposal is what it is. */
 function Reasons({ proposal, units }: { proposal: Proposal; units: AuthoringUnit }) {
@@ -64,7 +75,7 @@ function Reasons({ proposal, units }: { proposal: Proposal; units: AuthoringUnit
       <dl className="proposal-values">
         {source.parameters.map(parameter => <div key={parameter.name}>
           <dt>{parameter.label}</dt>
-          <dd>{valueText(parameter, units)}<span className={`basis basis-${parameter.basis}`}>{basisNames[parameter.basis]}</span></dd>
+          <dd>{valueText(parameter, units, system)}<span className={`basis basis-${parameter.basis}`}>{basisNames[parameter.basis]}</span></dd>
         </div>)}
       </dl>
     </>}
@@ -72,14 +83,44 @@ function Reasons({ proposal, units }: { proposal: Proposal; units: AuthoringUnit
   </>;
 }
 
-/** One field per value, in display units; lengths are handed on in millimeters. */
+/** One field per value, in display units; lengths are handed on in millimeters, forces in newtons and torques in
+ * newton-metres. */
 function EditForm({ proposal, units, onSubmit, onCancel }: {
   proposal: Proposal; units: AuthoringUnit;
   onSubmit: (values: Record<string, number | string>) => boolean; onCancel: () => void;
 }) {
-  const shown = (parameter: ProposalParameter) => parameter.unit === 'mm' && typeof parameter.value === 'number'
-    ? String(Number(lengthFromMm(parameter.value, units).toFixed(4))) : String(parameter.value);
+  const system = useUnits();
+  const limits = recipeById(proposal.source.recipeId)?.limits;
+  const shown = (parameter: ProposalParameter) => {
+    const figure = quantityOf(parameter);
+    if (figure) return system.value(figure.quantity, figure.stored);
+    return parameter.unit === 'mm' && typeof parameter.value === 'number'
+      ? String(Number(lengthFromMm(parameter.value, units).toFixed(4))) : String(parameter.value);
+  };
+  const unitText = (parameter: ProposalParameter) => {
+    const figure = quantityOf(parameter);
+    return figure ? ` (${system.unit(figure.quantity)})` : parameter.unit === 'mm' ? ` (${units})` : '';
+  };
   const [fields, setFields] = useState(() => Object.fromEntries(proposal.source.parameters.map(item => [item.name, shown(item)])));
+  // A force or torque re-shown in other units, as the number it read as, so taking it as shown does not move it.
+  const [read, setRead] = useState<Record<string, number>>({});
+  const [typedIn, setTypedIn] = useState(system);
+  /** A force or torque as typed in `as`, stored in newtons or newton-metres; null for a value without one. */
+  const figureOf = (parameter: ProposalParameter, text: string, as: Units): number | null => {
+    const figure = quantityOf(parameter);
+    return figure && typedFigure(figure.quantity, text, as, { original: read[parameter.name] ?? figure.stored, limits: limits?.[parameter.name] });
+  };
+  if (typedIn.system !== system.system) {
+    // A field holds text in the units it was typed in. Each force or torque is re-shown in the new ones from what it read
+    // as; the rest, and a figure that cannot be read, stay as typed.
+    const figures = proposal.source.parameters.flatMap(parameter => {
+      const figure = quantityOf(parameter), value = figureOf(parameter, fields[parameter.name], typedIn);
+      return figure && value !== null && Number.isFinite(value) ? [[parameter.name, figure.quantity, value] as const] : [];
+    });
+    setTypedIn(system);
+    setRead(current => ({ ...current, ...Object.fromEntries(figures.map(([name, , value]) => [name, value])) }));
+    setFields(current => ({ ...current, ...Object.fromEntries(figures.map(([name, quantity, value]) => [name, system.value(quantity, value)])) }));
+  }
   const set = (name: string, value: string) => setFields(current => ({ ...current, [name]: value }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -87,14 +128,14 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
     onSubmit(Object.fromEntries(proposal.source.parameters.flatMap(parameter => {
       const text = fields[parameter.name];
       if (text === shown(parameter)) return [];
-      return [[parameter.name, parameter.unit === 'mm' ? typedLength(text, units) : text]];
+      return [[parameter.name, figureOf(parameter, text, system) ?? (parameter.unit === 'mm' ? typedLength(text, units) : text)]];
     })));
   };
   return <form className="proposal-edit" onSubmit={submit} onKeyDown={event => {
     if (event.key === 'Escape') { event.stopPropagation(); onCancel(); }
   }}>
     {proposal.source.parameters.map((parameter, i) => <label key={parameter.name}>
-      {parameter.label}{parameter.unit ? ` (${units})` : ''}
+      {parameter.label}{unitText(parameter)}
       {parameterOptions(proposal, parameter.name)
         ? <select name={parameter.name} autoFocus={i === 0} value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)}>
           {parameterOptions(proposal, parameter.name)!.map(choice => <option key={choice}>{choice}</option>)}
@@ -112,6 +153,7 @@ function Card({ documents, document, proposal, units, locked }: {
   documents: Documents; document: CadDocument; proposal: Proposal; units: AuthoringUnit; locked: boolean;
 }) {
   const id = useId();
+  const system = useUnits();
   const card = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState(false);
   const [problem, setProblem] = useState('');
@@ -176,7 +218,7 @@ function Card({ documents, document, proposal, units, locked }: {
           </div>
           {blocked && <p id={`${id}-blocked`} className="proposal-blocked">{blocked}</p>}
         </>}
-      {problem && <p className="proposal-problem" role="alert">{problem}</p>}
+      {problem && <p className="proposal-problem" role="alert">{system.prose(problem)}</p>}
     </article>
   </li>;
 }

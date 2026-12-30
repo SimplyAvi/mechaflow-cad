@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.53';
+export const DOCUMENT_SCHEMA_VERSION = '2.54';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -354,9 +354,10 @@ export function featureRefs(feature: PartFeature): string[] {
   }
   return refs;
 }
-/** One input of a recipe, and where its value came from. Lengths are millimetres. */
+/** One input of a recipe, and where its value came from. Lengths are millimetres, forces newtons and torques
+ * newton-metres (2.54), whatever the project's units. */
 export interface ProposalParameter {
-  name: string; label: string; value: number | string; unit: 'mm' | null;
+  name: string; label: string; value: number | string; unit: 'mm' | 'N' | 'N·m' | null;
   basis: 'stated' | 'defaulted' | 'edited';
 }
 /** What produced a proposal. Proposals sharing `groupId` came from one request. */
