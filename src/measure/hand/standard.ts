@@ -54,8 +54,8 @@ export const stepInfo = (id: StepId): StepInfo => STEPS.find(step => step.id ===
 export const stepNumber = (id: StepId): number => STEPS.findIndex(step => step.id === id) + 1;
 
 /** A figure a step decided. A length is kept in millimetres and shown in the user's units; anything else is words. A
- * figure the wearer typed may carry `shown` words, which the panel shows in place of `text`: the figure to the six figures
- * its field shows, where `text` rounds it as the design code and the design sheet have always read it. */
+ * figure the wearer typed may carry `shown` words, which the panel and the design sheet show in place of `text`: the
+ * figure to the six figures its field shows, where `text` rounds it as the design code has always read it. */
 export type Value =
   | { mm: number; digits?: number }
   | { mmRange: [number, number]; digits?: number }

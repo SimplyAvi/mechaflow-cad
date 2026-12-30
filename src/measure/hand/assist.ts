@@ -108,6 +108,9 @@ export interface Check {
   pass: boolean;
   /** The figure, its limit and what follows, in a sentence. */
   text: string;
+  /** The sentence as an arm assist's design code reads it, where `text` gives a typed figure to more places than the code
+   * has always read it to. */
+  codeText?: string;
   /** Where the limit comes from, or that it is assumed. */
   basis: string;
 }
@@ -370,6 +373,11 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
   const raise = toRadians(settings.wristRaiseDeg), curled = worstOf(figures, item => item.wristPullN);
   const [handRest, handClosing] = figures.handPieceKPa;
   const strongest = figures.springs.at(-1)!.spring.itemId === spring.itemId;
+  const effort = (gripText: string) => figures.closeN < 0.005
+    // Springs too weak to open the hand leave nothing for the grip to push against.
+    ? `The springs do not hold this hand open, so it closes with no effort from the wearer, against the ${gripText} they can grip.`
+    : `Closing the hand against the springs takes up to ${fixed(figures.closeN, 2)} N at a middle ring, with the stuck finger’s own pull helping, against the ${gripText} the wearer can grip. The wearer holds that for as long as the hand stays closed.${figures.closeN > settings.gripN + 1e-9 ? lighter.some(item => item.opens) ? ' Choose a lighter spring.'
+      : `${lighter.length ? ' No lighter spring opens this hand' : ' This is the lightest spring in the library'}: a clinician should judge whether the grip can be trained.` : ''}`;
   return [
     {
       id: 'springs-open', label: 'Springs open the hand', pass: figures.openSpareN >= -1e-9,
@@ -381,10 +389,8 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
     {
       id: 'close-effort', label: 'Effort to close the hand', pass: figures.closeN <= settings.gripN + 1e-9,
       basis: `Your figure for the wearer’s grip at a middle ring, ${grip(settings.gripN)}. Measure it: a spring scale hooked under the middle ring, pulled as the finger closes.`,
-      // Springs too weak to open the hand leave nothing for the grip to push against.
-      text: figures.closeN < 0.005 ? `The springs do not hold this hand open, so it closes with no effort from the wearer, against the ${grip(settings.gripN)} they can grip.`
-        : `Closing the hand against the springs takes up to ${fixed(figures.closeN, 2)} N at a middle ring, with the stuck finger’s own pull helping, against the ${grip(settings.gripN)} the wearer can grip. The wearer holds that for as long as the hand stays closed.${figures.closeN > settings.gripN + 1e-9 ? lighter.some(item => item.opens) ? ' Choose a lighter spring.'
-        : `${lighter.length ? ' No lighter spring opens this hand' : ' This is the lightest spring in the library'}: a clinician should judge whether the grip can be trained.` : ''}`,
+      text: effort(grip(settings.gripN)),
+      ...grip(settings.gripN) === `${fixed(settings.gripN)} N` ? {} : { codeText: effort(`${fixed(settings.gripN)} N`) },
     },
     {
       id: 'cable-strength', label: 'Cable strength', pass: figures.tensionN <= allowed,

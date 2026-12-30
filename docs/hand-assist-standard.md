@@ -53,7 +53,7 @@ The design is a function of these inputs only, all saved with the design:
 | The cuff's settings | the cuff's own parts, or the starting settings for the forearm |
 | The wearer's figures and a picked spring | the assembly's `handAssistSettings` metadata |
 
-Nothing random, no date and no file name goes into it. The **design code**, `HS5-XXXX-XXXX`, is a digest of everything the steps decided and every piece drawn. It shows at the top of the panel and heads the design sheet. Two designs with the same code are the same design; any change to an input that changes a decision changes the code. It reads the wearer's stiffness and grip to the places the Measure step has always given them, 0.001 N·m and 0.01 N, while the panel shows a figure typed in lbf·in or lbf back as it was typed.
+Nothing random, no date and no file name goes into it. The **design code**, `HS5-XXXX-XXXX`, is a digest of everything the steps decided and every piece drawn. It shows at the top of the panel and heads the design sheet. Two designs with the same code are the same design; any change to an input that changes a decision changes the code. It reads the wearer's stiffness and grip to the places the Measure step has always given them, 0.001 N·m and 0.01 N, while the panel and the design sheet show each to the six figures its field shows, so a figure typed in lbf·in or lbf reads back as it was typed.
 
 ## Earlier standards
 

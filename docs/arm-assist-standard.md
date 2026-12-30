@@ -206,7 +206,7 @@ The figures are typed from these publications, each with its source in the code;
 
 ## Same inputs, same design
 
-The design is worked out only from the measured arm (with its forearm and hand lengths where it holds them), the person's side and standing height, the hand end and its figures, and the safety factor. Nothing is random and nothing reads the clock; no layout or part id goes into the code. The code digests every step's decisions, every check's verdict and how every part is drawn. The checks of step 8 are not in it: they are worked out on the lifelike body in the app. The arm drawn into a design is the arm the standard would draw, so drawing it does not change the code; moving it by hand does.
+The design is worked out only from the measured arm (with its forearm and hand lengths where it holds them), the person's side and standing height, the hand end and its figures, and the safety factor. Nothing is random and nothing reads the clock; no layout or part id goes into the code. The code digests every step's decisions, every check's verdict and how every part is drawn. A failed hand grip check's words go into it with the grip to a tenth of a newton, as they always have, while step 9 shows the grip as it was typed. The checks of step 8 are not in it: they are worked out on the lifelike body in the app. The arm drawn into a design is the arm the standard would draw, so drawing it does not change the code; moving it by hand does.
 
 ## The simulated arms
 

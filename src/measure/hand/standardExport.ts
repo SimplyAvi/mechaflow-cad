@@ -38,7 +38,7 @@ export const valueText = (value: Value): string => {
   const mm = (amount: number, digits = 1) => `${Number(amount.toFixed(digits))} mm`;
   if ('mm' in value) return mm(value.mm, value.digits);
   if ('mmRange' in value) return `${Number(value.mmRange[0].toFixed(value.digits ?? 1))} to ${mm(value.mmRange[1], value.digits)}`;
-  return value.text;
+  return value.shown ?? value.text;
 };
 export const cell = (text: string) => text.replace(/\|/g, '\\|');
 
