@@ -56,6 +56,9 @@ function restsOn(id: string, side: BodySide): Set<number> {
 const SLACK_MM = 0.5;
 /** At most this many of a part's points are asked about, spread through its mesh. */
 const PROBES = 90;
+/** The most of the drawn hand's skin points asked about in finding where a reach stops: about as many as the body's own
+ * hand has, some 6 mm apart. */
+const HAND_POINTS = 1600;
 /** For the part nearest the skin, at most this many. */
 const NEAR_PROBES = 24;
 /** The most a coat sleeve has round the upper arm beyond the arm itself, mm: the largest preferred ease Kim, Nam and Han
@@ -70,6 +73,9 @@ export interface EverydayInput {
   parts: readonly WornPart[];
   /** Between a cuff and the arm, mm: the room its liner fills, the only give the device has against the arm. */
   linerMm: number;
+  /** The skin's points of the lifelike hand the view draws in place of the body's own (wearer.ts's `drawnHand`), in the
+   * design's pose; null or left out where the body's own hand is drawn. */
+  hand?: readonly Vec[] | null;
 }
 
 interface Prepared {
@@ -84,8 +90,9 @@ interface Prepared {
   activities: Activity[];
   /** The body without the worn arm's forearm and hand, closed where they are cut away: what the hand meets reaching. */
   rest: BodySkin;
-  /** The skin's points that move most with the worn arm's hand. */
-  hand: number[];
+  /** The worn arm's hand as the view draws it: the lifelike hand's points in the design's pose, carried as the hand
+   * assist is, or the body's own hand's points, by their index in the skin. */
+  hand: { drawn: Vec[] } | { own: number[] };
 }
 
 const carriersOf = (posed: PosedBody, side: BodySide): Record<Carrier, Matrix4> => {
@@ -158,11 +165,12 @@ export function prepareEveryday(input: EverydayInput): Prepared {
     cables.set(id, kept);
   }
   const hand = BODY.groups.findIndex(group => group.name === `hand.${SUFFIX[side]}`);
+  const drawn = input.hand?.length ? spread(input.hand, HAND_POINTS) : null;
   return {
     input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, probes, cables,
     regions: skinRegions(skin, wearer.posed.body, side), activities: activitiesFor(side),
     rest: { ...skin, indices: closeHoles(trimmedIndices(skin, wearer.posed.body, side, 0)) },
-    hand: Array.from({ length: skin.positions.length / 3 }, (_, i) => i).filter(i => skin.groups[i * 4] === hand),
+    hand: drawn ? { drawn } : { own: Array.from({ length: skin.positions.length / 3 }, (_, i) => i).filter(i => skin.groups[i * 4] === hand) },
   };
 }
 
@@ -542,45 +550,54 @@ export function findingsAt(prep: Prepared, pose: EverydayPose, surface: BodySurf
 /** What the device adds round the arm in a pose, against a coat sleeve's ease. */
 export const sleeveAt = (prep: Prepared, pose: EverydayPose): Finding[] => underSleeve(prep, pose, bodySurface(prep.input.skin, pose.posed));
 
-/** Halvings of the way out to a reach's peak in finding where it stops: 0.5 / 2^8 of the motion, half a degree or so of
- * the joint that moves furthest. */
-const STOP_STEPS = 8;
+/** The shares of a reach's way out at which it is first asked whether the hand meets the body, and the halvings of the
+ * step it first meets in: 0.125 / 2^6 of the motion, half a degree or so of the joint that moves furthest. */
+const STOP_LOOKS = [0.125, 0.25, 0.375, 0.5];
+const STOP_STEPS = 6;
 
-/** What meets the rest of the body at a share of an activity: the person's own hand, or a hard piece of what is worn on
- * it, inside the body without the worn forearm and hand past the rounding; or null where neither is. Read against that
- * body, as the hand and what is on it rest on the forearm and the hand alone. */
+/** What meets the rest of the body at a share of an activity: the hand as the view draws it, or a hard piece of what is
+ * worn on the forearm or the hand, inside the body without the worn forearm and hand past the rounding; or null where
+ * none is. Read against that body, as the hand and what is on the forearm rest on the forearm and the hand alone. */
 function meetsBody(prep: Prepared, activity: Activity, share: number): { by: string; against: string } | null {
   const posed = activityBody(prep.input.wearer.posed.body, activity, share, prep.side, prep.shoulderAt).posed;
-  const rest = bodySurface(prep.rest, posed), fore = carriersOf(posed, prep.side).fore.clone().multiply(prep.undo.fore);
+  const rest = bodySurface(prep.rest, posed), carry = carriersOf(posed, prep.side);
+  const on = { fore: carry.fore.clone().multiply(prep.undo.fore), elbow: carry.elbow.clone().multiply(prep.undo.elbow) };
   const into = (point: Vec): string | null => {
     if (!insideBody(rest, point)) return null;
     const close = skinNearest(rest, point, 40), near = close.group >= 0 ? close : skinNearest(rest, point, DEEP_MM);
     return -near.distanceMm > SLACK_MM ? groupWords(near.group, prep.side) : null;
   };
-  const { positions } = rest;
-  for (const i of prep.hand) {
-    const against = into([positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]);
+  const { positions } = rest, hand = 'drawn' in prep.hand
+    ? prep.hand.drawn.map(point => moved(on.fore, point))
+    : prep.hand.own.map((i): Vec => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]);
+  for (const point of hand) {
+    const against = into(point);
     if (against) return { by: 'the hand', against };
   }
   for (const part of judged(prep.input.parts)) {
-    if (carrierOf(part.id) !== 'fore' || LIES_ON_SKIN(part)) continue;
+    const carrier = carrierOf(part.id);
+    if ((carrier !== 'fore' && carrier !== 'elbow') || LIES_ON_SKIN(part)) continue;
     for (const point of prep.probes.get(part.id)!) {
-      const against = into(moved(fore, point));
+      const against = into(moved(on[carrier], point));
       if (against) return { by: `the ${part.name.toLowerCase()}`, against };
     }
   }
   return null;
 }
 
-/** Where a person stops a reach short of the study's peak: as the hand, or what it wears, first meets the rest of their
- * body on the way out. Null for a motion that is not a reach, or one that reaches its peak clear of the body. */
+/** Where a person stops a reach short of the study's peak: where the hand, or what is worn on the forearm or the hand,
+ * first meets the rest of their body on the way out. Null for a motion that is not a reach, for one that is clear of the
+ * body all the way to its peak, and for one that meets the body at its start, before the arm has moved. */
 export function reachStop(prep: Prepared, activity: Activity): ReachStop | null {
   if (!reachesOut(activity)) return null;
-  let met = meetsBody(prep, activity, 0.5);
-  if (!met) return null;
-  // The motion starts at rest, clear of the body, and goes on toward the peak, so where the hand first meets the body is
-  // between the two, found by halving.
-  let clear = 0, meets = 0.5;
+  let clear = 0, meets = -1, met: { by: string; against: string } | null = null;
+  for (const share of STOP_LOOKS) {
+    met = meetsBody(prep, activity, share);
+    if (met) { meets = share; break; }
+    clear = share;
+  }
+  if (!met || (clear === 0 && meetsBody(prep, activity, 0))) return null;
+  // Clear at one look and meeting the body at the next: where it first meets is between them, found by halving.
   for (let k = 0; k < STOP_STEPS; k++) {
     const mid = (clear + meets) / 2, at = meetsBody(prep, activity, mid);
     if (at) { meets = mid; met = at; } else clear = mid;
@@ -635,16 +652,18 @@ export function poseWords(arm: ArmPose): string {
   return `shoulder ${forward} and ${out}, elbow bent ${deg(arm.elbowDeg)}`;
 }
 
-/** A reach stopped short, in words: what meets the body, where the worn arm stops and the study's peak it falls short of. */
-export function stopWords(stop: ReachStop): string {
-  return `${stop.by[0]!.toUpperCase()}${stop.by.slice(1)} meets ${stop.against}, so the person stops at ${poseWords(stop.arm)}, short of the study’s ${poseWords(stop.peak)}.`;
+/** A reach stopped short, in words: what meets the body, where the worn arm stops and the study's peak it falls short of.
+ * `brief` leaves out where the arm stops, for beside the arm's angles. */
+export function stopWords(stop: ReachStop, brief = false): string {
+  const met = `${stop.by[0]!.toUpperCase()}${stop.by.slice(1)} meets ${stop.against}`;
+  return brief ? `${met}, short of the study’s ${poseWords(stop.peak)}.` : `${met}, so the person stops at ${poseWords(stop.arm)}, short of the study’s ${poseWords(stop.peak)}.`;
 }
 
 interface CheckSpec { label: string; basis: string; limit: string; fix: (worst: Finding, prep: Prepared) => string }
 const SPECS: Record<EverydayCheckId, CheckSpec> = {
   presses: {
     label: 'Presses only where it is worn',
-    basis: 'No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged. A reach that would carry the hand, or the hand assist on it, into the rest of the body stops where they first meet, as a person’s does; the activity says how far short of the study’s angles that is.',
+    basis: 'No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged. A reach that would carry the hand, or anything hard worn on the forearm or the hand, into the rest of the body stops where they first meet, as a person’s does; the activity says how far short of the study’s angles that is.',
     limit: 'its padding',
     fix: (worst) => `Move the ${worst.partName.toLowerCase()} ${round(worst.mm)} mm clear of ${worst.against}, or shape it round ${worst.against} with padding there.`,
   },

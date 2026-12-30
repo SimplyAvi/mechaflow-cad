@@ -437,6 +437,9 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
     expect(ACTIVITIES.map(activity => activity.label), 'a reach stopped short is one of the activities').toContain(label);
     expect(words, label).toMatch(STOP_WORDS);
   }
+  // On each of the six simulated arms the hand meets the body washing under the other arm (docs/arm-assist-standard.md,
+  // decision 8), so the step lists at least that.
+  expect(Object.keys(stops), 'washing under the other arm stops short').toContain('Wash under the arm');
   // Where a limit comes from opens under its check.
   const first = rows.first();
   await first.getByText('Where the limit comes from').click();
@@ -513,9 +516,12 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
     } else await expect(bar.getByRole('button', { name: /^Play/ })).toHaveCount(0);
     await expect(viewport).toHaveAttribute('data-activity-share', activity.furthest.toFixed(2));
     await expect(slider).toHaveAttribute('aria-valuetext', `${Math.round(activity.furthest * 100)}% through`);
-    const stop = bar.locator('[data-stop]');
-    if (stops[activity.label]) await expect(stop).toHaveText(`Stops short of the study${stops[activity.label]}`);
-    else await expect(stop).toHaveCount(0);
+    // Beside the worn arm's angles, the bar leaves out where the arm stops.
+    const stop = bar.locator('[data-stop]'), words = stops[activity.label];
+    if (words) {
+      await expect(stop.locator('dt')).toHaveText('Stops short of the study');
+      await expect(stop.locator('dd')).toHaveText(words.replace(/, so the person stops at .+?, short of /, ', short of '));
+    } else await expect(stop).toHaveCount(0);
     // The part nearest the skin: named on the bar, and marked and named in the view.
     const nearest = bar.getByRole('definition').filter({ hasText: / mm/ });
     await expect(nearest).toHaveText(/^.+, \d+(\.\d)? mm (from|into) the skin$/);
@@ -548,9 +554,7 @@ export const armEverydayJourney: Journey = {
       await context.page.emulateMedia({ reducedMotion: 'no-preference' });
       const { fails, stops } = await readEveryday(context, 'Left', '12', 'median', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
       context.memory['arm-everyday-fails-median'] = fails.join('; ');
-      // Every activity is played on this arm, so the bar is read for each reach it stops short and each it does not.
-      context.expect(Object.keys(stops).length, 'the median arm stops a reach short of a study').toBeGreaterThan(0);
-      await playEveryday(context, 'median', true, ACTIVITIES, ['mouth', 'behind', 'wash', 'chair', 'doorway', 'bed', 'lift'], stops);
+      await playEveryday(context, 'median', true, ACTIVITIES, ['mouth', 'behind', 'wash', 'bend', 'chair', 'doorway', 'bed', 'lift'], stops);
       await expectStanding(context, 'left');
       await expectWorn(context, 'left');
     },

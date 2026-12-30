@@ -98,7 +98,7 @@ export function ActivityBar({ everyday, play, reducedMotion, onChoose, onPlay, o
     </div>
     <dl className="activity-bar-now" aria-label="What is going on">
       <div><dt>The worn arm</dt><dd>{poseWords(frameAt(activity, play.share).arm)}</dd></div>
-      {reading.stop && <div data-stop="true"><dt>Stops short of the study</dt><dd>{stopWords(reading.stop)}</dd></div>}
+      {reading.stop && <div data-stop="true"><dt>Stops short of the study</dt><dd>{stopWords(reading.stop, true)}</dd></div>}
       <div data-marked={near?.partId}><dt>Nearest the skin</dt><dd>{near ? `${near.partName}, ${round(Math.abs(near.gapMm))} mm ${near.gapMm < 0 ? 'into' : 'from'} the skin` : 'Nothing near'}</dd></div>
     </dl>
     <section aria-label="Checks in this activity" className="activity-bar-checks">

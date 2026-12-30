@@ -13,21 +13,23 @@ import { describe, expect, it } from 'vitest';
 import { activitiesFor, frameAt, type ActivityId } from '../../body/activities';
 import { bodySurface } from '../../body/bodySurface';
 import { BODY, parseBodySkin } from '../../body/lifelike/body';
-import { armJoints, type Vec } from '../../body/lifelike/joints';
+import { armJoints, type ArmPose, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
 import { REGION_BIT, type SkinRegion } from '../../body/skinRegions';
 import type { Slab, Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
+import { parseHandAssets } from '../hand/lifelike';
 import { SAMPLE_ARMS } from '../sample/arms';
-import { bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, finish, poseOf, poseWords, prepareEveryday, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, type EverydayInput, type Finding } from './everyday';
+import { bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, finish, poseOf, prepareEveryday, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, type EverydayInput, type Finding } from './everyday';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
-import { wearerOf } from './wearer';
+import { drawnHand, wearerOf } from './wearer';
 import { wornArm } from './worn';
 
-const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
-const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+const file = (path: string) => { const bytes = readFileSync(new URL(`../../../public/${path}`, import.meta.url)); return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); };
+const skin = parseBodySkin(file('body/skin.bin'));
+const handAssets = parseHandAssets(file('hand/skin.bin'), file('hand/bones.bin'));
 const WHOLE_ARM = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const;
 const SAFETY = 2;
 /** The cuffs' liner, mm: the give the device has against the arm. */
@@ -38,7 +40,8 @@ const DOOR_MM = 32 * 25.4;
 function designFor(id: string, side: 'left' | 'right') {
   const drawn = drawArm(withSimulatedArm(withPerson(newAssembly(`Arm ${id}`), personBrief(WHOLE_ARM, side)), SAMPLE_ARMS.find(arm => arm.id === id)!), SAFETY);
   const design = armDesign(inputsOf(drawn, SAFETY)!), wearer = wearerOf(drawn, drawn.measuredReference!)!;
-  return { drawn, design, wearer };
+  // The lifelike hand the view draws in place of the body's own, as the app works the checks out with it.
+  return { drawn, design, wearer, hand: drawnHand(wearer, drawn.measuredReference!, handAssets) };
 }
 
 const { wearer } = designFor('arm-12', 'left');
@@ -291,31 +294,48 @@ describe('a coat sleeve over the arm', () => {
 });
 
 describe('a reach that meets the body', () => {
-  const { drawn, design } = designFor('arm-12', 'left');
-  const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface }).parts;
-  const prep = prepareEveryday({ skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm });
-  const reading = (id: ActivityId) => readActivity(prep, prep.activities.find(item => item.id === id)!);
+  const preps = new Map<string, ReturnType<typeof prepareEveryday>>();
+  const reading = (arm: 'arm-12' | 'arm-24', id: ActivityId) => {
+    if (!preps.has(arm)) {
+      const { drawn, design, wearer, hand } = designFor(arm, 'left');
+      const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts;
+      preps.set(arm, prepareEveryday({ skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand }));
+    }
+    const prep = preps.get(arm)!;
+    return readActivity(prep, prep.activities.find(item => item.id === id)!);
+  };
+  const near = (arm: ArmPose) => Object.fromEntries(Object.entries(arm).map(([key, value]) => [key, expect.closeTo(value as number, 6)]));
 
-  // On the median arm, reaching behind the back to the study's angles puts the hand into the hips, and washing under the
-  // other arm puts the hand assist into the trunk.
-  it.each([['behind', 'the hand', 'the hips'], ['wash', 'the hand assist', 'the chest']] as const)('%s stops where %s meets %s, and is read and played there', (id, by, against) => {
-    const study = activity(id), read = reading(id);
-    expect(read.stop).toMatchObject({ by, against, peak: frameAt(study, 0.5).arm });
-    const { share, arm } = read.stop!;
+  // Going to the study's angles carries the lifelike hand, or the hand assist on it, into the body: on the median arm the
+  // hand into the hips reaching behind the back and into the trunk washing under the other arm; on the large arm the hand
+  // assist into the chest bending fully, and the hand through the head on its way up combing the hair. Where each stops
+  // is typed as the app read it; the study's angles are the study's own.
+  it.each([
+    ['arm-12', 'behind', 'The hand meets the hips, so the person stops at shoulder 62° back and 22° out, elbow bent 92°, short of the study’s shoulder 68° back and 23° out, elbow bent 101°.'],
+    ['arm-12', 'wash', 'The hand meets the trunk, so the person stops at shoulder 51° forward and 7° across, elbow bent 97°, short of the study’s shoulder 55° forward and 8° across, elbow bent 104°.'],
+    ['arm-24', 'bend', 'The hand assist meets the chest, so the person stops at shoulder 0° forward and 6° out, elbow bent 148°, short of the study’s shoulder 0° forward and 6° out, elbow bent 150°.'],
+    ['arm-24', 'comb', 'The hand meets the head, so the person stops at shoulder 103° forward and 31° out, elbow bent 111°, short of the study’s shoulder 137° forward and 39° out, elbow bent 144°.'],
+  ] as const)('on %s, %s stops where the hand or what it wears first meets the body, and is read and played there', (arm, id, words) => {
+    const study = activity(id), read = reading(arm, id);
+    expect(stopWords(read.stop!)).toBe(words);
+    const { share, arm: stopped } = read.stop!;
     expect(share).toBeGreaterThan(0);
     expect(share).toBeLessThan(0.5);
-    expect(arm).toEqual(frameAt(study, share).arm);
+    expect(read.stop!.peak).toEqual(near(frameAt(study, 0.5).arm));
     // The motion read, and played in the view, goes out to the stop and back in the study's time.
-    expect(frameAt(read.activity, 0.5).arm).toEqual(arm);
-    expect(frameAt(read.activity, 1).arm).toEqual(frameAt(study, 1).arm);
+    expect(frameAt(read.activity, 0.5).arm).toEqual(near(stopped));
+    expect(frameAt(read.activity, 1).arm).toEqual(near(frameAt(study, 1).arm));
     expect(read.activity.seconds).toBe(study.seconds);
     expect(read.findings.filter(finding => finding.check === 'presses' && finding.fails)).toEqual([]);
-    expect(stopWords(read.stop!)).toBe(`${by[0]!.toUpperCase()}${by.slice(1)} meets ${against}, so the person stops at ${poseWords(arm)}, short of the study’s ${poseWords(frameAt(study, 0.5).arm)}.`);
+  });
+
+  it('says beside the worn arm\'s angles only what meets the body and the study\'s angles', () => {
+    expect(stopWords(reading('arm-12', 'behind').stop!, true)).toBe('The hand meets the hips, short of the study’s shoulder 68° back and 23° out, elbow bent 101°.');
   });
 
   it('does not stop a reach that is clear of the body, nor a motion that is not a reach', () => {
     for (const id of ['shelf', 'walk', 'lift'] as const) {
-      const read = reading(id);
+      const read = reading('arm-12', id);
       expect(read.stop, id).toBeNull();
       expect(read.activity, id).toEqual(activity(id));
     }
@@ -325,9 +345,9 @@ describe('a reach that meets the body', () => {
 describe('on the simulated arms', () => {
   const ORDER = ['presses', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'cuffs', 'joints', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'sleeve'];
   it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('arm %s (%s) reads every check with its figures, its source and, failing, its fix', (id, side) => {
-    const { drawn, design, wearer } = designFor(id, side);
+    const { drawn, design, wearer, hand } = designFor(id, side);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts;
-    const input: EverydayInput = { skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm };
+    const input: EverydayInput = { skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand };
     const everyday = everydayChecks(input);
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The other
