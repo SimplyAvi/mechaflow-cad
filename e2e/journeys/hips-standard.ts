@@ -327,7 +327,7 @@ const usCustomary: Step = {
     await expect(arm.getByText('The whole machine against 11 lb, with every link at the thinnest wall that holds.')).toBeVisible();
     await expect(decided(arm, 'Target')).toHaveText('11 lb');
     await expect(check(arm, 'Checks of mass and the lightest walls', 'Mass of the machine')).toContainText(/[\d.]+ lb against 11 lb\./);
-    await step(arm, 8).click();
+    await step(arm, 9).click();
     await expect(check(arm, 'Every check', 'Hand: Pull on a finger at rest')).toContainText('against 0.441 lbf (7.05 oz)');
     await expect(decided(arm, 'To pass: Hand: Skin at rest')).toHaveText(/^At rest the springs press up to \d+ mmHg \([\d.]+ psi\) under a middle ring, against 33 mmHg for all-day wear\./);
 
