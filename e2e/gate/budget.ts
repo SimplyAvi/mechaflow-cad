@@ -102,6 +102,10 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   'arm-everyday-right': 31,
   // The median arm's step in a US customary project: 22.7 s on a laptop with its start, 40 s times 1.8 is 72 s, over a step's own work of 10 to 22 s.
   'arm-everyday-us': 40,
+  // The arm assist in use on the median arm: the first step draws it and works out its everyday checks, then waits out
+  // one stop in real time (2 s held, 9 s lowered); the second waits out two. 19 s and 28 to 32 s on a laptop, times 1.8
+  // for the slower, 58 s, rounded up.
+  'arm-oversight': 60,
 };
 
 /**

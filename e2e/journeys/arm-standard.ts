@@ -686,3 +686,233 @@ export const armEverydayUsJourney: Journey = {
     },
   }],
 };
+
+/** The arm assist in use, opened from the everyday step on the design for a simulated arm: its bar and the person's view. */
+async function openInUse(context: StepContext, sampleArm: string): Promise<void> {
+  const { page, expect } = context;
+  await startDesign(context, 'Left', sampleArm);
+  const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+  const title = panel.getByRole('heading', { level: 3 });
+  await panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+  await expect(title).toHaveText('What the arm can lift');
+  await panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: /^Step 8:/ }).click();
+  await expect(title).toHaveText('Out of the wearer’s way');
+  await expect(panel.getByRole('region', { name: 'Out of the wearer’s way' }).getByRole('status')).toHaveText(/checks? of this step/, { timeout: 60_000 });
+  await panel.getByRole('button', { name: 'Try it in use' }).click();
+}
+
+/** The arm's angle and phase as the bar shows them, read at each change until `until` holds, with the page's clock. */
+async function watchArm(context: StepContext): Promise<() => Promise<{ s: number; deg: number; phase: string }[]>> {
+  await context.page.evaluate(() => {
+    const bar = document.querySelector('[aria-label="Arm assist in use"]')!;
+    const seen: { s: number; deg: number; phase: string }[] = [];
+    const read = () => seen.push({ s: performance.now() / 1000, deg: Number(bar.getAttribute('data-shoulder-deg')), phase: bar.getAttribute('data-phase')! });
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(bar, { attributes: true, attributeFilter: ['data-shoulder-deg', 'data-phase'] });
+    Object.assign(window, { armWatched: { seen, stop: () => watch.disconnect() } });
+  });
+  return () => context.page.evaluate(() => {
+    const watched = (window as unknown as { armWatched: { seen: { s: number; deg: number; phase: string }[]; stop: () => void } }).armWatched;
+    watched.stop();
+    return watched.seen;
+  });
+}
+
+/** After a stop: held where it was for 2 s, then the shoulder coming down from level to the side at no more than 10° a
+ * second, never faster, and still at the side. Read from the bar's figures at each change, a frame apart. */
+function expectLowered(context: StepContext, seen: { s: number; deg: number; phase: string }[], what: string): void {
+  const { expect } = context;
+  const holding = seen.filter(moment => moment.phase === 'holding'), lowering = seen.filter(moment => moment.phase === 'lowering');
+  expect(holding.length, `${what}: the arm is held first`).toBeGreaterThan(0);
+  expect(holding.every(moment => moment.deg === 90), `${what}: held where it was, level`).toBe(true);
+  expect(lowering.length, `${what}: then it lowers`).toBeGreaterThan(5);
+  const degrees = lowering.map(moment => moment.deg);
+  expect(degrees, `${what}: it only comes down`).toEqual([...degrees].sort((a, b) => b - a));
+  const first = lowering[0]!, last = lowering.at(-1)!;
+  // 90° in 9 s, the angle rounded to a degree at either end.
+  expect((first.deg - last.deg) / (last.s - first.s), `${what}: at the set speed`).toBeLessThanOrEqual(10 + 2 / (last.s - first.s));
+  expect(seen.at(-1), `${what}: down at the side`).toMatchObject({ phase: 'down', deg: 0 });
+}
+
+/**
+ * The arm assist in use, on the design for the median simulated arm (the ask: make a fault happen, see it as the wearer
+ * and as a helper, stop the arm and watch it lower, open the repair, record it as a technician and see it on the
+ * overview as a clinician; a role cannot do another role's action). Everything is simulated and nothing is saved.
+ */
+export const armOversightJourney: Journey = {
+  id: 'arm-oversight',
+  title: 'The arm assist in use: a fault made to happen and seen by the wearer and a helper, the arm stopped and lowered, the repair recorded by a technician and the use looked over by a clinician',
+  steps: [{
+    id: 'arm-oversight.fault-repair',
+    title: 'A broken elbow cable made to happen on the design for sample arm 12: the wearer\'s light and buzz, a helper\'s fault list, the arm held then lowered, the repair a helper may not record and a technician does, the two-step restart, and the clinician\'s overview and sign-off',
+    run: async (context) => {
+      const { page, expect } = context;
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await openInUse(context, '12');
+      const viewport = page.getByRole('application', { name: '3D viewport' });
+      const bar = page.getByRole('region', { name: 'Arm assist in use' });
+      const roles = bar.getByRole('group', { name: 'Looking as' });
+      const said = bar.getByRole('status');
+      await expect(bar).toBeVisible();
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'still');
+      await expect(viewport).toHaveAttribute('data-in-use-light', 'green');
+      await expect(viewport).toHaveAttribute('data-in-use-shoulder', '90');
+      await expect(roles.getByRole('button', { name: 'Wearer' })).toHaveAttribute('aria-pressed', 'true');
+      // The bar sits over the view's left, clear of the standard's panel; the person is wearing every part, the light on the shoulder strap among them.
+      const [over, beside] = [(await bar.boundingBox())!, (await page.getByRole('complementary', { name: 'Arm assist standard' }).boundingBox())!];
+      expect(over.x + over.width).toBeLessThanOrEqual(beside.x);
+      await expect.poll(async () => names(await viewport.getAttribute('data-worn-parts'))).toContain('alert-light');
+
+      // A broken cable made to happen: a stop, so the light flashes red and buzzes ten times, and the arm stops and lowers.
+      const watched = await watchArm(context);
+      await bar.getByLabel('Make a fault happen').selectOption({ label: 'Elbow cable slack or broken' });
+      await bar.getByRole('button', { name: 'Make it happen' }).click();
+      await expect(said).toHaveText('Elbow cable slack or broken made to happen: drum against joint 25°, past 5°. The arm stops and lowers.');
+      await expect(viewport).toHaveAttribute('data-in-use-light', 'red');
+      // The light is named on the person, its name kept over those of the straps round it.
+      await expect.poll(async () => names(await viewport.getAttribute('data-worn-named'))).toContain('alert-light');
+      const notice = bar.getByRole('region', { name: 'What the wearer notices' });
+      await expect(notice).toContainText('Stop: the light on your shoulder strap is red, flashing 2 times a second, and it buzzes 10 times.');
+      await expect(notice).toContainText('The arm stops where it is, is held there 2 s, then lowers to your side slowly and lets go.');
+      await expect(bar.getByRole('region', { name: 'Faults' }), 'the wearer is not shown the fault list').toHaveCount(0);
+      await notice.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: context.outputPath('arm-oversight-wearer.png') });
+
+      // As a helper: the fault, how serious it is, what it means and what to do.
+      await roles.getByRole('button', { name: 'Helper' }).click();
+      await expect(notice).toHaveCount(0);
+      const fault = bar.getByRole('region', { name: 'Faults' }).getByRole('listitem').filter({ hasText: 'Elbow cable slack or broken' });
+      await expect(fault).toHaveAttribute('data-severity', 'stop');
+      await expect(fault).toContainText('Stop: Elbow cable slack or broken');
+      await expect(fault).toContainText('What it means. The elbow cable is slack or broken');
+      await expect(fault).toContainText('What to do. Hold the wearer’s arm under the elbow while it lowers.');
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'lowering', { timeout: 5_000 });
+      await fault.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: context.outputPath('arm-oversight-helper.png') });
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
+      expectLowered(context, await watched(), 'stopped by the broken cable');
+      await page.screenshot({ path: context.outputPath('arm-oversight-lowered.png') });
+
+      // The repair, opened by a helper, who may not record it.
+      await fault.getByRole('button', { name: 'Open the repair' }).click();
+      const repair = bar.getByRole('region', { name: 'Repair' });
+      for (const heading of ['How to tell', 'The part', 'Spares', 'Tools', 'Check afterwards', 'Inspect']) await expect(repair.getByRole('term').filter({ hasText: heading })).toHaveCount(1);
+      await expect(repair).toContainText('3.2 mm (1/8 in) HMPE braided cord');
+      await expect(repair.getByRole('listitem')).not.toHaveCount(0);
+      await repair.getByRole('button', { name: 'Record the repair' }).click();
+      await expect(said).toHaveText('Only a technician may record a repair.');
+      await expect(said).toHaveAttribute('data-outcome', 'refused');
+      await expect(bar).toHaveAttribute('data-open-faults', 'cable-slack:elbow');
+
+      // As a technician: the repair recorded clears the fault; the sign-off is a clinician's.
+      await roles.getByRole('button', { name: 'Technician' }).click();
+      await repair.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: context.outputPath('arm-oversight-repair.png') });
+      await repair.getByRole('button', { name: 'Record the repair' }).click();
+      await expect(said).toHaveText('Repair recorded: elbow cable slack or broken is cleared.');
+      await expect(bar).toHaveAttribute('data-open-faults', '');
+      await expect(bar.getByRole('region', { name: 'Faults' })).toContainText('No faults');
+      await bar.getByRole('button', { name: 'Sign off the fit' }).click();
+      await expect(said).toHaveText('Only a clinician may sign off the fit.');
+      // Restarting takes two steps: one press alone is refused.
+      await bar.getByRole('group', { name: 'Arm' }).getByRole('button', { name: 'Restart' }).click();
+      await expect(said).toHaveText('Reset the stop first: restarting takes two steps, so one press can never start the arm.');
+      await bar.getByRole('button', { name: 'Reset stop' }).click();
+      await expect(said).toHaveText('Stop reset. It does not start the arm: press Restart for that.');
+      await bar.getByRole('group', { name: 'Arm' }).getByRole('button', { name: 'Restart' }).click();
+      await expect(said).toHaveText('Restarted: the arm assist helps again from the side.');
+      await expect(viewport).toHaveAttribute('data-in-use-light', 'green');
+
+      // As a clinician: the overview with the repair on it, the fit signed off and a limit set.
+      await roles.getByRole('button', { name: 'Clinician' }).click();
+      const overview = bar.getByRole('region', { name: 'Overview' });
+      await expect(overview.getByRole('list', { name: 'Repairs' })).toContainText('Repaired: elbow cable slack or broken');
+      await expect(overview.getByRole('definition').nth(1)).toHaveText('1,240');
+      await expect(overview.getByRole('list', { name: 'Faults this session' })).toContainText(/Elbow cable slack or broken, at \d+ s, cleared at \d+ s/);
+      await overview.getByRole('button', { name: 'Sign off the fit' }).click();
+      await expect(said).toHaveText('Fit signed off.');
+      await expect(overview.getByRole('list', { name: 'Sign-offs' }).getByRole('listitem')).toHaveCount(2);
+      // The elbow's bar dragged to 130° and let go.
+      const elbow = bar.getByRole('region', { name: 'Joint limits' }).getByRole('slider', { name: /^Elbow bent to/ });
+      await elbow.fill('130');
+      await elbow.blur();
+      await expect(said).toHaveText('Limits set: the shoulder raised to 142°, the elbow bent to 130°.');
+      // Every action is in the log, the refused ones with who may.
+      await overview.locator('details summary').click();
+      await expect(overview.locator('details')).toContainText('helper: refused, Only a technician may record a repair.');
+      await expect(overview.locator('details')).toContainText('technician: refused, Only a clinician may sign off the fit.');
+      await page.screenshot({ path: context.outputPath('arm-oversight-overview.png') });
+    },
+  }, {
+    id: 'arm-oversight.stop-power',
+    title: 'The wearer\'s stop button reached by the other hand and pressed, the arm held then lowered at the set speed and restarted in two steps, an empty battery lowering it on the charge kept back, and a helper freeing the cables and taking it off',
+    run: async (context) => {
+      const { page, expect } = context;
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+      const viewport = page.getByRole('application', { name: '3D viewport' });
+      let bar = page.getByRole('region', { name: 'Arm assist in use' });
+      // Opened again, it starts again: the arm held out, nothing wrong.
+      await bar.getByRole('button', { name: 'Close the arm assist in use' }).click();
+      await expect(bar).toHaveCount(0);
+      await expect(viewport).not.toHaveAttribute('data-in-use-phase');
+      await panel.getByRole('button', { name: 'Try it in use' }).click();
+      bar = page.getByRole('region', { name: 'Arm assist in use' });
+      const said = bar.getByRole('status'), arm = bar.getByRole('group', { name: 'Arm' });
+      await expect(viewport).toHaveAttribute('data-in-use-shoulder', '90');
+      await expect(bar).toHaveAttribute('data-open-faults', '');
+
+      // The wearer's other hand on the stop button on the belt, its reach worked out on the body.
+      const notice = bar.getByRole('region', { name: 'What the wearer notices' });
+      await expect(notice).toContainText(/Your stop is the red button on the front of your belt, toward your right hand\. Checked on the body, your right hand reaches it with the shoulder \d+° forward and \d+° out, the elbow bent \d+°\./);
+      await notice.getByRole('button', { name: 'Show my hand on the stop' }).click();
+      await expect(notice.getByRole('button', { name: 'Put the hand down' })).toHaveAttribute('aria-pressed', 'true');
+      await page.screenshot({ path: context.outputPath('arm-oversight-reach.png') });
+      await notice.getByRole('button', { name: 'Put the hand down' }).click();
+
+      // Pressed: held, then lowered at the set speed to the side.
+      const watched = await watchArm(context);
+      await arm.getByRole('button', { name: 'Press the stop' }).click();
+      await expect(said).toHaveText('Stop button pressed: the arm holds, then lowers to the side.');
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'lowering', { timeout: 5_000 });
+      await expect(bar.getByRole('term').filter({ hasText: 'Since the stop' })).toHaveCount(1);
+      await page.screenshot({ path: context.outputPath('arm-oversight-stopped.png') });
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
+      expectLowered(context, await watched(), 'stopped by the wearer\'s button');
+      await arm.getByRole('button', { name: 'Reset stop' }).click();
+      await expect(said).toHaveText('Stop button twisted out. It does not start the arm: press Restart for that.');
+      await arm.getByRole('button', { name: 'Restart' }).click();
+      await expect(said).toHaveText('Restarted: the arm assist helps again from the side.');
+      await arm.getByRole('button', { name: 'Lift' }).click();
+      await expect(viewport).toHaveAttribute('data-in-use-shoulder', '90', { timeout: 6_000 });
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'still');
+
+      // A helper: the battery goes empty with the arm held out, and the charge kept back lowers it.
+      await bar.getByRole('group', { name: 'Looking as' }).getByRole('button', { name: 'Helper' }).click();
+      const power = await watchArm(context);
+      await bar.getByLabel('Make a fault happen').selectOption({ label: 'Battery empty or power lost' });
+      await bar.getByRole('button', { name: 'Make it happen' }).click();
+      await expect(said).toHaveText('Battery empty or power lost made to happen: pack voltage 23.8 V, past 24 V (3 V a cell). The arm stops and lowers on the charge kept back for it.');
+      await expect(bar.getByRole('definition').filter({ hasText: 'on the charge kept back' })).toHaveCount(1);
+      await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
+      expectLowered(context, await power(), 'the battery lost');
+      await page.screenshot({ path: context.outputPath('arm-oversight-power.png') });
+
+      // Down, the cables freed and the arm assist taken off, every cuff and strap in the listed steps.
+      await arm.getByRole('button', { name: 'Free the cables' }).click();
+      await expect(said).toHaveText('Cable release pulled: both drums let go and the arm hangs free of the motors.');
+      await arm.getByRole('button', { name: 'Take it off' }).click();
+      await expect(said).toHaveText('The harness is off, in the steps listed.');
+      const off = bar.getByRole('region', { name: 'Taking it off' });
+      await expect(off.getByRole('heading')).toHaveText(/^Taking it off: 8 steps, about \d+ s$/);
+      for (const part of ['cable release', 'forearm cuff', 'hand assist', 'upper arm cuff', 'chest strap', 'waist belt', 'shoulder straps']) await expect(off, part).toContainText(part);
+      // Off, the person stands without it.
+      await expect(viewport).not.toHaveAttribute('data-worn-parts');
+      await off.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: context.outputPath('arm-oversight-taking-off.png') });
+      await arm.getByRole('button', { name: 'Restart' }).click();
+      await expect(said).toHaveText('Reset the stop first: restarting takes two steps, so one press can never start the arm.');
+    },
+  }],
+};
