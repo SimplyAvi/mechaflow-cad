@@ -71,7 +71,7 @@ function restsOn(id: string, side: BodySide): Set<number> {
 /** Rounding in the skin's distance and the carried meshes, mm: a part this far in is touching, not pressing. */
 const SLACK_MM = 0.5;
 /** At most this many of a piece's points are asked about, spread through its mesh, where a check reads a spread of them:
- * what is round the person, the doorway's width and the part nearest the skin. */
+ * what is round the person, the doorway's width, how near the motors come to the skin and the part nearest it. */
 const PROBES = 90;
 /** The longest edge, mm, between the points of a hard piece the presses check and a reach's stop read: every corner of
  * its mesh, and the new corners of its triangles halved across their longest edge until none is longer. Every place on
