@@ -115,6 +115,8 @@ export function placements(sheet: DataSheet, stations: StationDef[]): Placement[
       const line = { text: task.task, on: task.on };
       // A task is every host's unless its tag or its `on` names stations: its words rarely name a whole station.
       if (line.on?.some(id => hosts.some(other => other.station.id === id)) && !line.on.includes(host.station.id)) continue;
+      const owners = hosts.filter(other => other.station.equipment.some(item => line.on?.includes(item.id)));
+      if (owners.length && !owners.includes(host)) continue;
       placed.push({ kind: 'task', text: task.task, line: task, host, equipment: host.equipment ?? equipmentFor(host.station, line) });
     }
   }

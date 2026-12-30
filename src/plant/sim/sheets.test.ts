@@ -131,4 +131,11 @@ describe('where a sheet shared by two stations puts its lines', () => {
     const both = placements(withMode('Gearbox bearing and gear wear', ['paddle']), stations);
     expect(both.map(line => `${line.host.station.id}/${line.equipment}`)).toEqual(['blender/paddle']);
   });
+
+  // Intent: MEC-399's review: a planned task whose `on` names equipment runs on the station that owns it.
+  it('puts a planned task on the station that owns the equipment it names', () => {
+    const task = { task: 'Change the gear oil', every: { hours: 1000 }, by: ['maintenance' as const], basis: { text: 'Estimate.', estimate: true }, on: ['paddle'] };
+    const sheet: DataSheet = { ...shared, failureModes: [], maintenance: [task] };
+    expect(placements(sheet, stations).map(line => `${line.host.station.id}/${line.equipment}`)).toEqual(['blender/paddle']);
+  });
 });
