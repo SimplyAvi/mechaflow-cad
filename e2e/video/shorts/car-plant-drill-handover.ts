@@ -2,7 +2,8 @@
  * starts a drill at the paint booth, the paint operator answers its alarm while the crew repairs it, and the engineer finds
  * the repair in its work order and the drill marked in the shift log. A quality inspector reads the paint scan's rejects,
  * holds the booth's work and later releases it, while the operator and the administrator show what their roles may not do.
- * The rest of the shift plays, and the supervisor reads it on the overview and hands it over with a lock still on. */
+ * The rest of the shift plays, and the supervisor reads it on the overview, with the cars that left with a defect no check
+ * caught, and hands it over with a lock still on. */
 import type { Locator, Page } from '@playwright/test';
 import { sentence, type, type Actions } from '../film';
 import { actAs, alarms, bring, clock, going, nextStep, openPlant, panel, pick, say, section, station, status } from './car-plant';
@@ -47,8 +48,10 @@ export const carPlantDrillHandover: Actions = {
       await tab(page, 'Drills').click();
       await panel(page).getByText(/^A drill makes a machine fail on purpose/).hover();
       await say(page, 2);
-      await panel(page).getByRole('combobox', { name: 'Failure to drill' }).hover();
+      await bring(page, panel(page).getByRole('combobox', { name: 'Failure to drill' }));
       await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: drill });
+      // The picked failure wraps the list to two lines, so its second line would sit under the column's edge.
+      await bring(page, panel(page).getByRole('button', { name: 'Start the drill' }));
       await say(page, 3);
       await panel(page).getByRole('button', { name: 'Start the drill' }).click();
       await bring(page, station(page, booth));
@@ -247,7 +250,7 @@ export const carPlantDrillHandover: Actions = {
       await bring(page, panel(page).getByRole('list', { name: 'Log entries' }).getByRole('listitem').first());
       await say(page, 3);
       await bring(page, logEntry(page, 'left the plant').first());
-      await say(page, 4);
+      await say(page, 5);
       await bring(page, logEntry(page, 'left the plant').last());
     },
     check: async ({ page, expect }) => {
@@ -276,23 +279,41 @@ export const carPlantDrillHandover: Actions = {
       await bring(page, card(page, 'Output against plan'));
       await bring(page, card(page, 'OEE'));
       await say(page, 2);
+      await bring(page, card(page, 'Quality').getByRole('img'));
+      await say(page, 3);
+      await card(page, 'Quality').locator('dl').hover();
+      await say(page, 4);
+      await bring(page, card(page, 'Quality').getByRole('list', { name: 'Left with a defect' }));
+      await say(page, 5);
       await bring(page, card(page, 'Handover').getByRole('list', { name: 'Left open' }));
       await bring(page, card(page, 'Open work orders').getByRole('listitem').first());
-      await sentence(page, 3, 2);
+      await sentence(page, 6, 2);
       await type(card(page, 'Handover').getByLabel('Note for the next shift'), note);
       await card(page, 'Handover').getByRole('button', { name: 'Hand the shift over' }).click();
-      await say(page, 4);
+      await say(page, 7);
       await bring(page, card(page, 'Handover').getByRole('list', { name: 'Latest log entries' }).getByRole('listitem').first());
     },
     check: async ({ page, expect }) => {
       await expect(card(page, 'Output against plan')).toContainText('456 cars made of 480 planned by now');
       await expect(card(page, 'Output against plan')).toContainText('24 cars behind the plan.');
       await expect(card(page, 'OEE')).toContainText('77% OEE');
+      await expect(overview(page).getByRole('status')).toHaveText('Needs attention: 1 alarm on the list, 0 not acknowledged; 6 cars left the plant with a defect no check caught; 1 work order open; 1 thing left open for the next shift (a lock, bypass, hold, permit, pressed emergency stop or spill).');
+      await expect(card(page, 'Quality').locator('.plant-card-hero')).toHaveText('6 cars left with a defect no check caught');
+      await expect(card(page, 'Quality').getByRole('img')).toHaveAccessibleName('456 cars made: 390 right first time, 60 put right after a check caught a defect, 6 left with a defect');
+      await expect(card(page, 'Quality').locator('dl > div')).toHaveText(['Right first time390 cars', 'Put right after a check caught a defect60 cars', 'Left with a defect6 cars']);
+      await expect(card(page, 'Quality').getByRole('list', { name: 'Left with a defect' }).getByRole('listitem')).toHaveText([
+        "Car 0419 at 13:19Dirt in a fascia's paint",
+        'Car 0360 at 12:16Pillar not fully hardened',
+        'Car 0326 at 11:44Electrical connector not latched',
+        'Car 0204 at 09:42Electrical connector not latched',
+        'Car 0100 at 07:56Seam not sealed',
+      ]);
+      await expect(card(page, 'Quality')).toContainText('The latest 5 of 6.');
       await expect(card(page, 'Handover').getByRole('list', { name: 'Left open' })).toHaveText(['Underbody cell is locked out by Sam Ortiz.']);
       await expect(card(page, 'Open work orders').getByRole('listitem')).toHaveText(['WO-0016 · Underbody cellSam Ortiz is repairing the 12 spot welding robots, done at 14:07.']);
       await expect(card(page, 'Handover')).toContainText('Handed over at 14:00 by Dana Brooks.');
       await expect(card(page, 'Handover').getByRole('list', { name: 'Latest log entries' }).getByRole('listitem').first()).toHaveText(
-        `14:00Dana Brooks handed the shift over: 456 cars made of 480 planned, OEE 77%; 1 work order open and 1 alarm on the list; 1 thing left open: Underbody cell is locked out by Sam Ortiz. Note: ${note}`,
+        `14:00Dana Brooks handed the shift over: 456 cars made of 480 planned, OEE 77%; 6 cars left the plant with a defect no check caught; 1 work order open and 1 alarm on the list; 1 thing left open: Underbody cell is locked out by Sam Ortiz. Note: ${note}`,
       );
     },
   },

@@ -1,11 +1,11 @@
-/* The plant overview: the shift on one page for the person who runs it. Output against plan and OEE first, then
- * where the time went by cause and by machine, what is open (alarms, work orders, spare parts at their reorder
+/* The plant overview: the shift on one page for the person who runs it. Output against plan, how the finished units
+ * left for quality, and OEE first, then where the time went by cause and by machine, what is open (alarms, work orders, spare parts at their reorder
  * level), what the plant has used of energy and water, and what the next shift takes over, with the latest of the
  * shift log. Grey at rest; colour marks only what is abnormal. */
 import { useState } from 'react';
 import {
   anyOf, can, causeNames, downtimeByCause, measureUnits, personOf, plantOverview, PRIORITIES, rolesFor, stationDef,
-  type ActionId, type Measure, type Simulation, type Target,
+  type ActionId, type Measure, type Overview as PlantOverview, type Simulation, type Target,
 } from '../sim';
 import { clockAt, orderProgress, percent, span } from './words';
 import './overview.css';
@@ -36,6 +36,43 @@ function PlanBar({ made, planned, label }: { made: number; planned: number; labe
   </svg>;
 }
 
+/**
+ * Where the finished units ended up: right first time, put right after a check caught a defect, or gone with a defect
+ * no check caught, as one bar whose parts add up to the units made, and the latest that left with a defect by name.
+ * Only for a plant that sells what it finishes: one that ships pieces packed counts its quality in pieces, which this
+ * split of whole units would contradict.
+ */
+function QualityCard({ sim, overview }: { sim: Simulation; overview: PlantOverview }) {
+  const { figures, escapes } = overview;
+  const { unit, units } = sim.def.product;
+  const parts = [
+    { name: 'Right first time', value: figures.firstPass, className: 'is-first' },
+    { name: 'Put right after a check caught a defect', value: figures.good - figures.firstPass, className: 'is-reworked' },
+    { name: 'Left with a defect', value: figures.escaped, className: 'is-escaped' },
+  ];
+  const drawn = parts.filter(part => part.value > 0);
+  // A few units in hundreds would be under a unit wide, so each part is drawn at least 4 of the bar's 200 units wide
+  // and the whole scaled back to fit with 2 between parts; the counts under the bar are exact.
+  const widths = drawn.map(part => Math.max(4, (part.value / figures.finished) * 200));
+  const scale = (200 - 2 * (drawn.length - 1)) / widths.reduce((sum, width) => sum + width, 0);
+  const starts = widths.map((_, index) => widths.slice(0, index).reduce((sum, width) => sum + width * scale + 2, 0));
+  const label = `${plural(figures.finished, unit, units)} made: ${parts.map(part => `${count(part.value)} ${part.name.toLowerCase()}`).join(', ')}`;
+  return <section className="plant-card" aria-label="Quality">
+    <h3>Quality</h3>
+    <p className={figures.escaped ? 'plant-card-hero is-open' : 'plant-card-hero'}><strong>{count(figures.escaped)}</strong> {figures.escaped === 1 ? unit : units} left with a defect <span className="plant-muted">no check caught</span></p>
+    {drawn.length > 0 && <svg viewBox="0 0 200 10" preserveAspectRatio="none" className="plant-quality-bar" role="img" aria-label={label}>
+      {drawn.map((part, index) => <rect key={part.className} x={starts[index]} y={0} width={widths[index] * scale} height={10} rx={2} className={part.className} />)}
+    </svg>}
+    <dl className="plant-card-facts plant-quality-split">
+      {parts.map(part => <div key={part.className}><dt><span className={`plant-quality-swatch ${part.className}`} aria-hidden="true" />{part.name}</dt><dd>{plural(part.value, unit, units)}</dd></div>)}
+    </dl>
+    {escapes.length > 0 && <ul className="plant-card-list" aria-label="Left with a defect">{escapes.slice(0, 5).map(escape => <li key={escape.unit}>
+      <strong>{escape.unit}</strong> at {clockAt(sim, escape.at)}<br /><span className="plant-muted">{escape.defects.join(', ')}</span>
+    </li>)}</ul>}
+    {escapes.length > 5 && <p className="plant-muted">The latest 5 of {escapes.length}.</p>}
+  </section>;
+}
+
 export function Overview({ sim, person, onAct, onStation, onPanel, panels }: Props) {
   const [note, setNote] = useState('');
   const overview = plantOverview(sim);
@@ -59,6 +96,7 @@ export function Overview({ sim, person, onAct, onStation, onPanel, panels }: Pro
   const behind = planned - made;
   const needs = [
     overview.alarmCount > 0 ? `${plural(overview.alarmCount, 'alarm', 'alarms')} on the list, ${alarms.unacknowledged} not acknowledged` : null,
+    figures.escaped > 0 ? `${plural(figures.escaped, product.unit, product.units)} left the plant with a defect no check caught` : null,
     orders.open > 0 ? `${plural(orders.open, 'work order', 'work orders')} open${orders.waitingForPart ? `, ${orders.waitingForPart} waiting for a part` : ''}` : null,
     low.length > 0 ? `${plural(low.length, 'spare part', 'spare parts')} at or under the reorder level` : null,
     handover.length > 0 ? `${plural(handover.length, 'thing', 'things')} left open for the next shift (a lock, bypass, hold, permit, pressed emergency stop or spill)` : null,
@@ -72,19 +110,22 @@ export function Overview({ sim, person, onAct, onStation, onPanel, panels }: Pro
     </header>
 
     <div className="plant-overview-grid">
-      <section className="plant-card" aria-label="Output against plan">
-        <h3>Output against plan</h3>
-        <p className="plant-card-hero"><strong>{count(made)}</strong> {word(made)} made <span className="plant-muted">of {count(planned)} planned by now</span></p>
-        <PlanBar made={made} planned={planned} label={`${counted(made)} made of ${count(planned)} planned by now`} />
-        <p className={behind > 0 ? 'plant-card-note is-behind' : 'plant-card-note'}>
-          {sim.now === 0 ? 'The shift has not started.' : behind > 0 ? `${counted(behind)} behind the plan.` : behind < 0 ? `${counted(-behind)} ahead of the plan.` : 'On the plan.'}
-        </p>
-        <dl className="plant-card-facts">
-          {pieces && <div><dt>{product.units[0].toUpperCase()}{product.units.slice(1)} shipped</dt><dd>{count(figures.finished)} of {count(figures.target)} planned, holding {count(pieces.shipped)} {pieces.units}</dd></div>}
-          {sim.def.balance && <div><dt>Product shipped</dt><dd>{amount(overview.shipped, sim.def.balance)}</dd></div>}
-          {batches && <div><dt>Batches</dt><dd>{batches.started} made: {batches.released} released, {batches.held} held for quality, {batches.rejected} rejected{batches.reworked > 0 ? `; ${plural(batches.reworked, 'was', 'were')} reworked` : ''}</dd></div>}
-        </dl>
-      </section>
+      <div className="plant-overview-stack">
+        <section className="plant-card" aria-label="Output against plan">
+          <h3>Output against plan</h3>
+          <p className="plant-card-hero"><strong>{count(made)}</strong> {word(made)} made <span className="plant-muted">of {count(planned)} planned by now</span></p>
+          <PlanBar made={made} planned={planned} label={`${counted(made)} made of ${count(planned)} planned by now`} />
+          <p className={behind > 0 ? 'plant-card-note is-behind' : 'plant-card-note'}>
+            {sim.now === 0 ? 'The shift has not started.' : behind > 0 ? `${counted(behind)} behind the plan.` : behind < 0 ? `${counted(-behind)} ahead of the plan.` : 'On the plan.'}
+          </p>
+          <dl className="plant-card-facts">
+            {pieces && <div><dt>{product.units[0].toUpperCase()}{product.units.slice(1)} shipped</dt><dd>{count(figures.finished)} of {count(figures.target)} planned, holding {count(pieces.shipped)} {pieces.units}</dd></div>}
+            {sim.def.balance && <div><dt>Product shipped</dt><dd>{amount(overview.shipped, sim.def.balance)}</dd></div>}
+            {batches && <div><dt>Batches</dt><dd>{batches.started} made: {batches.released} released, {batches.held} held for quality, {batches.rejected} rejected{batches.reworked > 0 ? `; ${plural(batches.reworked, 'was', 'were')} reworked` : ''}</dd></div>}
+          </dl>
+        </section>
+        {!pieces && <QualityCard sim={sim} overview={overview} />}
+      </div>
 
       <section className="plant-card" aria-label="OEE">
         <h3>Overall equipment effectiveness</h3>

@@ -12,8 +12,9 @@ import type { Journey, StepContext } from '../gate/types';
  * timeline, open a robot cell's guard, read the quality checks and figures, repair one station as two technicians in
  * turn and read whose repair, lock or test each work order waits for, in the list of work orders and on the repair
  * level, and which work order the overview's sentence is about, see what an administrator may not do, come to the
- * screen as a technician just before the crew sends one, keeping the job until they hand back, and acknowledge an alarm
- * as the shift supervisor, reading the outcome whole under the technicians to send.
+ * screen as a technician just before the crew sends one, keeping the job until they hand back, acknowledge an alarm
+ * as the shift supervisor, reading the outcome whole under the technicians to send, and at the shift's end read the
+ * cars that left with a defect no check caught on the overview and hand the shift over.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -788,6 +789,45 @@ export const plant: Journey = {
         }
         await page.setViewportSize(size);
         await page.getByRole('button', { name: 'Simulated crew off' }).click();
+      },
+    },
+    {
+      id: 'plant.escaped-cars',
+      title: 'At the end of a shift the supervisor reads on the overview how many cars left with a defect no check caught, the cars made split by how they left, and the latest of those cars by name as the shift log has it, and the handover counts them',
+      run: async ({ page, expect }) => {
+        // A fresh shift played to its end with the crew on: the engineer has no step of their own to stop the run for.
+        await actAs(page, 'Ken Ito, plant engineer');
+        const shift = page.getByRole('toolbar', { name: 'Shift' });
+        await shift.getByRole('button', { name: 'Restart the shift' }).click();
+        await runUntilShown(page, shift.getByText('14:00', { exact: true }));
+        await expect(shift).toContainText('14:00');
+
+        await actAs(page, 'Dana Brooks, shift supervisor');
+        await page.getByRole('radio', { name: 'Overview' }).click();
+        const overview = page.getByRole('region', { name: 'Plant overview' });
+        const quality = overview.getByRole('region', { name: 'Quality' });
+        const hero = (await quality.locator('.plant-card-hero').textContent()) ?? '';
+        const gone = Number(/^(\d+) cars? left with a defect no check caught$/.exec(hero)?.[1]);
+        expect(gone, hero).toBeGreaterThan(0);
+        await expect(overview.getByRole('status')).toContainText(`${gone} car${gone === 1 ? '' : 's'} left the plant with a defect no check caught`);
+        const made = Number((await overview.getByRole('region', { name: 'Output against plan' }).locator('.plant-card-hero strong').textContent())?.replace(/,/g, ''));
+        const split = (await quality.locator('dl > div > dd').allTextContents()).map(text => Number(/^([\d,]+) /.exec(text)![1].replace(/,/g, '')));
+        expect(split).toHaveLength(3);
+        expect(split[2]).toBe(gone);
+        expect(split[0] + split[1] + split[2]).toBe(made);
+
+        // The card's newest car is the shift log's newest car to leave with a defect, at the same time and with the same defects.
+        const newest = (await quality.getByRole('list', { name: 'Left with a defect' }).getByRole('listitem').first().textContent()) ?? '';
+        const [, car, at, defects] = /^(Car \d{4}) at (\d\d:\d\d)(.+)$/.exec(newest) ?? [];
+        expect(car, newest).toBeTruthy();
+        await page.getByRole('tab', { name: 'Shift log', exact: true }).click();
+        await page.getByRole('radio', { name: 'Quality' }).click();
+        await expect(panel(page).getByRole('list', { name: 'Log entries' }).getByRole('listitem').filter({ hasText: 'left the plant' }).first())
+          .toHaveText(`${at}${car} left the plant with ${defects}.`);
+
+        await overview.getByRole('region', { name: 'Handover' }).getByRole('button', { name: 'Hand the shift over' }).click();
+        await expect(overview.getByRole('region', { name: 'Handover' }).getByRole('list', { name: 'Latest log entries' }).getByRole('listitem').first())
+          .toContainText(`; ${gone} car${gone === 1 ? '' : 's'} left the plant with a defect no check caught; `);
       },
     },
   ],
