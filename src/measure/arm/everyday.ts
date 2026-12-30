@@ -799,7 +799,7 @@ export const CPR_S = 10;
 /** Where a defibrillator's pads go: one on the chest, one on its side below the armpit, so the arm is moved out for it. */
 export const PADS_SOURCE = 'Resuscitation Council UK. Adult advanced life support guidelines, 2021, after the European Resuscitation Council’s: the pads front and side, the side pad in the mid-axillary line level with the V6 ECG electrode, below the armpit. https://resus.org.uk/node/11317';
 /** One pull that opens several fastenings at once, as the shoulder release does. */
-export const RELEASE_SOURCE = 'Harris J. Soldiers improve equipment safety, effectiveness. US Army, 9 March 2023: pulling the Improved Outer Tactical Vest’s quick release tab makes the cables in its four corners unbuckle, freeing the soldier at once; two of three vests failed to release in a water survival test, pulled away from the body rather than down. https://www.army.mil/article/264684/soldiers_improve_equipment_safety_effectiveness';
+export const RELEASE_SOURCE = 'Harris J. Soldiers improve equipment safety, effectiveness. US Army, 9 March 2023: pulling the Improved Outer Tactical Vest’s quick release tab makes the cables in its four corners unbuckle, freeing the soldier at once; two of three vests failed to release in a water survival test, and pulled all the way down rather than away from the body, the tab works even under water. https://www.army.mil/article/264684/soldiers_improve_equipment_safety_effectiveness';
 export const CPR_SOURCE = 'Panchal AR, Bartos JA, Cabañas JG, et al. Part 3: Adult basic and advanced life support: 2020 American Heart Association guidelines for cardiopulmonary resuscitation and emergency cardiovascular care. Circulation 142(16 suppl 2), 2020: no more than 10 s is spent checking for a pulse before compressions start. https://doi.org/10.1161/CIR.0000000000000916';
 
 /** The person at the peak of bending the elbow fully, the arm hanging, with the elbow bent `elbowDeg` instead. */
@@ -1133,7 +1133,7 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
     label: `Off for CPR within ${CPR_S} s`,
     basis: `For CPR a person lies flat on their back on something firm, the chest bare for compressions and a defibrillator’s pads. The back plate, with the battery on it, keeps them from lying flat and the straps cross the chest, so everything on the trunk comes off. What is strapped on the arm stays on it: the shoulder release parts it from the back frame, it covers neither the chest nor the back, and a helper moves the arm out from the side for the side pad as for anyone: ${PADS_SOURCE}. Compressions start within ${CPR_S} s: ${CPR_SOURCE}. The steps and their times are the standard’s own for taking it off (In use), for a helper who has done it before; the one pull that frees several fastenings is the vest’s: ${RELEASE_SOURCE}`,
     limit: `${CPR_S} s`,
-    fix: (worst) => `Let a helper free the trunk in ${CPR_S} s, ${round(worst.seconds! - CPR_S)} s sooner: every fastening on it opened with one press, or by the shoulder release's one pull.`,
+    fix: (worst) => `Let a helper free the trunk in ${CPR_S} s, ${round(worst.seconds! - CPR_S)} s sooner: every fastening on it opened with one press, or by the shoulder release’s one pull.`,
     matters: 'If the wearer collapses, every second before chest compressions start counts against them; a device a helper cannot get off quickly delays them.',
   },
   sleeve: {
