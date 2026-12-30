@@ -311,23 +311,55 @@ describe('the cuffs at the elbow’s full bend', () => {
 });
 
 describe('a coat sleeve over the arm', () => {
-  const joints = armJoints(posed, 'left'), at: Vec = along(joints.shoulder, [joints.elbow[0] - joints.shoulder[0], joints.elbow[1] - joints.shoulder[1], joints.elbow[2] - joints.shoulder[2]], 0.5);
-  const u = new Vector3(...joints.elbow).sub(new Vector3(...joints.shoulder)).normalize();
-  const v = new Vector3().crossVectors(u, new Vector3(0, 0, 1)).normalize(), w = new Vector3().crossVectors(u, v);
-  /** The upper arm cuff as 72 points round the arm's line at `radius`. */
-  const cuff = (radius: number): WornPart => {
-    const ring: number[] = [];
-    for (let deg = 0; deg < 360; deg += 5) { const p = new Vector3(...at).addScaledVector(v, radius * Math.cos(deg * Math.PI / 180)).addScaledVector(w, radius * Math.sin(deg * Math.PI / 180)); ring.push(p.x, p.y, p.z); }
-    return { ...pointPart('upper-cuff', 'Upper arm cuff', at), shapes: [{ color: '#000000', mesh: { positions: ring, indices: [0, 1, 2] } }] };
+  const joints = armJoints(posed, 'left');
+  const line = (from: Vec, to: Vec) => { const u = new Vector3(...to).sub(new Vector3(...from)).normalize(), v = new Vector3().crossVectors(u, new Vector3(0, 0, 1)).normalize(); return { u, v, w: new Vector3().crossVectors(u, v) }; };
+  /** A 72-sided band round the line from `from` toward `to`, `radius` out, from `fromMm` to `toMm` along it: its corners
+   * are on its two ends alone. */
+  const band = (from: Vec, to: Vec, fromMm: number, toMm: number, radius: number) => {
+    const { u, v, w } = line(from, to), positions: number[] = [], indices: number[] = [];
+    for (const mm of [fromMm, toMm]) for (let deg = 0; deg < 360; deg += 5) {
+      const p = new Vector3(...from).addScaledVector(u, mm).addScaledVector(v, radius * Math.cos(deg * Math.PI / 180)).addScaledVector(w, radius * Math.sin(deg * Math.PI / 180));
+      positions.push(p.x, p.y, p.z);
+    }
+    for (let i = 0; i < 72; i++) { const j = (i + 1) % 72; indices.push(i, j, 72 + i, j, 72 + j, 72 + i); }
+    return { positions, indices };
   };
-  const sleeve = (radius: number) => { const prep = prepared([cuff(radius)]); return sleeveAt(prep, poseOf(prep, activity('coat'), 0, posed))[0]!; };
+  const banded = (id: string, name: string, from: Vec, to: Vec, fromMm: number, toMm: number, radius: number): WornPart => {
+    const { u } = line(from, to), middle = new Vector3(...from).addScaledVector(u, (fromMm + toMm) / 2);
+    return { ...pointPart(id, name, [middle.x, middle.y, middle.z]), shapes: [{ color: '#000000', mesh: band(from, to, fromMm, toMm, radius) }] };
+  };
+  const sleeve = (parts: WornPart[], against: string) => { const prep = prepared(parts); return sleeveAt(prep, poseOf(prep, activity('coat'), 0, posed)).find(finding => finding.against.startsWith(against))!; };
+  /** Round the arm, a 72-sided band 20 mm further out is longer by 72 × 2 sin 2.5° × 20 mm. */
+  const WIDER_MM = 144 * Math.sin(2.5 * Math.PI / 180) * 20;
+
+  const half = Math.hypot(...(joints.elbow.map((x, i) => x - joints.shoulder[i]!) as [number, number, number])) / 2;
+  const upper = (radius: number) => sleeve([banded('upper-cuff', 'Upper arm cuff', joints.shoulder, joints.elbow, half - 20, half + 20, radius)], 'round the upper arm');
 
   it('passes with nothing out round the arm, and fails by what a part adds round it past the sleeve’s ease', () => {
-    expect(sleeve(0)).toMatchObject({ fails: false, mm: expect.closeTo(SLEEVE_EASE_MM, 6) });
-    // Round the arm, the 72-sided ring 100 mm out is longer than the one 80 mm out by 72 × 2 sin 2.5° × 20 mm.
-    const near = sleeve(80), far = sleeve(100);
+    expect(upper(0)).toMatchObject({ fails: false, mm: expect.closeTo(SLEEVE_EASE_MM, 6) });
+    const near = upper(80), far = upper(100);
     expect(far.fails).toBe(true);
-    expect(far.mm - near.mm).toBeCloseTo(144 * Math.sin(2.5 * Math.PI / 180) * 20, 1);
+    expect(far.mm - near.mm).toBeCloseTo(WIDER_MM, 1);
+  });
+
+  // From the goal of fitting the forearm under a coat sleeve: the forearm is read along its whole cuff, through every
+  // part cut where the sleeve goes round it, not at the corners near the cuff's middle.
+  const length = Math.hypot(...(joints.wrist.map((x, i) => x - joints.elbow[i]!) as [number, number, number]));
+  const [fromMm, toMm] = [0.25 * length, 0.75 * length];
+  const foreCuff = (radius: number) => banded('forearm-cuff', 'Forearm cuff', joints.elbow, joints.wrist, fromMm, toMm, radius);
+
+  it('reads a part on the forearm where it is cut, though its corners are far from the place it is read', () => {
+    const near = sleeve([foreCuff(80)], 'round the forearm'), far = sleeve([foreCuff(100)], 'round the forearm');
+    expect(far.fails).toBe(true);
+    expect(far.mm - near.mm).toBeCloseTo(WIDER_MM, 1);
+  });
+
+  it('reads the forearm along its whole cuff, naming the part and the place it is worst', () => {
+    // A ring 8 mm long, 10 mm in from the cuff's wrist end, on a cuff 80 mm out.
+    const ring = (radius: number) => sleeve([foreCuff(80), banded('hand-assist', 'Hand assist', joints.elbow, joints.wrist, toMm - 14, toMm - 6, radius)], 'round the forearm');
+    const near = ring(100), far = ring(120);
+    expect(far).toMatchObject({ fails: true, partId: 'hand-assist', partName: 'Hand assist', against: 'round the forearm near its cuff’s wrist end' });
+    expect(far.mm - near.mm).toBeCloseTo(WIDER_MM, 1);
   });
 });
 
