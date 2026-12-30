@@ -14,7 +14,7 @@ import { HIPS_STANDARD, STEPS, type HipsCheck, type HipsStandard, type StepId } 
 interface Props {
   units: Units;
   locked: boolean;
-  /** Who it is for, as the design says: "Left hip, thigh and knee". */
+  /** Who it is for, as the design says: "Both-side hip, thigh and knee". */
   title: string;
   wearer: WearerId | null;
   /** The standard's design for the wearer, once worked out, or what stopped it. */

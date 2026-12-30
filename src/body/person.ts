@@ -8,7 +8,8 @@ import { DEFAULT_HEIGHT_MM } from './proportions';
 
 /** What a design for a person starts from: the regions each once, from the head down, the side of the arms where any region is
  * an arm region and the side of the legs where any is a leg region. The head and neck and the chest and back have no side, and
- * a side left out is the right. One side given for both says the same of the arms and the legs. */
+ * a side left out is the right, except the legs of a design for the hip assist, which are both. One side given for both says
+ * the same of the arms and the legs. */
 export function personBrief(regions: Iterable<BodyRegionId>, sides: SideChoice | { arms: SideChoice; legs: SideChoice }, heightMm: number = DEFAULT_HEIGHT_MM): PersonBrief {
   const ordered = inBodyOrder(regions), { arms, legs } = sides !== null && typeof sides === 'object' ? sides : { arms: sides, legs: sides };
   return { regions: ordered, ...sidesFor(ordered, arms, legs), heightMm };

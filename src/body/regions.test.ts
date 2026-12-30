@@ -87,6 +87,21 @@ describe('a person in a design', () => {
     expect(personBrief(['hand', 'hip'], { arms: 'both', legs: 'left' })).toEqual({ regions: ['hand', 'hip'], arms: 'both', legs: 'left', heightMm: 1750 });
   });
 
+  it('is for both legs where the hip assist standard takes it and no side is named, as its suit is worn on both', () => {
+    // The hip with the thigh, knee or lower leg leads to the hip assist standard; the hip alone or the legs below it do not.
+    for (const below of ['thigh', 'knee', 'lower-leg'] as const) {
+      const person = personBrief(['hip', below], null);
+      expect(person.legs, below).toBe('both');
+      expect(personTitle(person), below).toMatch(/^Both-side hip and /);
+    }
+    expect(personTitle(personBrief(['hip', 'thigh', 'knee'], { arms: null, legs: null }))).toBe('Both-side hip, thigh and knee');
+    expect(personBrief(['hip'], null).legs).toBe('right');
+    expect(personBrief(['thigh', 'knee'], null).legs).toBe('right');
+    // A named side is kept, and an arm left unnamed is still the right.
+    expect(personBrief(['hip', 'thigh'], 'left').legs).toBe('left');
+    expect(personBrief(['forearm', 'hip', 'thigh'], { arms: null, legs: null })).toMatchObject({ arms: 'right', legs: 'both' });
+  });
+
   it('keeps the regions each once, from the head down, whatever order they were picked in', () => {
     expect(personBrief(['hand', 'forearm', 'hand', 'wrist'], 'left').regions).toEqual(['forearm', 'wrist', 'hand']);
   });
