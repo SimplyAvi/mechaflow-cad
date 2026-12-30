@@ -48,7 +48,7 @@ export class WornLayer {
   private parts: readonly WornPart[] = [];
   private builtFrom: WornView['parts'] | null = null;
   private builtOn: BodySkin | null = null;
-  /** Whether the parts drawn now are an activity's, drawn at each change. */
+  /** Whether the parts drawn now were drawn at each change: an activity's, or the arm's in use. */
   private followed = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private materials = new Map<string, MeshStandardMaterial>();
@@ -69,8 +69,10 @@ export class WornLayer {
 
   /** What is worn, or nothing; `skin` is the body's, or null while it has not arrived. The first parts are drawn at
    * once; a change to parts already drawn waits for the pose to settle, the old ones staying until then. Parts that
-   * take over from an activity's are drawn at once too: nothing is being dragged, the person is already standing
-   * again, and a fit of the view made straight after would otherwise frame the activity's parts, the arm still out. */
+   * take over from ones drawn at each change, an activity's or the arm's in use, are drawn at once too: the person
+   * already stands again, and a fit of the view made straight after would otherwise frame the parts being replaced, the
+   * arm still out. Where that view had drawn nothing, as with the harness off, there is nothing wrong to frame and the
+   * wait stays: drawn inside this call the parts would count as first appearing, and the view would turn to them. */
   set(view: WornView | null, skin: BodySkin | null): void {
     this.view = view;
     this.skin = skin;
@@ -78,7 +80,7 @@ export class WornLayer {
     this.timer = null;
     if (!view || !skin) { this.draw([]); this.builtFrom = null; return; }
     if (view.parts === this.builtFrom && skin === this.builtOn) return;
-    if (!this.builtFrom || view.follow || this.followed) { this.build(); return; }
+    if (!this.builtFrom || view.follow || (this.followed && !this.bounds.isEmpty())) { this.build(); return; }
     this.timer = setTimeout(() => {
       this.timer = null;
       if (this.disposed) return;

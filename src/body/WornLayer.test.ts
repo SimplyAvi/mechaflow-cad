@@ -1,8 +1,8 @@
 /// <reference types="node" />
 /* What the person wears, as the view draws it (WornLayer.ts).
- * Intent: a bug fixed with this test. The arm assist's sixth video closes the everyday activities while "Put on a coat"
- * plays and turns the person to the front straight away. The parts worn standing were drawn only some time after the
- * bar closed, so a turn made before then framed the coat's parts, the arm back and out, and the view was left too small
+ * Intent: a bug fixed with this test. The arm assist's sixth video closes the everyday activities on "Put on a coat" and
+ * turns the person to the front straight away. The parts worn standing were drawn only some time after the bar closed,
+ * so a turn made before then framed the activity's parts, where the coat had the arm, and the view was left too small
  * for the names the video points at next. The parts are simulated arm 12's on its wearer, as that video draws them. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -48,10 +48,10 @@ describe('what the person wears, drawn in the view', () => {
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
     const layer = new WornLayer(canvas, () => {});
-    const design = { parts: () => standing, named: true };
-    layer.set(design, skin);
+    const worn = { parts: () => standing, named: true };
+    layer.set(worn, skin);
     layer.set({ parts: () => coat, named: false, follow: true }, skin);
-    layer.set(design, skin);
+    layer.set(worn, skin);
     const fitted = [...layer.bounds.min.toArray(), ...layer.bounds.max.toArray()];
     // The layer keeps its points as 32-bit floats, which hold a millimetre figure of this size to well under 0.01 mm.
     reach(standing).forEach((mm, i) => expect(fitted[i]).toBeCloseTo(mm, 2));
