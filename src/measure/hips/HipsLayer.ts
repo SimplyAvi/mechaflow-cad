@@ -10,7 +10,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { bodyFrames, fitBody, loadBodySkin, poseBody, type BodySize, type BodySkin, type FittedBody } from '../../body/lifelike/body';
 import type { CordState } from './suit';
-import type { WornKind, WornSuit } from './worn';
+import { feetOf, soleAbove, type WornKind, type WornSuit } from './worn';
 
 export interface HipsView {
   size: BodySize;
@@ -39,7 +39,7 @@ export class HipsLayer {
   /** The wearer whose body last failed to load: it is tried again when a wearer is next shown, not at each frame. */
   private failedFor: string | null = null;
   private reported: HipsBody | null = null;
-  private body: { key: string; fitted: FittedBody; positions: Float32Array; mesh: Mesh } | null = null;
+  private body: { key: string; fitted: FittedBody; positions: Float32Array; mesh: Mesh; feet: [number[], number[]] } | null = null;
   private skinMaterial = new MeshStandardMaterial({ color: SKIN, roughness: 0.75 });
   private boxMaterials = { part: new MeshStandardMaterial({ color: PART, roughness: 0.5 }), chair: new MeshStandardMaterial({ color: CHAIR, roughness: 0.8 }), stair: new MeshStandardMaterial({ color: STAIR, roughness: 0.9 }) };
   private lines: Line2[] = [];
@@ -130,7 +130,7 @@ export class HipsLayer {
     mesh.frustumCulled = false;
     mesh.renderOrder = 2;
     this.group.add(mesh);
-    this.body = { key, fitted, positions, mesh };
+    this.body = { key, fitted, positions, mesh, feet: feetOf(fitted) };
   }
 
   set(view: HipsView | null): void {
@@ -140,6 +140,7 @@ export class HipsLayer {
       this.clear();
       this.root.replaceChildren();
       delete this.canvas.dataset.hipsShown;
+      delete this.canvas.dataset.hipsSoles;
       this.failedFor = null;
       return;
     }
@@ -152,6 +153,7 @@ export class HipsLayer {
       this.root.replaceChildren();
       const failed = this.failedFor === sizeKey(view.size);
       this.canvas.dataset.hipsShown = failed ? 'failed' : 'loading';
+      delete this.canvas.dataset.hipsSoles;
       this.report(failed ? 'failed' : 'loading');
       return;
     }
@@ -160,7 +162,7 @@ export class HipsLayer {
     this.skinMaterial.opacity = view.opacity;
     this.skinMaterial.depthWrite = view.opacity >= 1;
     this.skinMaterial.needsUpdate = true;
-    poseBody(body.fitted, bodyFrames(body.fitted, view.suit.pose), body.positions);
+    poseBody(body.fitted, bodyFrames(body.fitted, view.suit.pose), body.positions, {}, view.suit.toes);
     const geometry = body.mesh.geometry;
     geometry.getAttribute('position').needsUpdate = true;
     geometry.computeVertexNormals();
@@ -195,6 +197,8 @@ export class HipsLayer {
     for (const mesh of this.boxes.values()) if (mesh.visible) this.bounds.expandByObject(mesh);
     for (const item of view.suit.lines) for (const point of item.points) this.bounds.expandByPoint(new Vector3(...point));
     this.canvas.dataset.hipsShown = 'wearer';
+    // `|| 0` keeps a sole a hair under its step from reading as minus nothing.
+    this.canvas.dataset.hipsSoles = body.feet.map(foot => (Math.round(soleAbove(body.positions, foot, view.suit.boxes) * 10) / 10 || 0).toFixed(1)).join(' ');
 
     // The same elements are kept from view to view, so a label stays where it was placed until the next draw moves it.
     const labels = view.suit.labels;
