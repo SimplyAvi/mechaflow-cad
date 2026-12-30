@@ -816,6 +816,9 @@ export const armEverydayUsJourney: Journey = {
 
       // The broken cable: the cord's 10,231 N is the 2,300 lbf its maker gives, and each eye splice's 150 mm is 5.91 in.
       await make('Elbow cable slack or broken');
+      // The stop holds the arm 2 s before it is down, and the bar's lines above the repair change then: the pictures
+      // wait for it.
+      await expect(bar).toHaveAttribute('data-phase', 'down');
       await faults.getByRole('listitem').filter({ hasText: 'Elbow cable slack or broken' }).getByRole('button', { name: 'Open the repair' }).click();
       await expect(repair.getByRole('heading')).toHaveText('Repair: Elbow cable slack or broken');
       await expect(told('How to tell')).toHaveText(/It carries at most [\d.,]+ lbf against the 2,300 lbf it breaks at\.$/);
@@ -824,11 +827,12 @@ export const armEverydayUsJourney: Journey = {
       expect(await besidesNames(repair), 'the cable’s repair leaves no figure in metric').not.toMatch(metric);
       await repair.screenshot({ path: context.outputPath('arm-in-use-us-repair-cable.png') });
 
-      // Recorded by a technician, the log on the overview reads the same.
+      // Recorded by a technician, the repair on the overview names the cord the same way and its log reads in °F.
       await roles.getByRole('button', { name: 'Technician' }).click();
       await repair.getByRole('button', { name: 'Record the repair' }).click();
       await expect(said).toHaveText('Repair recorded: elbow cable slack or broken is cleared.');
       const overview = bar.getByRole('region', { name: 'Overview' });
+      await expect(overview.getByRole('list', { name: 'Repairs' })).toContainText(/Repaired: elbow cable slack or broken at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord$/);
       await overview.locator('details summary').click();
       await expect(overview.locator('details')).toContainText('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
       expect(await besidesNames(overview), 'the overview leaves no figure in metric').not.toMatch(metric);
