@@ -112,8 +112,8 @@ describe.each(WEARERS.map(wearer => [wearer.name, wearer] as const))('the %s wea
     expect(pressed).toEqual(unpressed);
   });
 
-  // Frames are 10 ms apart. A point slid to the seat's edge, or a hanging point raised alone to clear it, moved 13 to 40 mm
-  // in one frame as a thigh left the seat; pressed as it is, the most is 6.1 mm, as the large wearer lands on the seat's
+  // Frames are 10 ms apart. Sliding a point to the seat's edge, or raising a hanging point alone to clear it, moves it 13
+  // to 40 mm in one frame as a thigh leaves the seat. The press's most is 6.1 mm, as the large wearer lands on the seat's
   // front edge.
   it('follows the body leaving the seat and landing on it with no point jumping from one frame to the next', () => {
     let worst = 0;
