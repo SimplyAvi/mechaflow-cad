@@ -66,6 +66,9 @@ export const WORN = {
    * own shoulder to bend back to it. The belt's then lies between that shoulder strap's end and the stop button. */
   chestBuckleLongMm: 60,
   beltBuckleLongMm: 90,
+  /** The least gap along the belt between its buckle and the stop button's head, mm: the gap they have at 1750 mm tall,
+   * so a squeeze of the buckle does not come onto the button. */
+  buckleClearOfStopMm: 5,
   /** The light and buzzer lie on the front of the free arm's shoulder strap this far below the shoulder joints, on the
    * upper chest: the wearer sees the light looking down and a helper in front of them sees it. On the chest strap the worn
    * forearm, washing under the other arm, pressed into it; here no arm does. */
@@ -500,9 +503,14 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
     if (strap) harness.push(strapPart(`shoulder-strap-${which}`, 'Shoulder strap', strap, HARNESS.strapThickMm, 0.8));
   }
   const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk);
-  const buckleY = (longMm: number) => trunk.middle[1] + out * ((HARNESS.strapOffMm - HARNESS.strapWidthMm / 2) * s - longMm / 2);
-  if (chest) harness.push(buckled(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5), chest, HARNESS.strapThickMm, buckleY(WORN.chestBuckleLongMm)));
-  if (belt) harness.push(buckled(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5), belt, HARNESS.beltThickMm, buckleY(WORN.beltBuckleLongMm)));
+  // Each buckle's middle, this far from the body's middle toward the worn arm. The stop button and its head keep their
+  // size as the person's height scales the harness, so on a shorter person the belt's buckle keeps clear of the button by
+  // running onto the end of the worn arm's shoulder strap.
+  const innerEdgeMm = (HARNESS.strapOffMm - HARNESS.strapWidthMm / 2) * s, stopEdgeMm = -WORN.stopFromMiddleMm * s + reachOf(STOP_ITEM).body.widthMm / 2;
+  const chestMm = innerEdgeMm - WORN.chestBuckleLongMm / 2;
+  const beltMm = Math.max(innerEdgeMm - WORN.beltBuckleLongMm / 2, stopEdgeMm + WORN.buckleClearOfStopMm + WORN.beltBuckleLongMm / 2);
+  if (chest) harness.push(buckled(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5), chest, HARNESS.strapThickMm, trunk.middle[1] + out * chestMm));
+  if (belt) harness.push(buckled(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5), belt, HARNESS.beltThickMm, trunk.middle[1] + out * beltMm));
   const freeStrap = straps.find(({ which }) => which !== side)?.strap;
   // The strap goes over the shoulder from the back to the belt, so two of its places are at that height: the one facing forward.
   const line = freeStrap?.rows[1] ?? [], wantZ = trunk.middle[2] - WORN.alertBelowShouldersMm * s;
