@@ -47,7 +47,7 @@ import { bodySurface } from '../body/bodySurface';
 import { personFrom, type PersonSide } from '../body/lifelike/joints';
 import { WornBar } from '../body/WornBar';
 import { ActivityBar, nearestAt, nearestNote, useActivityPlay } from '../measure/arm/ActivityBar';
-import { activityBounds, everydayPose, standingPose } from '../measure/arm/everyday';
+import { activityBounds, carriedByTheArm, everydayPose, standingPose } from '../measure/arm/everyday';
 import { inUseBounds, InUseBar, litParts, useInUse } from '../measure/arm/InUseBar';
 import { useEveryday, type EverydayInput } from '../measure/arm/useEveryday';
 import type { WornView } from '../body/WornLayer';
@@ -1845,7 +1845,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // With the layout open its own names are over the person, so what is worn goes unnamed until it closes.
   const nearId = activityNear?.partId, nearGap = activityNear?.gapMm;
   const wornView = useMemo(() => activityPose ? { parts: () => activityPose.parts, named: false, follow: true, marked: nearId !== undefined && nearGap !== undefined ? { id: nearId, note: nearestNote(nearGap, quantities) } : null }
-    : inUsePose ? { parts: () => inUseOff ? [] : litParts(inUsePose.parts, inUseLight), named: true, follow: true }
+    // Taken off the trunk, the person still wears what is strapped on the arm. The freed cables hang loose from it and
+    // go undrawn: their drawn runs end at drums that went with the frame.
+    : inUsePose ? { parts: () => inUseOff ? inUsePose.parts.filter(part => carriedByTheArm(part.id)) : litParts(inUsePose.parts, inUseLight), named: true, follow: true }
       : wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [activityPose, nearId, nearGap, quantities, inUsePose, inUseLight, inUseOff, wornParts, wornSide, layoutOpen]);
   const showWorn = useEffectEvent(() => {
     const next = wornView || null;

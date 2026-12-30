@@ -11,7 +11,7 @@ import { armAt, AT_THE_SIDE, HELD_OUT, lifting, lowering, type Motion, type Phas
 export type Role = 'wearer' | 'helper' | 'clinician' | 'technician';
 export const ROLES: readonly { id: Role; name: string; duty: string }[] = [
   { id: 'wearer', name: 'Wearer', duty: 'Wears the arm assist: lifts with it, notices its light and buzz, and can stop it with the button on the belt.' },
-  { id: 'helper', name: 'Helper', duty: 'Is with the wearer: reads what a fault means and what to do, stops it in the app, and can free the cables and take the harness off.' },
+  { id: 'helper', name: 'Helper', duty: 'Is with the wearer: reads what a fault means and what to do, stops it in the app, and can pull the shoulder release and take the harness off.' },
   { id: 'clinician', name: 'Clinician', duty: 'Looks after the wearer’s care: signs off the fit, sets how far each joint may go and looks over its use.' },
   { id: 'technician', name: 'Technician', duty: 'Keeps the arm assist working: opens each fault’s repair, records it once done and looks over its use.' },
 ];
@@ -166,22 +166,22 @@ export function act(before: Session, faults: readonly Fault[], role: Role, { act
       if (phase !== 'down') return log('refused', 'Wait until the arm is down at the side.');
       const stopping = session.open.map(item => faults.find(f => f.id === item.faultId)).filter(f => f?.severity === 'stop');
       if (stopping.length) return log('refused', `Repair first: ${stopping.map(f => f!.name.toLowerCase()).join(', ')}.`);
-      if (session.cablesFree || session.harnessOff) return log('refused', 'The arm assist is not on: put the harness back on and the cables back first.');
+      if (session.cablesFree || session.harnessOff) return log('refused', 'The arm assist is not on: put the harness back on and the arm back on its frame first.');
       return log('done', 'Restarted: the arm assist helps again from the side.', { ...session, stopped: null, motion: { kind: 'still', arm: AT_THE_SIDE } });
     }
     case 'free-cables': {
-      if (!session.stopped || phase !== 'down') return log('refused', 'Stop the arm and wait until it is down at the side: freed cables would let a raised arm fall.');
-      if (session.cablesFree) return log('refused', 'The cables are already free.');
-      return log('done', 'Cable release pulled: both drums let go and the arm hangs free of the motors.', { ...session, cablesFree: true });
+      if (!session.stopped || phase !== 'down') return log('refused', 'Stop the arm and wait until it is down at the side: the release frees the cables, which would let a raised arm fall.');
+      if (session.cablesFree) return log('refused', 'The shoulder release is already pulled.');
+      return log('done', 'Shoulder release pulled: both drums let go and the arm comes away from the back frame, its cuffs still on it.', { ...session, cablesFree: true });
     }
     case 'harness-off': {
       if (!session.stopped || phase !== 'down') return log('refused', 'Stop the arm and wait until it is down at the side first.');
       if (session.harnessOff) return log('refused', 'The harness is already off.');
-      return log('done', 'The harness is off, in the steps listed.', { ...session, cablesFree: true, harnessOff: true });
+      return log('done', 'The harness is off, in the steps listed. The cuffs, bars and hand assist stay strapped on the arm.', { ...session, cablesFree: true, harnessOff: true });
     }
     case 'refit': {
       if (!session.cablesFree && !session.harnessOff) return log('refused', 'The arm assist is already on.');
-      return log('done', 'The harness is on and the cables back on their drums. Restart in two steps.', { ...session, cablesFree: false, harnessOff: false });
+      return log('done', 'The harness is on and the arm pinned back on its frame, the cables on their drums. Restart in two steps.', { ...session, cablesFree: false, harnessOff: false });
     }
     case 'record-repair': {
       if (!fault) return log('refused', 'Pick the fault the repair is for.');
@@ -209,7 +209,7 @@ export function act(before: Session, faults: readonly Fault[], role: Role, { act
 
 const ACTION_WORDS: Readonly<Record<ActionId, string>> = {
   'make-fault': 'make a fault happen', lift: 'lift with the arm', stop: 'stop the arm', 'reset-stop': 'reset the stop', restart: 'restart the arm',
-  'free-cables': 'pull the cable release', 'harness-off': 'take the harness off', refit: 'put the harness back on', 'record-repair': 'record a repair',
+  'free-cables': 'pull the shoulder release', 'harness-off': 'take the harness off', refit: 'put the harness back on', 'record-repair': 'record a repair',
   'sign-off': 'sign off the fit', 'set-limit': 'change the limits',
 };
 

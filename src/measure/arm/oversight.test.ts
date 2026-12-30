@@ -67,13 +67,13 @@ describe('each role does only its own', () => {
     expect(session.limits).toEqual({ shoulderDeg: 142, elbowDeg: 30 });
   });
 
-  it('refuses a clinician’s restart and taking it off, and the cable release to the wearer', () => {
+  it('refuses a clinician’s restart and taking it off, and the shoulder release to the wearer', () => {
     const { said } = run([['clinician', { action: 'stop' }, 0], ['clinician', { action: 'reset-stop' }, 12], ['clinician', { action: 'harness-off' }, 12], ['wearer', { action: 'free-cables' }, 12]]);
     expect(said.map(item => item.said)).toEqual([
       'Stopped in the app: the arm holds, then lowers to the side.',
       'The wearer, a helper or a technician may reset the stop.',
       'A helper or a technician may take the harness off.',
-      'A helper or a technician may pull the cable release.',
+      'A helper or a technician may pull the shoulder release.',
     ]);
   });
 
@@ -134,7 +134,7 @@ describe('a fault, its repair and the restart', () => {
     expect(faulty.session.stopped).not.toBeNull();
   });
 
-  it('frees the cables and takes the harness off only once the arm is down, and restarts only once it is back on', () => {
+  it('pulls the shoulder release and takes the harness off only once the arm is down, and restarts only once it is back on', () => {
     const { session, said } = run([
       ['helper', { action: 'stop' }, 0],
       ['helper', { action: 'free-cables' }, 4],
@@ -146,8 +146,8 @@ describe('a fault, its repair and the restart', () => {
       ['helper', { action: 'restart' }, 31],
     ]);
     expect(said.map(item => item.done)).toEqual([true, false, true, true, true, false, true, true]);
-    expect(said[1]!.said).toBe('Stop the arm and wait until it is down at the side: freed cables would let a raised arm fall.');
-    expect(said[5]!.said).toBe('The arm assist is not on: put the harness back on and the cables back first.');
+    expect(said[1]!.said).toBe('Stop the arm and wait until it is down at the side: the release frees the cables, which would let a raised arm fall.');
+    expect(said[5]!.said).toBe('The arm assist is not on: put the harness back on and the arm back on its frame first.');
     expect(session.stopped).toBeNull();
   });
 
