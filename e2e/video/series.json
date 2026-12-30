@@ -28,7 +28,7 @@
   "hips": {
     "title": "The hip assist, in simulation",
     "videos": [
-      { "slug": "hips-assist", "title": "A passive hip assist worn on a lifelike body", "summary": "An elastic suit with no motor, worn from the chest to the shanks on a simulated wearer: how it attaches and where its cords run, standing up the natural way within the wearer's own strength, out of the way of the seat, the hands and walking, steadying the knees, and how a person sees a fault, stops it, repairs it and oversees it." }
+      { "slug": "hips-assist", "title": "A passive hip assist worn on a lifelike body", "summary": "An elastic suit with no motor, worn from the chest to the shanks on a simulated wearer: how it attaches and where its cords run, standing up the natural way within the wearer's own strength, out of the way of the seat, the hands and walking, steadying the knees, up and down the stairs, and how a person sees a fault, stops it, repairs it and oversees it." }
     ]
   },
   "car-plant": {
