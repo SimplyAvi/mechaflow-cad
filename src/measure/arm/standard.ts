@@ -31,7 +31,7 @@ import { LEAST_WALL_MM, lightestMotor, linksOf, proposeMachine } from './machine
 import { activitiesFor, frameAt, FULL_BEND_DEG } from '../../body/activities';
 import type { BodySide } from '../../body/lifelike/joints';
 import { DOOR_CLEAR_MM, HEAD_RESTRAINT } from '../../body/surroundings';
-import { CPR_S, CPR_SOURCE, EAR_DBA, EAR_SOURCE, poseWords, SKIN_C, SKIN_SOURCE, SLEEVE_EASE_MM } from './everyday';
+import { CPR_S, CPR_SOURCE, EAR_DBA, EAR_SOURCE, PADS_SOURCE, poseWords, RELEASE_SOURCE, SKIN_C, SKIN_SOURCE, SLEEVE_EASE_MM } from './everyday';
 import { dayChecks, dayLimits, LOAD, LOAD_SOURCES } from './dayToDay';
 import { raceClearMm } from './worn';
 import { ON_IT_MM } from '../../body/reach';
@@ -581,10 +581,10 @@ function everydayStep(side: BodySide): Made {
       'Each activity is a motion of the lifelike body wearing the device, its joint angles from published studies of the arm in daily living; the device goes with the piece of the person it is strapped to, and each cable runs straight between its pulleys.',
       'This is a step of its own because it needs the worn body and the activities’ motions, which no earlier step has. Its checks are read in the app on the worn body once the body is loaded, and are not yet part of the design’s pass or fail or its code.',
       'The palm hook is left where it is and is not judged.',
-      'A day’s wear asks more of the device than the activities: getting into a car seat, the motors’ heat on the skin and their noise at the ear, the other hand alone working every buckle and strap, the straps’ pressure all day, and a helper taking it all off for CPR. Each is read on the worn body with the activities; the noise is a limit stated, as no maker of the motors gives a sound level.',
+      'A day’s wear asks more of the device than the activities: getting into a car seat, the motors’ heat on the skin and their noise at the ear, the other hand alone working every buckle and strap, the straps’ pressure all day, and a helper taking it off the trunk for CPR. Each is read on the worn body with the activities; the noise is a limit stated, as no maker of the motors gives a sound level.',
       `Skin against the motors: ${SKIN_SOURCE}`,
       `The straps’ load and pressure: ${LOAD_SOURCES.share} ${LOAD_SOURCES.limits}`,
-      `Taking it off for CPR: ${CPR_SOURCE}`,
+      `Taking it off for CPR: ${CPR_SOURCE} ${PADS_SOURCE} ${RELEASE_SOURCE}`,
       `At the ear: ${EAR_SOURCE}`,
       ...activities.map(activity => `${activity.label}: ${activity.source}`),
     ],

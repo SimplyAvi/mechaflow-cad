@@ -13,7 +13,7 @@ import type { ArmPose } from '../../body/lifelike/joints';
 import { lowerFirst } from '../../library/holeFit';
 import '../measure.css';
 import './arm.css';
-import { standingPose, type Everyday } from './everyday';
+import { standingPose, withTheArm, type Everyday } from './everyday';
 import { ALERT_SOURCES, faultsOf, HOLD_UP_SOURCE, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, type Fault, type JointLimits } from './faults';
 import { act, alertOf, openFaults, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
 import type { ArmDesign } from './standard';
@@ -220,7 +220,7 @@ function PushBack({ design }: { design: ArmDesign }) {
 }
 
 function TakingOff({ parts, all }: { parts: Everyday['prep']['input']['parts']; all: boolean }) {
-  const steps = takingOff(parts), seconds = steps.reduce((sum, step) => sum + step.seconds, 0);
+  const steps = takingOff(parts, withTheArm), seconds = steps.reduce((sum, step) => sum + step.seconds, 0);
   return <section className="in-use-section" aria-label="Taking it off">
     <h4>Taking it off: {steps.length} steps, about {seconds} s</h4>
     <ol className="in-use-steps">{steps.map((step, i) => <li key={step.text} data-done={all || i === 0 ? 'true' : 'false'}>{step.text} <span className="in-use-muted">{step.seconds} s</span></li>)}</ol>

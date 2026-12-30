@@ -95,24 +95,30 @@ export function stopReach(wearer: Pick<Wearer, 'posed' | 'side'>, parts: readonl
 
 /* ---- Taking it off ---- */
 
-/** One step of taking the arm assist off: what to do, which worn parts it frees, and about how long it takes, s. */
+/** One step of taking the arm assist off: what to do, which worn parts it frees from the trunk, and about how long it takes, s. */
 export interface ReleaseStep { text: string; frees: string[]; seconds: number }
 
-/** The steps a helper takes the arm assist off the wearer in, arm first, for the parts the design has, once the arm is down
- * at the side. The times are the standard's own estimates for one person who has done it before, to be timed at a fitting:
- * no published figure is known for taking off an arm assist built this way. The cable release comes first, so no cable
- * pulls on the arm while it is freed; the shoulder straps come last, as they carry the back plate. */
-export function takingOff(parts: readonly Pick<WornPart, 'id'>[]): ReleaseStep[] {
-  const has = (id: string) => parts.some(part => part.id === id);
+/** The steps a helper takes the arm assist off the wearer in, for the parts the design has, once the arm is down at the
+ * side, so they can lie flat on their back with the chest bare for CPR. Only what is on the trunk comes off: the shoulder
+ * release parts the arm from the back frame in one pull, and everything `withTheArm` says goes with the arm stays strapped
+ * on it, which neither the chest nor lying flat needs bare. The times are the standard's own estimates for one person who
+ * has done it before, to be timed at a fitting: no published figure is known for taking off an arm assist built this way.
+ * The release comes first, so no cable pulls on the arm while the harness comes off; the shoulder straps come last, as
+ * they carry the back plate. */
+export function takingOff(parts: readonly Pick<WornPart, 'id'>[], withTheArm: (id: string) => boolean): ReleaseStep[] {
+  const ids = parts.map(part => part.id), has = (id: string) => ids.includes(id);
+  const onTheArm = ids.filter(withTheArm), buckled = ['chest-strap', 'waist-belt'].filter(has);
   const steps: (ReleaseStep | null)[] = [
-    { text: 'Pull the red cable release on the back plate: both drums let go, and the arm hangs free of the motors.', frees: ['elbow-cable', 'shoulder-cable'].filter(has), seconds: 1 },
-    has('forearm-cuff') ? { text: 'Open the forearm cuff’s soft straps and lift the forearm out of the cuff.', frees: ['forearm-cuff', 'forearm-straps'].filter(has), seconds: 3 } : null,
-    has('hand-assist') ? { text: 'Slip the finger rings off, open the thumb strap and slide the hand out of the hand assist.', frees: ['hand-assist'], seconds: 4 } : null,
-    has('palm-hook') ? { text: 'Lift the hand up off the palm hook.', frees: ['palm-hook'], seconds: 1 } : null,
-    has('upper-cuff') ? { text: 'Open the upper arm cuff’s soft straps and lift the upper arm out of the cuff.', frees: ['upper-cuff', 'upper-straps'].filter(has), seconds: 3 } : null,
+    onTheArm.length ? {
+      text: 'Pull the red shoulder release on the back frame, behind the worn shoulder: its cables draw the pin the shoulder turns on, free both cables from their drums and let go of that side’s shoulder strap, so the arm comes away from the back frame with its cuffs, bars and hand assist still on.',
+      frees: onTheArm, seconds: 1,
+    } : null,
     has('chest-strap') ? { text: 'Press the chest strap’s buckle open.', frees: ['chest-strap'], seconds: 1 } : null,
     has('waist-belt') ? { text: 'Press the waist belt’s buckle open.', frees: ['waist-belt'], seconds: 1 } : null,
-    { text: 'Slip both shoulder straps off and lift the back plate and the arm away backwards.', frees: ['shoulder-strap-left', 'shoulder-strap-right', 'back-plate'].filter(has), seconds: 4 },
+    {
+      text: onTheArm.length ? 'Slip the other shoulder strap off and lift the back plate away backwards, with the back frame, the motors and the battery on it.' : 'Slip both shoulder straps off and lift the back plate away backwards.',
+      frees: ids.filter(id => !withTheArm(id) && !buckled.includes(id)), seconds: 4,
+    },
   ];
   return steps.filter((step): step is ReleaseStep => Boolean(step));
 }
@@ -123,7 +129,7 @@ export function takingOff(parts: readonly Pick<WornPart, 'id'>[]): ReleaseStep[]
  * it is helped freely. Against the help, the controller never asks a motor for more torque than holding the heaviest load
  * the design is for, so that push at the hand moves it; held against it past the stall time, the controller reads a stall
  * and lowers the arm. With the power off, the motor turns backwards against its maker's back-drive torque where the library
- * has one, and the cable release frees the drums whatever the motor. */
+ * has one, and the shoulder release frees the arm from the drums whatever the motor. */
 export interface PushBack { joint: 'shoulder' | 'elbow'; mostNm: number; handN: number; asKg: number; unpowered: string }
 export function pushBack(design: Pick<ArmDesign, 'loads' | 'ids'>): PushBack[] {
   return (['shoulder', 'elbow'] as const).flatMap(joint => {
@@ -131,7 +137,7 @@ export function pushBack(design: Pick<ArmDesign, 'loads' | 'ids'>): PushBack[] {
     if (!load?.need || load.need.leverM <= 0) return [];
     const mostNm = load.need.totalNm, handN = mostNm / load.need.leverM;
     const backDrive = load.item?.facts?.find(([label]) => label === 'Back-drive torque')?.[1];
-    const unpowered = backDrive ? `With the power off, the motor turns backwards against ${backDrive.split('. ')[0]}.` : 'With the power off, the cable release frees the drum.';
+    const unpowered = backDrive ? `With the power off, the motor turns backwards against ${backDrive.split('. ')[0]}.` : 'With the power off, the shoulder release frees the arm from the drum.';
     return [{ joint, mostNm, handN, asKg: handN / 9.81, unpowered }];
   });
 }
