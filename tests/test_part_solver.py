@@ -698,6 +698,59 @@ def test_cancelling_a_job_ends_it_and_frees_the_queue(tmp_path: Path, monkeypatc
         jobs.close()
 
 
+def stand_in_solvers(folder: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> dict[str, Path]:
+    """Puts shell scripts named gmsh and ccx first on PATH. Each writes a line to its own file when launched,
+    then runs ``body``. Answers the file of launches by tool name."""
+    if sys.platform == "win32":
+        pytest.skip("The stand-ins are shell scripts.")
+    folder.mkdir()
+    launches = {"Gmsh": folder / "gmsh.launches", "CalculiX": folder / "ccx.launches"}
+    for command, log in zip(("gmsh", "ccx"), launches.values()):
+        program = folder / command
+        program.write_text(f"#!/bin/sh\necho launched >> {shlex.quote(str(log))}\n{body}\n")
+        program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+    return launches
+
+
+def launched(log: Path) -> int:
+    return len(log.read_text().splitlines())
+
+
+def test_solvers_that_never_answer_are_asked_three_times_and_no_more(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dec 30 review of the version read: a program that hangs on its version flag must not hold every status
+    read and solve for the whole timeout."""
+    launches = stand_in_solvers(tmp_path / "bin", monkeypatch, "exec sleep 600")
+    # The stand-ins never answer, so the wait only sets how long the test takes.
+    monkeypatch.setattr(tools, "VERSION_TIMEOUT_S", 0.5)
+    api = client(tmp_path)
+
+    for _ in range(5):
+        status = api.get("/api/solver/status").json()
+        assert [(tool["name"], tool["available"], tool["version"]) for tool in status["tools"]] == [
+            ("Gmsh", True, None), ("CalculiX", True, None)
+        ]
+    assert {name: tool.version for name, tool in solving.require_tools().items()} == {"Gmsh": None, "CalculiX": None}
+    assert {name: launched(log) for name, log in launches.items()} == {"Gmsh": 3, "CalculiX": 3}
+
+
+def test_solvers_that_answer_on_the_second_try_are_named_and_not_asked_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dec 30 review of the version read: the try after a slow first launch is kept."""
+    answer = 'mkdir "$0.held" 2>/dev/null && exec sleep 600\necho "stand-in version 7.8.9"'
+    launches = stand_in_solvers(tmp_path / "bin", monkeypatch, answer)
+    # Long enough for a stand-in that answers at once on a busy runner, short enough to keep the test quick.
+    monkeypatch.setattr(tools, "VERSION_TIMEOUT_S", 3)
+    api = client(tmp_path)
+
+    def versions() -> dict[str, str | None]:
+        return {tool["name"]: tool["version"] for tool in api.get("/api/solver/status").json()["tools"]}
+
+    assert versions() == {"Gmsh": None, "CalculiX": None}
+    assert versions() == {"Gmsh": "7.8.9", "CalculiX": "7.8.9"}
+    assert versions() == {"Gmsh": "7.8.9", "CalculiX": "7.8.9"}
+    assert {name: launched(log) for name, log in launches.items()} == {"Gmsh": 2, "CalculiX": 2}
+
+
 def test_the_version_is_read_from_the_tool_itself() -> None:
     assert tools.VERSION_ARGUMENT == {"Gmsh": "--version", "CalculiX": "-v"}
     if have_solvers:
