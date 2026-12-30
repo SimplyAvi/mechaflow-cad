@@ -6,33 +6,43 @@
  * Each part is strapped to one piece of the person and goes with it: what is on the trunk with the chest, the upper arm's
  * cuff, bar, hinge and pulley with the upper arm, the forearm's bar, its anchor and the ring bearing's races with the
  * forearm bent at the elbow, and the forearm's cuff, the hand assist and the palm hook with the forearm turned as the hand
- * is (as the lifelike hand is placed, wearer.ts). A cable keeps each place it
- * wraps a drum or a pulley, with that fitting, and runs straight between them, pulled tight. What the device's own joints
- * would have to do to follow is a check of its own: where the person turns in a way the device cannot, the two halves of
- * a device joint come apart. */
+ * is (as the lifelike hand is placed, wearer.ts). The shoulder's flexion and abduction links are the device's own: each
+ * turns about the shoulder's middle as far as the arm's flexion, or its flexion and abduction, take it. A cable keeps each
+ * place it wraps a drum or a pulley, with that fitting, and runs straight between them, pulled tight. What the device's
+ * own joints would have to do to follow is a check of its own: where the person turns in a way the device cannot, the
+ * two halves of a device joint come apart. */
 import { Matrix4, Vector3 } from 'three';
 import { activitiesFor, activityBody, frameAt, FULL_BEND_DEG, IN_DOORWAY_SHARE, reachesOut, reachShare, stoppedAt, type Activity, type ActivityId } from '../../body/activities';
 import { bodySurface, cutPoints, hullAround, insideBody, skinNearest, type BodySurface } from '../../body/bodySurface';
 import { BODY, type BodySkin } from '../../body/lifelike/body';
-import { armJoints, poseAtJoints, skinOf, trimmedIndices, type ArmPose, type BodySide, type JointPose, type PosedBody, type Vec } from '../../body/lifelike/joints';
+import { armJoints, poseAtJoints, shoulderTurn, skinOf, trimmedIndices, ZERO_ARM, type ArmPose, type BodySide, type JointPose, type PosedBody, type Turn, type Vec } from '../../body/lifelike/joints';
 import { REGION_BIT, REGION_NAMES, skinRegions, type SkinRegion } from '../../body/skinRegions';
 import { DOOR_CLEAR_MM, intoSlab, SURROUNDING_SOURCES, surroundingsOf, type Slab, type Surroundings } from '../../body/surroundings';
 import { filled, tube, type WornMesh, type WornPart } from '../../body/wornShapes';
 import type { ArmCheck } from './standard';
 import type { Wearer } from './wearer';
 
-/** The piece of the person a part is strapped to, or the device's link it rides on: `elbow` is the forearm bent at the
- * elbow and not turned about its length, as the forearm's bar is behind its ring bearing, with what hangs on the bar's
- * end; `fore` the forearm turned as the hand is. */
-export type Carrier = 'trunk' | 'upper' | 'elbow' | 'fore';
-const ON_UPPER = new Set(['upper-cuff', 'upper-straps', 'upper-bar', 'shoulder-joint', 'elbow-hinge', 'elbow-pulley']);
-const ON_ELBOW = new Set(['forearm-bar', 'cable-anchor', 'forearm-ring', 'powered-grip']);
+/** The piece of the person a part is strapped to, or the device's link it rides on: `flexion` the shoulder's flexion link,
+ * turned about the line across the shoulders as the arm is raised forward; `abduction` the abduction link, turned on it as
+ * the arm swings out; `elbow` the forearm bent at the elbow and not turned about its length, as the forearm's bar is behind
+ * its ring bearing, with what hangs on the bar's end; `fore` the forearm turned as the hand is. */
+export type Carrier = 'trunk' | 'flexion' | 'abduction' | 'upper' | 'elbow' | 'fore';
+const ON_FLEXION = new Set(['flexion-link', 'abduction-bearing', 'shoulder-pulley']);
+const ON_ABDUCTION = new Set(['abduction-link', 'shoulder-joint']);
+const ON_UPPER = new Set(['upper-cuff', 'upper-straps', 'upper-bar', 'sheath-stop', 'elbow-hinge']);
+const ON_ELBOW = new Set(['forearm-bar', 'elbow-pulley', 'forearm-ring', 'powered-grip']);
 const ON_FORE = new Set(['forearm-cuff', 'forearm-straps', 'hand-assist', 'palm-hook']);
-export const carrierOf = (id: string): Carrier => (ON_UPPER.has(id) ? 'upper' : ON_ELBOW.has(id) ? 'elbow' : ON_FORE.has(id) ? 'fore' : 'trunk');
-/** The cables that are pulled tight, re-run straight between their fittings in each pose. */
-const CABLES = ['elbow-cable', 'shoulder-cable'] as const;
-/** What a cable wraps, each with the piece of the person it goes with. */
-const FITTINGS = ['elbow-drum', 'shoulder-drum', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley', 'cable-anchor', 'elbow-hinge'] as const;
+export const carrierOf = (id: string): Carrier => (ON_FLEXION.has(id) ? 'flexion' : ON_ABDUCTION.has(id) ? 'abduction' : ON_UPPER.has(id) ? 'upper' : ON_ELBOW.has(id) ? 'elbow' : ON_FORE.has(id) ? 'fore' : 'trunk');
+/** The cables that are pulled tight, re-run straight between their fittings in each pose, and the elbow cable's sheath,
+ * which is run the same way between its end on the back frame, the upper bar's top and its stop. */
+const CABLES = ['elbow-cable', 'shoulder-cable', 'elbow-sheath'] as const;
+/** What each cable wraps or passes through, each with the piece of the person it goes with. The elbow cable's sheath goes
+ * into the upper bar at its top, the bar's carriage on the ring bearing. */
+const FITTINGS: Record<typeof CABLES[number], readonly string[]> = {
+  'elbow-cable': ['elbow-drum', 'sheath-end', 'upper-bar', 'sheath-stop', 'elbow-pulley'],
+  'shoulder-cable': ['shoulder-drum', 'guide-pulley', 'shoulder-pulley'],
+  'elbow-sheath': ['sheath-end', 'upper-bar', 'sheath-stop'],
+};
 /** A cable's radius, mm, as worn.ts draws it. */
 const CABLE_RADIUS_MM = 2;
 /** How far from a cable the skin is looked for, mm: further than this a cable is clear of it. */
@@ -78,12 +88,15 @@ export interface EverydayInput {
   hand?: readonly Vec[] | null;
 }
 
+/** The person's own pieces, each carrying parts by its frame. */
+type Piece = Exclude<Carrier, 'flexion' | 'abduction'>;
+
 interface Prepared {
   input: EverydayInput;
   side: BodySide;
   shoulderAt: Vec;
-  design: Record<Carrier, Matrix4>;
-  undo: Record<Carrier, Matrix4>;
+  design: Record<Piece, Matrix4>;
+  undo: Record<Piece, Matrix4>;
   probes: Map<string, Vec[]>;
   cables: Map<string, { at: Vec; carrier: Carrier }[]>;
   regions: Uint8Array;
@@ -95,7 +108,7 @@ interface Prepared {
   hand: { drawn: Vec[] } | { own: number[] };
 }
 
-const carriersOf = (posed: PosedBody, side: BodySide): Record<Carrier, Matrix4> => {
+const carriersOf = (posed: PosedBody, side: BodySide): Record<Piece, Matrix4> => {
   const frame = (name: string) => posed.frames[BODY.groups.findIndex(group => group.name === name)]!;
   return { trunk: frame('chest'), upper: frame(`upperarm.${SUFFIX[side]}`), elbow: frame(`forearm.${SUFFIX[side]}`), fore: frame(`hand.${SUFFIX[side]}`) };
 };
@@ -139,9 +152,9 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const undo = { trunk: design.trunk.clone().invert(), upper: design.upper.clone().invert(), elbow: design.elbow.clone().invert(), fore: design.fore.clone().invert() };
   const probes = new Map<string, Vec[]>();
   for (const part of parts) probes.set(part.id, part.path && CABLES.includes(part.id as typeof CABLES[number]) ? spread(filled(part.path, 8), PROBES) : probesOf(part));
-  // A fitting is what a cable's design line comes within its reach of, across the layout's plane (the cable runs a lane
-  // to one side of it).
-  const fittings = FITTINGS.flatMap(id => {
+  // A fitting is what a cable's design line comes within its reach of, across the layout's plane (the cable runs in a
+  // plane to one side of it): its first shape's reach.
+  const fittingsOf = (ids: readonly string[]) => ids.flatMap(id => {
     const part = parts.find(item => item.id === id);
     if (!part?.at) return [];
     const at = part.at, first = part.shapes[0]?.mesh.positions ?? [];
@@ -153,7 +166,7 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   for (const id of CABLES) {
     const part = parts.find(item => item.id === id);
     if (!part?.path) continue;
-    const kept: { at: Vec; carrier: Carrier }[] = [];
+    const fittings = fittingsOf(FITTINGS[id]), kept: { at: Vec; carrier: Carrier }[] = [];
     for (const point of part.path) {
       let best: typeof fittings[number] | null = null, bestOver = Infinity;
       for (const fitting of fittings) {
@@ -204,13 +217,27 @@ function cableLine(prep: Prepared, id: string, carry: Record<Carrier, Matrix4>):
   return kept && kept.length > 1 ? kept.map(item => moved(carry[item.carrier], item.at)) : null;
 }
 
+const turnMatrix = (turn: Turn) => new Matrix4().makeBasis(new Vector3(...turn[0]), new Vector3(...turn[1]), new Vector3(...turn[2]));
+/** How the turn of the arm at the shoulder that `keep` leaves of a pose has changed from the design's to `arm`'s, about the
+ * shoulder's middle, moved as the trunk is. The body's shoulder joint stays where the chest has it: the lifelike body's
+ * shoulder blade does not move it. */
+function shoulderCarry(prep: Prepared, arm: ArmPose, trunk: Matrix4, keep: (pose: ArmPose) => ArmPose): Matrix4 {
+  const design = prep.input.wearer.posed.joints.arms[prep.side], [x, y, z] = prep.shoulderAt;
+  const turn = turnMatrix(shoulderTurn(keep(arm), prep.side)).multiply(turnMatrix(shoulderTurn(keep(design), prep.side)).invert());
+  return trunk.clone().multiply(new Matrix4().makeTranslation(x, y, z)).multiply(turn).multiply(new Matrix4().makeTranslation(-x, -y, -z));
+}
+/** The flexion link turns with the arm's flexion alone, the abduction link with its flexion and abduction: joints.ts turns
+ * the arm about its length first, then out, then forward, so each link keeps the turns applied before it. */
+const flexionOnly = (pose: ArmPose): ArmPose => ({ ...ZERO_ARM, flexionDeg: pose.flexionDeg });
+const flexionAndAbduction = (pose: ArmPose): ArmPose => ({ ...ZERO_ARM, flexionDeg: pose.flexionDeg, abductionDeg: pose.abductionDeg });
+
 /** The device carried with the body as `posed` has it: each part with the trunk, upper arm or forearm it is strapped to,
- * each cable through its kept places on them. */
+ * or the shoulder's link it rides on, each cable through its kept places on them. */
 function poseWith(prep: Prepared, posed: PosedBody): { carry: Record<Carrier, Matrix4>; parts: WornPart[]; armFrame: Matrix4 | null } {
-  const now = carriersOf(posed, prep.side);
-  const carry = {
-    trunk: now.trunk.clone().multiply(prep.undo.trunk), upper: now.upper.clone().multiply(prep.undo.upper),
-    elbow: now.elbow.clone().multiply(prep.undo.elbow), fore: now.fore.clone().multiply(prep.undo.fore),
+  const now = carriersOf(posed, prep.side), arm = posed.joints.arms[prep.side], trunk = now.trunk.clone().multiply(prep.undo.trunk);
+  const carry: Record<Carrier, Matrix4> = {
+    trunk, flexion: shoulderCarry(prep, arm, trunk, flexionOnly), abduction: shoulderCarry(prep, arm, trunk, flexionAndAbduction),
+    upper: now.upper.clone().multiply(prep.undo.upper), elbow: now.elbow.clone().multiply(prep.undo.elbow), fore: now.fore.clone().multiply(prep.undo.fore),
   };
   const parts = prep.input.parts.map((part): WornPart => {
     const line = CABLES.includes(part.id as typeof CABLES[number]) ? cableLine(prep, part.id, carry) : null;
@@ -331,18 +358,36 @@ function cablesAcross(prep: Prepared, pose: EverydayPose, surface: BodySurface):
   return out;
 }
 
-/** How far the two halves of each of the device's joints come apart in a pose: the top of the upper arm's bar from the
- * frame's pivot, the forearm's bar from the hinge on the upper arm's, and the ring bearing's races, along their axis, from the
- * forearm cuff they turn round. One reading for each joint. */
+/** How far the two halves of each of the device's joints come apart in a pose: the shoulder's flexion bearing on the frame
+ * from the flexion link it carries, the abduction bearing on that link from the abduction link, the carriage on the upper
+ * bar from the nearest of the ring bearing's rail on the abduction link, the forearm's bar from the hinge on the upper
+ * arm's, and the forearm's ring bearing races, along their axis, from the forearm cuff they turn round. One reading for each
+ * joint. A machine drawn before the shoulder's links has its bar's top read against the frame's pivot instead. */
 function jointsApart(prep: Prepared, pose: EverydayPose): Finding[] {
-  const parts = prep.input.parts, path = (id: string) => parts.find(part => part.id === id)?.path;
-  const upper = path('upper-bar'), fore = path('forearm-bar'), ring = path('forearm-ring');
+  const parts = prep.input.parts, part = (id: string) => parts.find(item => item.id === id);
+  const upper = part('upper-bar')?.path, fore = part('forearm-bar')?.path, ring = part('forearm-ring')?.path, rail = part('shoulder-joint');
+  const flexionAt = part('flexion-bearing')?.at, abductionAt = part('abduction-bearing')?.at;
   if (!upper?.[0] || !fore?.[0]) return [];
-  const apart = (points: readonly Vec[], a: Carrier, b: Carrier) => Math.max(...points.map(point => { const p = moved(pose.carry[a], point), q = moved(pose.carry[b], point); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }));
+  const distance = (p: Vec, q: Vec) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const apart = (points: readonly Vec[], a: Carrier, b: Carrier) => Math.max(...points.map(point => distance(moved(pose.carry[a], point), moved(pose.carry[b], point))));
+  // The carriage runs along the rail: it is apart from it by how far it is from the rail's nearest place, between its points.
+  const offRail = (point: Vec, line: readonly Vec[], a: Carrier, b: Carrier) => {
+    const p = moved(pose.carry[a], point), on = line.map(item => moved(pose.carry[b], item));
+    return Math.min(...on.slice(1).map((q, i) => {
+      const from = on[i]!, d: Vec = [q[0] - from[0], q[1] - from[1], q[2] - from[2]], length = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      const share = length < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p[0] - from[0]) * d[0] + (p[1] - from[1]) * d[1] + (p[2] - from[2]) * d[2]) / length));
+      return distance(p, [from[0] + d[0] * share, from[1] + d[1] * share, from[2] + d[2] * share]);
+    }));
+  };
+  const shoulder = flexionAt && abductionAt && rail?.at && rail.path?.length ? [
+    { mm: apart([flexionAt], 'trunk', carrierOf('flexion-link')), against: 'at the shoulder, raising the arm forward', partId: 'flexion-bearing', partName: 'Shoulder flexion bearing' },
+    { mm: apart([abductionAt], carrierOf('abduction-bearing'), carrierOf('abduction-link')), against: 'at the shoulder, swinging the arm out', partId: 'abduction-bearing', partName: 'Shoulder abduction bearing' },
+    { mm: offRail(rail.at, rail.path, carrierOf('upper-bar'), carrierOf('shoulder-joint')), against: 'at the shoulder, turning the arm about its length', partId: 'shoulder-joint', partName: 'Shoulder ring bearing' },
+  ] : [{ mm: apart([upper[0]], 'trunk', carrierOf('upper-bar')), against: 'at the shoulder', partId: 'upper-bar', partName: 'Upper arm bar' }];
   const joints = [
-    // Each joint between what carries its two halves: the frame and the upper arm's bar, that bar's hinge and the
-    // forearm's bar, the ring bearing and the cuff it turns round.
-    { mm: apart([upper[0]], 'trunk', carrierOf('upper-bar')), against: 'at the shoulder', partId: 'upper-bar', partName: 'Upper arm bar' },
+    // Each joint between what carries its two halves: the shoulder's three, that bar's hinge and the forearm's bar, the
+    // ring bearing and the cuff it turns round.
+    ...shoulder,
     { mm: apart([fore[0]], carrierOf('elbow-hinge'), carrierOf('forearm-bar')), against: 'at the elbow', partId: 'forearm-bar', partName: 'Forearm bar' },
     ...(ring?.length ? [{ mm: apart(ring, carrierOf('forearm-ring'), carrierOf('forearm-cuff')), against: 'at the forearm', partId: 'forearm-ring', partName: 'Forearm ring bearing' }] : []),
   ];
@@ -706,7 +751,7 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   joints: {
     label: 'The device’s joints follow the arm’s',
-    basis: 'Strapped to the arm, each half of a device joint goes where the arm takes it; the halves may come apart by no more than the cuffs’ liner, the only give between the device and the arm. The device’s shoulder and elbow turn only about one axis each, square to the plane the layout is drawn in; the forearm’s bar holds the forearm cuff through a ring bearing that lets the cuff turn about the forearm’s length.',
+    basis: 'Strapped to the arm, each half of a device joint goes where the arm takes it; the halves may come apart by no more than the cuffs’ liner, the only give between the device and the arm. The device’s shoulder turns about three axes that meet at the person’s shoulder, as the arm is raised forward, swung out and turned about its length; its elbow about one, square to the plane the layout is drawn in; the forearm’s bar holds the forearm cuff through a ring bearing that lets the cuff turn about the forearm’s length.',
     limit: 'the cuffs’ liner',
     fix: (worst) => worst.against === 'at the shoulder'
       ? `Let the device’s shoulder turn out to the side and about the arm’s length as well as forward and back, about the person’s own shoulder, so its two halves stay together: today they come ${round(worst.mm)} mm apart.`
