@@ -24,19 +24,20 @@ function open(document: AssemblyDocument, { checked = false, sampleHand = null a
     onPlay: vi.fn(), onExport: vi.fn(), onWorn: vi.fn(),
   };
   const session = { change: calls.change, endField: () => {} } as unknown as MeasureSession;
-  const on = (design: AssemblyDocument) => <StandardPanel document={design} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
+  render(<StandardPanel document={document} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
     sampleHand={sampleHand} exporting={null} worn={{ checked, onChange: calls.onWorn }} cupGrab={cupGrab}
     onMeasure={calls.onMeasure} onSettings={calls.onSettings} onEndField={() => {}} onFitCuff={calls.onFitCuff} onMake={calls.onMake}
-    onUpdate={calls.onUpdate} onPlay={calls.onPlay} onExport={calls.onExport} onClose={() => {}} />;
-  const { rerender } = render(on(document));
-  /** The same panel on the design as a save, Undo or Redo leaves it. */
-  return { ...calls, show: (design: AssemblyDocument) => rerender(on(design)) };
+    onUpdate={calls.onUpdate} onPlay={calls.onPlay} onExport={calls.onExport} onClose={() => {}} />);
+  return calls;
 }
 const panel = () => screen.getByRole('complementary', { name: 'Hand assist standard' });
 const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
 
+/** The panel on a design that is saved as the workspace saves it, in the handler of what changed it, with the
+ * workspace's Undo and Redo beside it: each change is a step back to the design before it. */
 function Harness({ start, units = METRIC, onStored }: { start: AssemblyDocument; units?: Units; onStored?: (settings: HandAssistSettings) => void }) {
-  const [document, setDocument] = useState(start);
+  const [{ before, document, after }, setSteps] = useState({ before: [] as AssemblyDocument[], document: start, after: [] as AssemblyDocument[] });
+  const setDocument = (change: (current: AssemblyDocument) => AssemblyDocument) => setSteps(steps => ({ before: [...steps.before, steps.document], document: change(steps.document), after: [] }));
   const session = {
     change: (update: (draft: MeasuredReference) => void) => setDocument(current => {
       const next = structuredClone(current.measuredReference!);
@@ -45,11 +46,15 @@ function Harness({ start, units = METRIC, onStored }: { start: AssemblyDocument;
     }),
     endField: () => {},
   } as unknown as MeasureSession;
-  return <StandardPanel document={document} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
-    sampleHand={{ lengthMm: 218, breadthMm: 99 }} exporting={null} worn={null} cupGrab={null} onMeasure={() => {}}
-    onSettings={settings => { onStored?.(settings); setDocument(current => withHandAssistSettings(current, settings)); }} onEndField={() => {}}
-    onFitCuff={() => setDocument(fitCuff)} onMake={step => setDocument(current => makeStep(current, step))}
-    onUpdate={() => setDocument(current => updateToStandard(current, []))} onPlay={() => {}} onExport={() => {}} onClose={() => {}} />;
+  return <>
+    <button type="button" disabled={!before.length} onClick={() => setSteps({ before: before.slice(0, -1), document: before.at(-1)!, after: [document, ...after] })}>Undo</button>
+    <button type="button" disabled={!after.length} onClick={() => setSteps({ before: [...before, document], document: after[0]!, after: after.slice(1) })}>Redo</button>
+    <StandardPanel document={document} documents={[]} session={session} units={units} locked={false} title="Left hand and fingers"
+      sampleHand={{ lengthMm: 218, breadthMm: 99 }} exporting={null} worn={null} cupGrab={null} onMeasure={() => {}}
+      onSettings={settings => { onStored?.(settings); setDocument(current => withHandAssistSettings(current, settings)); }} onEndField={() => {}}
+      onFitCuff={() => setDocument(fitCuff)} onMake={step => setDocument(current => makeStep(current, step))}
+      onUpdate={() => setDocument(current => updateToStandard(current, []))} onPlay={() => {}} onExport={() => {}} onClose={() => {}} />
+  </>;
 }
 
 describe('the hand assist standard panel', () => {
@@ -180,26 +185,23 @@ describe('the hand assist standard panel', () => {
   // A bug fixed: a grip typed outside its limits is never saved, and it came back with its alert when Redo returned to
   // the figures it was typed over. The standard starts a wearer's grip at 3 N and takes 0.2 to 50 N.
   it('shows the saved figures after Undo then Redo, not a figure typed outside its limits', () => {
-    const start = assemblyFor(arm('arm-12'));
-    const calls = open(start);
+    const stored = vi.fn();
+    render(<Harness start={assemblyFor(arm('arm-12'))} onStored={stored} />);
     fireEvent.click(step(1));
     const grip = screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' });
-    const problem = () => within(panel()).queryAllByRole('alert').map(item => item.textContent);
+    const alerts = () => within(panel()).queryAllByRole('alert').map(item => item.textContent);
     expect(grip).toHaveValue('3');
     fireEvent.change(grip, { target: { value: '4' } });
-    expect(calls.onSettings).toHaveBeenCalledOnce();
-    const typed = withHandAssistSettings(start, calls.onSettings.mock.calls[0]![0] as HandAssistSettings);
-    calls.show(typed);
     fireEvent.change(grip, { target: { value: '400' } });
     expect(grip).toHaveValue('400');
-    expect(problem()).toEqual(['The wearer’s grip at a middle ring is 0.2 to 50 N.']);
-    expect(calls.onSettings, 'a figure outside its limits is not saved').toHaveBeenCalledOnce();
-    calls.show(start);
+    expect(alerts()).toEqual(['The wearer’s grip at a middle ring is 0.2 to 50 N.']);
+    expect(stored.mock.calls.map(([settings]) => (settings as HandAssistSettings).gripN), 'only the grip inside its limits is saved').toEqual([4]);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(grip).toHaveValue('3');
-    expect(problem()).toEqual([]);
-    calls.show(typed);
+    expect(alerts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
     expect(grip).toHaveValue('4');
-    expect(problem()).toEqual([]);
+    expect(alerts()).toEqual([]);
   });
 
   // The approved plan: a hand too stiff for the springs gets its figures shown plainly, with nothing powered offered.
