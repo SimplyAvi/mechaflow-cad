@@ -69,6 +69,11 @@ describe('the hand assist in the Measure arm panel', () => {
     expect(asked('Grip to close the hand')).toMatch(/, against 4\.44822 N$/);
     fireEvent.click(screen.getByRole('button', { name: 'Propose hand assist' }));
     expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 4.44822161526 });
+    // Edited in metric and put back as metric showed it, it is still the number typed in lbf.
+    fireEvent.change(field('Grip at a middle ring (N)'), { target: { value: '4.4482' } });
+    fireEvent.change(field('Grip at a middle ring (N)'), { target: { value: '4.44822' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Propose hand assist' }));
+    expect(onPropose).toHaveBeenLastCalledWith({ ...ASSIST_DEFAULTS, gripN: 4.44822161526 });
     switchTo(US_CUSTOMARY);
     expect(field('Grip at a middle ring (lbf)')).toHaveValue('1');
   });

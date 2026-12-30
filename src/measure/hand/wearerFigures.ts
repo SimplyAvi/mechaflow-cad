@@ -43,32 +43,33 @@ export function figureText(figure: WearerFigure, saved: HandAssistSettings, typi
   return figure.quantity ? units.value(figure.quantity, value) : String(value);
 }
 
+const EXPONENT = /^\s*[-+]?(?:\d+\.?\d*|\.\d+)e[-+]?\d+\s*$/i;
+
 /** The typing with this text in a field: a bare number is in the unit on its label, and the text the field showed when
  * typing in this system began reads as the number it held then, to the last figure, however it was edited on the way. */
 export function typeFigure(figure: WearerFigure, text: string, saved: HandAssistSettings, typing: Typing, units: Units): Typing {
   const typed = typing[figure.key];
   const from = typed && typed.system === units.system ? typed.from : figureValue(figure, saved, typing);
   let value = Number.NaN;
-  const plain = Number(text);
-  if (text.trim() && !figure.quantity) value = plain;
+  if (text.trim() && !figure.quantity) value = Number(text);
   else if (text.trim()) {
     const quantity = figure.quantity!, original = Number.isFinite(from) ? from : undefined;
     let read = units.read(quantity, text, original);
     // The units' reader takes no exponent, which a bare number here always could.
-    if (!read.ok && Number.isFinite(plain)) read = units.read(quantity, String(plain), original);
+    if (!read.ok && EXPONENT.test(text)) read = units.read(quantity, String(Number(text)), original);
     if (read.ok) value = atLimit(figure, read.value, units);
   }
   return { ...typing, [figure.key]: { text, system: units.system, value, from } };
 }
 
-/** The limits are exact in the stored unit, and in another they are shown to three figures, so a figure typed as the
- * shown limit can fall just outside the stored one: 0.00885 lbf·in is 0.000999916 N·m. One outside that reads as a
- * limit at those figures is that limit. */
+/** The limits are exact in the stored units, metric's, and in US customary they are shown converted to three figures, so
+ * a figure typed as the shown limit can fall just outside the stored one: 0.00885 lbf·in is 0.000999916 N·m. There, one
+ * outside that reads as a limit at those figures is that limit. A metric figure is never moved. */
 function atLimit(figure: WearerFigure, value: number, units: Units): number {
   const [low, high] = ASSIST_LIMITS[figure.key];
-  if (value >= low && value <= high) return value;
-  const end = value < low ? low : high, shown = units.figure(figure.quantity!, end);
-  return Number(shown) !== end && units.figure(figure.quantity!, value) === shown ? end : value;
+  if (units.system === 'metric' || (value >= low && value <= high)) return value;
+  const end = value < low ? low : high;
+  return units.figure(figure.quantity!, value) === units.figure(figure.quantity!, end) ? end : value;
 }
 
 /** The saved settings with every typed figure in place of its saved one. */
