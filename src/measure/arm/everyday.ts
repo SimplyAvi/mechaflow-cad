@@ -20,7 +20,7 @@ import { REGION_BIT, REGION_NAMES, skinRegions, type SkinRegion } from '../../bo
 import { DOOR_CLEAR_MM, intoSlab, SURROUNDING_SOURCES, surroundingsOf, type Slab, type Surroundings } from '../../body/surroundings';
 import { filled, tube, type WornMesh, type WornPart } from '../../body/wornShapes';
 import type { ArmCheck } from './standard';
-import type { Wearer } from './wearer';
+import type { DrawnForearm, Wearer } from './wearer';
 import { WORN } from './worn';
 
 /** The piece of the person a part is strapped to, or the device's link it rides on: `flexion` the shoulder's flexion link,
@@ -87,6 +87,9 @@ export interface EverydayInput {
   /** The skin's points of the lifelike hand the view draws in place of the body's own (wearer.ts's `drawnHand`), in the
    * design's pose; null or left out where the body's own hand is drawn. */
   hand?: readonly Vec[] | null;
+  /** The lifelike forearm the view draws in place of the body's own (wearer.ts's `drawnForearm`), in the design's pose;
+   * null or left out where the body's own forearm is drawn. */
+  forearm?: DrawnForearm | null;
 }
 
 /** The person's own pieces, each carrying parts by its frame. */
@@ -107,6 +110,9 @@ interface Prepared {
   /** The worn arm's hand as the view draws it: the lifelike hand's points in the design's pose, carried as the hand
    * assist is, or the body's own hand's points, by their index in the skin. */
   hand: { drawn: Vec[] } | { own: number[] };
+  /** The body's triangles as the view draws them beside a lifelike forearm, the worn arm's forearm kept only near the
+   * elbow; null where the view draws the body's own forearm. */
+  shown: Uint16Array | null;
 }
 
 const carriersOf = (posed: PosedBody, side: BodySide): Record<Piece, Matrix4> => {
@@ -185,6 +191,7 @@ export function prepareEveryday(input: EverydayInput): Prepared {
     regions: skinRegions(skin, wearer.posed.body, side), activities: activitiesFor(side),
     rest: { ...skin, indices: closeHoles(trimmedIndices(skin, wearer.posed.body, side, 0)) },
     hand: drawn ? { drawn } : { own: Array.from({ length: skin.positions.length / 3 }, (_, i) => i).filter(i => skin.groups[i * 4] === hand) },
+    shown: input.forearm ? trimmedIndices(skin, wearer.posed.body, side, input.forearm.bodyKeptMm) : null,
   };
 }
 
@@ -468,6 +475,10 @@ function meshCut(mesh: WornMesh, at: Vec, normal: Vec): Vec[] {
  * takes in the shoulder's links and ring bearing, which this check leaves out (docs/arm-assist-standard.md). */
 function underSleeve(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
   const s = SUFFIX[prep.side], joints = armJoints(pose.posed, prep.side), out: Finding[] = [];
+  // The forearm a sleeve goes over is the one the view draws: the lifelike forearm, carried with the forearm, and what is
+  // still drawn of the body's own near the elbow, where the two overlap.
+  const drawnFore = prep.input.forearm ? carriedMesh(prep.input.forearm.skin, pose.carry.fore) : null;
+  const shownBody: BodySurface = prep.shown ? { ...surface, skin: { ...surface.skin, indices: prep.shown } } : surface;
   const unitOf = (v: Vec): Vec => { const n = Math.hypot(v[0], v[1], v[2]); return [v[0] / n, v[1] / n, v[2] / n]; };
   const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -489,7 +500,9 @@ function underSleeve(prep: Prepared, pose: EverydayPose, surface: BodySurface): 
     let worst: { extra: number; offMm: number; part: WornPart } | null = null;
     for (let k = 0; k < count; k++) {
       const offMm = count === 1 ? (low + high) / 2 : low + (high - low) * k / (count - 1), centre: Vec = [at[0] + normal[0] * offMm, at[1] + normal[1] * offMm, at[2] + normal[2] * offMm];
-      const skin = cutPoints(surface, centre, normal, [station.group]);
+      const skin = station.along && drawnFore
+        ? [...meshCut(drawnFore, centre, normal), ...cutPoints(shownBody, centre, normal, [station.group])]
+        : cutPoints(surface, centre, normal, [station.group]);
       if (skin.length < 3) continue;
       const device: Vec[] = [];
       let widest = { part: cuff, mm: 0 };

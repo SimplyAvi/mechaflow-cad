@@ -10,7 +10,7 @@ import { loadHandAssets } from '../hand/lifelike';
 import { finish, prepareEveryday, readActivity, type ActivityReading, type Everyday, type EverydayPrepared } from './everyday';
 import type { MachineIds } from './machine';
 import type { ArmDesign } from './standard';
-import { drawnHand, type Wearer } from './wearer';
+import { drawnForearm, drawnHand, type Wearer } from './wearer';
 import { wornArm } from './worn';
 
 /** What the checks are worked out on: the standard's design, the person wearing it, the machine as it is laid out, and
@@ -33,7 +33,8 @@ export function useEveryday(input: EverydayInput | null): EverydayState | null {
       console.error('The everyday activities could not be worked out', error);
       set({ status: 'problem', problem: 'The everyday activities could not be worked out for this design. The standard’s other steps still hold.' });
     };
-    // Where the view draws the lifelike hand in place of the body's own, a reach stops where that hand meets the body.
+    // Where the view draws the lifelike hand and forearm in place of the body's own, a reach stops where that hand meets
+    // the body, and a coat sleeve goes over that forearm.
     const hand = input.wearer.forearmToMm !== null && input.reference ? loadHandAssets() : Promise.resolve(null);
     Promise.all([loadBodySkin(), hand]).then(([skin, assets]) => {
       if (stopped) return;
@@ -48,7 +49,8 @@ export function useEveryday(input: EverydayInput | null): EverydayState | null {
           if (!prep) {
             const parts = wornArm({ machine: input.machine, ids: input.ids, design: input.design, wearer: input.wearer, surface: bodySurface(skin, input.wearer.posed) }).parts;
             const drawn = assets && input.reference ? drawnHand(input.wearer, input.reference, assets) : null;
-            prep = prepareEveryday({ skin, wearer: input.wearer, parts, linerMm: input.design.forearmCuff.settings.gapMm, hand: drawn });
+            const forearm = assets && input.reference ? drawnForearm(input.wearer, input.reference, assets) : null;
+            prep = prepareEveryday({ skin, wearer: input.wearer, parts, linerMm: input.design.forearmCuff.settings.gapMm, hand: drawn, forearm });
             leftAsIs = parts.filter(part => part.leftAsIs).map(part => part.name);
           } else readings.push(readActivity(prep, prep.activities[readings.length]!));
           const of = prep.activities.length;
