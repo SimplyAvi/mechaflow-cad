@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import shlex
 import struct
 import sys
@@ -144,6 +145,39 @@ def test_a_status_after_a_slow_first_launch_names_the_version(client, fake, tmp_
 
     first = client.get("/api/slicer/status").json()
     assert (first["available"], first["version"]) == (True, None)
+    assert client.get("/api/slicer/status").json()["version"] == "9.9.9"
+
+
+def test_a_slicer_that_never_answers_is_asked_three_times_until_it_is_replaced(client, fake, tmp_path, monkeypatch):
+    """Dec 30 review of the version read: a program that hangs on its version flag must not hold every status
+    read and slice for the whole timeout. An upgrade is a different program and is asked afresh."""
+    stand_in = prusa.find_program()
+    hung = tmp_path / "hung" / "prusa-slicer"
+    hung.parent.mkdir()
+    launches = hung.parent / "version-launches"
+    hung.write_text(
+        "#!/bin/sh\n"
+        f'[ "$1" = --help ] && echo launched >> {shlex.quote(str(launches))} && exec sleep 600\n'
+        f'exec {shlex.quote(str(stand_in))} "$@"\n'
+    )
+    hung.chmod(0o755)
+    monkeypatch.setenv(prusa.PROGRAM_VARIABLE, str(hung))
+    # Long enough for the stand-in to record its launch on a busy runner before it is stopped.
+    monkeypatch.setattr(prusa, "VERSION_TIMEOUT_S", 2)
+
+    for _ in range(5):
+        status = client.get("/api/slicer/status").json()
+        assert (status["available"], status["version"]) == (True, None)
+    result = client.post("/api/slicer/slice", json=sliced())
+    assert result.status_code == 200, result.text
+    assert result.json()["version"] is None
+    assert len(launches.read_text().splitlines()) == 3
+
+    replaced = hung.stat().st_mtime_ns + 1_000_000_000
+    hung.write_text(f'#!/bin/sh\nexec {shlex.quote(str(stand_in))} "$@"\n')
+    os.utime(hung, ns=(replaced, replaced))
+    # Long enough for the stand-in to start on a busy runner.
+    monkeypatch.setattr(prusa, "VERSION_TIMEOUT_S", 5)
     assert client.get("/api/slicer/status").json()["version"] == "9.9.9"
 
 

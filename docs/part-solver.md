@@ -23,7 +23,7 @@ VITE_SOLVER_API_URL=http://127.0.0.1:8000 npm run dev
 
 Without `VITE_SOLVER_API_URL` the workspace uses `VITE_API_BASE_URL`. When a solver is missing or the service is not running, the study panel says which and how to fix it. Nothing is estimated in its place.
 
-The service asks each tool for its version (`gmsh --version`, `ccx -v`) and keeps the answer until the program changes. A launch that takes longer than 20 seconds, as the first launch of an Intel build on Apple Silicon can while macOS translates it, gives no version that time; the next status read or solve asks again.
+The service asks each tool for its version (`gmsh --version`, `ccx -v`) and keeps the answer until the program changes. A launch that takes longer than 20 seconds, as the first launch of an Intel build on Apple Silicon can while macOS translates it, gives no version that time; the next status read or solve asks again. A program that has not answered after three launches is not asked again until it is replaced or the service restarts, so one that hangs on its version flag stops slowing every status read and solve; its solves still run and name the version as unknown.
 
 ## Solve a study
 
