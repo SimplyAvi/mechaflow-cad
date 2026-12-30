@@ -66,8 +66,8 @@ export const WORN = {
    * own shoulder to bend back to it. The belt's then lies between that shoulder strap's end and the stop button. */
   chestBuckleLongMm: 60,
   beltBuckleLongMm: 90,
-  /** The least gap along the belt between its buckle and the stop button's head, mm: the gap they have at 1750 mm tall,
-   * so a squeeze of the buckle does not come onto the button. */
+  /** The least gap along the belt between its buckle and the stop button's head, mm, so a squeeze of the buckle does not
+   * come onto the button. */
   buckleClearOfStopMm: 5,
   /** The light and buzzer lie on the front of the free arm's shoulder strap this far below the shoulder joints, on the
    * upper chest: the wearer sees the light looking down and a helper in front of them sees it. On the chest strap the worn
@@ -448,11 +448,19 @@ function clearOfTurning(points: readonly Vec[], turns: readonly Matrix4[], path:
   return least;
 }
 
-/** Where a strap's buckle is pressed open: on the strap's outer face, at the place on its front nearest `y` across the
- * body, or anywhere along it where none of it faces forward, so a drawn strap always has its buckle. */
+/** Where a strap's buckle is pressed open: on the strap's outer face, on its front at `y` across the body, between the
+ * strap's two places either side of it, which round a belt are 13 mm apart. Where no part of the front reaches `y`, the
+ * place along it nearest, so a drawn strap always has its buckle. */
 function buckled(part: WornPart, strap: StrapRows, thickMm: number, y: number): WornPart {
-  const middle = strap.rows[1]!, ways = strap.outward[1]!, front = middle.flatMap((_, i) => ways[i]![0] > 0 ? [i] : []);
-  const i = (front.length ? front : middle.map((_, k) => k)).reduce((best, k) => Math.abs(middle[k]![1] - y) < Math.abs(middle[best]![1] - y) ? k : best);
+  const middle = strap.rows[1]!, ways = strap.outward[1]!;
+  for (let k = 0; k + 1 < middle.length; k++) {
+    const a = middle[k]!, b = middle[k + 1]!;
+    if (ways[k]![0] > 0 && ways[k + 1]![0] > 0 && a[1] !== b[1] && (a[1] - y) * (b[1] - y) <= 0) {
+      const t = (y - a[1]) / (b[1] - a[1]), way = unitOf(plus(times(ways[k]!, 1 - t), times(ways[k + 1]!, t)));
+      return { ...part, fastens: { at: plus(plus(a, times(minus(b, a), t)), times(way, thickMm)), facing: way } };
+    }
+  }
+  const i = middle.reduce((best, point, k) => Math.abs(point[1] - y) < Math.abs(middle[best]![1] - y) ? k : best, 0);
   return { ...part, fastens: { at: plus(middle[i]!, times(ways[i]!, thickMm)), facing: ways[i]! } };
 }
 
@@ -503,11 +511,16 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
     if (strap) harness.push(strapPart(`shoulder-strap-${which}`, 'Shoulder strap', strap, HARNESS.strapThickMm, 0.8));
   }
   const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk);
-  // Each buckle's middle, this far from the body's middle toward the worn arm. The stop button and its head keep their
-  // size as the person's height scales the harness, so on a shorter person the belt's buckle keeps clear of the button by
-  // running onto the end of the worn arm's shoulder strap.
-  const innerEdgeMm = (HARNESS.strapOffMm - HARNESS.strapWidthMm / 2) * s, stopEdgeMm = -WORN.stopFromMiddleMm * s + reachOf(STOP_ITEM).body.widthMm / 2;
-  const chestMm = innerEdgeMm - WORN.chestBuckleLongMm / 2;
+  // The stop button stands at the belt's place nearest its distance from the middle, on the front, toward the free arm.
+  // The belt's rows start and end at the middle of the back.
+  const beltLine = belt?.rows[1] ?? [], beltCentreX = beltLine.reduce((sum, point) => sum + point[0], 0) / Math.max(1, beltLine.length);
+  const stopY = trunk.middle[1] - out * WORN.stopFromMiddleMm * s;
+  const stopAt = beltLine.reduce((best, point, i) => point[0] > beltCentreX && Math.abs(point[1] - stopY) < Math.abs(beltLine[best]![1] - stopY) ? i : best, Math.floor(beltLine.length / 2));
+  // Each buckle's middle, this far from the body's middle toward the worn arm. The buckles and the stop button's head keep
+  // their size as the person's height scales the harness, so on a shorter person the belt's buckle keeps clear of the
+  // button by running onto the end of the worn arm's shoulder strap.
+  const innerEdgeMm = (HARNESS.strapOffMm - HARNESS.strapWidthMm / 2) * s, chestMm = innerEdgeMm - WORN.chestBuckleLongMm / 2;
+  const stopEdgeMm = belt ? (beltLine[stopAt]![1] - trunk.middle[1]) * out + reachOf(STOP_ITEM).body.widthMm / 2 : -Infinity;
   const beltMm = Math.max(innerEdgeMm - WORN.beltBuckleLongMm / 2, stopEdgeMm + WORN.buckleClearOfStopMm + WORN.beltBuckleLongMm / 2);
   if (chest) harness.push(buckled(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5), chest, HARNESS.strapThickMm, trunk.middle[1] + out * chestMm));
   if (belt) harness.push(buckled(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5), belt, HARNESS.beltThickMm, trunk.middle[1] + out * beltMm));
@@ -535,10 +548,7 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
     });
   }
   if (belt) {
-    // The belt's rows start and end at the middle of the back; the button goes on the front, toward the free arm.
-    const middle = belt.rows[1]!, centreX = middle.reduce((sum, point) => sum + point[0], 0) / middle.length;
-    const wantY = trunk.middle[1] - out * WORN.stopFromMiddleMm * s;
-    const at = middle.reduce((best, point, i) => point[0] > centreX && Math.abs(point[1] - wantY) < Math.abs(middle[best]![1] - wantY) ? i : best, Math.floor(middle.length / 2));
+    const middle = beltLine, at = stopAt;
     // The button's block stands on the belt, so the panel face its head is on is the block's depth out from it.
     const way = belt.outward[1]![at]!, reach = reachOf(STOP_ITEM), panel = plus(middle[at]!, times(way, HARNESS.beltThickMm - reach.z0));
     carried.push({
