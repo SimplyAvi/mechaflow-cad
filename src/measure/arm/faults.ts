@@ -43,7 +43,6 @@ export const ALERT_SOURCES = {
 /* ---- The faults ---- */
 
 export type FaultKind = 'cable-slack' | 'cable-fraying' | 'motor-hot' | 'motor-stall' | 'battery-low' | 'battery-empty' | 'loose' | 'joint-range' | 'signal-lost';
-export type FaultPlace = 'elbow' | 'shoulder' | 'pack' | 'upper-cuff' | 'forearm-cuff' | 'harness' | 'controller';
 
 /** A spare: a part bought from the library, a part printed from the export's file, or something no library holds yet. */
 export type Spare =
@@ -66,7 +65,6 @@ export interface Fault {
   /** The kind and the place, as "cable-slack:elbow". */
   id: string;
   kind: FaultKind;
-  place: FaultPlace;
   name: string;
   severity: Severity;
   /** What senses it, and the reading it is told by. */
@@ -183,14 +181,14 @@ export function holdUpOf(design: Pick<ArmDesign, 'machine' | 'ids'>): { watts: n
 }
 
 /** The export's file for a printed part of the design, as standardExport.ts names it. */
-export function printFileOf(design: Pick<ArmDesign, 'code' | 'parts'>, name: string): string | null {
+function printFileOf(design: Pick<ArmDesign, 'code' | 'parts'>, name: string): string | null {
   const at = design.parts.findIndex(item => item.name === name);
   return at < 0 ? null : `arm-assist-${design.code}/${printPaths(design.parts.map(item => item.name))[at]}`;
 }
 
 const bought = (itemId: string, amount = '1'): Spare => ({ kind: 'bought', itemId, name: itemById(itemId)?.name ?? itemId, amount });
 
-export interface FaultInput { design: Pick<ArmDesign, 'code' | 'parts' | 'machine' | 'ids'>; limits: JointLimits }
+interface FaultInput { design: Pick<ArmDesign, 'code' | 'parts' | 'machine' | 'ids'>; limits: JointLimits }
 
 /** Every fault of the design, in the order they are listed. */
 export function faultsOf({ design, limits }: FaultInput): Fault[] {
@@ -221,7 +219,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
       inspectEvery: 'Look along each cable before each day’s use; count its lifts on the overview each week.',
     });
     out.push({
-      id: `cable-slack:${joint}`, kind: 'cable-slack', place: joint, name: `${title} cable slack or broken`, severity: 'stop',
+      id: `cable-slack:${joint}`, kind: 'cable-slack', name: `${title} cable slack or broken`, severity: 'stop',
       sensedBy: `The ${joint} drum’s angle against the ${joint}’s own angle sensor, worked back through the cable, and the motor’s current falling to what it draws with no load.`,
       reading: { what: 'Drum against joint', normal: '0.5°', limit: `${SENSING.slackDeg}°`, happened: '25°' },
       meaning: `The ${joint} cable is slack or broken, so its motor no longer holds the ${joint}: the arm assist stops and lowers what it still holds.`,
@@ -231,7 +229,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
       basis: `The standard’s own: further apart than ${SENSING.slackDeg}° the cable cannot be carrying the arm, while the two sensors read within about a degree of each other with it taut.`,
     });
     out.push({
-      id: `cable-fraying:${joint}`, kind: 'cable-fraying', place: joint, name: `${title} cable due for changing`, severity: 'service',
+      id: `cable-fraying:${joint}`, kind: 'cable-fraying', name: `${title} cable due for changing`, severity: 'service',
       sensedBy: 'The controller counts each lift the cable bends over its pulleys through.',
       reading: { what: 'Lifts on this cable', normal: '1,240', limit: `${(SENSING.wornShare * SENSING.cableLifts).toLocaleString('en-US')}`, happened: `${(SENSING.wornShare * SENSING.cableLifts + 1).toLocaleString('en-US')}` },
       meaning: `The ${joint} cable has done ${Math.round(SENSING.wornShare * 100)}% of the lifts it is changed after, so it may be fraying where it bends over its pulleys.`,
@@ -253,7 +251,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
       'Put the drum back, wind the cable on two turns, tighten the clamp and plug the leads in.',
     ];
     out.push({
-      id: `motor-hot:${joint}`, kind: 'motor-hot', place: joint, name: `${title} motor too hot`, severity: 'warning',
+      id: `motor-hot:${joint}`, kind: 'motor-hot', name: `${title} motor too hot`, severity: 'warning',
       sensedBy: `The temperature sensor in the ${joint} motor’s winding.`,
       reading: { what: 'Winding temperature', normal: '38 °C', limit: `${SENSING.hotC} °C`, happened: `${SENSING.hotC + 4} °C` },
       meaning: `The ${joint} motor has worked hard for a long time and is hot, so the arm assist eases its help to half until it cools.`,
@@ -275,7 +273,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
       basis: `The standard’s own: the library gives no temperature rating for ${motorName}, so ${SENSING.hotC} °C is set to be checked against the maker’s figure.`,
     });
     out.push({
-      id: `motor-stall:${joint}`, kind: 'motor-stall', place: joint, name: `${title} motor stalled or over current`, severity: 'stop',
+      id: `motor-stall:${joint}`, kind: 'motor-stall', name: `${title} motor stalled or over current`, severity: 'stop',
       sensedBy: `The ${joint} motor driver’s current, and its angle not changing while the controller asks it to move.`,
       reading: currents
         ? { what: 'Motor current', normal: amps(currents.rated * 0.4), limit: `${amps(currents.rated)} for ${SENSING.stallS} s${currents.peak ? `, or ${amps(currents.peak)} at once` : ''}`, happened: amps(currents.peak ?? currents.rated * 1.5) }
@@ -305,7 +303,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     ? ` With the supply lost, the hold-up bank of ${HOLD_UP.cells} ${HOLD_UP.cell}s in series holds ${Math.round(holdUp.heldJ)} J at the end of their life, from ${volts(holdUp.fromV)} down to ${volts(holdUp.toV)}, against the ${Math.round(holdUp.needJ)} J of ${round(holdUp.seconds)} s holding the arm and lowering it from the highest either joint may be set to.`
     : ' With the supply lost, the hold-up bank is to be sized for this design’s motors: their maker gives no phase resistance.';
   const battery = (empty: boolean): Fault => ({
-    id: empty ? 'battery-empty' : 'battery-low', kind: empty ? 'battery-empty' : 'battery-low', place: 'pack',
+    id: empty ? 'battery-empty' : 'battery-low', kind: empty ? 'battery-empty' : 'battery-low',
     name: empty ? 'Battery empty or power lost' : 'Battery low', severity: empty ? 'stop' : 'warning',
     sensedBy: 'The controller measures the pack’s voltage.',
     reading: {
@@ -340,7 +338,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
   for (const cuff of ['upper-cuff', 'forearm-cuff'] as const) {
     const name = cuff === 'upper-cuff' ? 'Upper arm cuff' : 'Forearm cuff', liner = `${name} liner`, file = printFileOf(design, liner);
     out.push({
-      id: `loose:${cuff}`, kind: 'loose', place: cuff, name: `${name} loose`, severity: 'warning',
+      id: `loose:${cuff}`, kind: 'loose', name: `${name} loose`, severity: 'warning',
       sensedBy: `The motion sensor on the ${name.toLowerCase()} against the angle of the joint it is strapped beside.`,
       reading: { what: 'Cuff against joint', normal: '1°', limit: `${SENSING.looseDeg}°`, happened: `${SENSING.looseDeg + 4}°` },
       meaning: `The ${name.toLowerCase()} has slipped round or along the arm, so the arm assist pushes on the arm in the wrong place. It eases its help to half.`,
@@ -364,7 +362,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     });
   }
   out.push({
-    id: 'loose:harness', kind: 'loose', place: 'harness', name: 'Harness strap open', severity: 'warning',
+    id: 'loose:harness', kind: 'loose', name: 'Harness strap open', severity: 'warning',
     sensedBy: 'A switch in each buckle of the chest strap and the waist belt.',
     reading: { what: 'Buckles closed', normal: '2 of 2', limit: '2 of 2', happened: '1 of 2' },
     meaning: 'A harness buckle is open, so the back plate can slide and the arm assist pulls on the shoulder instead. It eases its help to half.',
@@ -384,7 +382,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
   for (const joint of ['shoulder', 'elbow'] as const) {
     const limit = joint === 'elbow' ? limits.elbowDeg : limits.shoulderDeg, title = joint === 'elbow' ? 'Elbow' : 'Shoulder';
     out.push({
-      id: `joint-range:${joint}`, kind: 'joint-range', place: joint, name: `${title} past its limit`, severity: 'warning',
+      id: `joint-range:${joint}`, kind: 'joint-range', name: `${title} past its limit`, severity: 'warning',
       sensedBy: `The ${joint}’s angle sensor against the limit the clinician set.`,
       reading: { what: joint === 'elbow' ? 'Elbow bent' : 'Shoulder raised', normal: `${Math.round(limit * 0.6)}°`, limit: `${limit}°`, happened: `${limit + 5}°` },
       meaning: `The ${joint} has gone past the ${limit}° the clinician set for this wearer. The arm assist gives no help further that way.`,
@@ -407,7 +405,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     });
   }
   out.push({
-    id: 'signal-lost', kind: 'signal-lost', place: 'controller', name: 'Controller signal lost', severity: 'stop',
+    id: 'signal-lost', kind: 'signal-lost', name: 'Controller signal lost', severity: 'stop',
     sensedBy: 'Each motor driver times the messages from the controller.',
     reading: { what: 'Since the last message', normal: '2 ms', limit: `${SENSING.signalMs} ms`, happened: '250 ms' },
     meaning: 'The motor drivers stopped hearing the controller: a lead is loose or the controller has stopped. The drivers stop and lower the arm by themselves.',

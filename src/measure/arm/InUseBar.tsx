@@ -22,7 +22,7 @@ import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, STOP, STOP_SOURCES, 
 const ROLE_ICONS: Readonly<Record<Role, LucideIcon>> = { wearer: PersonStanding, helper: HandHelping, clinician: Stethoscope, technician: Wrench };
 
 /** The light's colours as the lens is drawn on the person. */
-export const LIGHT_COLOURS = { green: '#2e9e44', yellow: '#f2b600', red: '#d62828' } as const;
+const LIGHT_COLOURS = { green: '#2e9e44', yellow: '#f2b600', red: '#d62828' } as const;
 
 interface InUseState { session: Session; role: Role; repairOf: string | null; said: { done: boolean; text: string } | null; reaching: boolean }
 

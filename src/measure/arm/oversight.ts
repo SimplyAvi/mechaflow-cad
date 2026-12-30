@@ -49,7 +49,7 @@ const SEES: Readonly<Record<View, readonly Role[]>> = {
 export const sees = (role: Role, view: View): boolean => SEES[view].includes(role);
 
 /** Who may do an action, in words: "Only a technician", "The wearer, a helper or a technician". */
-export function whoMay(action: ActionId): string {
+function whoMay(action: ActionId): string {
   const names = MAY[action].map(role => roleName(role).toLowerCase());
   if (names.length === EVERYONE.length) return 'Anyone';
   if (names.length === 1) return `Only ${names[0] === 'wearer' ? 'the' : 'a'} ${names[0]}`;
@@ -110,7 +110,7 @@ export interface Outcome { session: Session; done: boolean; said: string }
 
 /** Count the time in use up to `nowS`. */
 function counted(session: Session, nowS: number): Session {
-  const add = session.stopped || session.harnessOff ? 0 : Math.max(0, nowS - session.countedS);
+  const add = session.stopped ? 0 : Math.max(0, nowS - session.countedS);
   return { ...session, usedS: session.usedS + add, countedS: Math.max(nowS, session.countedS) };
 }
 function stopAt(session: Session, nowS: number, stopped: Omit<Stopped, 'atS' | 'reset'>, power: 'motors' | 'reserve'): Session {
@@ -145,7 +145,6 @@ export function act(before: Session, faults: readonly Fault[], role: Role, { act
     }
     case 'lift': {
       if (session.stopped) return log('refused', 'The arm is stopped: restart it first, in two steps.');
-      if (session.cablesFree || session.harnessOff) return log('refused', 'The arm assist is not on: put the harness back on and the cables back first.');
       if (session.motion.kind !== 'still' || session.motion.arm !== AT_THE_SIDE) return log('refused', 'The arm is already up.');
       return log('done', 'Lifting: the arm goes up to held out in front.', { ...session, motion: lifting(armAt(session.motion, nowS).arm, nowS), lifts: session.lifts + 1 });
     }
@@ -168,7 +167,7 @@ export function act(before: Session, faults: readonly Fault[], role: Role, { act
       const stopping = session.open.map(item => faults.find(f => f.id === item.faultId)).filter(f => f?.severity === 'stop');
       if (stopping.length) return log('refused', `Repair first: ${stopping.map(f => f!.name.toLowerCase()).join(', ')}.`);
       if (session.cablesFree || session.harnessOff) return log('refused', 'The arm assist is not on: put the harness back on and the cables back first.');
-      return log('done', 'Restarted: the arm assist helps again from the side.', { ...session, stopped: null, motion: { kind: 'still', arm: AT_THE_SIDE }, countedS: nowS });
+      return log('done', 'Restarted: the arm assist helps again from the side.', { ...session, stopped: null, motion: { kind: 'still', arm: AT_THE_SIDE } });
     }
     case 'free-cables': {
       if (!session.stopped || phase !== 'down') return log('refused', 'Stop the arm and wait until it is down at the side: freed cables would let a raised arm fall.');
