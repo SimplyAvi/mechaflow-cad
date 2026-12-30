@@ -305,7 +305,7 @@ Each fault has a repair: how to tell, the part at fault, the spares, the tools, 
 | --- | --- | --- |
 | Wearer | What they notice | Stop, reset the stop, restart, lift |
 | Helper | The faults and their repairs | Stop, reset the stop, restart, free the cables, take it off and put it back on |
-| Clinician | The faults, their repairs, the overview and the joint limits | Stop, take it off, sign off the fit (with no fault open), set the joint limits |
+| Clinician | The faults, their repairs, the overview and the joint limits | Stop, sign off the fit (with no fault open), set the joint limits |
 | Technician | The faults, their repairs and the overview | Stop, reset the stop, restart, free the cables, take it off and put it back on, record a repair |
 
 Anyone may make a fault happen: it stands for the world, not a person. Anyone may always stop the arm. An action a role may not take is refused, with who may: "Only a technician may record a repair." As the API's [audit log](access.md#audit-log) does, every action, done or refused, goes in the log with when, who, what and how it ended. These are roles in the simulation, not a sign-in: anyone at the window picks one, so they show how the arm assist would divide the work and change nothing the API enforces.

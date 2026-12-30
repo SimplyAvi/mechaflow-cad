@@ -67,11 +67,12 @@ describe('each role does only its own', () => {
     expect(session.limits).toEqual({ shoulderDeg: 142, elbowDeg: 30 });
   });
 
-  it('refuses a clinician’s restart and the cable release to the wearer', () => {
-    const { said } = run([['clinician', { action: 'stop' }, 0], ['clinician', { action: 'reset-stop' }, 12], ['wearer', { action: 'free-cables' }, 12]]);
+  it('refuses a clinician’s restart and taking it off, and the cable release to the wearer', () => {
+    const { said } = run([['clinician', { action: 'stop' }, 0], ['clinician', { action: 'reset-stop' }, 12], ['clinician', { action: 'harness-off' }, 12], ['wearer', { action: 'free-cables' }, 12]]);
     expect(said.map(item => item.said)).toEqual([
       'Stopped in the app: the arm holds, then lowers to the side.',
       'The wearer, a helper or a technician may reset the stop.',
+      'A helper or a technician may take the harness off.',
       'A helper or a technician may pull the cable release.',
     ]);
   });

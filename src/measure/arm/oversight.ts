@@ -28,7 +28,7 @@ const MAY: Readonly<Record<ActionId, readonly Role[]>> = {
   'reset-stop': ['wearer', 'helper', 'technician'],
   restart: ['wearer', 'helper', 'technician'],
   'free-cables': ['helper', 'technician'],
-  'harness-off': ['helper', 'clinician', 'technician'],
+  'harness-off': ['helper', 'technician'],
   refit: ['helper', 'technician'],
   'record-repair': ['technician'],
   'sign-off': ['clinician'],
