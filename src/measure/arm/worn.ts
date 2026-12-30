@@ -833,12 +833,13 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // strap at the plate, so the arm parts from the back frame with everything strapped on it (stopping.ts, takingOff). Its
   // handle lies flat along the frame's arm to the bearing, which is on the shoulders' line, so how far along it is how far
   // from that line: the handle starts past where the sector and its cable's tie turn as the arm is raised, in the plane
-  // the handle stands in. Where the arm is too short for that, the handle ends at the mast.
+  // the handle stands in. Where the arm is too short for that, the handle ends at the mast, and it never goes in front of
+  // the bearing.
   const { release: RELEASE } = WORN, sectorPart = pulleys.find(part => part.id === 'shoulder-pulley');
   const releaseRun = minus(nearestOn(mast[0], mast[1], flexionBearingAt), flexionBearingAt), flatMm = Math.hypot(releaseRun[0], releaseRun[2]);
   const sweptMm = sectorPart ? Math.max(...sectorPart.shapes.flatMap(shape => cornersOf(shape.mesh)).map(point => Math.hypot(point[0] - shoulderAt[0], point[2] - shoulderAt[2]))) : 0;
   const releaseAlong = flatMm > 1e-6 ? unitOf([releaseRun[0], 0, releaseRun[2]]) : times(X, -1);
-  const releaseShare = flatMm > 1e-6 ? Math.min(sweptMm + RELEASE.pastSectorMm + RELEASE.mm[0] / 2, flatMm - RELEASE.mm[0] / 2) / flatMm : 0;
+  const releaseShare = flatMm > 1e-6 ? Math.max(0, Math.min(sweptMm + RELEASE.pastSectorMm + RELEASE.mm[0] / 2, flatMm - RELEASE.mm[0] / 2)) / flatMm : 0;
   const releaseAt = beside(plus(flexionBearingAt, times(releaseRun, releaseShare)), WORN.frameTubeMm / 2 + RELEASE.mm[2] / 2);
   const releasePart: WornPart = {
     id: 'shoulder-release', name: 'Shoulder release', on: 'body', paddingMm: 0, at: releaseAt,
