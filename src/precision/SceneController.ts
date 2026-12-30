@@ -477,11 +477,14 @@ export class SceneController {
     this.labels.update(this.camera, this.width, this.height);
     this.revolve.update(this.camera, this.width, this.height);
     for (const [element, pin] of this.pins) this.placePin(element, pin);
-    // The motion chips go down first, off the layout's points, and the layout's names keep out from under them.
-    const chips = this.glyphs.update(this.centerOnScreen, this.layout.markerBoxes(this.camera));
-    this.layout.place(this.camera, chips);
-    // What a person wears is named last, around the chips and the names of the arm and hand it is worn on.
-    this.worn.place(this.camera, [...chips, ...this.measure.place(this.camera), ...this.hand.place(this.camera)]);
+    // The part nearest the skin, marked while an everyday activity plays, is named before anything else goes over the
+    // view, so it is named wherever the measured arm's names or a chip would otherwise take its room.
+    const marked = this.worn.placeMarked(this.camera);
+    // The motion chips go down next, off the layout's points, and the layout's names keep out from under them.
+    const chips = this.glyphs.update(this.centerOnScreen, [...marked, ...this.layout.markerBoxes(this.camera)]);
+    this.layout.place(this.camera, [...marked, ...chips]);
+    // What else a person wears is named last, around the chips and the names of the arm and hand it is worn on.
+    this.worn.place(this.camera, [...marked, ...chips, ...this.measure.place(this.camera, marked), ...this.hand.place(this.camera, marked)]);
     this.hips.place(this.camera);
     this.reportGrabPoint();
     this.reportOrientation(forward);
