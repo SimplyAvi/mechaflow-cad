@@ -30,3 +30,12 @@ function atLimit(quantity: Quantity, value: number, units: Units, [low, high]: r
   const end = value < low ? low : high;
   return units.figure(quantity, value) === units.figure(quantity, end) ? end : value;
 }
+
+/** A typed figure, stored in metric, for a sentence written in metric that `Units.prose` converts as it is shown: as
+ * `rounded` gives it where that is the same number to the six figures a field shows it to, and otherwise to those six
+ * figures. Rounded first, one typed in US customary would be converted back as another number: 1 lbf, stored as
+ * 4.44822 N and written 4.4 N, would read 0.989 lbf. */
+export function typedText(stored: number, rounded: string): string {
+  const shown = Number(stored.toPrecision(6));
+  return Number(rounded) === shown ? rounded : String(shown);
+}

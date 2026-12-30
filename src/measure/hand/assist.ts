@@ -10,6 +10,7 @@
 import { Vector3 } from 'three';
 import { itemById } from '../../library/catalog';
 import { DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, PULLEY_EFFICIENCY } from '../../layout/cables';
+import { typedText } from '../../units/typedFigure';
 import {
   backClearance, BRIDGE, CABLE_ITEM_ID, cablePath, deviceLayout, leversMm, pathLength, poseAt, PULLEY, returnLegMm, SHEAVE, SHELL_EDGE_DEG, strapInPalmMm, thumbStrap, turns,
   WRIST_DOWN_DEG, WRIST_LOWEST_DEG, wristClearance,
@@ -336,8 +337,11 @@ const SPLICE_MM = 40;
 
 const fixed = (value: number, digits = 1) => value.toFixed(digits);
 const pressure = (value: number) => `${fixed(mmHg(value), 0)} mmHg (${fixed(value)} kPa)`;
-/** A torque, N·m, to as few places as it needs: 0.03, 0.025. */
-const torque = (nm: number) => `${Number(nm.toPrecision(2))} N·m`;
+/** The wearer's stiffness, N·m, to as few places as it needs (0.03, 0.025), and their grip, N, to a tenth: each to the six
+ * figures its field shows where that rounding would drop any, so a sentence shown in US customary gives back what was
+ * typed in lbf·in or lbf (`typedText`). */
+const torque = (nm: number) => `${typedText(nm, String(Number(nm.toPrecision(2))))} N·m`;
+const grip = (newtons: number) => `${typedText(newtons, fixed(newtons))} N`;
 const angle = (rad: number, digits = 0) => `${rad >= 0 ? '+' : '−'}${Math.abs(rad * 180 / Math.PI).toFixed(digits)}°`;
 
 /** Which finger has the most of a figure. */
@@ -376,10 +380,10 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
     },
     {
       id: 'close-effort', label: 'Effort to close the hand', pass: figures.closeN <= settings.gripN + 1e-9,
-      basis: `Your figure for the wearer’s grip at a middle ring, ${fixed(settings.gripN, 1)} N. Measure it: a spring scale hooked under the middle ring, pulled as the finger closes.`,
+      basis: `Your figure for the wearer’s grip at a middle ring, ${grip(settings.gripN)}. Measure it: a spring scale hooked under the middle ring, pulled as the finger closes.`,
       // Springs too weak to open the hand leave nothing for the grip to push against.
-      text: figures.closeN < 0.005 ? `The springs do not hold this hand open, so it closes with no effort from the wearer, against the ${fixed(settings.gripN, 1)} N they can grip.`
-        : `Closing the hand against the springs takes up to ${fixed(figures.closeN, 2)} N at a middle ring, with the stuck finger’s own pull helping, against the ${fixed(settings.gripN, 1)} N the wearer can grip. The wearer holds that for as long as the hand stays closed.${figures.closeN > settings.gripN + 1e-9 ? lighter.some(item => item.opens) ? ' Choose a lighter spring.'
+      text: figures.closeN < 0.005 ? `The springs do not hold this hand open, so it closes with no effort from the wearer, against the ${grip(settings.gripN)} they can grip.`
+        : `Closing the hand against the springs takes up to ${fixed(figures.closeN, 2)} N at a middle ring, with the stuck finger’s own pull helping, against the ${grip(settings.gripN)} the wearer can grip. The wearer holds that for as long as the hand stays closed.${figures.closeN > settings.gripN + 1e-9 ? lighter.some(item => item.opens) ? ' Choose a lighter spring.'
         : `${lighter.length ? ' No lighter spring opens this hand' : ' This is the lightest spring in the library'}: a clinician should judge whether the grip can be trained.` : ''}`,
     },
     {
