@@ -16,6 +16,7 @@ import { shown } from '../StandardShell';
 import { ASSIST_DEFAULTS, ASSIST_LIMITS, type HandAssistSettings } from './assist';
 import { handAssistSettingsOf, withHandAssistSettings } from './parts';
 import { inputsOf, standardDesign, type StandardDesign } from './standard';
+import { designSheet } from './standardExport';
 import { arm, assemblyFor } from './standardTestSupport';
 
 const US = unitsFor('us');
@@ -54,6 +55,13 @@ describe('a grip or stiffness typed in US customary', () => {
     expect(decided(design, 'Finger stiffness at each knuckle')).toBe('0.5 lbf·in');
     expect(decided(design, 'Wearer’s grip at a middle ring')).toBe('0.75 lbf');
     expect(step(design, 'springs').why.map(line => US.prose(line))).toContainEqual(expect.stringContaining('with no more than their grip, 0.75 lbf at a middle ring;'));
+  });
+
+  it('gives a grip typed in lbf alike in the design sheet’s Measure step and in its grip check', () => {
+    // The sheet is in metric: 0.75 lbf is 3.33617 N, which the code reads as 3.34 N.
+    const sheet = designSheet(typedIn(US, { grip: '0.75' }), []);
+    expect(sheet).toContain('| Wearer’s grip at a middle ring | 3.33617 N |');
+    expect(sheet).toContain('against the 3.33617 N the wearer can grip');
   });
 
   it('keeps the design code, which reads the grip to the hundredth of a newton it always has', () => {
