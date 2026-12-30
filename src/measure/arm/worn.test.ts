@@ -1,0 +1,462 @@
+// @vitest-environment node
+/// <reference types="node" />
+/* The arm assist worn on the lifelike body. Intent, from the ask for this view: every part of the arm assist is drawn on
+ * the person where it belongs (the harness, the back plate with the battery and the controller, a stop button, both
+ * motors at their drums, the pulleys, the two cuffs, the elbow hinge, the hand assist on the back of the hand, the palm
+ * hook left exactly where the layout has it, the cables from their drums over the pulleys to their anchors and the power
+ * cable from the battery to the motors); each attachment holds (a cuff's inner face on the skin within its liner, the
+ * back plate on the back, the straps over the shoulders, nothing inside the skin past its padding); the cables reach
+ * from drum to anchor at more than one pose; and the picture agrees with the layout the lift, motor and mass figures
+ * are worked from; and, from the same ask, the names are for the parts that face whoever looks, with a way to turn the
+ * person to see their back. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and 06
+ * (right) at the default standing height of 1750 mm. */
+import { readFileSync } from 'node:fs';
+import { Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { bodySurface, skinDistance } from '../../body/bodySurface';
+import { parseBodySkin } from '../../body/lifelike/body';
+import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
+import { personBrief, withPerson } from '../../body/person';
+import { cornersOf, facesEye, partCorners, type WornPart } from '../../body/wornShapes';
+import { cablePath, routeCable } from '../../layout/cables';
+import { movePoint } from '../../layout/edit';
+import { layoutOf, pointOf } from '../../layout/geometry';
+import { newAssembly, type AssemblyDocument } from '../../precision/documents';
+import { armShape, AXIS_HEIGHT_MM, ovalPoint } from '../armShape';
+import { SAMPLE_ARMS } from '../sample/arms';
+import { drawArm, inputsOf, savedOf, withHandEnd, withSimulatedArm } from './progress';
+import { armDesign } from './standard';
+import { wearerOf } from './wearer';
+import { wornArm } from './worn';
+
+const WHOLE_ARM = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const;
+const ARMS = [{ id: 'arm-01', side: 'left' }, { id: 'arm-12', side: 'left' }, { id: 'arm-24', side: 'left' }, { id: 'arm-06', side: 'right' }] as const;
+/** The body's shoulder joints at 1750 mm: 1431 mm up and 176 mm either side of the middle, to the millimetre. */
+const SHOULDER_Z = 1431, HALF_SHOULDERS = 176;
+/** What the standard makes both cuffs with: a 3 mm liner under a 2.4 mm wall, the two ends flared 2 mm. */
+const LINER_MM = 3, WALL_MM = 2.4, FLARE_MM = 2;
+/** The cuffs' places: the forearm's from 15 to 195 mm from the wrist crease, the readings every sample arm has; the upper
+ * arm's from 30% to 85% of a 326 mm upper arm, 98 to 277 mm from the elbow. */
+const FOREARM_CUFF = [15, 195] as const, UPPER_CUFF = [98, 277] as const;
+/** The layout's pulleys and drums, mm across, as the standard's study has them. */
+const DIAMETERS = { 'shoulder-pulley': 110, 'elbow-pulley': 100, 'hinge-pulley': 40, 'guide-pulley': 40, 'elbow-drum': 50, 'shoulder-drum': 50 } as const;
+/** Webbing pulled snug presses this far into the skin; a hard part not at all. */
+const WEBBING_GIVE_MM = 3;
+/** Rounding in the skin's distance, mm. */
+const SLACK_MM = 0.05;
+
+const EVERY_PART = [
+  'back-plate', 'battery', 'controller', 'stop-button', 'shoulder-motor', 'elbow-motor', 'elbow-drum', 'shoulder-drum', 'upper-cuff',
+  'forearm-cuff', 'forearm-ring', 'elbow-hinge', 'hand-assist', 'palm-hook', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-cable', 'chest-strap',
+  'waist-belt', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
+  'cable-anchor', 'back-frame', 'upper-bar', 'forearm-bar', 'upper-straps', 'forearm-straps', 'shoulder-joint',
+];
+
+const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
+const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+
+/** The arm as the layout is posed: the upper arm `lowerDeg` below level, the forearm `bendDeg` up from the upper arm's line. */
+const POSES = [{ name: 'level', lowerDeg: 0, bendDeg: 0 }, { name: 'elbow bent', lowerDeg: 0, bendDeg: 60 }, { name: 'lowered and bent', lowerDeg: 40, bendDeg: 30 }] as const;
+
+function worn(machine: AssemblyDocument, design: ReturnType<typeof armDesign>, ids = savedOf(machine).made!.ids) {
+  const wearer = wearerOf(machine, machine.measuredReference!)!, surface = bodySurface(skin, wearer.posed);
+  const made = wornArm({ machine, ids, design, wearer, surface });
+  const part = (id: string): WornPart => { const found = made.parts.find(item => item.id === id); if (!found) throw Error(`No worn part ${id}`); return found; };
+  return { machine, ids, design, wearer, surface, parts: made.parts, part, besideMm: made.besideMm, layout: layoutOf(machine) };
+}
+
+const kept = new Map<string, ReturnType<typeof worn>>();
+/** The standard's design for a sample arm, drawn, and the arm assist worn in one of the poses. */
+function wornFor(id: string, side: BodySide, pose: typeof POSES[number] = POSES[0]) {
+  const key = `${id}/${pose.name}`;
+  if (!kept.has(key)) {
+    if (pose === POSES[0]) {
+      const drawn = drawArm(withSimulatedArm(withPerson(newAssembly(`Arm, ${id}`), personBrief(WHOLE_ARM, side)), SAMPLE_ARMS.find(arm => arm.id === id)!), 2);
+      kept.set(key, worn(drawn, armDesign(inputsOf(drawn, 2)!)));
+    } else {
+      const level = wornFor(id, side), { ids, design } = level, { upperMm, anchorMm, hookMm } = design.sizes;
+      const at = (pointId: string) => pointOf(level.layout, pointId)!.atMm;
+      const down = pose.lowerDeg * Math.PI / 180, up = (pose.bendDeg - pose.lowerDeg) * Math.PI / 180, shoulder = at(ids.shoulder);
+      const elbow: Vec = [shoulder[0] + upperMm * Math.cos(down), 0, shoulder[2] - upperMm * Math.sin(down)];
+      const along = (mm: number): [number, number, number] => [elbow[0] + mm * Math.cos(up), 0, elbow[2] + mm * Math.sin(up)];
+      const moved = movePoint(movePoint(movePoint(level.machine, ids.elbow, [...elbow]), ids.anchor, along(anchorMm)), ids.hook, along(anchorMm + hookMm));
+      kept.set(key, worn(moved, design));
+    }
+  }
+  return kept.get(key)!;
+}
+
+const outOf = (side: BodySide) => side === 'left' ? 1 : -1;
+const acrossAndUp = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const lengthOfLine = (line: readonly Vec[]) => line.slice(1).reduce((sum, point, i) => sum + Math.hypot(point[0] - line[i]![0], point[1] - line[i]![1], point[2] - line[i]![2]), 0);
+/** The two faces of a part's first shape, a shell: its inner face's corners, then its outer face's, pair by pair. */
+const facesOf = (part: WornPart) => { const corners = cornersOf(part.shapes[0]!.mesh), half = corners.length / 2; return { inner: corners.slice(0, half), outer: corners.slice(half) }; };
+/** How far a point is from a line through `from` along `axis`, and how far along it. */
+const about = (point: Vec, from: Vec, axis: Vec) => {
+  const off: Vec = [point[0] - from[0], point[1] - from[1], point[2] - from[2]], along = off[0] * axis[0] + off[1] * axis[1] + off[2] * axis[2];
+  return { along, radius: Math.hypot(off[0] - along * axis[0], off[1] - along * axis[1], off[2] - along * axis[2]) };
+};
+
+describe('every part of the arm assist on the body', () => {
+  for (const { id, side } of ARMS) {
+    it(`draws each part the ask lists on ${id}'s body, each a solid shape at real places`, () => {
+      const { parts } = wornFor(id, side);
+      expect(parts.map(part => part.id).sort()).toEqual([...EVERY_PART].sort());
+      for (const part of parts) {
+        const corners = partCorners(part);
+        expect(corners.length, part.id).toBeGreaterThan(7);
+        expect(corners.every(corner => corner.every(Number.isFinite)), part.id).toBe(true);
+        expect(part.name.length, part.id).toBeGreaterThan(3);
+      }
+    });
+  }
+
+  it('draws the same parts from the standard\'s proposal, before the arm is drawn in the design', () => {
+    const start = withSimulatedArm(withPerson(newAssembly('Arm, arm-12'), personBrief(WHOLE_ARM, 'left')), SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!);
+    const design = armDesign(inputsOf(start, 2)!);
+    expect(design.source).toBe('proposed');
+    const wearer = wearerOf(start, start.measuredReference!)!;
+    const made = wornArm({ machine: design.machine, ids: design.ids, design, wearer, surface: bodySurface(skin, wearer.posed) });
+    expect(made.parts.map(part => part.id).sort()).toEqual([...EVERY_PART].sort());
+  });
+
+  it('draws an allowance for the powered grip in place of the hand assist when that is the hand end, the palm hook still there', () => {
+    const start = withHandEnd(withSimulatedArm(withPerson(newAssembly('Arm, arm-12'), personBrief(WHOLE_ARM, 'left')), SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!), 'powered-grip');
+    const drawn = drawArm(start, 2), { parts } = worn(drawn, armDesign(inputsOf(drawn, 2)!));
+    const ids = parts.map(part => part.id);
+    expect(ids).not.toContain('hand-assist');
+    expect(ids).toContain('powered-grip');
+    expect(ids).toContain('palm-hook');
+  });
+
+  it('keeps every part at real places when the elbow is dragged onto the shoulder', () => {
+    const level = wornFor('arm-12', 'left'), shoulder = pointOf(level.layout, level.ids.shoulder)!.atMm;
+    const { parts } = worn(movePoint(level.machine, level.ids.elbow, [...shoulder]), level.design);
+    expect(parts.length).toBe(EVERY_PART.length);
+    for (const part of parts) {
+      expect(partCorners(part).every(corner => corner.every(Number.isFinite)), part.id).toBe(true);
+      // The upper arm's bar then has no length to draw. Every other shape is still there, the holds of the upper arm's
+      // cuff on that bar among them.
+      for (const shape of part.shapes) expect(cornersOf(shape.mesh).length > 0, part.id).toBe(part.id !== 'upper-bar');
+    }
+  });
+});
+
+describe('where the arm assist takes hold of the body', () => {
+  for (const { id, side } of ARMS) {
+    const out = outOf(side), middleY = -out * HALF_SHOULDERS;
+
+    it(`lays the forearm cuff's inner face the liner's thickness off ${id}'s measured forearm`, () => {
+      const { part, wearer, machine } = wornFor(id, side), shape = armShape(machine.measuredReference!.readings)!;
+      const toArm = wearer.armFrame!.clone().invert(), { inner } = facesOf(part('forearm-cuff'));
+      for (const corner of inner) {
+        const local = new Vector3(...corner).applyMatrix4(toArm), oval = shape.sectionAt(local.x)!;
+        // How far the corner is from the skin's oval there: the nearest of the oval's points, a quarter degree apart.
+        let nearest = Infinity;
+        for (let i = 0; i < 1440; i++) {
+          const [u, v] = ovalPoint(oval, i * Math.PI / 720);
+          nearest = Math.min(nearest, Math.hypot(Math.abs(local.y) - Math.abs(u), Math.abs(local.z - AXIS_HEIGHT_MM) - Math.abs(v)));
+        }
+        // The standard's band is blended through a few sections and keeps within 1 mm of the arm beyond its flare.
+        expect(nearest, `at ${local.x.toFixed(0)} mm`).toBeGreaterThan(LINER_MM - 0.3);
+        expect(nearest, `at ${local.x.toFixed(0)} mm`).toBeLessThan(LINER_MM + FLARE_MM + 1);
+      }
+    });
+
+    for (const pose of POSES) {
+      it(`lays the upper arm cuff's inner face on ${id}'s skin within its liner, arm ${pose.name}`, () => {
+        const { part, surface } = wornFor(id, side, pose), distances = facesOf(part('upper-cuff')).inner.map(corner => skinDistance(surface, corner));
+        // The liner's thickness off the skin all over, and up to the flare more at the two ends.
+        expect(Math.min(...distances)).toBeGreaterThan(LINER_MM - 0.3);
+        expect(Math.max(...distances)).toBeLessThan(LINER_MM + FLARE_MM + 0.3);
+      });
+    }
+
+    it(`rests the back plate on ${id}'s back, between the shoulders and the belt`, () => {
+      const { part, surface } = wornFor(id, side), pad = cornersOf(part('back-plate').shapes[0]!.mesh), belt = partCorners(part('waist-belt'));
+      const distances = pad.map(corner => skinDistance(surface, corner));
+      // Its padding touches the back and nowhere sinks into it.
+      expect(Math.min(...distances)).toBeGreaterThan(-SLACK_MM);
+      expect(Math.min(...distances)).toBeLessThan(1);
+      // Behind the body's middle, centred on it, below the shoulder joints and above the belt.
+      expect(Math.max(...pad.map(corner => corner[0]))).toBeLessThan(0);
+      const ys = pad.map(corner => corner[1]);
+      expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(middleY, 0);
+      expect(Math.max(...pad.map(corner => corner[2]))).toBeLessThan(SHOULDER_Z);
+      expect(Math.min(...pad.map(corner => corner[2]))).toBeGreaterThan(Math.max(...belt.map(corner => corner[2])));
+      for (const carried of ['battery', 'controller']) {
+        const corners = partCorners(part(carried));
+        // On the plate's far side from the body, within its width.
+        expect(Math.max(...corners.map(corner => corner[0])), carried).toBeLessThan(Math.min(...pad.map(corner => corner[0])) + 40);
+        expect(Math.min(...corners.map(corner => corner[1])), carried).toBeGreaterThan(Math.min(...ys) - 1);
+        expect(Math.max(...corners.map(corner => corner[1])), carried).toBeLessThan(Math.max(...ys) + 1);
+      }
+    });
+
+    it(`runs a strap over each of ${id}'s shoulders from the back plate to the belt, a chest strap between them and a belt all the way round`, () => {
+      const { part, surface } = wornFor(id, side), beltTop = Math.max(...partCorners(part('waist-belt')).map(corner => corner[2]));
+      for (const which of ['left', 'right'] as const) {
+        const line = part(`shoulder-strap-${which}`).path!, top = line.reduce((best, point) => point[2] > best[2] ? point : best);
+        // From behind the body, over the top of the shoulder between the neck and the joint, down the front to the belt.
+        expect(line[0]![0]).toBeLessThan(-30);
+        expect(line.at(-1)![0]).toBeGreaterThan(60);
+        expect(top[2]).toBeGreaterThan(SHOULDER_Z + 20);
+        expect(skinDistance(surface, top)).toBeLessThan(1);
+        for (const point of line) {
+          expect(Math.abs(point[1] - middleY)).toBeGreaterThan(60);
+          expect(Math.abs(point[1] - middleY)).toBeLessThan(HALF_SHOULDERS - 40);
+          expect((point[1] - middleY) * (which === 'left' ? 1 : -1)).toBeGreaterThan(0);
+        }
+        expect(Math.abs(line.at(-1)![2] - beltTop)).toBeLessThan(8);
+      }
+      const chest = part('chest-strap').path!;
+      expect(Math.min(...chest.map(point => point[0]))).toBeGreaterThan(60);
+      expect(Math.min(...chest.map(point => point[1])) - middleY).toBeLessThan(-80);
+      expect(Math.max(...chest.map(point => point[1])) - middleY).toBeGreaterThan(80);
+      for (const point of chest) expect(Math.abs(point[2] - (SHOULDER_Z - 130))).toBeLessThan(2);
+      const belt = part('waist-belt').path!;
+      // Round the whole waist: closed, with the body's middle line inside it, at the top of the hips.
+      expect(Math.hypot(belt[0]![0] - belt.at(-1)![0], belt[0]![1] - belt.at(-1)![1])).toBeLessThan(1);
+      for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) expect(belt.some(point => point[0] * x > 40 * (x > 0 ? 1 : 0) && (point[1] - middleY) * y > 60)).toBe(true);
+      for (const point of belt) expect(Math.abs(point[2] - (SHOULDER_Z - 390))).toBeLessThan(2);
+    });
+
+    it(`puts the stop button on the front of ${id}'s belt, toward the free arm, facing forward`, () => {
+      const { part } = wornFor(id, side), stop = part('stop-button'), belt = part('waist-belt').path!;
+      const nearest = Math.min(...belt.map(point => Math.hypot(point[0] - stop.at![0], point[1] - stop.at![1], point[2] - stop.at![2])));
+      // Its block is 47 mm deep behind the panel face the head is on, and stands on the belt.
+      expect(nearest).toBeLessThan(47 + 8);
+      expect(stop.at![0]).toBeGreaterThan(100);
+      expect(stop.label.facing![0]).toBeGreaterThan(0.5);
+      // On the belt 45 mm from the body's middle toward the free arm. Its face stands 51 mm out, square to the belt where the
+      // belly curves round toward that side, so it is further from the middle than that by up to half its depth.
+      const towardFree = (stop.at![1] + outOf(side) * HALF_SHOULDERS) * -outOf(side);
+      expect(towardFree).toBeGreaterThan(45 - 5);
+      expect(towardFree).toBeLessThan(45 + 51 / 2);
+      expect(Math.abs(stop.at![2] - (SHOULDER_Z - 390))).toBeLessThan(25);
+    });
+
+    for (const pose of POSES) {
+      it(`leaves no part inside ${id}'s skin past its padding, arm ${pose.name}`, () => {
+        const { parts, surface } = wornFor(id, side, pose);
+        const judged = parts.filter(part => part.on === 'body' && !part.leftAsIs);
+        expect(judged.length).toBe(28);
+        for (const part of judged) {
+          expect([0, WEBBING_GIVE_MM], part.id).toContain(part.paddingMm);
+          const deepest = Math.min(...partCorners(part).map(corner => skinDistance(surface, corner)));
+          expect(deepest, part.id).toBeGreaterThan(-part.paddingMm - SLACK_MM);
+        }
+        // Only webbing gives: the straps and the belt.
+        expect(judged.filter(part => part.paddingMm > 0).map(part => part.id).sort()).toEqual(['chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'upper-straps', 'waist-belt']);
+      });
+    }
+
+    it(`keeps the hand assist on the back of ${id}'s hand and forearm, the palm and the underside of the wrist clear`, () => {
+      const { part, wearer, design } = wornFor(id, side), toArm = wearer.armFrame!.clone().invert();
+      const local = (corner: Vec) => new Vector3(...corner).applyMatrix4(toArm);
+      // Five rings first, which go round a finger or the thumb. Then the back-of-hand piece, its bridge and the spring
+      // housing, none of which goes below the side of the hand; the four cables, all above the hand's middle; and the
+      // thumb's strap, which goes down to the thumb's ring only out past the thumb's edge of the hand, never under the palm.
+      const shapes = part('hand-assist').shapes, { palm } = design.hand!.layout.model;
+      expect(shapes.length).toBe(5 + 3 + 4 + 1);
+      for (const shape of shapes.slice(5, 8)) for (const corner of cornersOf(shape.mesh)) expect(local(corner).z - AXIS_HEIGHT_MM).toBeGreaterThan(-palm.depthMm / 4);
+      for (const cable of shapes.slice(8, 12)) for (const corner of cornersOf(cable.mesh)) expect(local(corner).z - AXIS_HEIGHT_MM).toBeGreaterThan(0);
+      for (const corner of cornersOf(shapes[12]!.mesh)) {
+        const at = local(corner);
+        if (at.z < AXIS_HEIGHT_MM) expect(out * at.y).toBeGreaterThan(palm.widthMm / 2);
+      }
+    });
+  }
+});
+
+describe('the cables from their drums to their anchors', () => {
+  for (const { id, side } of ARMS) for (const pose of POSES) {
+    it(`runs ${id}'s elbow and shoulder cables from drum to anchor round their pulleys, arm ${pose.name}`, () => {
+      const { part, layout, ids } = wornFor(id, side, pose);
+      const runs = [
+        { cable: 'elbow-cable', drum: 'elbow-drum', end: ids.anchor, round: ['hinge-pulley', 'shoulder-pulley', 'elbow-pulley'] },
+        { cable: 'shoulder-cable', drum: 'shoulder-drum', end: ids.elbow, round: ['guide-pulley', 'shoulder-pulley'] },
+      ] as const;
+      for (const run of runs) {
+        const line = part(run.cable).path!, end = pointOf(layout, run.end)!.atMm;
+        expect(acrossAndUp(line[0]!, part(run.drum).at!)).toBeLessThan(0.01);
+        expect(acrossAndUp(line.at(-1)!, end)).toBeLessThan(0.01);
+        // One flat run beside the arm, on the same side as the bars.
+        for (const point of line) expect(point[1]).toBeCloseTo(line[0]![1], 6);
+        // It bends round a pulley and never cuts through one: no place on it is nearer a pulley's middle than its rim.
+        for (const name of run.round) {
+          const pulley = part(name), radius = DIAMETERS[name] / 2;
+          for (let i = 1; i < line.length; i++) {
+            for (let k = 0; k <= 8; k++) {
+              const point: Vec = [line[i - 1]![0] + (line[i]![0] - line[i - 1]![0]) * k / 8, 0, line[i - 1]![2] + (line[i]![2] - line[i - 1]![2]) * k / 8];
+              expect(acrossAndUp(point, pulley.at!), `${run.cable} at ${name}`).toBeGreaterThan(radius - 0.6);
+            }
+          }
+        }
+      }
+    });
+  }
+
+  it('routes the cables again when the arm moves: the elbow cable is a different line with the elbow bent', () => {
+    const level = wornFor('arm-12', 'left').part('elbow-cable').path!, bent = wornFor('arm-12', 'left', POSES[1]).part('elbow-cable').path!;
+    expect(bent.at(-1)![2] - level.at(-1)![2]).toBeGreaterThan(50);
+    expect(Math.abs(lengthOfLine(bent) - lengthOfLine(level))).toBeGreaterThan(10);
+  });
+
+  for (const { id, side } of ARMS) {
+    it(`runs ${id}'s power cable from the battery by the controller to both motors`, () => {
+      const { part } = wornFor(id, side), cable = partCorners(part('power-cable'));
+      const reaches = (name: string) => { const corners = partCorners(part(name)); return Math.min(...cable.map(point => Math.min(...corners.map(corner => Math.hypot(point[0] - corner[0], point[1] - corner[1], point[2] - corner[2]))))); };
+      for (const name of ['battery', 'controller', 'elbow-motor', 'shoulder-motor']) expect(reaches(name), name).toBeLessThan(25);
+    });
+  }
+});
+
+describe('the worn picture against the layout the figures are worked from', () => {
+  for (const { id, side } of ARMS) {
+    it(`stands ${id}'s pulleys, drums, anchor and hinge at the layout's own places, all one distance beside the arm`, () => {
+      const { part, layout, ids } = wornFor(id, side), out = outOf(side);
+      const pairs = [
+        ['shoulder-pulley', ids.shoulder], ['elbow-pulley', ids.elbow], ['hinge-pulley', ids.hinge], ['guide-pulley', ids.guide],
+        ['elbow-drum', ids.elbowDrum], ['shoulder-drum', ids.shoulderDrum], ['cable-anchor', ids.anchor], ['elbow-hinge', ids.elbow],
+      ] as const;
+      const beside = pairs.map(([name, pointId]) => {
+        const at = part(name).at!, own = pointOf(layout, pointId)!.atMm;
+        expect(at[0], name).toBe(own[0]);
+        expect(at[2], name).toBe(own[2]);
+        return (at[1] - own[1]) * out;
+      });
+      for (const distance of beside) expect(distance).toBeCloseTo(beside[0]!, 9);
+      // Outside the arm: further out than the upper arm's own half width, and within a hand's breadth of it.
+      expect(beside[0]!).toBeGreaterThan(60);
+      expect(beside[0]!).toBeLessThan(120);
+    });
+
+    it(`draws ${id}'s pulleys and drums as big across as the layout has them`, () => {
+      const { part } = wornFor(id, side), out = outOf(side);
+      for (const [name, diameterMm] of Object.entries(DIAMETERS)) {
+        const wheel = part(name), rim = Math.max(...cornersOf(wheel.shapes[0]!.mesh).map(corner => about(corner, wheel.at!, [0, out, 0]).radius));
+        expect(rim * 2, name).toBeCloseTo(diameterMm, 6);
+      }
+    });
+
+    it(`draws as many motors as ${id}'s layout mounts, each at its own cable's drum`, () => {
+      const { part, parts, machine } = wornFor(id, side), out = outOf(side);
+      expect(machine.instances.length).toBe(2);
+      expect(parts.filter(item => item.id.endsWith('-motor')).length).toBe(2);
+      for (const joint of ['elbow', 'shoulder'] as const) {
+        const motor = part(`${joint}-motor`), drum = part(`${joint}-drum`);
+        expect(motor.at).toEqual(drum.at);
+        // Its body is about the drum's own line, not at the joint the layout mounts it on.
+        const body = cornersOf(motor.shapes[0]!.mesh), middle = body.reduce((sum, corner) => [sum[0] + corner[0] / body.length, sum[1] + corner[1] / body.length, sum[2] + corner[2] / body.length] as const, [0, 0, 0] as Vec);
+        expect(about(middle, drum.at!, [0, out, 0]).radius).toBeLessThan(0.5);
+      }
+    });
+
+    for (const pose of POSES) {
+      it(`keeps ${id}'s cables as long as the layout routes them, arm ${pose.name}`, () => {
+        const { part, layout, ids } = wornFor(id, side, pose);
+        for (const [name, cableId] of [['elbow-cable', ids.elbowCable], ['shoulder-cable', ids.shoulderCable]] as const) {
+          const routed = cablePath(routeCable(layout, layout.cables.find(cable => cable.id === cableId)!)).map(point => [point.x, point.y, point.z] as const);
+          expect(lengthOfLine(part(name).path!), name).toBeCloseTo(lengthOfLine(routed), 6);
+        }
+      });
+    }
+
+    it(`draws ${id}'s shoulder ring bearing on the circle about the arm's line through the upper bar's top`, () => {
+      const { part } = wornFor(id, side), positions = part('shoulder-joint').shapes[0]!.mesh.positions, bar = part('upper-bar').path![0]!;
+      // The arm's line is the layout's plane, y = 0, at the bar's height; the arc's tube, 8 mm in radius, runs on the circle
+      // as far out from it as the bar's top is.
+      const out = Math.abs(bar[1]), TUBE_MM = 8;
+      for (let i = 0; i < positions.length; i += 3) expect(Math.abs(Math.hypot(positions[i + 1]!, positions[i + 2]! - bar[2]) - out)).toBeLessThan(TUBE_MM + 0.5);
+      // It stands outside the arm, never across it: nothing nearer the line than the bar's top less the tube.
+      expect(Math.min(...Array.from({ length: positions.length / 3 }, (_, i) => Math.hypot(positions[i * 3 + 1]!, positions[i * 3 + 2]! - bar[2])))).toBeGreaterThan(out - TUBE_MM - 0.5);
+    });
+
+    it(`draws ${id}'s cuffs at the standard's places along the arm, as long, with its wall`, () => {
+      const { part, wearer } = wornFor(id, side);
+      const fore = facesOf(part('forearm-cuff')), toArm = wearer.armFrame!.clone().invert(), along = fore.inner.map(corner => new Vector3(...corner).applyMatrix4(toArm).x);
+      expect(Math.min(...along)).toBeCloseTo(FOREARM_CUFF[0], 3);
+      expect(Math.max(...along)).toBeCloseTo(FOREARM_CUFF[1], 3);
+      fore.inner.forEach((corner, i) => expect(Math.hypot(corner[0] - fore.outer[i]![0], corner[1] - fore.outer[i]![1], corner[2] - fore.outer[i]![2])).toBeCloseTo(WALL_MM, 2));
+      const joints = armJoints(wearer.posed, side), length = Math.hypot(joints.shoulder[0] - joints.elbow[0], joints.shoulder[1] - joints.elbow[1], joints.shoulder[2] - joints.elbow[2]);
+      const axis: Vec = [(joints.shoulder[0] - joints.elbow[0]) / length, (joints.shoulder[1] - joints.elbow[1]) / length, (joints.shoulder[2] - joints.elbow[2]) / length];
+      const upper = facesOf(part('upper-cuff')), fromElbow = upper.inner.map(corner => about(corner, joints.elbow, axis).along);
+      expect(Math.min(...fromElbow)).toBeCloseTo(UPPER_CUFF[0], 3);
+      expect(Math.max(...fromElbow)).toBeCloseTo(UPPER_CUFF[1], 3);
+      upper.inner.forEach((corner, i) => expect(Math.hypot(corner[0] - upper.outer[i]![0], corner[1] - upper.outer[i]![1], corner[2] - upper.outer[i]![2])).toBeCloseTo(WALL_MM, 2));
+    });
+
+    it(`holds ${id}'s forearm bar on the forearm cuff through ring bearing races on its outer side, at a quarter and three quarters of it`, () => {
+      const { part, wearer } = wornFor(id, side), ring = part('forearm-ring'), toArm = wearer.armFrame!.clone().invert();
+      // The races turn about the cuff's own middle line: 60 and 150 mm from the wrist crease, a quarter and three quarters
+      // of the cuff's 15 to 195 mm.
+      const axis = ring.path!.map(point => new Vector3(...point).applyMatrix4(toArm));
+      expect(axis.map(point => point.x)).toEqual([expect.closeTo(60, 3), expect.closeTo(150, 3)]);
+      for (const point of axis) { expect(point.y).toBeCloseTo(0, 3); expect(point.z).toBeCloseTo(AXIS_HEIGHT_MM, 3); }
+      // Nothing of it is on the inner side of that line, toward the body.
+      for (const corner of partCorners(ring)) expect((corner[1] - ring.path![0]![1]) * outOf(side)).toBeGreaterThan(0);
+    });
+
+    it(`leaves ${id}'s palm hook exactly where the layout has it, listed as left there and judged by no check`, () => {
+      const { part, parts, layout, ids } = wornFor(id, side), hook = part('palm-hook');
+      expect(hook.at).toEqual(pointOf(layout, ids.hook)!.atMm);
+      expect(hook.leftAsIs).toMatch(/left where the layout has it/);
+      expect(parts.filter(item => item.leftAsIs).map(item => item.id)).toEqual(['palm-hook']);
+    });
+  }
+
+  it('leaves the design it reads exactly as it was', () => {
+    const level = wornFor('arm-12', 'left'), before = JSON.stringify(level.machine);
+    wornArm({ machine: level.machine, ids: level.ids, design: level.design, wearer: level.wearer, surface: level.surface });
+    expect(JSON.stringify(level.machine)).toBe(before);
+  });
+});
+
+describe('names for the parts that face whoever looks, as the person is turned', () => {
+  /** What is on the person's chest, what is on their back, and what goes round the arm and hand. */
+  const ON_THE_CHEST = ['stop-button', 'chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt'];
+  const ON_THE_BACK = ['back-plate', 'battery', 'controller', 'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'back-frame', 'power-cable'];
+  const ROUND_THE_ARM = ['upper-cuff', 'forearm-cuff', 'hand-assist', 'palm-hook'];
+  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'cable-anchor', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable'];
+
+  for (const { id, side } of ARMS) {
+    const named = (to: 'front' | 'side' | 'back') => { const eye = personFrom(side, to); return wornFor(id, side).parts.filter(part => facesEye(part.label, eye)).map(part => part.id); };
+
+    it(`names what is on the chest and round the arm from the person's front, and nothing on their back, for ${id}`, () => {
+      const front = named('front');
+      expect(front).toEqual(expect.arrayContaining([...ON_THE_CHEST, ...ROUND_THE_ARM]));
+      for (const part of ON_THE_BACK) expect(front, part).not.toContain(part);
+    });
+
+    it(`names what is on the back and round the arm from the person's back, and nothing on their chest, for ${id}`, () => {
+      const back = named('back');
+      expect(back).toEqual(expect.arrayContaining([...ON_THE_BACK, ...ROUND_THE_ARM]));
+      for (const part of ON_THE_CHEST) expect(back, part).not.toContain(part);
+    });
+
+    it(`names what is beside and round the arm from the worn arm's side, and nothing on the chest or flat on the back, for ${id}`, () => {
+      const beside = named('side');
+      expect(beside).toEqual(expect.arrayContaining([...BESIDE_THE_ARM, ...ROUND_THE_ARM]));
+      for (const part of [...ON_THE_CHEST, 'back-plate', 'battery', 'controller']) expect(beside, part).not.toContain(part);
+    });
+
+    it(`looks at the front from where the arm held out ahead does not cross the chest strap or the stop button, for ${id}`, () => {
+      const made = wornFor(id, side), eye = personFrom(side, 'front'), reach = Math.hypot(...eye);
+      const at = (pointId: string) => pointOf(made.layout, pointId)!.atMm, shoulder = at(made.ids.shoulder), hook = at(made.ids.hook);
+      // The arm, a hand's breadth thick at most: 60 mm either side of the line from the shoulder to the palm hook.
+      const ARM_HALF_MM = 60;
+      for (const part of ['chest-strap', 'stop-button']) {
+        const from = made.part(part).label.at;
+        let nearest = Infinity;
+        for (let mm = 0; mm <= 1500; mm += 10) {
+          const seen: Vec = [from[0] + eye[0] / reach * mm, from[1] + eye[1] / reach * mm, from[2] + eye[2] / reach * mm];
+          for (let share = 0; share <= 1; share += 0.02) {
+            nearest = Math.min(nearest, Math.hypot(seen[0] - (shoulder[0] + (hook[0] - shoulder[0]) * share), seen[1] - (shoulder[1] + (hook[1] - shoulder[1]) * share), seen[2] - (shoulder[2] + (hook[2] - shoulder[2]) * share)));
+          }
+        }
+        expect(nearest, part).toBeGreaterThan(ARM_HALF_MM);
+      }
+    });
+  }
+});

@@ -9,11 +9,12 @@ import { digest } from '../../precision/exports';
 import { editDocument } from '../../precision/documentFile';
 import { drawableReadings } from '../armShape';
 import { startingSettings, type CuffSettings } from '../cuff';
+import { forearmShelled } from './cuffs';
 import { handAssistSettingsOf } from '../hand/parts';
 import { trueSize, type SampleArm } from '../sample/arms';
 import { sampleReference } from '../sample/reference';
 import { withReference } from '../reference';
-import type { MachineIds } from './machine';
+import { MACHINE_DRAWING, type MachineIds } from './machine';
 import { hasPoint } from './machineChoice';
 import { STEPS, armDesign, type ArmDesign, type ArmInputs, type HandEnd, type StepId } from './standard';
 
@@ -22,7 +23,14 @@ const KEY = 'armStandard';
 const SIMULATED_DAY = '2026-01-01';
 
 /** What the document keeps of the standard: the hand end chosen, and how the machine in the layout was drawn. */
-interface Saved { handEnd?: HandEnd; /** The design code a clinician was told to check. */ cleared?: string; made?: { ids: MachineIds; key: string; layout: string } }
+interface Saved {
+  handEnd?: HandEnd;
+  /** The design code a clinician was told to check. */
+  cleared?: string;
+  /** The machine drawn: its points, the sizes it was drawn for, its layout as drawn, and which of the standard's drawings drew
+   * it, which a design saved before the drawings were numbered does not have. */
+  made?: { ids: MachineIds; key: string; layout: string; drawing?: number };
+}
 export const savedOf = (assembly: AssemblyDocument): Saved => (assembly.metadata[KEY] as Saved | undefined) ?? {};
 /** The hand end of a design: the hand assist standard's, which has no motor, until another is chosen. */
 export const handEndOf = (assembly: AssemblyDocument): HandEnd => savedOf(assembly).handEnd ?? 'hand-standard';
@@ -55,8 +63,9 @@ export const layoutDigest = (assembly: AssemblyDocument): string => digest(canon
   motors: assembly.instances.filter(instance => mountOf(instance)).map(instance => [instance.id, instance.reference, instance.metadata]),
 }));
 
-/** The cuff the standard makes: the forearm's own settings, open along the palm side where the hand assist's springs ride on its back. */
-const cuffOf = (reference: MeasuredReference, handEnd: HandEnd): CuffSettings => ({ ...startingSettings(reference), ...(handEnd === 'hand-standard' ? { openOn: 'palm' as const } : {}) });
+/** The cuff the standard makes: the forearm's own settings, open along the palm side where the hand assist's springs ride on
+ * its back, its hard shell on the outer side and soft straps round the rest. */
+const cuffOf = (reference: MeasuredReference, side: 'left' | 'right'): CuffSettings => forearmShelled(startingSettings(reference), side);
 
 /** What the machine is drawn from: the readings, the forearm's and the hand's lengths, the person's height and the safety factor.
  * The cuffs follow from the readings, and the hand end and the hand's breadth change nothing the drawing reads, so changing
@@ -83,11 +92,32 @@ export function inputsOf(assembly: AssemblyDocument, safetyFactor: number): ArmI
   const { measuredReference: reference, person } = assembly;
   if (!reference || !person) return null;
   const handEnd = handEndOf(assembly);
-  const base = { reference, person, handEnd, cuff: cuffOf(reference, handEnd), hand: handAssistSettingsOf(assembly), safetyFactor };
+  const base = { reference, person, handEnd, cuff: cuffOf(reference, person.side ?? 'left'), hand: handAssistSettingsOf(assembly), safetyFactor };
   const made = savedOf(assembly).made;
   const drawn = made && !lostPoint(assembly);
-  const kept = drawn && (made.layout !== layoutDigest(assembly) || made.key === machineKey(base));
+  const kept = drawn && (made.layout !== layoutDigest(assembly) || (made.key === machineKey(base) && made.drawing === MACHINE_DRAWING));
   return { ...base, machine: kept ? assembly : null, ids: kept ? made.ids : null };
+}
+
+const workedOut = new WeakMap<AssemblyDocument, Map<number, { design: ArmDesign | null } | { failure: unknown }>>();
+/** The standard's design for a document, or null where the standard has nothing to start from. It takes about half a
+ * second, and both the panel that walks the steps and the 3D view that draws the arm assist worn ask for it, so it is
+ * worked out once for a document and a safety factor. A design that cannot be worked out throws the same error each time. */
+export function armDesignOf(assembly: AssemblyDocument, safetyFactor: number): ArmDesign | null {
+  const held = workedOut.get(assembly) ?? new Map<number, { design: ArmDesign | null } | { failure: unknown }>();
+  workedOut.set(assembly, held);
+  let found = held.get(safetyFactor);
+  if (!found) {
+    try {
+      const inputs = inputsOf(assembly, safetyFactor);
+      found = { design: inputs ? armDesign(inputs) : null };
+    } catch (failure) {
+      found = { failure };
+    }
+    held.set(safetyFactor, found);
+  }
+  if ('failure' in found) throw found.failure;
+  return found.design;
 }
 
 export type StepState = 'done' | 'next' | 'later' | 'update' | 'pass' | 'fail';
@@ -96,9 +126,12 @@ export interface ArmProgress {
   states: Record<StepId, StepState>;
   /** The first step not done, or the last. */
   current: StepId;
-  /** The machine is in the layout, whether it was drawn for other sizes than the person's now, and whether it was moved by hand. */
+  /** The machine is in the layout, whether it was drawn for other sizes than the person's now or by an earlier drawing of the
+   * standard's, and whether it was moved by hand. */
   drawn: boolean;
   stale: boolean;
+  /** It was drawn by an earlier drawing of the standard's, which is why it is out of date even where the sizes are the same. */
+  earlierDrawing: boolean;
   edited: boolean;
   /** The drawing has lost a point the standard drew, which is why it is no longer read back. */
   missing: boolean;
@@ -111,8 +144,9 @@ export function armProgress(assembly: AssemblyDocument, design: ArmDesign | null
   const made = savedOf(assembly).made;
   const drawn = Boolean(made) && Boolean(design) && design!.source === 'drawn';
   const edited = editedByHand(assembly);
-  // A drawing moved by hand is kept as it is, and still out of date when the sizes it was drawn for have changed.
-  const stale = Boolean(made) && (!drawn || (inputs !== undefined && made!.key !== machineKey(inputs)));
+  const earlierDrawing = Boolean(made) && made!.drawing !== MACHINE_DRAWING;
+  // A drawing moved by hand is kept as it is, and still out of date when the sizes it was drawn for, or the drawing, have changed.
+  const stale = Boolean(made) && (!drawn || earlierDrawing || (inputs !== undefined && made!.key !== machineKey(inputs)));
   const states = {} as Record<StepId, StepState>;
   const measured = design !== null && inputs !== undefined;
   states.body = measured ? 'done' : 'next';
@@ -123,13 +157,16 @@ export function armProgress(assembly: AssemblyDocument, design: ArmDesign | null
   states.lift = verdict('lift');
   states.motor = verdict('motor');
   states.mass = verdict('mass');
+  // The everyday checks are worked in the app once the body is loaded, so the panel gives this step their verdict; until then
+  // it has nothing to do, and is never where the standard sends the person next.
+  states.everyday = measured ? 'done' : 'later';
   states.summary = !measured ? 'later' : design!.passes ? 'pass' : 'fail';
   // The hand end's own checks are the hand assist standard's; they fail the design, so the hand step says so.
   if (measured && design!.checks.some(check => check.step === 'hand' && !check.pass)) states.hand = 'fail';
   // What is still to do comes before what fails, since a failure is read once the arm is drawn.
   const order = STEPS.map(step => step.id);
   const current = order.find(id => states[id] === 'next' || states[id] === 'update') ?? order.find(id => states[id] === 'fail') ?? 'summary';
-  return { states, current, drawn, stale, edited, missing: lostPoint(assembly) };
+  return { states, current, drawn, stale, earlierDrawing, edited, missing: lostPoint(assembly) };
 }
 
 /** The design with the arm drawn again from the person's sizes: the layout and its motors replaced by the machine the standard
@@ -148,7 +185,7 @@ export function drawArm(assembly: AssemblyDocument, safetyFactor: number): Assem
     draft.mates = [...assembly.mates.filter(mate => !mate.ends.some(end => motors.has(end.instanceId))), ...machine.mates];
     if (machine.liftLoadKg !== undefined) draft.liftLoadKg = machine.liftLoadKg;
   });
-  return keep(next, { ...savedOf(assembly), made: { ids: design.ids, key: machineKey(base), layout: layoutDigest(next) } });
+  return keep(next, { ...savedOf(assembly), made: { ids: design.ids, key: machineKey(base), layout: layoutDigest(next), drawing: MACHINE_DRAWING } });
 }
 
 export const hasLayout = (assembly: AssemblyDocument): boolean => layoutOf(assembly).points.length > 0;

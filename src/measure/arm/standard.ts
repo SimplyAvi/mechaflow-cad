@@ -1,8 +1,9 @@
 /* The arm assist standard, AS-1: one fixed path from a person's size to the parts of the cable-tension assistive arm that lifts for
- * them. Eight steps, in order, each deciding from the person and from the steps before it, and each saying what it decided and why:
- * body and size, cuffs, the hand end, the motors and cables, the lift rating, the motor check, the machine's mass, and a summary
- * with its design code. It draws nothing of its own physics: every figure is read off the layout, lift, motor, cable and mass code
- * the app already has, and the hand end is the hand assist standard's own design.
+ * them. Nine steps, in order, each deciding from the person and from the steps before it, and each saying what it decided and why:
+ * body and size, cuffs, the hand end, the motors and cables, the lift rating, the motor check, the machine's mass, the device
+ * out of the wearer's way in everyday activities, and a summary with its design code. It draws nothing of its own physics: every
+ * figure is read off the layout, lift, motor, cable and mass code the app already has, and the hand end is the hand assist
+ * standard's own design.
  *
  * Nothing here is random and nothing reads the clock, so the same inputs always give the same design. See docs/arm-assist-standard.md. */
 import { SEGMENTS, nioshLimitKg, personArm, poundsText, pounds, RATED_BENT_LB, RATED_REACH_LB, NIOSH_FAR_M } from '../../library/lifting';
@@ -23,9 +24,13 @@ import { drawableReadings } from '../armShape';
 import { CUFF_SHELL_MATERIALS, CUFF_MATERIALS, cuffPart, cuffRecord, linerChoiceNames, type CuffLayout, type CuffSettings } from '../cuff';
 import type { HandAssistSettings } from '../hand/assist';
 import { standardDesign as handDesign, type StandardDesign as HandDesign, type Value, type Decided, type Table } from '../hand/standard';
-import { cuffKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
+import { cuffKg, forearmRingKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
 import { PULLEYS, DRUM_MM, sizesOf, type MachineIds, type Sizes } from './machine';
 import { LEAST_WALL_MM, lightestMotor, proposeMachine } from './machineChoice';
+import { activitiesFor, frameAt, FULL_BEND_DEG } from '../../body/activities';
+import type { BodySide } from '../../body/lifelike/joints';
+import { DOOR_CLEAR_MM } from '../../body/surroundings';
+import { poseWords, SLEEVE_EASE_MM } from './everyday';
 
 export type { Value, Decided, Table };
 
@@ -36,7 +41,7 @@ export const ARM_STANDARD = { id: 'AS-1', name: 'Arm assist standard', prefix: '
 export type HandEnd = 'hand-standard' | 'powered-grip';
 export const handEndNames: Readonly<Record<HandEnd, string>> = { 'hand-standard': 'The hand assist standard: no motor, springs open the fingers and the wearer grips', 'powered-grip': 'The powered grip, worked by the wrist control' };
 
-export type StepId = 'body' | 'cuffs' | 'hand' | 'motors' | 'lift' | 'motor' | 'mass' | 'summary';
+export type StepId = 'body' | 'cuffs' | 'hand' | 'motors' | 'lift' | 'motor' | 'mass' | 'everyday' | 'summary';
 export interface StepInfo { id: StepId; title: string; aim: string }
 /** The steps, in the order they are taken. Their order is the standard: each decides from those before it. */
 export const STEPS: readonly StepInfo[] = [
@@ -47,6 +52,7 @@ export const STEPS: readonly StepInfo[] = [
   { id: 'lift', title: 'What the arm can lift', aim: 'The most the hand can lift with the arm stretched out and with the elbow bent, against the rating.' },
   { id: 'motor', title: 'Motor check and cable sides', aim: 'Each joint’s motor at the worst pose, and which side of each pulley a cable passes.' },
   { id: 'mass', title: 'Mass and the lightest walls', aim: 'The whole machine against 5 kg, with every link at the thinnest wall that holds.' },
+  { id: 'everyday', title: 'Out of the wearer’s way', aim: 'The arm assist worn through everyday activities, from eating to lying in bed: where a part presses, a cable crosses the skin, the cuffs meet, or the device catches on a chair, a table, a doorway or a bed.' },
   { id: 'summary', title: 'Pass or fail, design code and parts', aim: 'Every check in one list, what would make each failure pass, the design code and the parts to export.' },
 ];
 export const stepInfo = (id: StepId): StepInfo => STEPS.find(step => step.id === id)!;
@@ -180,7 +186,7 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
 
   const hand = inputs.handEnd === 'hand-standard' ? handDesign({ reference, cuff: inputs.cuff, settings: inputs.hand }) : null;
 
-  const proposed = inputs.machine && inputs.ids ? null : proposeMachine({ reference, person, cuffKg: cuffMass, safetyFactor }, library);
+  const proposed = inputs.machine && inputs.ids ? null : proposeMachine({ reference, person, cuffKg: cuffMass, bearingsKg: { forearm: forearmRingKg(forearm.layout, inputs.cuff) }, safetyFactor }, library);
   const drawn = proposed ?? { assembly: inputs.machine!, ids: inputs.ids!, sizes };
   const machine = machineOf(drawn.assembly), ids = drawn.ids;
   const layout = layoutOf(machine);
@@ -288,7 +294,7 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
   const decided = {
     body: bodyStep(inputs, sizes), cuffs: cuffsStep(inputs, forearm, upper, upperRef, upperSet), hand: handStep(inputs, hand),
     motors: motorsStep(machine, ids, loads, sizes, safetyFactor), lift: liftStep(lift), motor: motorStep(loads, ids, advice, safetyFactor),
-    mass: massStep(budget, strengths, target, layout), summary: summaryStep(checks, parts),
+    mass: massStep(budget, strengths, target, layout), everyday: everydayStep(person.side ?? 'left'), summary: summaryStep(checks, parts),
   } satisfies Record<StepId, Made>;
   const steps = STEPS.map((info, index): StepDesign => ({ ...info, number: index + 1, ...decided[info.id] }));
   const code = designCode(steps, checks, parts, hand?.code ?? null);
@@ -358,9 +364,9 @@ function cuffsStep(inputs: ArmInputs, forearm: ReturnType<typeof cuffKg>, upper:
       rows: [{ label: 'Forearm', cells: row(inputs.cuff, forearm.layout, forearm.kg) }, { label: 'Upper arm', cells: row(upperSet, upper.layout, upper.kg) }],
     }],
     why: [
-      'Each cuff is the forearm cuff tool’s own: a shell with a soft liner against the skin and straps, so a cable can pull without rubbing. The forearm’s is made to the measured forearm.',
+      'Each cuff is the forearm cuff tool’s own: a hard shell over the outer side of the arm with a soft liner against the skin and soft straps round the rest, so a cable can pull without rubbing. The forearm’s is made to the measured forearm.',
       'The upper arm is not measured. Its cuff is made to the forearm’s widest section scaled by an average adult’s ratio and held at that section along its length. A clinician replaces it with the real upper arm before anyone wears it.',
-      'Each cuff’s weight is its shell and liner as solid bands with the opening taken out and the vents left in: a ceiling, held as an allowance in the machine’s mass.',
+      'Each cuff’s weight is its shell and liner as solid bands with the opening taken out and the vents left in, and its soft straps: a ceiling, held as an allowance in the machine’s mass.',
     ],
   };
 }
@@ -500,9 +506,37 @@ function massStep(budget: MassBudget, strengths: { id: string; found: ReturnType
       }),
     }],
     why: [
-      'Everything drawn and placed is added up by the layout’s mass budget: the motors and their gearboxes from the library, the links as tubes in aluminium from their size, the cables from their mass for each metre, and the cuffs, the elbow’s hardware and the hand end as allowances.',
+      'Everything drawn and placed is added up by the layout’s mass budget: the motors and their gearboxes from the library, the links as tubes in aluminium from their size, the cables from their mass for each metre, and the cuffs, the forearm ring bearing’s races, the elbow’s hardware and the hand end as allowances.',
       'Each link is a round tube whose wall is the thinnest, in tenths of a millimetre and never under 1 mm, that holds the bending moment at the design’s safety factor. Bending only: torsion, buckling and the fittings at the ends are not checked.',
       'The 5 kg is what a wearable arm is held to, the machine and its tools for one arm.',
+    ],
+  };
+}
+
+/** What the everyday step holds the worn device to. Its checks are worked on the worn body once its skin is loaded (everyday.ts),
+ * so they are not among this design's own: see docs/arm-assist-standard.md, "Out of the wearer's way". */
+function everydayStep(side: BodySide): Made {
+  const activities = activitiesFor(side);
+  return {
+    decided: [
+      { label: 'Activities', value: words(`${activities.length}, from the arm at rest to the assisted lift`) },
+      { label: 'Pressing into the skin', value: words('none by a hard part, but where it is worn') },
+      { label: 'Cables kept off', value: words('the inside of the elbow, the armpit, the neck and the face') },
+      { label: 'Full elbow bend', value: words(`${FULL_BEND_DEG}°`) },
+      { label: 'Doorway clear width', value: mm(DOOR_CLEAR_MM) },
+      { label: 'Coat sleeve ease', value: mm(SLEEVE_EASE_MM) },
+      { label: 'Verdict', value: words('beside the standard’s own, not yet part of its pass or fail') },
+    ],
+    tables: [{
+      caption: 'The everyday activities',
+      columns: ['Posture', 'The worn arm at its furthest'],
+      rows: activities.map(activity => ({ label: activity.label, cells: [words(activity.posture), words(poseWords(frameAt(activity, activity.looks.at(-1)!).arm))] })),
+    }],
+    why: [
+      'Each activity is a motion of the lifelike body wearing the device, its joint angles from published studies of the arm in daily living; the device goes with the piece of the person it is strapped to, and each cable runs straight between its pulleys.',
+      'This is a step of its own because it needs the worn body and the activities’ motions, which no earlier step has. Its checks are read in the app on the worn body once the body is loaded, and are not yet part of the design’s pass or fail or its code.',
+      'The palm hook is left where it is and is not judged.',
+      ...activities.map(activity => `${activity.label}: ${activity.source}`),
     ],
   };
 }

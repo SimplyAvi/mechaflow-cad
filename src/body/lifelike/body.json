@@ -233,6 +233,31 @@
  "frontOfKneeMm": 56.6,
  "besideKneeMm": 53.2,
  "belowHipMm": 105.9,
+ "arms": {
+  "L": {
+   "upperArmGirthMm": 256.6,
+   "forearmGirthMm": 221.6,
+   "handLengthMm": 176.7,
+   "handBreadthMm": 82.2,
+   "fingertip": [302.3, 478.4, 947.1],
+   "indexKnuckle": [265.3, 449.6, 1019.8],
+   "littleKnuckle": [213.3, 474.5, 993.1]
+  },
+  "R": {
+   "upperArmGirthMm": 256.6,
+   "forearmGirthMm": 221.6,
+   "handLengthMm": 176.7,
+   "handBreadthMm": 82.2,
+   "fingertip": [302.3, -478.4, 947.1],
+   "indexKnuckle": [265.3, -449.6, 1019.8],
+   "littleKnuckle": [213.3, -474.5, 993.1]
+  }
+ },
+ "crown": [70.5, 0, 1665.9],
+ "soles": {
+  "L": [137.5, 200, 0],
+  "R": [137.5, -200, 0]
+ },
  "skin": {
   "vertexCount": 13380,
   "indexCount": 80268,

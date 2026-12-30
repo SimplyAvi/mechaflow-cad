@@ -212,6 +212,37 @@ const besideKnee = Math.max(...skin.filter(p => Math.abs(p[2] - knee[2]) < 0.02 
 // How far below the hip joints the skin of the seat of the body reaches, standing: what the hips rest on when seated.
 const belowHip = hip[2] - Math.min(...skin.filter((p, k) => GROUPS[dominant(k)] === 'pelvis' && Math.abs(p[1]) < Math.abs(hip[1]) && p[0] < hip[0]).map(p => p[2]));
 
+/* ---- the arms, the crown and the soles, for a body fitted to a measured arm and stood on the floor ----
+ * A tape measure round the upper arm half way down it, and round the forearm where it is biggest, which is a little
+ * below the elbow; the hand's length from the wrist joint to the far end of the middle finger's skin, along the line to
+ * that finger's last joint, and its breadth across the knuckles of the four fingers, the thumb left out as the mesh
+ * holds it away from the palm. The knuckles of the index and little fingers say which way the thumb's side of the hand
+ * faces. */
+const boneOf = skin.map(() => [null, 0]);
+for (const [bone, list] of Object.entries(weightFile)) for (const [v, w] of list) {
+  const k = at.get(v);
+  if (k !== undefined && w > boneOf[k][1]) boneOf[k] = [bone, w];
+}
+const arms = Object.fromEntries(SIDES.map(s => {
+  const shoulder = pivots[`upperarm.${s}`], elbow = pivots[`forearm.${s}`], wrist = pivots[`hand.${s}`];
+  const upper = sub(elbow, shoulder), fore = sub(wrist, elbow);
+  const foreGirths = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5].map(share => cut(along(elbow, fore, share), fore, [`forearm.${s}`]).girth);
+  const tipJoint = place(tailOf(`finger3-3.${s}`)), toTip = unit(sub(tipJoint, wrist));
+  const handLength = Math.max(...skin.filter((p, k) => GROUPS[dominant(k)] === `hand.${s}`).map(p => dot(sub(p, wrist), toTip)));
+  const index = place(headOf(`finger2-1.${s}`)), little = place(headOf(`finger5-1.${s}`)), across = unit(sub(index, little));
+  const knuckleAt = dot(sub(place(headOf(`finger3-1.${s}`)), wrist), toTip);
+  const palm = new RegExp(`^(metacarpal\\d|finger[2-5]-\\d)\\.${s}$`);
+  const nearKnuckles = skin.filter((p, k) => palm.test(boneOf[k][0]) && Math.abs(dot(sub(p, wrist), toTip) - knuckleAt) < 6).map(p => dot(p, across));
+  return [s, {
+    upperArmGirthMm: r1(cut(along(shoulder, upper, 0.5), upper, [`upperarm.${s}`]).girth), forearmGirthMm: r1(Math.max(...foreGirths)),
+    handLengthMm: r1(handLength), handBreadthMm: r1(Math.max(...nearKnuckles) - Math.min(...nearKnuckles)),
+    fingertip: along(wrist, toTip, handLength).map(r1), indexKnuckle: index.map(r1), littleKnuckle: little.map(r1),
+  }];
+}));
+const extreme = (points, better) => points.reduce((best, p) => better(p, best) ? p : best).map(r1);
+const crown = extreme(skin, (p, best) => p[2] > best[2]);
+const soles = Object.fromEntries(SIDES.map(s => [s, extreme(skin.filter((p, k) => GROUPS[dominant(k)] === `foot.${s}`), (p, best) => p[2] < best[2])]));
+
 /* ---- each group's share of the mass, and where its centre of mass is ----
  * The skin is filled on a 10 mm grid (a point is inside when a line from it along x crosses the skin an odd number of
  * times) and each filled cell goes to the group whose middle line is nearest. At one density throughout, a group's
@@ -333,6 +364,7 @@ const manifest = {
   volumeCubicMm3: volumeCubic.map(c => Number(c.toPrecision(10))),
   groups: GROUPS.map(name => ({ name, parent: PARENT[name], pivot: pivots[name].map(r1), tip: tips[name].map(r1), massShare: segments[name].share, centre: segments[name].centre, gyrationMm: segments[name].gyrationMm })),
   sections, behindHipMm: r1(behindHip), besideHipMm: r1(besideHip), frontOfKneeMm: r1(frontOfKnee), besideKneeMm: r1(besideKnee), belowHipMm: r1(belowHip),
+  arms, crown, soles,
   skin: { vertexCount: skin.length, indexCount: triangles.length * 3, layout: skinPack.layout },
 };
 // Number lists stay on one line, so the file reads as a table.
@@ -341,5 +373,6 @@ console.log(`skin ${skin.length} vertices ${triangles.length} triangles (${skinP
 console.log(`height ${heightMm.toFixed(0)} mm, volume ${(volume * 1e-6).toFixed(1)} L, mass ${massKg.toFixed(1)} kg`);
 console.log('sections', JSON.stringify(sections));
 console.log(`behind hip ${behindHip.toFixed(0)} mm, beside hip ${besideHip.toFixed(0)}, front of knee ${frontOfKnee.toFixed(0)} mm, beside knee ${besideKnee.toFixed(0)}, below hip ${belowHip.toFixed(0)} mm`);
+console.log('arms', JSON.stringify(arms), 'crown', JSON.stringify(crown), 'soles', JSON.stringify(soles));
 console.log('segments', JSON.stringify(segments));
 console.log('pivots', JSON.stringify(Object.fromEntries(GROUPS.map(g => [g, pivots[g].map(Math.round)]))));

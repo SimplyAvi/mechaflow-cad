@@ -33,7 +33,7 @@ describe('the arm assist standard', () => {
     expect(again.code).toBe(first.code);
     expect(again.code).toMatch(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/);
     expect(JSON.stringify(again.steps)).toBe(JSON.stringify(first.steps));
-    expect(first.steps.map(step => step.id)).toEqual(['body', 'cuffs', 'hand', 'motors', 'lift', 'motor', 'mass', 'summary']);
+    expect(first.steps.map(step => step.id)).toEqual(['body', 'cuffs', 'hand', 'motors', 'lift', 'motor', 'mass', 'everyday', 'summary']);
     expect(first.steps.map(step => step.id)).toEqual(STEPS.map(step => step.id));
     for (const step of first.steps) {
       expect(step.decided.length, `${step.id} decided`).toBeGreaterThan(0);
@@ -128,7 +128,7 @@ describe('the arm assist standard', () => {
 
 describe('every simulated arm', () => {
   const REGIONS = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const;
-  it.each(SAMPLE_ARMS.map(item => [item.id, item.side] as const))('arm %s (%s) takes all eight steps, and says what would make each of its failures pass', (id, side) => {
+  it.each(SAMPLE_ARMS.map(item => [item.id, item.side] as const))('arm %s (%s) takes all nine steps, and says what would make each of its failures pass', (id, side) => {
     const design = work(withSimulatedArm(withPerson(newAssembly(`Arm ${id}`), personBrief([...REGIONS], side)), arm(id)));
     expect(design.steps.map(step => step.id)).toEqual(STEPS.map(step => step.id));
     for (const step of design.steps) expect(step.decided.length, `${step.id} decided`).toBeGreaterThan(0);
@@ -173,10 +173,10 @@ describe('the arm drawn into a design', () => {
     const after = work(drawn);
     expect(after.source).toBe('drawn');
     expect(after.code).toBe(proposed.code);
-    expect(armProgress(drawn, after).states).toMatchObject({ body: 'done', motors: 'done', lift: 'pass', motor: 'pass', mass: 'pass', summary: 'pass' });
+    expect(armProgress(drawn, after).states).toMatchObject({ body: 'done', motors: 'done', lift: 'pass', motor: 'pass', mass: 'pass', everyday: 'done', summary: 'pass' });
     // Until it is drawn the checks are worked on the machine the standard would draw, and say so by the step still waiting.
     expect(armProgress(before, proposed).states).toMatchObject({ body: 'done', motors: 'next', lift: 'pass', summary: 'pass' });
-    expect(armProgress(blankOf(), null).states).toMatchObject({ body: 'next', motors: 'later', lift: 'later', summary: 'later' });
+    expect(armProgress(blankOf(), null).states).toMatchObject({ body: 'next', motors: 'later', lift: 'later', everyday: 'later', summary: 'later' });
   });
 
   it('draws again over the earlier arm rather than beside it', () => {
@@ -226,7 +226,7 @@ describe('the arm drawn into a design', () => {
     const taller = withPerson(drawn, personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', 1900));
     const design = work(taller);
     expect(design.source).toBe('proposed');
-    expect(armProgress(taller, design)).toMatchObject({ drawn: false, stale: true, missing: false, states: { motors: 'update' } });
+    expect(armProgress(taller, design)).toMatchObject({ drawn: false, stale: true, earlierDrawing: false, missing: false, states: { motors: 'update' } });
   });
 
   it('is made out of date by the forearm’s or hand’s length, which the drawing reads, and not by the hand’s breadth, which it does not', () => {
@@ -238,6 +238,24 @@ describe('the arm drawn into a design', () => {
     expect(armProgress(longer, work(longer))).toMatchObject({ stale: true, states: { motors: 'update' } });
     const handLonger = withReference(reference => { reference.hand = { ...reference.hand!, lengthMm: reference.hand!.lengthMm! + 20 }; });
     expect(armProgress(handLonger, work(handLonger))).toMatchObject({ stale: true });
+  });
+
+  it('is made out of date by an earlier drawing of the standard’s, says so rather than that the sizes changed, and works the checks on the machine it draws now', () => {
+    // Both drawn for these same sizes: one saved before the standard numbered its drawings, which keeps no drawing in its
+    // record, and one saved by the drawing before this one, with the back unit standing further behind the shoulder.
+    const drawn = drawArm(designOf(MEDIAN), SAFETY), now = work(drawn);
+    expect(armProgress(drawn, now)).toMatchObject({ drawn: true, stale: false, earlierDrawing: false, states: { motors: 'done' } });
+    for (const drawing of [undefined, 2]) {
+      const earlier = editDocument(drawn, draft => {
+        const made = (draft.metadata.armStandard as { made: { drawing?: number } }).made;
+        if (drawing === undefined) delete made.drawing;
+        else made.drawing = drawing;
+      });
+      const design = work(earlier);
+      expect(design.source).toBe('proposed');
+      expect(design.code).toBe(now.code);
+      expect(armProgress(earlier, design)).toMatchObject({ drawn: false, stale: true, earlierDrawing: true, missing: false, states: { motors: 'update' } });
+    }
   });
 
   it('falls back to the arm it would draw when a pulley or drum is deleted, instead of throwing', () => {

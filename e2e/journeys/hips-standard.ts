@@ -260,24 +260,24 @@ async function armAndHips(context: StepContext): Promise<Locator> {
 
 const withArm: Step = {
   id: 'hips-standard.with-arm',
-  title: 'In a design for an arm and the hips, the hip assist standard’s view shows its wearer alone: the measured arm, the hand beside it, the arm’s layout and its motors give way with their names until the standard closes, and are back after',
+  title: 'In a design for an arm and the hips, the hip assist standard’s view shows its wearer alone: the measured arm, the hand beside it and the person wearing the arm assist give way with their names until the standard closes, and are back after',
   run: async (context) => {
     const { page, expect } = context;
     await armAndHips(context);
 
     // Everything the design draws of the arm, and a name of each kind: the measured arm's first reading and its chip,
-    // the layout's upper arm, and the two motors the arm is drawn with.
+    // and the person the arm is for standing in the view wearing the arm assist, a worn part's name and the bar that
+    // turns them. Drawn worn, the arm's layout and its motors are in the view only while the layout is open.
     const canvas = page.locator('canvas[data-scene-ready]');
-    const drawn = ['data-measured-sections', 'data-hand-shown', 'data-layout-points', 'data-solids'];
+    const drawn = ['data-measured-sections', 'data-hand-shown', 'data-body-shown', 'data-worn-shown'];
     const names = [
-      page.getByText('15 mm', { exact: true }), page.getByText(/^Measured arm, /), page.getByText(/^Upper arm · \d+ mm$/),
-      page.getByRole('img', { name: /: Anchored$/ }),
+      page.getByText('15 mm', { exact: true }), page.getByText(/^Measured arm, /), page.getByText('Stop button', { exact: true }),
+      page.getByRole('group', { name: 'Turn the person' }),
     ];
     const armShown = async () => {
       for (const attribute of drawn) await expect(canvas, attribute).toHaveAttribute(attribute);
-      await expect(canvas).toHaveAttribute('data-solids', '2');
+      await expect(canvas).toHaveAttribute('data-worn-shown', 'worn');
       for (const name of names) await expect(name.first()).toBeVisible();
-      await expect(names[3]!).toHaveCount(2);
     };
     const armGone = async () => {
       for (const attribute of drawn) await expect(canvas, attribute).not.toHaveAttribute(attribute);
@@ -327,7 +327,7 @@ const usCustomary: Step = {
     await expect(arm.getByText('The whole machine against 11 lb, with every link at the thinnest wall that holds.')).toBeVisible();
     await expect(decided(arm, 'Target')).toHaveText('11 lb');
     await expect(check(arm, 'Checks of mass and the lightest walls', 'Mass of the machine')).toContainText(/[\d.]+ lb against 11 lb\./);
-    await step(arm, 8).click();
+    await step(arm, 9).click();
     await expect(check(arm, 'Every check', 'Hand: Pull on a finger at rest')).toContainText('against 0.441 lbf (7.05 oz)');
     await expect(decided(arm, 'To pass: Hand: Skin at rest')).toHaveText(/^At rest the springs press up to \d+ mmHg \([\d.]+ psi\) under a middle ring, against 33 mmHg for all-day wear\./);
 

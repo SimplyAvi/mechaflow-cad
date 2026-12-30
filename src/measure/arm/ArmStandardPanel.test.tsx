@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
+import { editDocument } from '../../precision/documentFile';
 import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { ArmStandardPanel } from './ArmStandardPanel';
@@ -27,7 +28,7 @@ function Harness({ start, calls, units = METRIC }: { start: AssemblyDocument; ca
     onClinician={(code, ticked) => setDocument(current => withClinicianCheck(current, code, ticked))}
     onSimulated={id => setDocument(current => withSimulatedArm(current, arm(id)))} onMeasure={() => {}} onSettings={() => {}} onEndField={() => {}}
     onHandEnd={handEnd => setDocument(current => withHandEnd(current, handEnd))} onDraw={() => setDocument(current => drawArm(current, 2))}
-    onOpenLayout={calls.onOpenLayout} onExport={calls.onExport} onClose={() => {}} /></>;
+    onOpenLayout={calls.onOpenLayout} onExport={calls.onExport} onClose={() => {}} everyday={null} activitiesOpen={false} onActivities={() => {}} /></>;
 }
 const panel = () => screen.getByRole('complementary', { name: 'Arm assist standard' });
 const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
@@ -78,12 +79,24 @@ describe('the arm assist standard panel', () => {
     expect(screen.getByRole('button', { name: 'Draw the arm again to these sizes' })).toBeEnabled();
   });
 
+  it('says an arm drawn by an earlier drawing of the standard needs drawing again because the standard draws it differently now', () => {
+    // Drawn for these same sizes by the drawing before this one.
+    const drawn = editDocument(drawArm(withSimulatedArm(blank(), arm('arm-12')), 2), draft => { (draft.metadata.armStandard as { made: { drawing?: number } }).made.drawing = 2; });
+    render(<Harness start={drawn} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    expect(step(4)).toHaveAccessibleName(/needs an update$/);
+    fireEvent.click(step(4));
+    expect(panel()).toHaveTextContent('The standard now draws this arm differently from when it was drawn. Draw it again to match.');
+    expect(panel()).not.toHaveTextContent('sizes changed');
+    fireEvent.click(screen.getByRole('button', { name: 'Draw the arm again to these sizes' }));
+    expect(step(4)).toHaveAccessibleName(/done$/);
+  });
+
   it('says what fails and what would make it pass, and offers nothing to export until every check passes', () => {
     const calls = { onExport: vi.fn(), onOpenLayout: vi.fn() };
     // The small arm's wearer with fingers twice a relaxed stroke hand's stiffness, whose springs press the skin past the limits.
     const small = withSimulatedArm(blank(), arm('arm-01'));
     render(<Harness start={drawArm(withHandAssistSettings(small, { ...handAssistSettingsOf(small), stiffnessNm: 0.06 }), 2)} calls={calls} />);
-    fireEvent.click(step(8));
+    fireEvent.click(step(9));
     expect(panel()).toHaveTextContent(/\d+ of \d+ checks fail\. The design is not to the standard until they pass\./);
     const fix = within(panel()).getByRole('group', { name: 'What would make each failure pass' });
     expect(within(fix).getAllByRole('listitem').length).toBeGreaterThan(0);
@@ -91,7 +104,7 @@ describe('the arm assist standard panel', () => {
     // The powered grip is the other hand end: with no hand checks the small arm passes.
     fireEvent.click(step(3));
     fireEvent.click(screen.getByRole('radio', { name: /^The powered grip/ }));
-    fireEvent.click(step(8));
+    fireEvent.click(step(9));
     expect(panel()).toHaveTextContent(/All \d+ checks pass\. This design is to the standard\./);
     // The hand end is nothing the drawing reads, so the drawn arm stays as it was and only the clinician's tick is left.
     expect(step(4)).toHaveAccessibleName(/done$/);
@@ -108,7 +121,7 @@ describe('the arm assist standard panel', () => {
     const mass = within(within(panel()).getByRole('list', { name: 'Checks of mass and the lightest walls' })).getAllByRole('listitem')[0]!;
     expect(mass).toHaveTextContent(/^PassMass of the machine[\d.]+ lb against 11 lb\./);
     expect(mass.querySelector('details')).toHaveTextContent('with the 11 lb a wearable arm is held to');
-    fireEvent.click(step(8));
+    fireEvent.click(step(9));
     // The hand's skin checks fail at these fingers: their fix is the check's sentence, its pressure in mmHg and psi.
     const fix = within(panel()).getByRole('group', { name: 'What would make each failure pass' });
     expect(fix).toHaveTextContent(/mmHg \([\d.]+ psi\) on the skin under the middle ring/);
@@ -122,7 +135,7 @@ describe('the arm assist standard panel', () => {
   it('exports only after a clinician is told to check this design’s code', () => {
     const calls = { onExport: vi.fn(), onOpenLayout: vi.fn() };
     render(<Harness start={drawArm(withSimulatedArm(blank(), arm('arm-12')), 2)} calls={calls} />);
-    fireEvent.click(step(8));
+    fireEvent.click(step(9));
     const exportButton = screen.getByRole('button', { name: 'Export the parts' });
     expect(exportButton).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }));

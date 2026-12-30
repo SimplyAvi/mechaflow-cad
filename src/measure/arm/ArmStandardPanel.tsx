@@ -10,8 +10,9 @@ import { FiguresFields } from '../hand/StandardPanel';
 import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell';
 import '../hand/standard.css';
 import './arm.css';
-import { armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
-import { armDesign, ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type HandEnd, type StepId } from './standard';
+import { armDesignOf, armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
+import type { EverydayState } from './useEveryday';
+import { ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type HandEnd, type StepId } from './standard';
 
 /** How far an export of the parts has got. */
 export interface ArmExport { done: number; of: number; problem?: string; file?: string }
@@ -37,10 +38,18 @@ interface Props {
   onDraw: () => void;
   onOpenLayout: () => void;
   onExport: (design: ArmDesign) => void;
+  /** The out-of-the-way checks as the app works them out on the worn body, or null where no one is wearing the design. */
+  everyday: EverydayState | null;
+  /** Whether the activities are being played in the view, and the way to open them there. */
+  activitiesOpen: boolean;
+  onActivities: () => void;
   onClose: () => void;
 }
 
-const SHORT: Readonly<Record<StepId, string>> = { body: 'Body', cuffs: 'Cuffs', hand: 'Hand', motors: 'Motors', lift: 'Lift', motor: 'Motor', mass: 'Mass', summary: 'Result' };
+const SHORT: Readonly<Record<StepId, string>> = { body: 'Body', cuffs: 'Cuffs', hand: 'Hand', motors: 'Motors', lift: 'Lift', motor: 'Motor', mass: 'Mass', everyday: 'Daily', summary: 'Result' };
+
+/** The everyday step's own checks once they are worked out, or none. */
+const everydayChecks = (everyday: EverydayState | null): ArmCheck[] => everyday?.status === 'ready' ? everyday.everyday.checks : [];
 
 export function ArmStandardPanel(props: Props) {
   const { units, title, exporting, onClose } = props;
@@ -48,7 +57,7 @@ export function ArmStandardPanel(props: Props) {
   // Dragging a point of the layout changes the document many times a second; the checks follow it when it settles.
   const document = useDeferredValue(props.document);
   const inputs = useMemo(() => inputsOf(document, props.safetyFactor), [document, props.safetyFactor]);
-  const worked = useMemo(() => inputs ? attempt(() => armDesign(inputs)) : { value: null, problem: 'Pick a simulated arm or measure the forearm first.' }, [inputs]);
+  const worked = useMemo(() => inputs ? attempt(() => armDesignOf(document, props.safetyFactor)) : { value: null, problem: 'Pick a simulated arm or measure the forearm first.' }, [inputs, document, props.safetyFactor]);
   const design = worked.value;
   const progress = useMemo(() => armProgress(document, design), [document, design]);
 
@@ -66,7 +75,11 @@ export function ArmStandardPanel(props: Props) {
   const index = STEPS.findIndex(step => step.id === viewing);
   const step = design?.steps[index] ?? null;
   const info = STEPS[index]!;
-  const state = progress.states[viewing];
+  // The rail reads the everyday step's verdict from its own checks: they are worked out in the app, apart from the design.
+  const daily = everydayChecks(props.everyday);
+  const states: ArmProgress['states'] = props.everyday?.status === 'ready' ? { ...progress.states, everyday: daily.some(check => !check.pass) ? 'fail' : 'pass' }
+    : progress.states.everyday === 'done' ? { ...progress.states, everyday: 'later' } : progress.states;
+  const state = states[viewing];
   const { heading, scroller } = useStepFocus(viewing);
 
   return <aside className="precision-queue standard-panel arm-standard" aria-label="Arm assist standard">
@@ -81,16 +94,16 @@ export function ArmStandardPanel(props: Props) {
         {design ? <>Design code <strong data-code={design.code}>{design.code}</strong></> : 'No design code until the arm is measured.'}
       </p>
     </div>
-    <StepRail steps={STEPS} short={SHORT} states={progress.states} viewing={viewing} onView={setViewing} />
+    <StepRail steps={STEPS} short={SHORT} states={states} viewing={viewing} onView={setViewing} />
     <div ref={scroller} className="standard-scroll">
       <section key={viewing} className="standard-step" aria-labelledby={`${id}-title`}>
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1}>{info.title}</h3>
         <p className="standard-aim">{units.prose(info.aim)}</p>
-        <Status state={state} step={viewing} design={design} progress={progress} />
+        <Status state={state} step={viewing} design={design} progress={progress} everyday={props.everyday} />
         <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
         {step && <StepDecisions step={step} units={units} />}
-        {design && viewing !== 'summary' && <CheckList checks={design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
+        {design && viewing !== 'summary' && <CheckList checks={viewing === 'everyday' ? daily : design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
       </section>
     </div>
     <div className="standard-foot">
@@ -101,13 +114,25 @@ export function ArmStandardPanel(props: Props) {
   </aside>;
 }
 
-function Status({ state, step, design, progress }: { state: StepState; step: StepId; design: ArmDesign | null; progress: ArmProgress }) {
+function Status({ state, step, design, progress, everyday }: { state: StepState; step: StepId; design: ArmDesign | null; progress: ArmProgress; everyday: EverydayState | null }) {
   let text: string | null = null;
   const failed = design?.failures.length ?? 0;
-  if (step === 'summary' && design) text = design.passes ? `All ${design.checks.length} checks pass. This design is to the standard.` : `${failed} of ${design.checks.length} checks fail. The design is not to the standard until they pass.`;
-  else if (state === 'update') text = progress.missing ? 'The drawn arm is missing a point the standard drew. Draw it again.'
-    : progress.edited ? 'The person’s sizes changed since the arm was drawn, and the layout was moved by hand. It is kept as it is until you draw the arm again, which replaces it.'
-    : 'The person’s sizes changed since the arm was drawn. Draw it again to match.';
+  if (step === 'everyday' && design) {
+    if (everyday?.status === 'problem') return <p className="standard-problem" role="alert">{everyday.problem}</p>;
+    const checks = everydayChecks(everyday), failing = checks.filter(check => !check.pass).length;
+    text = !everyday ? 'Shown once the person is in the view wearing the arm assist.'
+      : everyday.status === 'loading' ? 'Loading the lifelike body…'
+      : everyday.status === 'working' ? `Working out activity ${everyday.done + 1} of ${everyday.of}…`
+      : failing ? `${failing} of ${checks.length} checks of this step fail. They are not yet part of the result in step ${STEPS.length}.`
+      : `All ${checks.length} checks of this step pass.`;
+  }
+  else if (step === 'summary' && design) text = design.passes ? `All ${design.checks.length} checks pass. This design is to the standard.` : `${failed} of ${design.checks.length} checks fail. The design is not to the standard until they pass.`;
+  else if (state === 'update') {
+    const why = progress.earlierDrawing ? 'The standard now draws this arm differently from when it was drawn' : 'The person’s sizes changed since the arm was drawn';
+    text = progress.missing ? 'The drawn arm is missing a point the standard drew. Draw it again.'
+      : progress.edited ? `${why}, and the layout was moved by hand. It is kept as it is until you draw the arm again, which replaces it.`
+      : `${why}. Draw it again to match.`;
+  }
   else if (state === 'fail') text = `${design!.checks.filter(check => check.step === step && !check.pass).length} of ${design!.checks.filter(check => check.step === step).length} checks of this step fail.`;
   else if (state === 'pass') text = `All ${design!.checks.filter(check => check.step === step).length} checks of this step pass.`;
   else if (state === 'later') text = 'Pick a simulated arm or measure the forearm first.';
@@ -133,6 +158,7 @@ function Work(props: WorkProps) {
       {progress.drawn && <p className="measure-note">Drag any point of the back frame, a drum or a pulley in the layout: every check after this step is worked again from where it now stands.</p>}
       {!design && problem && <p className="standard-problem" role="alert">{problem}</p>}
     </>;
+    case 'everyday': return design ? <Everyday {...props} /> : null;
     case 'summary': return design ? <Summary {...props} design={design} drawn={progress.drawn && !progress.stale} /> : null;
     default: return null;
   }
@@ -173,7 +199,21 @@ function Hand({ document, locked, onHandEnd, onSettings, onEndField }: WorkProps
   </>;
 }
 
-function Summary({ design, drawn, units, locked, exporting, cleared, onClinician, onExport }: WorkProps & { design: ArmDesign; drawn: boolean }) {
+function Everyday({ everyday, activitiesOpen, onActivities }: WorkProps) {
+  const ready = everyday?.status === 'ready';
+  return <>
+    <div className="standard-actions">
+      <button type="button" className={activitiesOpen ? undefined : 'is-primary'} disabled={!ready || activitiesOpen} onClick={onActivities}>Play the activities</button>
+    </div>
+    <p className="measure-note">{activitiesOpen
+      ? 'The activities play in the view: pick one to see the person wearing the arm assist go through it, the part nearest the skin marked.'
+      : 'Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs. Play them to see where a check fails.'}</p>
+    {ready && everyday.leftAsIs.length > 0 && <p className="measure-note" data-left-as-is="true">Left where it is and not judged: {everyday.leftAsIs.join(', ').toLowerCase()}.</p>}
+  </>;
+}
+
+function Summary({ design, drawn, units, locked, exporting, cleared, onClinician, onExport, everyday }: WorkProps & { design: ArmDesign; drawn: boolean }) {
+  const daily = everydayChecks(everyday);
   const ready = design.passes && drawn, checked = cleared === design.code;
   const exported = exporting?.file;
   return <>
@@ -182,6 +222,10 @@ function Summary({ design, drawn, units, locked, exporting, cleared, onClinician
       <ul>{design.failures.map(check => <li key={check.id}><strong>{check.label}.</strong> {units.prose(check.fix ?? check.text)}</li>)}</ul>
     </div>}
     <CheckList checks={design.checks} label="Every check" units={units} />
+    {daily.length > 0 && <>
+      <p className="measure-note">Out of the wearer’s way, step {STEPS.findIndex(step => step.id === 'everyday') + 1}: read beside the result, not yet part of it. {daily.filter(check => !check.pass).length} of {daily.length} fail.</p>
+      <CheckList checks={daily} label="Out of the wearer’s way" units={units} />
+    </>}
     <label className="measure-check standard-tick">
       <input type="checkbox" checked={checked} disabled={locked || !ready} onChange={event => onClinician(design.code, event.target.checked)} />
       A clinician will check this before anyone wears it

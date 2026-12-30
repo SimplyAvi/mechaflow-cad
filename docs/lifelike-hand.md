@@ -4,6 +4,7 @@ The forearm and hand drawn in the 3D view, the cup grab and the hand assist stan
 
 - **Skeleton.** 29 bones from MyoHand, scaled per bone to the measured finger segment lengths and breadths and the hand's palm, and per section along the forearm to the measured oval. The left hand mirrors the right.
 - **Skin.** The base mesh's hand and forearm, bound to those bones with four weights per vertex, so knuckles, creases and nails move with the joints. Posing is linear-blend skinning on the CPU each time the hand is set (`src/measure/hand/lifelike.ts`).
+- **Worn on the whole body.** In a design for the whole arm the forearm and hand are drawn at the wrist of the [lifelike body](lifelike-body.md#in-an-arm-assist-design) standing in the view, in place of the body's own, until the hand assist's parts are made in the design.
 - **Show bones.** A checkbox in the Measure panel and a button on the cup grab bar make the skin see-through over the bones.
 - **Pose.** The app still bends each finger about the hand's y axis by `CLOSED_DEG` (`handShape.ts`); MyoHand's own axes tilt up to 28° from it and are not used. The stuck-closed shares sit inside MyoHand's ranges, the finger middle joint's widened to 100° (`myoJoints.ts`, sources in `docs/dependency-license-verification.md`).
 - **Assets.** `public/hand/skin.bin`, `public/hand/bones.bin` and `src/measure/hand/myoHand.json` are generated; rebuild them with `node scripts/hand-assets/build.mjs --myo <myo_sim clone> --makehuman <makehuman clone>` at the commits recorded in the manifest.

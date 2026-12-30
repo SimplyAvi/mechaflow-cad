@@ -14,13 +14,14 @@ const BESIDE = 0.38;
 /** How far the forearm is drawn past the last reading, toward the elbow. */
 const PAST_LAST_MM = 50;
 
-/** The forearm from the wrist crease toward the elbow: the wrist's section, then the measured one. */
-export function forearmSections(model: HandModel, reference: MeasuredReference): { atMm: number; oval: Oval }[] {
+/** The forearm from the wrist crease toward the elbow: the wrist's section, then the measured one. Worn on the lifelike
+ * body it ends `endMm` from the crease, where the body's own forearm takes over. */
+export function forearmSections(model: HandModel, reference: MeasuredReference, endMm?: number): { atMm: number; oval: Oval }[] {
   const shape = armShape(reference.readings);
   const wrist = ovalSized(model.wrist.widthMm, model.wrist.depthMm);
-  if (!shape) return [{ atMm: 0, oval: wrist }, { atMm: 220, oval: wrist }];
-  const along = [0, ...Array.from({ length: 13 }, (_, i) => shape.fromMm + (shape.toMm - shape.fromMm) * i / 12), shape.toMm + PAST_LAST_MM];
-  return along.map(atMm => ({ atMm, oval: atMm < shape.fromMm ? wrist : shape.sectionAt(Math.min(atMm, shape.toMm))! }));
+  const along = shape ? [0, ...Array.from({ length: 13 }, (_, i) => shape.fromMm + (shape.toMm - shape.fromMm) * i / 12), shape.toMm + PAST_LAST_MM] : [0, 220];
+  const ended = endMm === undefined ? along : [...along.filter(atMm => atMm < endMm), endMm];
+  return ended.map(atMm => ({ atMm, oval: !shape || atMm < shape.fromMm ? wrist : shape.sectionAt(Math.min(atMm, shape.toMm))! }));
 }
 
 /** A point round the arm, in arm coordinates. */
@@ -42,12 +43,13 @@ function extras(layout: DeviceLayout, posed: PosedHand, slideMm: (finger: typeof
 }
 
 /** The hand beside the design, palm down, wrist level and fingers straight: see-through, with the cables when the hand
- * assist is there. The forearm is the measured arm's. */
-export function restView(model: HandModel, layout: DeviceLayout | null, showBones = false): HandView {
+ * assist is there, the forearm the measured arm's. Given the forearm's sections it is worn on the lifelike body instead,
+ * with its own forearm, solid as the body is. */
+export function restView(model: HandModel, layout: DeviceLayout | null, showBones = false, worn: { atMm: number; oval: Oval }[] | null = null): HandView {
   const posed = poseHand(model, poseAt(model, 0, 0));
   const device = layout && extras(layout, posed, finger => layout.housing.restSlideMm[finger]);
   return {
-    model, forearm: null, posed, opacity: BESIDE, skin: SKIN, showBones, cup: null, labels: [],
+    model, forearm: worn, posed, opacity: worn ? 1 : BESIDE, skin: SKIN, showBones, cup: null, labels: [],
     cables: layout ? FINGERS.map(finger => [...cablePath(layout, finger, posed).points.slice(0, -1), ...pulleyRun(layout, finger, layout.housing.restSlideMm[finger])]) : [],
     strips: device?.strips ?? [], strap: device?.strap ?? null,
   };

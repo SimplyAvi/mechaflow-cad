@@ -47,7 +47,19 @@ export interface CuffSettings {
   liner: LinerKind;
   /** What the shell is printed in: one of `CUFF_SHELL_MATERIALS`. */
   shellMaterialId: string;
+  /** Where set, a shell that covers only this many degrees of the turn round the arm, centred opposite the opening, with
+   * the soft straps holding it on and nothing hard on the rest of the arm; `openingPercent` then does not shape the band.
+   * Left out, the band goes as far round as the opening allows. */
+  shellSpanDeg?: number;
+  /** Where `shellSpanDeg` is set, how far the shell's middle is turned from underneath round the arm, degrees, so it can
+   * sit toward the side of the arm while a part on the back still has shell to stand on. Positive is toward the first
+   * side of the opening. */
+  shellTurnDeg?: number;
 }
+
+/** The least and the most of the turn a side shell covers, degrees: less is too narrow to carry the straps' slots, and
+ * from 180 the opening's own range already reaches. */
+export const SIDE_SHELL_SPAN_DEG = { least: 60, most: 180 } as const;
 
 export const CUFF_DEFAULTS: CuffSettings = {
   gapMm: 3, wallMm: 2.4, fromMm: null, toMm: null, openingPercent: 70, openOn: 'back', ventMm: 12, ventSpacingMm: 32, straps: 2, strapWidthMm: 25, liner: 'tpu', shellMaterialId: 'mat-petg-generic',
@@ -96,8 +108,8 @@ const CHECKS = 16;
 const PASSES = 10;
 /** Wall left between a vent or slot and the ends of the cuff, the opening or each other. */
 const END_WEB_MM = 8;
-const SLOT_HEIGHT_MM = 4;
-const EDGE_WEB_MM = 5;
+export const SLOT_HEIGHT_MM = 4;
+export const EDGE_WEB_MM = 5;
 /** The material left between a relief opening and a vent or another relief, so two never meet in a sharp point. */
 const RELIEF_WEB_MM = 3;
 const SLOT_RELIEF_WEB_MM = 2;
@@ -132,6 +144,8 @@ export function settingsProblem(settings: CuffSettings): string | undefined {
   const within = (value: number, low: number, high: number) => Number.isFinite(value) && value >= low && value <= high;
   if (!within(gapMm, 1, 15)) return `The gap for the liner is ${mm(1)} to ${mm(15)}. A cuff is always padded.`;
   if (!within(wallMm, CUFF_LEAST_WALL_MM, CUFF_MOST_WALL_MM)) return `The shell wall is ${mm(CUFF_LEAST_WALL_MM)} to ${mm(CUFF_MOST_WALL_MM)}.`;
+  if (settings.shellTurnDeg !== undefined && !within(settings.shellTurnDeg, -90, 90)) return 'A side shell is turned no more than 90 degrees from underneath the arm.';
+  if (settings.shellSpanDeg !== undefined && !within(settings.shellSpanDeg, SIDE_SHELL_SPAN_DEG.least, SIDE_SHELL_SPAN_DEG.most)) return `A side shell covers ${SIDE_SHELL_SPAN_DEG.least} to ${SIDE_SHELL_SPAN_DEG.most} degrees of the turn round the arm.`;
   if (!within(openingPercent, 40, 90)) return 'The opening is 40 to 90 percent of the arm’s width. Nothing closes all the way round the arm.';
   if (ventMm !== 0 && !within(ventMm, 4, 20)) return `A vent is ${mm(4)} to ${mm(20)} across, or 0 for none.`;
   if (ventMm !== 0 && !within(ventSpacingMm, ventMm + END_WEB_MM, 200)) return `Vents are spaced ${mm(ventMm + END_WEB_MM)} to ${mm(200)} apart.`;
@@ -178,9 +192,13 @@ const bands = (settings: Pick<CuffSettings, 'gapMm' | 'wallMm'>, flareMm: number
 const openingReach = (oval: Oval, edge: number, settings: CuffSettings, flareMm: number): number =>
   Math.min(...bands(settings, flareMm).map(([inner, outer]) => ovalPoint(oval, edge, (inner + outer) / 2)[0] - (outer - inner) / 2));
 
+const turnOf = (settings: CuffSettings): number => (settings.shellSpanDeg === undefined ? 0 : (settings.shellTurnDeg ?? 0) * Math.PI / 180);
+
 /** The direction, measured up from the side, where the opening begins: where the nearest part of the
  * padded band, its rounded edge included, leaves the asked share of the arm's width open. */
 function openingDirection(oval: Oval, settings: CuffSettings, flareMm: number): number {
+  // A side shell's edges are where its span ends, below the arm's width axis: the band goes from there round underneath.
+  if (settings.shellSpanDeg !== undefined) return (settings.shellSpanDeg - 180) / 2 * Math.PI / 180;
   const half = settings.openingPercent / 100 * oval.halfWidth;
   let low = 0, high = QUARTER;
   for (let i = 0; i < 48; i++) {
@@ -196,9 +214,14 @@ function openingDirection(oval: Oval, settings: CuffSettings, flareMm: number): 
 /** The directions the band is drawn in, from one side of the opening round underneath to the other.
  * Always five arcs, split at the same directions in every section, so the blend pairs like with like.
  * Each arc lies within one of the oval's: where the band starts past a join, its first arc is a short one. */
-function bandStops(edge: number): number[] {
-  const start = Math.PI - edge, end = 2 * Math.PI + edge;
+function bandStops(edge: number, turnRad = 0): number[] {
+  const start = Math.PI - edge + turnRad, end = 2 * Math.PI + edge + turnRad;
   const [leftJoin, rightJoin] = [1.5 * QUARTER, 4.5 * QUARTER];
+  // A side shell, turned or not, may start past the first of the oval's joins or end before the last: it is split at every join it covers.
+  if (edge < 0 || turnRad !== 0) {
+    const joins = [1.5, 2.5, 3.5, 4.5, 5.5].map(n => n * QUARTER);
+    return [start, ...joins.filter(join => join > start + LEAST_TURN && join < end - LEAST_TURN), end];
+  }
   return [
     start, start < leftJoin - 1e-9 ? leftJoin : Math.max(start, leftJoin) + LEAST_TURN, 2.5 * QUARTER, 3.5 * QUARTER,
     end > rightJoin + 1e-9 ? rightJoin : Math.min(end, rightJoin) - LEAST_TURN, end,
@@ -207,10 +230,10 @@ function bandStops(edge: number): number[] {
 
 /** A section's cross-section: a band from `inner` to `outer` out from the skin's oval, open on top,
  * its two edges rounded. */
-function bandSketch(id: string, name: string, planeId: string, oval: Oval, liftMm: number, inner: number, outer: number, edge: number): SketchFeature {
+function bandSketch(id: string, name: string, planeId: string, oval: Oval, liftMm: number, inner: number, outer: number, edge: number, turnRad = 0): SketchFeature {
   const points: SketchPoint[] = [], entities: SketchEntity[] = [];
   const point = (key: string, [u, v]: readonly [number, number]) => { points.push({ id: `${id}/${key}`, uv: [u, v + liftMm] }); return `${id}/${key}`; };
-  const stops = bandStops(edge);
+  const stops = bandStops(edge, turnRad);
   const arcs = stops.slice(1).map((to, i) => arcFacing(oval, (stops[i]! + to) / 2));
   const at = (i: number, out: number) => ovalPoint(oval, stops[i]!, out, arcs[Math.min(i, arcs.length - 1)]!);
   const centers = arcs.map((arc, i) => point(`center${i}`, [arc.centerU, arc.centerV]));
@@ -258,9 +281,14 @@ function rectangleSketch(id: string, name: string, planeId: string, [u, v]: [num
   return { id, kind: 'sketch', name, planeId, points, entities, dimensions, constraints, metadata: {} };
 }
 
+/** Where a strap passes through the shell. A shell centred underneath has one level slot, cut through both sides at its
+ * edges' height (`topMm`, `bottomMm`). A shell turned to one side has its two edges at different heights, so `slots` gives
+ * each edge its own: a level cut through its side, or, where the edge is nearly underneath the arm, a cut straight up
+ * through the underside at `acrossMm` from the arm's middle. */
+export type StrapSlot = { kind: 'level'; side: 'near' | 'far'; bottomMm: number; topMm: number } | { kind: 'under'; acrossMm: number };
 /** One strap: where its pair of slots is along the arm, the slots' heights from the arm's middle
  * line, and about how long to cut the strap. */
-export interface Strap { atMm: number; bottomMm: number; topMm: number; lengthMm: number }
+export interface Strap { atMm: number; bottomMm: number; topMm: number; lengthMm: number; slots?: StrapSlot[] }
 /** A row of equal vents along the arm. */
 export interface VentRow { firstMm: number; count: number; spacingMm: number; heightMm: number }
 
@@ -337,8 +365,8 @@ function clearOf(relief: Relief, points: readonly Vec3[], webMm: number): boolea
  * one it reaches well into and does not cross from side to side, which would leave two walls of other
  * names. The kernel carries a rounding on round the whole edge from any one of them. A face with no
  * such wall is left out. */
-function reliefWalls(place: Place, oval: Oval, edge: number, pieceBands: [number, number]): string[] {
-  const stops = bandStops(edge);
+function reliefWalls(place: Place, oval: Oval, edge: number, pieceBands: [number, number], turnRad: number): string[] {
+  const stops = bandStops(edge, turnRad);
   const turned = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
   // The relief's own direction, counted as the band's stops are.
   const middle = place.direction + 2 * Math.PI * Math.round(((stops[0]! + stops.at(-1)!) / 2 - place.direction) / (2 * Math.PI));
@@ -380,7 +408,7 @@ function reliefOver(place: Place, bony: boolean, band: Band, settings: CuffSetti
     return wayRound(at.oval, top, at.edge, inner) + (outer - inner) / 2 < END_WEB_MM;
   }));
   if (thin) return { fate: 'opening' };
-  const [liner, shell] = here.pieces.map(piece => reliefWalls(place, here.oval, here.rim, piece)) as [string[], string[]];
+  const [liner, shell] = here.pieces.map(piece => reliefWalls(place, here.oval, here.rim, piece, (settings.shellTurnDeg ?? 0) * Math.PI / 180)) as [string[], string[]];
   return { fate: 'relief', relief: { ...place, walls: { liner, shell } } };
 }
 
@@ -438,6 +466,24 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
     const { oval, flareMm: flare } = band.at(atMm);
     return ovalPoint(oval, openingDirection(oval, settings, flare), outMm + flare)[1];
   };
+  const turned = turnOf(settings) !== 0;
+  /** The shell's edge in one of its two ends: the band ends at the opening's direction shifted by the turn, and starts at its mirror. */
+  const edgeAt = (atMm: number, outMm: number, side: 'near' | 'far'): { direction: number; point: [number, number] } => {
+    const { oval, flareMm: flare } = band.at(atMm);
+    const opening = openingDirection(oval, settings, flare);
+    const direction = side === 'near' ? opening + turnOf(settings) : Math.PI - opening + turnOf(settings);
+    return { direction, point: ovalPoint(oval, direction, outMm + flare) };
+  };
+  /** One slot beside an edge, inside the shell by a web: level through its side, or up through the underside where the edge is nearly underneath. */
+  const slotBeside = (atMm: number, side: 'near' | 'far'): StrapSlot => {
+    const { direction, point: [edgeU, edgeV] } = edgeAt(atMm, gapMm, side);
+    const middle = ovalPoint(band.at(atMm).oval, 3 * QUARTER + turnOf(settings), gapMm)[0];
+    if (edgeV < 0 && Math.abs(Math.sin(direction)) > Math.SQRT1_2) {
+      return { kind: 'under', acrossMm: tidy(edgeU + Math.sign(middle - edgeU) * (EDGE_WEB_MM + SLOT_HEIGHT_MM / 2)) };
+    }
+    const topMm = tidy(Math.min(...[-slot / 2, 0, slot / 2].map(off => edgeAt(atMm + off, gapMm, side).point[1])) - EDGE_WEB_MM);
+    return { kind: 'level', side, topMm, bottomMm: tidy(topMm - SLOT_HEIGHT_MM) };
+  };
 
   /** Where a hole cut through the sides at a height, or through underneath at a distance across, meets
    * the skin and the outside of the shell, on both sides of the arm. */
@@ -470,13 +516,14 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
         // Below the lowest the opening's edge comes anywhere along the slot.
         const topMm = tidy(Math.min(...[-slot / 2, 0, slot / 2].map(off => edgeHeight(atMm + off, gapMm))) - EDGE_WEB_MM);
         const around = ovalAround(band.at(atMm).oval);
-        return { atMm: tidy(atMm), topMm, bottomMm: tidy(topMm - SLOT_HEIGHT_MM), lengthMm: Math.ceil((around / 2 + 120) / 10) * 10 };
+        return { atMm: tidy(atMm), topMm, bottomMm: tidy(topMm - SLOT_HEIGHT_MM), lengthMm: Math.ceil((around / 2 + 120) / 10) * 10, ...turned ? { slots: [slotBeside(atMm, 'near'), slotBeside(atMm, 'far')] } : {} };
       };
       const usual = strapCount === 1 ? (fromMm + toMm) / 2 : first + (last - first) * i / (strapCount - 1);
       const clear = (strap: Strap) => straps.every(other => Math.abs(other.atMm - strap.atMm) >= slot + END_WEB_MM - 1e-6)
         && reliefs.every(relief => {
           const nearest = Math.min(strap.atMm + slot / 2, Math.max(strap.atMm - slot / 2, relief.atMm));
-          return clearOf(relief, [strap.bottomMm, (strap.bottomMm + strap.topMm) / 2, strap.topMm].flatMap(height => pierced('sides', nearest, height)), SLOT_RELIEF_WEB_MM);
+          return clearOf(relief, [...(strap.slots ?? [strap]).flatMap(slotAt => 'bottomMm' in slotAt ? [slotAt.bottomMm, (slotAt.bottomMm + slotAt.topMm) / 2, slotAt.topMm] : []).flatMap(height => pierced('sides', nearest, height)),
+            ...(strap.slots ?? []).flatMap(slotAt => slotAt.kind === 'under' ? [-1, 0, 1].flatMap(k => pierced('underneath', nearest, Math.abs(slotAt.acrossMm + k * SLOT_HEIGHT_MM / 2))) : [])], SLOT_RELIEF_WEB_MM);
         });
       // Where a relief opening would take the slot, the strap moves along to the nearest clear place.
       const places = [usual, ...Array.from({ length: Math.ceil(last - first) }, (_, k) => [usual - k - 1, usual + k + 1]).flat().filter(atMm => atMm >= first && atMm <= last)];
@@ -712,7 +759,7 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
     const planeId = id(`plane${i + 1}`);
     features.push({ id: planeId, kind: 'plane', name: `Section ${i + 1} plane`, definition: { kind: 'offset', from: { kind: 'plane', planeId: plane('YZ') }, offsetMm: station.atMm }, metadata: {} });
     const [inner, outer] = bands(settings, station.flareMm)[role === 'liner' ? 0 : 1]!;
-    const sketch = bandSketch(id(`section${i + 1}`), `Section ${i + 1}`, planeId, station.oval, layout.liftMm, inner, outer, station.edge);
+    const sketch = bandSketch(id(`section${i + 1}`), `Section ${i + 1}`, planeId, station.oval, layout.liftMm, inner, outer, station.edge, (settings.shellTurnDeg ?? 0) * Math.PI / 180);
     features.push(sketch);
     return sketch.id;
   });
@@ -733,9 +780,16 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
   layout.bottom.forEach((vents, i) => row(`bottom-vent${i ? i + 1 : ''}`, `Underside vents${numbered(i)}`, plane('XY'), vents, first => [first, 0]));
   if (role === 'shell') {
     layout.straps.forEach((strap, i) => {
-      const sketch = rectangleSketch(id(`strap${i + 1}-sketch`), `Strap ${i + 1} outline`, plane('XZ'),
-        [tidy(strap.atMm - (strapWidthMm + 2) / 2), tidy(layout.liftMm + strap.bottomMm)], strapWidthMm + 2, SLOT_HEIGHT_MM);
-      features.push(sketch, { id: id(`strap${i + 1}`), kind: 'cut', name: `Strap ${i + 1} slots`, sketchId: sketch.id, depthMm: null, metadata: {} });
+      const left = tidy(strap.atMm - (strapWidthMm + 2) / 2);
+      (strap.slots ?? [undefined]).forEach((slotAt, k) => {
+        const key = slotAt ? `-${k + 1}` : '';
+        // A level slot of a turned shell goes through one wall only, cut from the arm's middle plane towards its own side.
+        const sketch = slotAt?.kind === 'under'
+          ? rectangleSketch(id(`strap${i + 1}${key}-sketch`), `Strap ${i + 1} outline`, plane('XY'), [left, slotAt.acrossMm - SLOT_HEIGHT_MM / 2], strapWidthMm + 2, SLOT_HEIGHT_MM)
+          : rectangleSketch(id(`strap${i + 1}${key}-sketch`), `Strap ${i + 1} outline`, plane('XZ'), [left, tidy(layout.liftMm + (slotAt?.bottomMm ?? strap.bottomMm))], strapWidthMm + 2, SLOT_HEIGHT_MM);
+        const oneWall = slotAt?.kind === 'level' ? { depthMm: 2 * layout.liftMm, reversed: slotAt.side === 'near' } : { depthMm: null };
+        features.push(sketch, { id: id(`strap${i + 1}${key}`), kind: 'cut', name: `Strap ${i + 1} slot${key ? ` ${k + 1}` : 's'}`, sketchId: sketch.id, ...oneWall, metadata: {} });
+      });
     });
   }
   // Every edge round both end faces, named by the faces that meet at it. Rounded after the vents and
@@ -842,7 +896,7 @@ export function shellRationale(settings: CuffSettings, layout: CuffLayout): stri
   };
   return [
     `Covers ${mm(layout.fromMm)} to ${mm(layout.toMm)} above the wrist crease, inside the measured readings. Nothing is guessed past them.`,
-    `The shell stands about ${mm(settings.gapMm)} off the measured skin${layout.strayMm > CLOSE_MM ? `, and up to ${mm(layout.strayMm)} more where the readings change sharply,` : ''} and is ${mm(settings.wallMm)} thick, printed in ${CUFF_SHELL_MATERIALS.find(item => item.materialId === settings.shellMaterialId)?.name ?? CUFF_MATERIALS.shell.name}. It is open along ${openingWhere(settings)} over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.`,
+    `The shell stands about ${mm(settings.gapMm)} off the measured skin${layout.strayMm > CLOSE_MM ? `, and up to ${mm(layout.strayMm)} more where the readings change sharply,` : ''} and is ${mm(settings.wallMm)} thick, printed in ${CUFF_SHELL_MATERIALS.find(item => item.materialId === settings.shellMaterialId)?.name ?? CUFF_MATERIALS.shell.name}. ${settings.shellSpanDeg === undefined ? `It is open along ${openingWhere(settings)} over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.` : `It is a hard shell over ${settings.shellSpanDeg}° of the turn round the arm${settings.shellTurnDeg ? `, turned ${Math.abs(settings.shellTurnDeg)}° to one side` : ''}, held on by soft straps round the rest.`}`,
     `Both ends flare out by ${mm(FLARE_MM)} over the last ${mm(FLARE_LENGTH_MM)}, and their edges are rounded.`,
     ...layout.straps.length ? [`${layout.straps.length} ${layout.straps.length === 1 ? 'strap' : 'straps'}: cut hook-and-loop strap ${mm(settings.strapWidthMm)} wide, about ${layout.straps.map(strap => mm(strap.lengthMm)).join(' and ')} long. They should release before they dig in.`] : ['No strap slots, so nothing holds it on the arm.'],
     vents ? `${vents} vents of ${mm(settings.ventMm)}, clear of the ends, the opening and the strap slots.` : 'No vents.',

@@ -28,6 +28,14 @@ export interface BodyManifest {
   groups: { name: GroupName; parent: GroupName | null; pivot: Vec3; tip: Vec3; massShare: number; centre: Vec3; gyrationMm: number }[];
   sections: Record<'chest' | 'belt' | 'thigh' | 'shank', SkinSection>;
   behindHipMm: number; besideHipMm: number; frontOfKneeMm: number; besideKneeMm: number; belowHipMm: number;
+  /** Each arm of the mesh: a tape measure round the upper arm half way down it and round the forearm where it is biggest;
+   * the hand's length from the wrist joint to `fingertip`, the far end of the middle finger's skin, and its breadth across
+   * the four fingers' knuckles; and the index and little fingers' knuckles, which say where the thumb's side of the hand
+   * faces. */
+  arms: Record<Side, { upperArmGirthMm: number; forearmGirthMm: number; handLengthMm: number; handBreadthMm: number; fingertip: Vec3; indexKnuckle: Vec3; littleKnuckle: Vec3 }>;
+  /** The top of the head, and the lowest point of each sole. */
+  crown: Vec3;
+  soles: Record<Side, Vec3>;
   skin: { vertexCount: number; indexCount: number; layout: Record<'positions' | 'groups' | 'weights' | 'indices', Layout> };
 }
 export const BODY = manifestJson as unknown as BodyManifest;
@@ -212,16 +220,39 @@ export function massOf(body: Pick<BodySkeleton, 'massKg' | 'scale'>, frames: rea
 /** Where a group's joint is in the pose. */
 export const jointOf = (body: Pick<FittedBody, 'pivots'>, frames: readonly Matrix4[], name: GroupName): Vec3 => carried(frames, name, body.pivots[name]);
 
-/** The fitted skin in the pose, into `out` (three numbers a vertex): each vertex follows its groups by their weights. */
-export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Float32Array): void {
+/** How far a group's skin is turned about its own middle line, in radians, right-handed about the line from its pivot to
+ * its tip: nothing at the pivot, all of it at the tip and in step between. A forearm turns this way, the radius rolling
+ * over the ulna, so its skin by the wrist goes round with the hand and its skin by the elbow stays with the upper arm; turned
+ * as one piece instead, the skin would wring at one end. The groups hanging from a twisted group are not turned by it:
+ * their own frames say where they are. */
+export type Twists = Partial<Record<GroupName, number>>;
+
+/** The fitted skin in the pose, into `out` (three numbers a vertex): each vertex follows its groups by their weights, a
+ * twisted group's share of it turned about that group's middle line first. */
+export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Float32Array, twists: Twists = {}): void {
   const e = frames.map(f => f.elements);
+  const twisted = GROUP_NAMES.map(name => {
+    const angle = twists[name];
+    if (!angle) return null;
+    const p = body.pivots[name], tip = body.tips[name], d: Vec3 = [tip[0] - p[0], tip[1] - p[1], tip[2] - p[2]], length = Math.hypot(...d);
+    return length ? { p, axis: d.map(v => v / length) as Vec3, length, angle } : null;
+  });
   for (let i = 0; i < body.vertexCount; i++) {
-    const px = body.rest[i * 3]!, py = body.rest[i * 3 + 1]!, pz = body.rest[i * 3 + 2]!;
+    const rx = body.rest[i * 3]!, ry = body.rest[i * 3 + 1]!, rz = body.rest[i * 3 + 2]!;
     let x = 0, y = 0, z = 0;
     for (let k = 0; k < 4; k++) {
       const w = body.weight[i * 4 + k]!;
       if (!w) continue;
-      const m = e[body.group[i * 4 + k]!]!;
+      const g = body.group[i * 4 + k]!, m = e[g]!, twist = twisted[g];
+      let px = rx, py = ry, pz = rz;
+      if (twist) {
+        // Rodrigues' rotation of the point about the middle line, by the share of the angle its place along the line gives.
+        const { p, axis: a } = twist, vx = rx - p[0], vy = ry - p[1], vz = rz - p[2], along = vx * a[0] + vy * a[1] + vz * a[2];
+        const turn = twist.angle * Math.min(1, Math.max(0, along / twist.length)), c = Math.cos(turn), s = Math.sin(turn), lift = along * (1 - c);
+        px = p[0] + vx * c + (a[1] * vz - a[2] * vy) * s + a[0] * lift;
+        py = p[1] + vy * c + (a[2] * vx - a[0] * vz) * s + a[1] * lift;
+        pz = p[2] + vz * c + (a[0] * vy - a[1] * vx) * s + a[2] * lift;
+      }
       x += w * (m[0]! * px + m[4]! * py + m[8]! * pz + m[12]!);
       y += w * (m[1]! * px + m[5]! * py + m[9]! * pz + m[13]!);
       z += w * (m[2]! * px + m[6]! * py + m[10]! * pz + m[14]!);

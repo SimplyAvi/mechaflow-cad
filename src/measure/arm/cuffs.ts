@@ -11,8 +11,8 @@ import { CUFF_MATERIALS, cuffLayout, startingSettings, type CuffLayout, type Cuf
 /** How much bigger round, and across, the upper arm is than the forearm's largest section: an average adult's relaxed upper arm
  * (about 30 cm round) against the widest part of the forearm (about 27 cm). */
 export const UPPER_ARM_RATIO = 1.1;
-/** Where along the upper arm, as shares of its length from the elbow, the stand-in readings are: its middle three fifths. */
-const UPPER_READINGS_AT = [0.2, 0.35, 0.5, 0.65, 0.8] as const;
+/** Where along the upper arm, as shares of its length from the elbow, the stand-in readings are: from 30% to 85% of it, which keeps the cuff's end off the forearm at the elbow. */
+const UPPER_READINGS_AT = [0.3, 0.45, 0.6, 0.75, 0.85] as const;
 
 /** The upper arm as the cuff tool reads an arm: five readings of one section, the forearm's largest scaled up, along the middle of
  * the upper arm from the elbow. */
@@ -25,8 +25,29 @@ export function upperReference(forearm: MeasuredReference, upperMm: number): Mea
   return { ...newReference(forearm.takenOn), id: `upper-${forearm.id}`, arm: forearm.arm, readings, posture: forearm.posture, takenOn: forearm.takenOn, notes: 'The upper arm, stood in for by the forearm’s widest section scaled by an average adult’s ratio.' };
 }
 
-/** What the upper arm's cuff is made with: the tool's starting settings for it. */
-export const upperSettings = (reference: MeasuredReference): CuffSettings => startingSettings(reference);
+/** How much of the turn round the arm each cuff's hard shell covers, degrees: a plate on the outer side, the side away from
+ * the body, held on by soft straps. The inner side of an arm folds and rests against the body, so a hard shell there
+ * presses into the other arm segment or the chest. Narrower than this, the shell is not much more than the bar's bracket;
+ * from about 100° a part of the other cuff, bending the elbow fully, meets the shell again. */
+export const SIDE_SHELL_DEG = 80;
+/** The forearm's shell covers more, turned 45° from the back toward the outer side: its back edge reaches the hand
+ * assist's spring housing, which stands on the back of the forearm, and the rest is on the outer side where the bar's rings
+ * are. Wider, or turned further toward the back, and at a bent elbow it meets the upper arm's cuff. */
+export const FOREARM_SHELL_DEG = 110, FOREARM_TURN_DEG = 45;
+/** A soft strap's webbing, mm thick and as dense as nylon, kg per cubic metre. */
+const STRAP_MM = 1.5, STRAP_KG_M3 = 1150;
+
+/** The cuff tool's settings with the hard shell on the outer side only and the soft straps round the rest of the arm. It has
+ * no vents: they would be across the whole of what the shell leaves bare. */
+export const sideShelled = (settings: CuffSettings, span = SIDE_SHELL_DEG, turnDeg = 0): CuffSettings => ({ ...settings, shellSpanDeg: span, shellTurnDeg: turnDeg, ventMm: 0 });
+
+/** The forearm's cuff: open along the palm side, where the hand assist's springs ride on its back, with its shell turned
+ * toward the outer side, which for a left arm is toward the first side of the opening, and for a right arm the other. */
+export const forearmShelled = (settings: CuffSettings, side: 'left' | 'right'): CuffSettings =>
+  sideShelled({ ...settings, openOn: 'palm' }, FOREARM_SHELL_DEG, side === 'left' ? FOREARM_TURN_DEG : -FOREARM_TURN_DEG);
+
+/** What the upper arm's cuff is made with: the tool's starting settings for it, with the shell on the outer side. */
+export const upperSettings = (reference: MeasuredReference): CuffSettings => sideShelled(startingSettings(reference), SIDE_SHELL_DEG);
 
 /** The distance round a cuff's oval at `outMm` off the arm, mm. */
 function perimeterMm(oval: CuffLayout['stations'][number]['oval'], outMm: number): number {
@@ -35,15 +56,34 @@ function perimeterMm(oval: CuffLayout['stations'][number]['oval'], outMm: number
   return points.reduce((sum, point, i) => { const next = points[(i + 1) % around]!; return sum + Math.hypot(next[0] - point[0], next[1] - point[1]); }, 0);
 }
 
-/** What a cuff weighs, kg: its shell and liner each as a solid band, the length of the cuff, with the opening along the top taken
- * out and the vents and straps left in. A ceiling, kept as an allowance in the machine's mass until the part itself is weighed. */
-export function cuffKg(reference: MeasuredReference, settings: CuffSettings): { shellKg: number; linerKg: number; kg: number; layout: CuffLayout } {
+/** What a cuff weighs, kg: its shell and liner each as a solid band, the length of the cuff, with the opening taken out (or, for
+ * a side shell, only the shell's span left) and the vents left in, and its soft straps. A ceiling, kept as an allowance in the
+ * machine's mass until the part itself is weighed. */
+export function cuffKg(reference: MeasuredReference, settings: CuffSettings): { shellKg: number; linerKg: number; strapsKg: number; kg: number; layout: CuffLayout } {
   const layout = cuffLayout(reference, settings);
   const lengthMm = layout.toMm - layout.fromMm, share = settings.openingPercent / 100;
   const stations = layout.stations;
-  const mean = (outMm: number) => stations.reduce((sum, item) => sum + perimeterMm(item.oval, outMm) - share * item.oval.halfWidth * 2, 0) / stations.length;
+  const mean = (outMm: number) => stations.reduce((sum, item) => sum + (settings.shellSpanDeg === undefined ? perimeterMm(item.oval, outMm) - share * item.oval.halfWidth * 2 : perimeterMm(item.oval, outMm) * settings.shellSpanDeg / 360), 0) / stations.length;
   const density = (id: string) => materialById(id)?.densityKgM3 ?? 1250;
   const shellKg = mean(settings.gapMm) * lengthMm * settings.wallMm * 1e-9 * density(settings.shellMaterialId);
   const linerKg = mean(0) * lengthMm * settings.gapMm * 1e-9 * density(CUFF_MATERIALS[settings.liner].materialId);
-  return { shellKg, linerKg, kg: shellKg + linerKg, layout };
+  const strapsKg = layout.straps.reduce((sum, strap) => sum + strap.lengthMm * settings.strapWidthMm * STRAP_MM * 1e-9 * STRAP_KG_M3, 0);
+  return { shellKg, linerKg, strapsKg, kg: shellKg + linerKg + strapsKg, layout };
+}
+
+/** The forearm bar's ring bearing on the forearm cuff, so the cuff turns with the forearm as the hand turns palm up or
+ * down while the bar stays beside the elbow's hinge: two printed races, at a quarter and three quarters of the cuff's length,
+ * each 12 mm wide and 5 mm thick, 1 mm off the shell, running in a groove round it. Each race is an arc 30° either
+ * side of a middle 20° from the arm's outer side toward the back, which keeps it inside the forearm's shell: that shell
+ * reaches 10° past the outer side and 100° toward the back, so the race stays on it and nothing of it is on the inner side,
+ * against the body. */
+export const FOREARM_RING = { gapMm: 1, thickMm: 5, widthMm: 12, at: [0.25, 0.75], halfSpanDeg: 30, towardBackDeg: 20 } as const;
+
+/** What the two races weigh, kg, in the cuff's shell material: a solid arc each, round the middle of the cuff. */
+export function forearmRingKg(layout: CuffLayout, settings: CuffSettings): number {
+  const middle = layout.stations[Math.floor(layout.stations.length / 2)]!;
+  const outMm = middle.flareMm + settings.gapMm + settings.wallMm + FOREARM_RING.gapMm + FOREARM_RING.thickMm / 2;
+  const share = 2 * FOREARM_RING.halfSpanDeg / 360;
+  const density = materialById(settings.shellMaterialId)?.densityKgM3 ?? 1250;
+  return FOREARM_RING.at.length * perimeterMm(middle.oval, outMm) * share * FOREARM_RING.thickMm * FOREARM_RING.widthMm * 1e-9 * density;
 }

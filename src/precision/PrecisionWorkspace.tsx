@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { starterBrief, withRequirement } from '../intent/brief';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
@@ -42,6 +42,15 @@ import type { MotionGlyph } from './MotionGlyphLayer';
 import { MotionPreviewBar } from './MotionPreviewBar';
 import { WristPanel } from './WristPanel';
 import { PersonPanel } from '../body/PersonPanel';
+import type { BodySkin } from '../body/lifelike/body';
+import { bodySurface } from '../body/bodySurface';
+import { personFrom, type PersonSide } from '../body/lifelike/joints';
+import { WornBar } from '../body/WornBar';
+import { ActivityBar, nearestAt, nearestNote, useActivityPlay } from '../measure/arm/ActivityBar';
+import { activityBounds, everydayPose } from '../measure/arm/everyday';
+import { useEveryday, type EverydayInput } from '../measure/arm/useEveryday';
+import type { WornView } from '../body/WornLayer';
+import type { Surroundings } from '../body/surroundings';
 import type { SizeHow } from '../body/PersonStart';
 import { hasNoMotors, hidesArmLayout, personOf, personTitle, withPerson } from '../body/person';
 import { leadsToArmStandard, leadsToHandStandard, leadsToHipsStandard, regionsNoun } from '../body/regions';
@@ -153,15 +162,17 @@ import { StandardPanel, type StandardExport } from '../measure/hand/StandardPane
 import { madeParts, standardFiles } from '../measure/hand/standardExport';
 import { fitCuff, makeStep, stepInfo, updateToStandard, type StandardDesign } from '../measure/hand/standard';
 import { ArmStandardPanel, type ArmExport } from '../measure/arm/ArmStandardPanel';
-import { drawArm, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from '../measure/arm/progress';
+import { armDesignOf, drawArm, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from '../measure/arm/progress';
 import type { HipsBody } from '../measure/hips/HipsLayer';
 import { HipsSimBar } from '../measure/hips/HipsSimBar';
 import { HipsStandardPanel } from '../measure/hips/HipsStandardPanel';
-import { nearestWearer, savedOf as hipsSavedOf, wearerOf, withCleared, withWearer } from '../measure/hips/progress';
+import { nearestWearer, savedOf as hipsSavedOf, wearerOf as hipsWearerOf, withCleared, withWearer } from '../measure/hips/progress';
 import { scenariosOf } from '../measure/hips/scenarios';
 import { useHipsRun, useHipsStandard } from '../measure/hips/useHipsRun';
 import { wornAt } from '../measure/hips/worn';
 import type { ArmDesign } from '../measure/arm/standard';
+import { BODY_FOREARM_KEPT_MM, wearerOf } from '../measure/arm/wearer';
+import { wornArm } from '../measure/arm/worn';
 import { standardFiles as armFiles } from '../measure/arm/standardExport';
 import { sampleOf } from '../measure/sample/reference';
 import { saveFile } from '../print/saveFile';
@@ -538,7 +549,15 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const measuredView = useMemo(() => measure.reference && !measure.hidden && !sketching && !hipsOpen ? measureView(measure.reference, measuredFocus, unitsFor(system)) : null,
     [measure.reference, measure.hidden, sketching, hipsOpen, measuredFocus, system]);
   const measuredArm = Boolean(measuredView?.bounds);
-  const hasContent = extruding || settled.length > 0 || drawnLayout || measuredArm || presentation.sketches.length > 0 || presentation.planes.length > 0;
+  // The person a whole-arm design is for, standing in the view, sized from the measured arm: with the hand drawn, it is
+  // joined at the designed arm's wrist. A design can be for an arm and the hips together. With the hip assist standard
+  // open its own wearer is in the view, sat and stood through each scenario, so this person gives way until it closes,
+  // and with them what they wear and the bar that turns them: two bodies would stand through each other.
+  const wearer = useMemo(() => {
+    if (activeDocument?.kind !== 'assembly' || measure.hidden || sketching || hipsOpen) return null;
+    return wearerOf(activeDocument, measure.reference);
+  }, [activeDocument, measure.reference, measure.hidden, sketching, hipsOpen]);
+  const hasContent = extruding || settled.length > 0 || drawnLayout || measuredArm || Boolean(wearer) || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
   const [nodeId, setNodeId] = useState<string | null>(null);
@@ -672,6 +691,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const onProbe = useEffectEvent(probes.publish);
 
+  // What the scene was last told is worn. A scene starts with nothing worn, so one made again is told again.
+  const wornShown = useRef<WornView | null>(null);
+  const surroundingsShown = useRef<Surroundings['slabs'] | null>(null);
   // The first effect, so the scene exists for the ones below. A hot update runs them all
   // again in order, which refills the scene it recreates.
   useEffect(() => {
@@ -699,10 +721,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     return () => {
       scene.current?.dispose();
       scene.current = null;
+      wornShown.current = null;
     };
   }, []);
 
-  const showSolids = useEffectEvent(() => scene.current?.setParts(staged));
+  // The document's solids that the worn picture draws in another place, by id: the scene is not handed them.
+  const leftOut = useRef<readonly string[]>([]);
+  const showSolids = useEffectEvent(() => scene.current?.setParts(leftOut.current.length ? staged.filter(part => !leftOut.current.includes(part.id)) : staged));
   const poseSolids = useEffectEvent(() => scene.current?.setPoses(staged));
 
   useEffect(() => {
@@ -829,16 +854,24 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     } catch {
       // The assist cannot be worked out as it is: its panel says why, and the hand is drawn without it.
     }
-    return restView(layout?.model ?? handModel(sizes, reference), layout, measure.showBones);
+    const model = layout?.model ?? handModel(sizes, reference), toMm = wearer?.forearmToMm;
+    return restView(model, layout, measure.showBones, toMm ? forearmSections(model, reference, toMm) : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the design; the project's other files do not move the hand.
-  }, [measure.reference, measure.hidden, measure.showBones, sketching, hipsOpen, activeDocument]);
+  }, [measure.reference, measure.hidden, measure.showBones, sketching, hipsOpen, activeDocument, wearer?.forearmToMm]);
   const handSceneNow = handRun?.scene;
   const forearm = useMemo(() => handSceneNow && measure.reference ? forearmSections(handSceneNow.model, measure.reference) : null, [handSceneNow, measure.reference]);
   const handView = handRun && forearm ? simView(handRun.scene, handRun.state, forearm, measure.showBones) : restHand;
-  const showHand = useEffectEvent(() => scene.current?.setHand(handView));
+  // In the cup grab the person sits at the table the simulation draws, so the standing body gives way.
+  const standing = useMemo(() => wearer && !simulating ? {
+    body: { posed: wearer.posed, side: wearer.side, trim: wearer.forearmToMm !== null ? { side: wearer.side, keepMm: BODY_FOREARM_KEPT_MM } : null },
+    armFrame: wearer.armFrame,
+  } : null, [wearer, simulating]);
+  // Playing an everyday activity, the person goes through it with their measured forearm and hand, and what they wear.
+  const showHand = useEffectEvent(() => scene.current?.setHand(handView, activityPose && standing
+    ? { body: { ...standing.body, posed: activityPose.posed }, armFrame: activityPose.armFrame } : standing));
   useEffect(() => {
     showHand();
-  }, [handView]);
+  }, [handView, standing]);
   // Each step looks from where what it shows is in sight, framing it from start to end.
   const handStep = handRun?.state.step.id;
   const lookAtStep = useEffectEvent(() => {
@@ -1251,7 +1284,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (!roomForTree()) setTreeOpen(false);
   };
   const closeHipsStandard = () => { setSide(null); focusViewport(); };
-  const hipsWearer = hipsOpen ? wearerOf(activeDocument as AssemblyDocument) : null;
+  const hipsWearer = hipsOpen ? hipsWearerOf(activeDocument as AssemblyDocument) : null;
   const hips = useHipsStandard(hipsWearer);
   const hipsDesign = hips.standard?.design ?? null;
   const hipsRun = useHipsRun(hipsDesign);
@@ -1709,15 +1742,123 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onSelect: () => modeling.select(null),
     onTool: () => { if (exploded) toggleExploded(); placement.cancel(); assembling.stopMotion(); assembling.cancelMate(); assembling.cancelRange(); },
   });
+  /* The arm assist as the person wears it: every part of the standard's design on the standing body, from the first
+   * sizes on. The standard's design is worked out for the document as it settles, as its panel does; the parts follow
+   * the layout's points as they are now, the ones the body's arm is posed along. See docs/arm-assist-standard.md,
+   * "Worn on the body". */
+  const armDocument = useDeferredValue(forArm && wearer?.armFrame && activeDocument?.kind === 'assembly' ? activeDocument : null);
+  const wornDesign = useMemo(() => {
+    if (!armDocument) return null;
+    try {
+      return armDesignOf(armDocument, safetyFactor.value);
+    } catch {
+      // The standard's panel says why the design cannot be worked out; the person stands without it.
+      return null;
+    }
+  }, [armDocument, safetyFactor.value]);
+  const wornInput = useMemo((): (EverydayInput & { drawn: boolean }) | null => {
+    if (!wornDesign || !wearer?.armFrame || activeDocument?.kind !== 'assembly' || simulating) return null;
+    const ids = savedOf(activeDocument).made?.ids;
+    const drawn = ids && [ids.shoulder, ids.elbow, ids.hook].every(id => activeDocument.layout?.points.some(point => point.id === id));
+    // Before the arm is drawn in the design, the machine the standard would draw.
+    return drawn ? { design: wornDesign, wearer, machine: activeDocument, ids, drawn } : { design: wornDesign, wearer, machine: wornDesign.machine, ids: wornDesign.ids, drawn: false };
+  }, [wornDesign, wearer, activeDocument, simulating]);
+  const wornParts = useMemo(() => {
+    if (!wornInput) return null;
+    const { design, wearer, machine, ids, drawn } = wornInput;
+    return {
+      parts: (skin: BodySkin) => wornArm({ machine, ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts,
+      // The layout mounts each motor on the joint it turns; worn, each is drawn at the back, at the drum it winds.
+      motors: drawn ? [ids.elbowMotor, ids.shoulderMotor] : [],
+    };
+  }, [wornInput]);
+  /* The everyday step's checks, worked out on the person wearing the design once the body is loaded, and the activities
+   * played on them in the view from that step. Only the arm assist standard's panel and the activity bar it opens read
+   * them, so they are worked out only while it is open. See docs/arm-assist-standard.md, "Out of the wearer's way". */
+  const everyday = useEveryday(armOpen ? wornInput : null);
+  const everydayReady = everyday?.status === 'ready' ? everyday.everyday : null;
+  const [activitiesOpen, setActivitiesOpen] = useState(false);
+  const activities = useActivityPlay(everydayReady);
+  const acting = activitiesOpen && armOpen && !layoutOpen && everydayReady && activities.play && activities.reading ? { everyday: everydayReady, play: activities.play, reading: activities.reading } : null;
+  const actingId = acting?.play.activity, actingShare = acting?.play.share, actingPrep = acting?.everyday.prep, actingReading = acting?.reading;
+  const activityPose = useMemo(() => actingPrep && actingReading && actingShare !== undefined ? everydayPose(actingPrep, actingReading.activity, actingShare) : null,
+    [actingPrep, actingReading, actingShare]);
+  const activityNear = acting ? nearestAt(acting.reading, acting.play.share) : null;
+  const wornSide = wearer?.side;
+  // With the layout open its own names are over the person, so what is worn goes unnamed until it closes.
+  const nearId = activityNear?.partId, nearGap = activityNear?.gapMm;
+  const wornView = useMemo(() => activityPose ? { parts: () => activityPose.parts, named: false, follow: true, marked: nearId !== undefined && nearGap !== undefined ? { id: nearId, note: nearestNote(nearGap) } : null }
+    : wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [activityPose, nearId, nearGap, wornParts, wornSide, layoutOpen]);
+  const showWorn = useEffectEvent(() => {
+    const next = wornView || null;
+    if (next === wornShown.current) return;
+    wornShown.current = next;
+    scene.current?.setWorn(next);
+  });
+  useEffect(() => {
+    showWorn();
+  }, [wornView]);
+  useEffect(() => {
+    showHand();
+  }, [activityPose]);
+  const showSurroundings = useEffectEvent(() => {
+    const slabs = acting ? acting.reading.surroundings.slabs : null;
+    if (slabs !== surroundingsShown.current) {
+      surroundingsShown.current = slabs;
+      scene.current?.setSurroundings(slabs);
+    }
+    const shown = canvas.current?.dataset;
+    if (!shown) return;
+    if (acting) Object.assign(shown, { activityShown: acting.reading.activity.id, activityShare: acting.play.share.toFixed(2) });
+    else { delete shown.activityShown; delete shown.activityShare; }
+  });
+  useEffect(() => {
+    showSurroundings();
+  }, [actingId, actingShare]);
+  // Each activity is looked at from where its motion is in sight (the doorway from in front, the bed from above, a hand
+  // reaching behind the person from behind them), the person and what is round them framed whole.
+  const lookAtActivity = useEffectEvent(() => {
+    if (!acting) return;
+    const side = acting.everyday.prep.side, out = side === 'left' ? 1 : -1, posture = acting.reading.activity.posture;
+    const id = acting.reading.activity.id, behind = id === 'behind' || id === 'coat';
+    const direction: [number, number, number] = id === 'doorway' ? personFrom(side, 'front') as [number, number, number]
+      : posture === 'lying' ? [0.25, out, 0.9] : [behind ? -0.45 : 0.45, out, 0.25];
+    scene.current?.frameBox(activityBounds(acting.everyday.prep, acting.reading), direction);
+  });
+  useEffect(() => {
+    lookAtActivity();
+  }, [actingId]);
+  const worn = Boolean(wornParts);
+  // While the worn picture is the one on show, the motors' own solids, which the document keeps at the joints inside
+  // the person's arm, are left out of the view: each motor would otherwise be seen twice. They are back with the
+  // layout open, where they are the ones moved.
+  const stoodFor = wornParts && !layoutOpen ? wornParts.motors : [];
+  const stoodKey = stoodFor.join();
+  const leaveOut = useEffectEvent(() => {
+    if (leftOut.current.join() === stoodKey) return;
+    leftOut.current = stoodFor;
+    showSolids();
+    setExploded(false);
+  });
+  useEffect(() => {
+    leaveOut();
+  }, [stoodKey]);
+  const turnPerson = (to: PersonSide) => {
+    if (!wearer) return;
+    scene.current?.lookAtWorn(personFrom(wearer.side, to));
+    canvas.current?.focus({ preventScroll: true });
+  };
+
   const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through, drawing.carried?.via ?? null]);
   const showLayout = useEffectEvent(() => {
-    const view = sketching || exploded || layoutHidden || hipsOpen ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
+    // Where the arm assist is drawn worn, the layout's lines and names are over it only while the layout is open.
+    const view = sketching || exploded || layoutHidden || hipsOpen || (worn && !layoutOpen) ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
     scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
     scene.current?.setFloorPlacing(drawing.carried?.via === 'add' && !sketching && !yielding && !exploded);
   });
   useEffect(() => {
     showLayout();
-  }, [layoutKey, sketching, exploded, yielding, layoutHidden, hipsOpen]);
+  }, [layoutKey, sketching, exploded, yielding, layoutHidden, hipsOpen, worn]);
   // Picking a part or a mate lets go of what was selected in the layout, so Delete takes the newer pick.
   const releaseLayout = useEffectEvent(() => drawing.select(null));
   useEffect(() => {
@@ -1974,7 +2115,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     overlayOpener.current = null;
   }, [covered]);
   const commands = workspaceCommands({
-    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
+    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, motorsWorn: stoodFor.length > 0, studyOpen, wiringOpen,
     layoutOpen, layoutHidden, noMotors: hasNoMotors(person), onToggleLayout: () => layoutOpen ? closeLayout() : openLayout(), layoutTool: layoutOpen ? drawing.tool : null,
     onDrawLayout: tool => openLayout(tool), layoutSelection: layoutOpen && Boolean(drawing.selected), onDeleteLayout: drawing.remove,
     decisionsOpen, onToggleDecisions: toggleDecisions, onReport: () => openOverlay('report'), onFabrication: () => openOverlay('fabrication'), onDrawing: () => {
@@ -2143,6 +2284,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             : assembling.matePick !== undefined
               ? `${assembling.matePick ? 'Now click a face, hole or edge on the part it joins to' : 'Click a face, hole or edge on the part that moves'} · Escape cancels · Drag to orbit`
               : assembling.ranging && assembling.ranging.stops.length < 2 ? `Drag ${assembling.ranging.partName} to an end stop · Escape cancels · Drag the background to orbit`
+              : worn && layoutOpen ? 'Drag a point of the layout to move it: what the person wears follows when you let go · Drag the background to orbit'
+              : worn ? 'The arm assist as the person wears it: names mark the parts facing you · Turn the person to see their back · Drag to orbit · Scroll to zoom'
               : assembling.shown?.instances.length && !hipsOpen ? 'Drag a part to move it, or drop it onto another to join them · Alt-drag moves without joining · Right-click a part to anchor it · Drag the background to orbit'
                 : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
@@ -2230,6 +2373,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         />
         <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
+        {/* While an activity plays, it chooses where the person is seen from, and its bar takes the view's left, where the
+          * chips about the person would be half covered. */}
+        {worn && !error && !acting && <WornBar onTurn={turnPerson} />}
+        {!error && acting && <ActivityBar everyday={acting.everyday} play={acting.play} reducedMotion={prefersReducedMotion()}
+          onChoose={id => activities.choose(id, !prefersReducedMotion())} onPlay={activities.setPlaying} onSeek={activities.seek}
+          onClose={() => { setActivitiesOpen(false); focusViewport(); }} />}
         {(carried?.snapping ?? assembling.snapping) && <p className="snap-chip" role="status" aria-label="Mate preview">{carried?.snapping ?? assembling.snapping}</p>}
         {relation && !assembling.snapping && !assembling.ranging && !error && <p className="relation-chip" role="status" aria-label="Relationship">
           <strong>{relation.text}</strong>{relation.hint && <span>{relation.hint}</span>}
@@ -2251,10 +2400,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onClose={() => { setMenu(null); focusViewport(); }} />;
         })()}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
-        {person && !personOpen && !error && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
+        {person && !personOpen && !error && !acting && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
           <span>{personTitle(person)}</span><small>for a person</small>
         </button>}
-        {measuredArm && !error && !relation && !simulating && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
+        {measuredArm && !error && !relation && !simulating && !acting && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
         {storage === 'opening' && !active && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>
         </section>}
@@ -2426,9 +2575,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onSimulated={armId => { const arm = sampleArmById(armId); if (arm) armStep('Take the simulated arm', `Measured from simulated arm ${armId.slice(4)}. Every check is worked again.`, assembly => withSimulatedArm(assembly, arm)); }}
         onMeasure={measureForStandard} onSettings={setStandardFigures} onEndField={() => { typingFigure.current = null; }}
         onHandEnd={handEnd => armStep('Choose the hand end', 'The hand end is chosen. Every check is worked again.', assembly => withHandEnd(assembly, handEnd))}
-        onDraw={() => armStep('Draw the arm', 'The arm is drawn in the layout: drag any point to move it.', assembly => drawArm(assembly, safetyFactor.value))}
+        onDraw={() => armStep('Draw the arm', 'The arm is drawn: open the layout to drag any point of it.', assembly => drawArm(assembly, safetyFactor.value))}
         onOpenLayout={() => openLayout()}
-        onExport={design => void exportArm(design)} onClose={closeArmStandard} />}
+        onExport={design => void exportArm(design)} onClose={closeArmStandard}
+        everyday={everyday} activitiesOpen={Boolean(acting)} onActivities={() => setActivitiesOpen(true)} />}
       {hipsOpen && <HipsStandardPanel key={activeDocument!.id} units={quantities} locked={sketching} title={person ? personTitle(person) : activeDocument!.name}
         wearer={hipsWearer} standard={hips.standard} working={hips.working} problem={hips.problem}
         cleared={hipsSavedOf(activeDocument as AssemblyDocument).cleared ?? null}

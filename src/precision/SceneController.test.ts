@@ -1,5 +1,12 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Matrix4, Vector3, type Mesh, Quaternion, type MeshBasicMaterial, type Scene } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadBodySkin } from '../body/lifelike/body';
+import { personBrief, withPerson } from '../body/person';
+import { wearerOf } from '../measure/arm/wearer';
+import { newAssembly } from './documents';
 import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
 import type { SketchFeature } from './documents';
@@ -761,6 +768,72 @@ describe('scene controller', () => {
     w.scene.setRelations(null);
     expect(colors(w.scene)).toEqual({ left: 'aabbcc', right: 'e09a2b' });
     expect(w.canvas.dataset.relationParts).toBeUndefined();
+    w.scene.dispose();
+  });
+});
+
+describe('the person standing in the view', () => {
+  /** The body's skin as the app serves it, for a fetch that would otherwise find no server under test; nothing else is served. */
+  const serveSkin = () => {
+    const bytes = readFileSync(resolve(process.cwd(), 'public/body/skin.bin'));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/body/skin.bin'
+      ? { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }
+      : { ok: false, status: 404 }));
+  };
+  /** A design for a person's whole left arm, before an arm is measured: the body 1750 mm tall, soles on the floor. */
+  const standing = () => {
+    const wearer = wearerOf(withPerson(newAssembly('Arm'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left')), null)!;
+    return { body: { posed: wearer.posed, side: wearer.side, trim: null }, armFrame: null };
+  };
+  /** A box the canvas's host holds, at a place on screen. */
+  const over = (w: ReturnType<typeof workspace>, className: string, box: DOMRect) => {
+    const element = document.createElement('div');
+    element.className = className;
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => box);
+    w.host.append(element);
+  };
+
+  it('leaves the view of a design with no person where the user moved it when the body could have arrived', async () => {
+    serveSkin();
+    const w = workspace();
+    // Panned well to the side, the two plates are out of view.
+    for (let i = 0; i < 12; i++) w.press('ArrowLeft');
+    const moved = w.scene.snapshot().camera;
+    await loadBodySkin();
+    await Promise.resolve();
+    w.flush();
+    expect(w.scene.snapshot().camera).toEqual(moved);
+    expect(w.canvas.dataset.bodyShown).toBeUndefined();
+    w.scene.dispose();
+  });
+
+  it('frames the person above a sheet that leaves too little room under the notes, leaving the notes over them', async () => {
+    serveSkin();
+    const w = workspace();
+    // A short window, 500 px tall: the inspector as a sheet over its bottom 300 px, the notes reaching 150 px down.
+    w.resize(1200, 500);
+    over(w, 'task-panel', new DOMRect(0, 200, 1200, 300));
+    over(w, 'person-chip', new DOMRect(12, 12, 320, 138));
+    w.scene.setHand(null, standing());
+    await loadBodySkin();
+    await Promise.resolve();
+    expect(w.canvas.dataset.bodyShown).toBe('standing');
+    w.scene.fit();
+    w.flush();
+    // Framed in the 200 px above the sheet, not the 50 px that would be left under the notes, which could not hold them.
+    const crown = w.screen([0, 0, 1750]).clientY, soles = w.screen([0, 0, 0]).clientY;
+    expect(crown).toBeGreaterThanOrEqual(0);
+    expect(soles).toBeLessThanOrEqual(200);
+    expect(soles - crown).toBeGreaterThan(50);
+    w.scene.dispose();
+  });
+
+  it('does not say a hand is worn at the wrist when the person has a worn arm frame but no hand is drawn', () => {
+    // Intent: an arm measured without hand sizes is worn on the person, who keeps the body's own hand; the view must
+    // not report a lifelike hand at the wrist that it does not draw.
+    const w = workspace();
+    w.scene.setHand(null, { ...standing(), armFrame: new Matrix4().makeTranslation(593, 0, 1432) });
+    expect(w.canvas.dataset.handWorn).toBeUndefined();
     w.scene.dispose();
   });
 });

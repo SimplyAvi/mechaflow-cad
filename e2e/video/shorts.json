@@ -5,8 +5,8 @@
       {
         "id": "hollow-arm",
         "title": "A simulated light arm",
-        "narration": "First, MechaFlow can't draw a body wearing the device yet. So this view shows only the links and the cuff shell, not how the device attaches to a person. Here's a simulated light arm, laid out in MechaFlow. The upper arm is 316 millimetres long, and the forearm is 341. Until now, every link in a layout was a solid bar.",
-        "expected": "While the first two sentences are said, a note over the picture says the app can't draw a body wearing the device yet and that this view shows only the links and the cuff shell; then two links of 316 and 341 millimetres in the layout, with the first link selected."
+        "narration": "First, this design is a bare layout with no person in it, so you see only the links and the cuff shell. The arm assist standard's video shows the arm as a person wears it. Here's a simulated light arm, laid out in MechaFlow. The upper arm is 316 millimetres long, and the forearm is 341. Until now, every link in a layout was a solid bar.",
+        "expected": "While the first two sentences are said, a note over the picture says this design is a bare layout with no person in it, showing only the links and the cuff shell, and that the arm assist standard's video shows the arm as a person wears it; then two links of 316 and 341 millimetres in the layout, with the first link selected."
       },
       {
         "id": "hollow-tube",
@@ -173,14 +173,14 @@
   "arm-standard": {
     "cover": {
       "step": "arm-result",
-      "line": "A simulated arm taken through the eight steps of the arm assist standard, every check read to its result."
+      "line": "A simulated arm taken through the arm assist standard step by step, every check read to its result."
     },
     "steps": [
       {
         "id": "arm-worn",
-        "title": "What MechaFlow can draw of the wearer",
-        "narration": "This is a simulated forearm and hand, the wearer of the arm assist. First, a plain fact. MechaFlow can't yet draw a simulated person wearing the finished arm. So there's no harness on a body here, no cables along the back, and no battery. The rings and numbers are the measured sections of the forearm. The arm itself comes later, drawn as a machine of links, motors and cables.",
-        "expected": "The simulated forearm and hand are on screen with a note over them saying MechaFlow can't yet draw a person wearing the arm, its harness, cables along the body or a battery."
+        "title": "The arm assist as the person wears it",
+        "narration": "This is a simulated person wearing the arm assist, standing at their height. Two straps over the shoulders, a chest strap and a waist belt hold it on their body. The stop button's on the front of the waist belt, toward the free arm, where that hand reaches it. Now we turn them around. A plate on their back carries the two motors, and each winds a cable onto its drum. The battery sits there too with the controller, and a power cable runs from it to the motors. From the side, each cable runs from its drum over pulleys to the arm. There's a cuff on the upper arm and one on the forearm, joined by a hinge at the elbow. The hand assist sits on the back of the hand, with no motor of its own. Every part's placed from this person's sizes and the standard's design.",
+        "expected": "The simulated person stands on screen wearing the arm assist and is turned to their back, their side and their front again, with names on parts that face the camera each time."
       },
       {
         "id": "arm-start",
@@ -191,20 +191,20 @@
       {
         "id": "arm-body",
         "title": "Body, cuffs and the hand end",
-        "narration": "The standard has eight steps, shown as dots along the top. Step one is the body. It takes the sizes of the simulated arm, and the upper arm from standard proportions. Step two sizes a cuff for the forearm, and another for the upper arm. Step three is the hand end. We keep the hand assist standard, so nothing is powered there, and the springs open the fingers.",
+        "narration": "The standard has nine steps, shown as dots along the top. Step one is the body. It takes the sizes of the simulated arm, and the upper arm from standard proportions. Step two sizes a cuff for the forearm, and another for the upper arm. Step three is the hand end. We keep the hand assist standard, so nothing is powered there, and the springs open the fingers.",
         "expected": "Steps one to three are read in turn, and the hand end is the hand assist standard."
       },
       {
         "id": "arm-motors",
         "title": "Motors and cables",
-        "narration": "Step four is the machine. Two motors at the back, from the parts library, wind the cables for the shoulder and the elbow. The cable is a braided cord, and each drum and pulley has its size and its place. We draw the arm. Now every point of it can be dragged, and the checks that follow are worked again from where it stands.",
-        "expected": "The motors and cables step is read, and Draw the arm puts the arm in the view."
+        "narration": "Step four is the machine. Two motors at the back, from the parts library, wind the cables for the shoulder and the elbow. The cable is a braided cord, and each drum and pulley has its size and its place. We draw the arm. Open the layout and every point of it can be dragged, and the checks that follow are worked again from where it stands.",
+        "expected": "The motors and cables step is read, Draw the arm puts the drawn arm on the person, and the view turns to their side."
       },
       {
         "id": "arm-lift",
         "title": "What the arm can lift",
-        "narration": "Step five is the lift readout. With the elbow bent, the hand can lift fifty point seven pounds, held by the shoulder motor. Stretched out, it can lift twenty six point six, held by the elbow motor. The ratings are twenty five and twenty pounds, so both checks pass.",
-        "expected": "The lift step shows 50.7 lb with the elbow bent and 26.6 lb straight out against the 25 lb and 20 lb ratings, and both checks pass."
+        "narration": "Step five is the lift readout. With the elbow bent, the hand can lift fifty point eight pounds, held by the shoulder motor. Stretched out, it can lift twenty six point seven, held by the elbow motor. The ratings are twenty five and twenty pounds, so both checks pass.",
+        "expected": "The lift step shows 50.8 lb with the elbow bent and 26.7 lb straight out against the 25 lb and 20 lb ratings, and both checks pass."
       },
       {
         "id": "arm-motor",
@@ -215,13 +215,13 @@
       {
         "id": "arm-mass",
         "title": "The mass budget",
-        "narration": "Step seven adds up the mass. The whole machine weighs one point eight kilograms, against a target of five. Most of the weight sits on the arm, and a little at the back. That leaves three point two kilograms to spare. Every link is also the thinnest wall that still holds.",
-        "expected": "The mass step shows the machine at 1.8 kg against the 5 kg target with 3.2 kg to spare, and its four checks pass."
+        "narration": "Step seven adds up the mass. The whole machine weighs one point four six kilograms, against a target of five. Most of the weight sits on the arm, and a little at the back. That leaves three point five four kilograms to spare. Every link is also the thinnest wall that still holds.",
+        "expected": "The mass step shows the machine at 1.46 kg against the 5 kg target with 3.54 kg to spare, and its four checks pass."
       },
       {
         "id": "arm-result",
         "title": "Pass or fail, and the parts",
-        "narration": "Step eight puts every check in one list. All twenty two pass, so this design is to the standard. It gets a design code, and the same sizes always give the same code. The parts export only once a clinician has been told to check the design. We tick that, and export the parts.",
+        "narration": "Step nine puts every check in one list. All twenty two pass, so this design is to the standard. It gets a design code, and the same sizes always give the same code. The parts export only once a clinician has been told to check the design. We tick that, and export the parts.",
         "expected": "All 22 checks pass, the design code is shown, the clinician box is ticked and the parts are exported as a zip."
       },
       {
@@ -239,8 +239,8 @@
       {
         "id": "arm-outro",
         "title": "What was not shown",
-        "narration": "That's the whole standard, in simulation. This hand is the hand alone, not the whole arm lifting a load. And MechaFlow can't yet show a person wearing the arm, or its battery. Everything you've seen is simulated, and a clinician must check any design before anyone wears it.",
-        "expected": "A note over the hand says the video did not show a body wearing the arm, a battery or the whole arm lifting a load, and that everything is simulated."
+        "narration": "That's the whole standard, in simulation. This hand is the hand alone, not the whole arm lifting a load. MechaFlow draws the arm as it's worn, but can't yet show it lifting one. Everything you've seen is simulated, and a clinician must check any design before anyone wears it.",
+        "expected": "A note over the hand says the video did not show the whole arm lifting a load, and that everything is simulated."
       }
     ]
   },

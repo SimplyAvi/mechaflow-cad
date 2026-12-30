@@ -113,7 +113,7 @@ Each complete reading fixes an oval of four tangent arcs with exactly that width
 
 Nothing is drawn before the first reading or past the last, and a point out there is listed but not drawn: guessing past a reading was 18 to 61 mm out in tests. A row whose numbers cannot belong to one section (the tape shorter than twice the width, say) is marked and not drawn.
 
-The arm is shown see-through. It is a reference, not a part: it has no weight, is never printed or listed to buy, and cannot be picked or mated. **Show the arm in the view** hides it in the open design only.
+The arm is shown see-through. It is a reference, not a part: it has no weight, is never printed or listed to buy, and cannot be picked or mated. **Show the arm in the view** hides it in the open design only. In a design for a person's whole arm the measured sections are instead drawn at the wrist of the [standing person](lifelike-body.md#in-an-arm-assist-design), over their skin with no see-through skin of their own, and the same box hides the person with them.
 
 ## Test rings
 
