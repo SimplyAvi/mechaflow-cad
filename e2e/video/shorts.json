@@ -250,8 +250,8 @@
       {
         "id": "hips-worn",
         "title": "Worn on a lifelike simulated body",
-        "narration": "Here's a simulated person wearing the hip assist, sitting on a chair. It's a lifelike body at their height and weight, not a real person. A harness goes round the chest, and a flat panel runs down the back to a belt above the hips. On each leg, an elastic cord runs down the back, behind the hip and down the outside of the thigh. It wraps over a small arc in front of the knee, and ends on a cuff just below it. There's no motor, and no battery to drive it. The wearer's own movement stretches the cords.",
-        "expected": "The middling simulated wearer sits on a chair wearing the chest harness, back panel, hip belt, hip and knee frames, cuffs and both cords, with labels naming the cords, the chest harness and monitor, and the hip belt; the overseer's tablet reads No motor: elastic cords; See through turns on as the cords are named."
+        "narration": "Here's a simulated person wearing the hip assist, sitting on a chair. Their flesh rests on the seat, pressed onto it as soft tissue is, so none of it sinks through the chair. It's a lifelike body at their height and weight, not a real person. A harness goes round the chest, and a flat panel runs down the back to a belt above the hips. On each leg, an elastic cord runs down the back, behind the hip and down the outside of the thigh. It wraps over a small arc in front of the knee, and ends on a cuff just below it. There's no motor, and no battery to drive it. The wearer's own movement stretches the cords.",
+        "expected": "The middling simulated wearer sits on a chair wearing the chest harness, back panel, hip belt, hip and knee frames, cuffs and both cords, with labels naming the cords, the chest harness and monitor, and the hip belt; the seated flesh is pressed onto the seat, with no skin in it (data-hips-in-seat 0.0) and the press deeper than 20 mm unpressed; the overseer's tablet reads No motor: elastic cords; See through turns on as the cords are named."
       },
       {
         "id": "hips-start",
