@@ -12,6 +12,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..program_version import ask_version
 from .models import Setting, SliceSettings
 
 NAME = "PrusaSlicer"
@@ -60,26 +61,10 @@ def find_program() -> Path | None:
 
 
 VERSION_TIMEOUT_S = 30
-# What each installed program answered, by path and modification time.
-_answers: dict[tuple[str, int], str | None] = {}
 
 
 def version_of(program: Path) -> str | None:
-    """Kept once the program answers; an upgrade changes its modification time."""
-
-    command = str(program)
-    key = (command, program.stat().st_mtime_ns)
-    if key in _answers:
-        return _answers[key]
-    try:
-        completed = subprocess.run([command, "--help"], capture_output=True, text=True, timeout=VERSION_TIMEOUT_S, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        # Not kept, so the next status read or slice asks again: a first launch can outlast the timeout
-        # or fail to start, and the launches after it answer.
-        return None
-    found = re.search(r"PrusaSlicer-(\d+\.\d+(?:\.\d+)?)", f"{completed.stdout}\n{completed.stderr}")
-    _answers[key] = found.group(1) if found else None
-    return _answers[key]
+    return ask_version(str(program), ["--help"], r"PrusaSlicer-(\d+\.\d+(?:\.\d+)?)", 1, VERSION_TIMEOUT_S)
 
 
 def user_config() -> tuple[Path | None, str | None]:

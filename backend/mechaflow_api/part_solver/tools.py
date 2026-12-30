@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import re
-import subprocess
-from pathlib import Path
-
 from ..models import LocalSolverToolAvailability
+from ..program_version import ask_version
 from ..runners import list_local_solver_tool_statuses
 from .models import SolverStatus, Tool
 
@@ -17,24 +14,7 @@ INSTALL = {
 }
 VERSION_ARGUMENT = {"Gmsh": "--version", "CalculiX": "-v"}
 VERSION_TIMEOUT_S = 20
-# What each installed binary answered, by path, argument and modification time, so an upgrade is asked again.
-_answers: dict[tuple[str, str, int], str | None] = {}
-
-
-def _version(command: str, argument: str, modified_ns: int) -> str | None:
-    key = (command, argument, modified_ns)
-    if key in _answers:
-        return _answers[key]
-    try:
-        # CalculiX exits non-zero after printing its version on some builds.
-        completed = subprocess.run([command, argument], capture_output=True, text=True, timeout=VERSION_TIMEOUT_S, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        # Not kept, so the next read asks again: a first launch can outlast the timeout, as an Intel build's
-        # does while Apple Silicon translates it, and the launches after it answer at once.
-        return None
-    found = re.search(r"\d+\.\d+(?:\.\d+)?", f"{completed.stdout}\n{completed.stderr}")
-    _answers[key] = found.group(0) if found else None
-    return _answers[key]
+VERSION_PATTERN = r"\d+\.\d+(?:\.\d+)?"
 
 
 def solver_status() -> SolverStatus:
@@ -45,6 +25,6 @@ def solver_status() -> SolverStatus:
         path = status.resolved_command if status.availability == LocalSolverToolAvailability.available else None
         version = None
         if path:
-            version = _version(path, VERSION_ARGUMENT[name], Path(path).stat().st_mtime_ns)
+            version = ask_version(path, [VERSION_ARGUMENT[name]], VERSION_PATTERN, 0, VERSION_TIMEOUT_S)
         tools.append(Tool(name=name, available=path is not None, version=version, path=path, install=install))
     return SolverStatus(available=all(tool.available for tool in tools), tools=tools)
