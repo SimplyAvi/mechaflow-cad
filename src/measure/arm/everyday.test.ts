@@ -611,7 +611,7 @@ describe('on the simulated arms', () => {
     const stopPresses = all.filter(finding => finding.check === 'presses' && finding.partId === 'stop-button');
     expect(stopPresses.map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
     // Putting on a coat, the sleeve is read along the whole upper arm cuff, and is worst at its shoulder end, where the
-    // shoulder's sector, links and ring bearing stand out round the arm.
+    // shoulder's sector, its cable, the abduction link and the ring bearing's rail stand out round the arm.
     const upperSleeve = all.filter(finding => finding.check === 'sleeve' && finding.against.startsWith('round the upper arm'));
     expect(upperSleeve.map(finding => `${finding.against} ${finding.fails}`)).toEqual(['round the upper arm near its cuff’s shoulder end true']);
     // The joints check reads each of the device's joints: the shoulder's three bearings, the elbow's hinge and the forearm's
