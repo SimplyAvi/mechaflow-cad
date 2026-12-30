@@ -182,9 +182,9 @@ export function insideBody(surface: BodySurface, point: Vec): boolean {
   let ahead = 0;
   for (const [nudgeY, nudgeZ] of NUDGES_MM) {
     const y = point[1] + nudgeY, z = point[2] + nudgeZ;
-    const [cy, cz] = [Math.floor((y - low[1]) / COLUMN_MM), Math.floor((z - low[2]) / COLUMN_MM)];
-    if (cy < 0 || cz < 0 || cy >= ny || cz >= nz) return false;
-    const column = cy * nz + cz;
+    const columnY = Math.floor((y - low[1]) / COLUMN_MM), columnZ = Math.floor((z - low[2]) / COLUMN_MM);
+    if (columnY < 0 || columnZ < 0 || columnY >= ny || columnZ >= nz) return false;
+    const column = columnY * nz + columnZ;
     let behind = 0;
     ahead = 0;
     for (let k = columns.start[column]!; k < columns.start[column + 1]!; k++) {

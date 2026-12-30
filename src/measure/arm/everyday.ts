@@ -157,7 +157,8 @@ function surfaceOf(part: WornPart): Float64Array {
   const apart = (p: Vec, q: Vec) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
   const halve = (a: Vec, b: Vec, c: Vec): void => {
     const ab = apart(a, b), bc = apart(b, c), ca = apart(c, a), longest = Math.max(ab, bc, ca);
-    if (longest <= SURFACE_MM) return;
+    // Written as not longer than, so a corner that is not a number ends the halving rather than halving without end.
+    if (!(longest > SURFACE_MM)) return;
     const [p, q, r] = longest === ab ? [a, b, c] : longest === bc ? [b, c, a] : [c, a, b], m: Vec = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
     keep(m);
     halve(p, m, r);
