@@ -180,7 +180,7 @@ export const armEveryday: Actions = {
       await panel(page).getByText('Left where it is and not judged: palm hook.').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(status(page)).toHaveText('4 of 20 checks of this step fail. They are not yet part of the result in step 9.');
+      await expect(status(page)).toHaveText('3 of 20 checks of this step fail. They are not yet part of the result in step 9.');
       await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).getByRole('listitem')).toHaveCount(20);
       await expect(panel(page)).toContainText('16, from the arm at rest to the assisted lift');
       await expect(panel(page).getByText('Left where it is and not judged: palm hook.')).toBeVisible();
