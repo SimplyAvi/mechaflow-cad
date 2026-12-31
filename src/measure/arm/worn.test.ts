@@ -284,7 +284,7 @@ describe('where the arm assist takes hold of the body', () => {
 
     it(`draws ${id}'s two buckles as hard blocks of their sellers' sizes on the front of their straps, each pressed open at its tabs`, () => {
       const { part, surface } = wornFor(id, side);
-      // Design decision 18: the chest strap's buckle with its middle 26 mm from the body's middle toward the worn arm, its
+      // Design decision 20: the chest strap's buckle with its middle 26 mm from the body's middle toward the worn arm, its
       // tabs a quarter of its 49 mm nearer that arm; the belt's 64 mm one squeezed at the body's middle, so its own middle
       // is a quarter of its length toward the worn arm.
       for (const [buckle, strap, item, middleMm, tabsMm] of [['chest-buckle', 'chest-strap', CHEST_BUCKLE_ITEM, 26, 26 + 49 / 4], ['belt-buckle', 'waist-belt', BELT_BUCKLE_ITEM, 64 / 4, 0]] as const) {
@@ -397,7 +397,7 @@ it('names each strap of a cuff however many it has: one alone, the ends by their
 
 it('keeps the belt’s buckle at least 5 mm across the body from the stop button’s head on a person 1300 mm tall', () => {
   // The harness scales with the height and the buckle and the button do not, so on a shorter person the 64 mm buckle,
-  // squeezed at the body's middle, would come within 5 mm of the button's 40 mm head (design decision 18).
+  // squeezed at the body's middle, would come within 5 mm of the button's 40 mm head (design decision 20).
   const drawn = drawArm(withSimulatedArm(withPerson(newAssembly('Arm, arm-12, 1300 mm'), personBrief(WHOLE_ARM, 'left', 1300)), SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!), 2);
   const { part, wearer } = worn(drawn, armDesign(inputsOf(drawn, 2)!));
   const middleY = (armJoints(wearer.posed, 'left').shoulder[1] + armJoints(wearer.posed, 'right').shoulder[1]) / 2;

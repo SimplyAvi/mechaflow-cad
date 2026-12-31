@@ -841,7 +841,7 @@ describe('on the simulated arms', () => {
     // furthest out: the upper bar, or on arm 01 the elbow guard's plate near the cuff's elbow end.
     const upperSleeve = all.filter(finding => finding.check === 'sleeve' && finding.against.startsWith('round the upper arm'));
     expect(upperSleeve.map(finding => `${carrierOf(finding.partId!)} ${finding.fails}`)).toEqual(['upper false']);
-    // Nor are the harness's two buckles, hard parts on the front of their straps (design decision 18): the belt's is clear
+    // Nor are the harness's two buckles, hard parts on the front of their straps (design decision 20): the belt's is clear
     // of the thighs sitting, the chest strap's of the worn upper arm reaching across, and neither reaches into a chair, a
     // table, a bed or a door frame.
     const buckleFails = all.filter(finding => (finding.partId === 'chest-buckle' || finding.partId === 'belt-buckle') && finding.fails);
