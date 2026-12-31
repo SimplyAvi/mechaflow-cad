@@ -95,7 +95,7 @@ describe('the weight the harness carries', () => {
     const weight = check(ARMS['arm-12'], 'day-weight'), kg = ARMS['arm-12'].budget.totalKg + 1.358;
     expect(weight.pass).toBe(true);
     expect(weight.text).toContain(`${Number((kg * 9.81 * 0.7).toFixed(1))} N on the shoulders and ${Number((kg * 9.81 * 0.3).toFixed(1))} N on the hips`);
-    expect(weight.text).toContain('the battery pack’s 560 g');
+    expect(weight.text).toContain('battery pack 560 g');
     expect(weight.text).not.toContain('have no mass yet');
   });
 

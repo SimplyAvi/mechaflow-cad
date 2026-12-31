@@ -182,7 +182,7 @@ export function weightOn(carriedKg: number): { weightN: number; shouldersN: numb
 
 function weightCheck(input: DayInput): ArmCheck {
   const carried = carriedBy(input.machineKg, input.core), on = weightOn(carried.kg), pass = on.shouldersN <= LOAD.shoulderN && on.hipsN <= LOAD.lumbarN;
-  const what = [`the machine’s ${round(input.machineKg, 2)} kg, as the mass budget weighs it`, `the core’s ${round(carried.kg - input.machineKg, 2)} kg: ${list(carried.added.map(item => `the ${item.name}’s ${Math.round(item.kg * 1000)} g`))}`];
+  const what = [`the machine’s ${round(input.machineKg, 2)} kg, as the mass budget weighs it`, `the core’s ${round(carried.kg - input.machineKg, 2)} kg: ${list(carried.added.map(item => `${item.name} ${Math.round(item.kg * 1000)} g`))}`];
   const most = Math.min(LOAD.shoulderN / LOAD.shoulderShare, LOAD.lumbarN / (1 - LOAD.shoulderShare)) / GRAVITY;
   return {
     id: 'day-weight', step: 'mass', label: 'Weight on the shoulders and hips', pass,
