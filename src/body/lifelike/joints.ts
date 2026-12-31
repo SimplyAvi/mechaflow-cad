@@ -197,6 +197,26 @@ export function poseAtJoints(body: MeasuredSkeleton, joints: JointPose = STANDIN
   return { body, joints, pose, frames: bodyFrames(body, pose), twists: forearmTwists(joints) };
 }
 
+/**
+ * `posed` with one arm in another pose and the rest as it is, standing where it stood: as poseAtJoints would give it, but
+ * only that arm's three frames are worked out again, which trying thousands of poses of one arm needs. An arm moves
+ * neither the soles nor a shoulder joint, so the body does not move across the floor.
+ */
+export function withArmPose(posed: PosedBody, side: BodySide, arm: ArmPose): PosedBody {
+  const s = SUFFIX[side], zero = ZERO[s], names = [`upperarm.${s}`, `forearm.${s}`, `hand.${s}`] as const;
+  const world = [compose(shoulderTurn(arm, side), zero.upperarm), compose(forearmTurn(arm, side, 0), zero.forearm), compose(handTurn(arm, side), zero.hand)];
+  const frames = posed.frames.slice(), turns = { ...posed.pose.turns };
+  names.forEach((name, i) => {
+    const local = compose(undo(i ? world[i - 1]! : IDENTITY), world[i]!), p = posed.body.pivots[name], group = BODY.groups[GROUP_NAMES.indexOf(name)]!;
+    const angles = new Euler().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(...local[0]), new Vector3(...local[1]), new Vector3(...local[2])), 'ZYX');
+    turns[name] = [angles.x, angles.y, angles.z];
+    frames[GROUP_NAMES.indexOf(name)] = frames[GROUP_NAMES.indexOf(group.parent!)]!.clone()
+      .multiply(new Matrix4().makeTranslation(p[0], p[1], p[2])).multiply(new Matrix4().makeRotationFromEuler(angles)).multiply(new Matrix4().makeTranslation(-p[0], -p[1], -p[2]));
+  });
+  const joints = { ...posed.joints, arms: { ...posed.joints.arms, [side]: arm } };
+  return { ...posed, joints, pose: { ...posed.pose, turns }, frames, twists: { ...posed.twists, [`forearm.${s}`]: forearmTwists(joints)[`forearm.${s}`] } };
+}
+
 export interface ArmJoints { shoulder: Vec; elbow: Vec; wrist: Vec; fingertip: Vec }
 /** The joints of one arm in the pose: the shoulder joint, the elbow, the wrist and the tip of the middle finger. */
 export function armJoints(posed: PosedBody, side: BodySide): ArmJoints {
