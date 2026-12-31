@@ -24,8 +24,8 @@ const ARMS: readonly Arm[] = [
 /** The checks of a design with the hand assist standard's hand, and with the powered grip: twelve of the arm's, one for each
  * of its six links among them, and the hand assist standard's thirteen. */
 const CHECKS = { 'hand-standard': 25, 'powered-grip': 12 } as const;
-/** The print files: the upper arm's cuff shell and liner and the forearm's liner, with the hand's five rings, five linings, back-of-hand shell, cover and lining, forearm piece and coil carrier; or both cuffs. */
-const PRINTS = { 'hand-standard': 18, 'powered-grip': 4 } as const;
+/** The print files: the upper arm's cuff shell and liner and the forearm's liner, with the hand's five rings, five linings, back-of-hand shell, cover and lining, forearm piece, pulley carrier and coil lid; or both cuffs. */
+const PRINTS = { 'hand-standard': 19, 'powered-grip': 4 } as const;
 
 /** A new design for a person's shoulder, upper arm, elbow, forearm and hand on one side, with a simulated arm taken. */
 async function startDesign(context: StepContext, side: 'Left' | 'Right', sampleArm: string): Promise<void> {
