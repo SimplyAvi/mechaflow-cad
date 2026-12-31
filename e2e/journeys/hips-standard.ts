@@ -480,8 +480,36 @@ const usCustomary: Step = {
 };
 
 /** The hip assist standard on the simulated wearers. Each step starts a design of its own. */
+/** Asked: one core both the arm assist and the hip assist wear, every part of it weighed, with its own checks. On the hip
+ * assist's wearer: the suit's mass lists the core's straps, chest band, monitor, belt, back panel and belt docks beside the
+ * legs' own parts, and the core's checks read the shoulders at 360 N (the two cords at their 180 N break links, under 376 N),
+ * the straps under 16 kPa and 4.2 kPa seated, the modules clear in the everyday activities and in standing up and sitting
+ * down, and the slides and pull-tabs reached. */
+const suitCore: Step = {
+  id: 'hips-standard.suit-core',
+  title: 'The legs’ suit core is weighed part by part in the suit’s mass, and its checks pass: 360 N on the shoulders, straps under 16 kPa and 4.2 kPa seated, modules clear of each other and the slides and pull-tabs reached',
+  run: async (context) => {
+    const { expect } = context;
+    const { panel } = await startWearer(context, 175);
+    await step(panel, 2).click();
+    const mass = panel.getByRole('table', { name: /^The suit’s mass/ });
+    for (const part of ['Two shoulder straps', 'Chest band', 'Monitor on the chest band', 'Hip belt', 'Back panel, plate with pad and channels', 'Two belt docks', 'Two end links', 'Two slides and pull-tabs']) {
+      await expect(mass.getByRole('row', { name: new RegExp(`^${part}`) })).toContainText(/\d+ g/);
+    }
+    // Legs and hands work with no power: no battery, controller or stop button in the legs' core.
+    for (const part of ['Battery pack', 'Controller', 'Stop button', 'Back frame to the belt']) await expect(mass.getByRole('row', { name: new RegExp(`^${part}`) })).toHaveCount(0);
+    const core = panel.getByRole('table', { name: /^The suit core these legs wear/ });
+    await expect(core.getByRole('row', { name: /^Weight on the shoulders/ })).toContainText(/Pass.*360 N on the shoulders, under the 376 N they bear, 16 N to spare/);
+    await expect(core.getByRole('row', { name: /^Straps/ })).toContainText(/Pass.*at most 16 kPa loaded and 4\.2 kPa seated/);
+    await expect(core.getByRole('row', { name: /^Modules clear of each other/ })).toContainText(/Pass.*the least gap is/);
+    await expect(core.getByRole('row', { name: /^Hands reach the slides and pull-tabs/ })).toContainText(/Pass.*Every slide and pull-tab is reached standing/);
+    await expect(core.getByRole('row', { name: /^One cord family/ })).toContainText(/Pass.*at least 10 times its working pull.*2 end links/);
+    await context.page.screenshot({ path: context.outputPath('hips-suit-core.png') });
+  },
+};
+
 export const hipsStandardJourney: Journey = {
   id: 'hips-standard',
   title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, up and down the stairs, overseen from the tablet through faults and falls, alone in the view of a design for an arm and the hips, and its checks with the arm assist standard’s in US customary',
-  steps: [middling, stairs, sizes, withArm, usCustomary],
+  steps: [middling, stairs, sizes, suitCore, withArm, usCustomary],
 };

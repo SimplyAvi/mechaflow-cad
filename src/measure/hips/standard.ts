@@ -225,6 +225,7 @@ function madeFor(id: StepId, d: HipsDesign): Made {
           ] })),
         },
         { caption: 'The suit’s mass', columns: ['Mass', 'From'], rows: d.parts.map(p => ({ label: p.name, cells: [text(`${p.grams} g`), text(p.basis)] })) },
+        { caption: 'The suit core these legs wear: its checks', columns: ['Result', 'Reading'], rows: d.core.checks.map(c => ({ label: c.label, cells: [text(c.pass ? 'Pass' : 'Fail'), text(`${c.text} ${c.basis}`)] })) },
       ],
       why: [
         'Nothing is on the front of the thighs or the knees, where the hands push to stand up, and nothing is under the seat or the buttocks. The arms and the hands are free: the harness sits below the armpits.',

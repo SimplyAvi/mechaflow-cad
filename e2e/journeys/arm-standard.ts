@@ -158,6 +158,9 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
   await step(7).click();
   await expect(checks('Checks of mass and the lightest walls')).toContainText('against 5 kg');
   await expect(checks('Day to day checks')).toContainText(/^PassWeight on the shoulders and hipsThe harness carries \d+(\.\d+)? kg, .* N on the shoulders/);
+  // The suit core's every part has a mass: nothing is left unweighed.
+  await expect(checks('Day to day checks')).toContainText(/the core’s \d(\.\d+)? kg: .*back panel, plate with pad and channels \d+ g/);
+  await expect(checks('Day to day checks')).not.toContainText('have no mass yet');
 
   await step(9).click();
   await expect(title).toHaveText('Pass or fail, design code and parts');
