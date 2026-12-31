@@ -31,8 +31,8 @@ import { personBrief, withPerson } from '../../body/person';
 import { cornersOf, facesEye, filled, minus, partCorners, times, type WornMesh, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
-import { layoutOf, pointOf } from '../../layout/geometry';
-import { screwOfItemId } from '../../library/standards';
+import { layoutOf, pointOf, standInOf } from '../../layout/geometry';
+import { screwOfItemId, standardItem } from '../../library/standards';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint } from '../armShape';
 import { SAMPLE_ARMS } from '../sample/arms';
@@ -734,6 +734,17 @@ describe('the elbow guard over the hinge', () => {
       for (const places of [along.upper, along.fore]) for (const place of places) expect(place).toBeCloseTo(places[0]!, 4);
     });
   }
+
+  // Intent (the task to draw what holds each guard plate to its bar): the machine's mass counts the plates and what holds
+  // them. Aluminium at 2700 kg/m³: the two 1.5 mm plates, each a quarter of a 100 mm disc and a 100 by 14.5 mm strip,
+  // 2 × (7854 + 1450) × 1.5 = 27,912 mm³; a 16 mm sleeve on the 12 mm pin and a 7 mm pillar counted solid, each 15 mm long,
+  // (88.0 + 38.5) × 15 = 1,897 mm³; a 28 mm shim on the pin, 1.5 mm thick, 754 mm³; and the two screws at the parts
+  // library's mass.
+  it('counts the guard plates and what holds them in the machine’s mass', () => {
+    const { machine, ids } = wornFor('arm-12', 'left');
+    const screwsKg = [GUARD_FIXING.screws.upper, GUARD_FIXING.screws.fore].reduce((sum, itemId) => sum + standardItem(itemId)!.mass!.g / 1000, 0);
+    expect(standInOf(layoutOf(machine), ids.elbowGuardBox!)!.massKg).toBeCloseTo((27_912 + 1_897 + 754) * 2700e-9 + screwsKg, 4);
+  });
 });
 
 describe('the shoulder release on the back frame', () => {

@@ -10,6 +10,7 @@ import { itemById, type LibraryItem } from '../../library/catalog';
 import { personArm, SEGMENTS } from '../../library/lifting';
 import { setMotorDrive } from '../../library/motorTorque';
 import { insertItem } from '../../library/part';
+import { standardItem } from '../../library/standards';
 import { materialById } from '../../layout/hollow';
 import { addBox, addCable, addLink, addPoint, ropeOf, updateCable, updateFitting, updatePoint, updateStandIn, windBy } from '../../layout/edit';
 import { layoutOf, pointOf, standInOf } from '../../layout/geometry';
@@ -69,27 +70,36 @@ export const HINGE_PIN_MM = 12;
  * holds the plate to the boss. Both screws are countersunk, so each head is flush with its plate's face toward the other
  * plate, which passes it `gapMm` away; the upper one ends in the pillar, so nothing comes through the cheek into the
  * elbow's sector turning inside the fork. The longest sleeve and pillar any of the six simulated arms needs is
- * `mostStandMm`, and the thickest shim `mostShimMm`.
+ * `mostStandMm`, and the thickest shim `mostShimMm`: the mass budget counts the sleeve, and the pillar as solid, that long
+ * and the shim that thick.
  * docs/arm-assist-standard.md, design decision 13, gives the reasons. */
 export const GUARD_FIXING = {
   sleeveMm: 16, pillarMm: 7, shimMm: 28, upperAtMm: 13.5, foreAtMm: 10.5, mostStandMm: 15, mostShimMm: 1.5,
   screws: { upper: 'screw~countersunk~M3x0.5~6~A2-70', fore: 'screw~countersunk~M3x0.5~8~A2-70' },
 } as const;
-/** What the two plates weigh, kg. */
+/** What the two plates and what holds them weigh, kg: the screws at the library's mass. */
 export function elbowGuardKg(): number {
   const { reachMm, plateMm, stripMm, materialId } = ELBOW_GUARD;
-  const areaMm2 = 2 * (Math.PI * reachMm * reachMm / 4 + reachMm * stripMm);
-  return areaMm2 * plateMm * 1e-9 * (materialById(materialId)?.densityKgM3 ?? 2700);
+  const { sleeveMm, pillarMm, shimMm, mostStandMm, mostShimMm, screws } = GUARD_FIXING;
+  const ring = (outerMm: number, boreMm: number) => Math.PI / 4 * (outerMm * outerMm - boreMm * boreMm);
+  const platesMm3 = 2 * (Math.PI * reachMm * reachMm / 4 + reachMm * stripMm) * plateMm;
+  const spacersMm3 = (ring(sleeveMm, HINGE_PIN_MM) + ring(pillarMm, 0)) * mostStandMm + ring(shimMm, HINGE_PIN_MM) * mostShimMm;
+  const screwsKg = [screws.upper, screws.fore].reduce((sum, itemId) => {
+    const g = standardItem(itemId)?.mass?.g;
+    if (g === undefined) throw Error(`The parts library has no mass for ${itemId}`);
+    return sum + g / 1000;
+  }, 0);
+  return (platesMm3 + spacersMm3) * 1e-9 * (materialById(materialId)?.densityKgM3 ?? 2700) + screwsKg;
 }
 /** The elbow guard the machine holds, or null where it was drawn without one. */
 export const guardOf = (machine: AssemblyDocument, ids: MachineIds): typeof ELBOW_GUARD | null =>
   ids.elbowGuardBox && standInOf(layoutOf(machine), ids.elbowGuardBox) ? ELBOW_GUARD : null;
 /** Which drawing of the standard's machine this is, kept with each drawn design: raise it whenever the same sizes would
  * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing,
- * bringing the back unit forward, ending the forearm cuff short of the elbow, guarding the elbow's hinge and tying the
- * shoulder cable above the arm's line did, so a design drawn by an earlier one reads as needing to be drawn again instead
- * of keeping the old machine. */
-export const MACHINE_DRAWING = 7;
+ * bringing the back unit forward, ending the forearm cuff short of the elbow, guarding the elbow's hinge, tying the
+ * shoulder cable above the arm's line and weighing what holds the guard's plates did, so a design drawn by an earlier one
+ * reads as needing to be drawn again instead of keeping the old machine. */
+export const MACHINE_DRAWING = 8;
 /** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder beside the
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
  * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
