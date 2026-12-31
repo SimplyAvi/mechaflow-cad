@@ -1,9 +1,9 @@
 {
   "required": [
     "arm-everyday-right.small-large",
+    "arm-everyday-shorter-1600.small",
     "arm-everyday-shorter.left",
     "arm-everyday-shorter.right",
-    "arm-everyday-shorter.small-1600",
     "arm-everyday-us.median",
     "arm-everyday.median",
     "arm-everyday.right",

@@ -836,13 +836,11 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
  * A person 1650 mm tall, on the six simulated arms the standard is held to. Their upper arm is 307 mm long and 32% of it
  * is 98 mm from the elbow, inside the elbow guard's reach, so the cuff begins at the 100 mm the plate reaches and ends at
  * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, not
- * between the cuffs over the elbow, where the plate is. A cuff begun 98 mm from the elbow is read where the plate ends
- * and passes too, so the last step reads a person 1600 mm tall, whose cuff begun at 32% would be read under the plate:
- * there the small arms, 01 and 03, would be 19 and 17 mm past the sleeve's ease.
+ * between the cuffs over the elbow, where the plate is.
  */
 export const armEverydayShorterJourney: Journey = {
   id: 'arm-everyday-shorter',
-  title: 'The arm assist on a person 1650 mm tall, and on one 1600 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the six simulated arms',
+  title: 'The arm assist on a person 1650 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the six simulated arms',
   steps: [{
     id: 'arm-everyday-shorter.left',
     title: 'The small, median and large left simulated arms (sample arms 01, 12 and 24) for a person 1650 mm tall: the height typed on the person panel, the upper arm’s cuff 100 to 261 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease',
@@ -861,13 +859,25 @@ export const armEverydayShorterJourney: Journey = {
       for (const arm of ['03', '06', '22']) added[arm] = await readSleeveAtHeight(context, 'Right', arm, 165, [100, 261]);
       writeFileSync(context.outputPath('arm-everyday-shorter-right.json'), JSON.stringify({ heightMm: 1650, upperArmSleeveAddsMm: added }, null, 2));
     },
-  }, {
-    id: 'arm-everyday-shorter.small-1600',
+  }],
+};
+
+/**
+ * A person 1600 mm tall, on the two small simulated arms. For a person 1650 mm tall a cuff begun at 32% of the upper arm,
+ * 98 mm from the elbow, is read where the plate ends and passes the sleeve check as the ruled cuff does. For one 1600 mm
+ * tall it would begin 95 mm from the elbow and be read under the plate, 19 and 17 mm past the sleeve's ease on arms 01
+ * and 03, so this is where the check itself tells the two cuffs apart.
+ */
+export const armEverydayShorter1600Journey: Journey = {
+  id: 'arm-everyday-shorter-1600',
+  title: 'The arm assist on a person 1600 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the two small simulated arms',
+  steps: [{
+    id: 'arm-everyday-shorter-1600.small',
     title: 'The small left and right simulated arms (sample arms 01 and 03) for a person 1600 mm tall: the upper arm’s cuff 100 to 253 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease, the upper arm bar and not the elbow guard’s plate standing furthest out',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       const added = { '01': await readSleeveAtHeight(context, 'Left', '01', 160, [100, 253]), '03': await readSleeveAtHeight(context, 'Right', '03', 160, [100, 253]) };
-      writeFileSync(context.outputPath('arm-everyday-shorter-small-1600.json'), JSON.stringify({ heightMm: 1600, upperArmSleeveAddsMm: added }, null, 2));
+      writeFileSync(context.outputPath('arm-everyday-shorter-1600.json'), JSON.stringify({ heightMm: 1600, upperArmSleeveAddsMm: added }, null, 2));
     },
   }],
 };
