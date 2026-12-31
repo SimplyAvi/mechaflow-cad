@@ -45,24 +45,26 @@ export const WORN = {
   clearMm: 1.5,
   sheaveMm: 10,
   frameTubeMm: 16,
-  /** The elbow cable's sheath, across: one for a 1/8 in cable, inside the upper bar from its top to the sheath stop. */
+  /** The elbow cable's sheath, across: one for a 1/8 in cable, inside the upper bar from its carriage to the sheath stop. */
   sheathMm: 6,
   /** The shoulder's links and bearings. The flexion and the abduction bearing are thin ones, 24 mm across and 5 mm wide, a
-   * 61802's size, and the abduction bearing stands `bearingOutMm` further out from the shoulder than the upper bar's top
-   * needs: putting on a coat, the skin at the shoulder's front swells toward it, and bending the elbow fully brings the
-   * hand up to it, so a wider bearing or one further out or in meets one or the other. The shoulder cable's plane is
-   * `laneMm` beyond the flexion bearing. The ring bearing's rail goes round the upper arm's line `railAlongMm` down it from
-   * the shoulder's middle, so the rail, the abduction link's yoke round it and the bar's carriage on it end 46 mm down the
-   * arm, above where the upper arm's cuff starts for a person 1750 mm tall, where a coat sleeve goes round the arm. It
-   * stands `railClearMm` off the skin, and off the cuff where a shorter arm brings the cuff under it, as the arm is drawn:
-   * putting on a coat, the upper arm swells toward the abduction link as the arm goes back, into it from 8 mm off; washing
-   * under the other arm, the skin of the arm's inside bunches up toward the rail. */
-  shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 38, railClearMm: 10 },
-  /** The abduction link's hoop, a strip lying flat round the ring bearing's rail, which is fixed along its inner side, thick
-   * and wide, and the bar's carriage on the rail, along it, out from the arm and along the arm. The carriage holds the rail
-   * from the arm's side, as a curved guide's block holds a rail bolted to its base, so behind the arm nothing stands further
-   * from it than the strip: a link going round outside the rail, clear of the bar, would stand in a car's seat back there. */
-  hoop: { thickMm: 4, wideMm: 16, carriageMm: [20, 10.5, 16] },
+   * 61802's size, and the abduction bearing stands `bearingOutMm` further out from the shoulder than a bar's and a link's
+   * width beyond the upper bar's line: putting on a coat, the skin at the shoulder's front swells toward it, and bending
+   * the elbow fully brings the hand up to it, so a wider bearing or one further out or in meets one or the other. The
+   * shoulder cable's plane is `laneMm` beyond the flexion bearing. The ring bearing's rail goes round the upper arm's line
+   * `railAlongMm` down it from the shoulder's middle, and the bar's carriage on it, `carriageMm` long round the rail,
+   * reaches `carriagePastMm` past the rail's middle, so the shoulder's parts end 46 mm down the arm, above where the upper
+   * arm's cuff starts (cuffs.ts, SHOULDER_CLEAR_MM), where a coat sleeve goes round the arm. The rail stands `railClearMm`
+   * off the skin, and off the cuff where a shorter arm brings the cuff under it, as the arm is drawn: putting on a coat,
+   * the upper arm swells toward it as the arm goes back, from 8 mm off; washing under the other arm, the skin of the arm's
+   * inside bunches up toward the rail. The abduction link's arc over the rail reaches round from the rail's back end to
+   * `hangToDeg` on from the arm's outside toward its front, where the abduction bearing is, and its strut to the bearing
+   * leaves it at `strutDeg`: further round, putting on a coat brings the skin at the shoulder's front, and bending the
+   * elbow fully the forearm and the hand, to where they would be, so the rail's front end stands past the arc on its own.
+   * The elbow cable's sheath reaches the carriage in a stiff tube `entryTubeMm` across, standing on the carriage up to the
+   * shoulder's level: left to run straight to the carriage from the back frame, the sheath cuts across the shoulder as
+   * the arm is raised forward. */
+  shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 38, railClearMm: 10, carriageMm: 20, carriagePastMm: 8, entryTubeMm: 9, hangToDeg: 90, strutDeg: 80 },
   /** The back frame's two feet, flat bars that carry the back plate's sheet on up past its top edge, across and thick, each
    * this far either side of the spine as a share of the plate's half width, between the shoulder straps. A strut's tube
    * begins on its foot `tubeAboveShouldersMm` above the shoulder joints, where a car's seat back ends: below that only the
@@ -664,8 +666,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // A machine drawn before the sheath and the sectors has none of them: its bar is one tube to the elbow.
   const stopAt = own(ids.sheathStop), endAt = own(ids.sectorEnd), elbowEndAt = own(ids.elbowEnd);
   const beside = (at: Vec, mm: number): Vec => [at[0], at[1] + out * mm, at[2]];
-  const outerOf = (linkId: string, fallback: number) => { const link = standInOf(layout, linkId); return (link && isLink(link) ? link.shape.hollow?.outerMm : undefined) ?? fallback; };
-  const upperMm = outerOf(ids.upperLink, TUBES.upper.outerMm), foreMm = outerOf(ids.foreLink, TUBES.fore.outerMm);
+  const hollowOf = (linkId: string) => { const link = standInOf(layout, linkId); return link && isLink(link) ? link.shape.hollow : undefined; };
+  const upperMm = hollowOf(ids.upperLink)?.outerMm ?? TUBES.upper.outerMm, foreMm = hollowOf(ids.foreLink)?.outerMm ?? TUBES.fore.outerMm;
 
   // The cuffs first: each bar stands just outside its own cuff, the forearm's outside the ring bearing's races too.
   const upper = upperCuffMesh(surface, wearer, design.upperCuff.layout, design.upperCuff.settings);
@@ -701,8 +703,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     return near < most ? Math.sqrt(most * most - near * near) : null;
   };
 
-  // The upper bar leans in along the arm as the cuff does, from its top over the shoulder to the sheath's stop, resting on
-  // the cuff where the cuff stands furthest out against it, so it stands as near the cuff's middle as it can there, where
+  // The upper bar leans in along the arm as the cuff does, on a line from over the shoulder to the sheath's stop, resting
+  // on the cuff where the cuff stands furthest out against it, so it stands as near the cuff's middle as it can there, where
   // a coat sleeve goes over the two. From the stop to the elbow its fork runs straight along the arm in the elbow cable's
   // plane, either side of the elbow's sector: both stand clear of the skin there as the elbow bends.
   const armward = unitOf(minus(elbowAt, shoulderAt)), alongOf = (point: Vec) => dotOf(minus(point, shoulderAt), armward);
@@ -726,10 +728,38 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const cuffMiddle = elbowAlong - (design.upperCuff.layout.fromMm + design.upperCuff.layout.toMm) / 2;
   const bar = upper ? leaning(needs, cuffMiddle) : () => besideMm(design);
   const topBeside = bar(0), stopBeside = bar(stopAlong);
-  // The upper arm's bar: from its top, where the elbow cable's sheath goes in, past the ring bearing's carriage to the
-  // sheath's stop, the sheath inside it; from the stop, two cheeks either side of the elbow's sector to the hinge.
-  const top = beside(shoulderAt, topBeside), elbowUpper = beside(elbowAt, stopBeside), stop = stopAt ? beside(stopAt, stopBeside) : null;
-  const barEnd = stop ?? elbowUpper, along = unitOf(minus(barEnd, top)), barUp = unitOf(crossOf(along, Y));
+  const { shoulder: SHOULDER } = WORN;
+  // The elbow cable's sheath comes straight down from the shoulder's level into the bar's bore in its entry tube, which
+  // turns with the arm on the arm's side of the abduction link and the rail: `sheathPassMm` from the rail's middle, and
+  // no further from the bar's middle than its bore leaves the sheath, `boreSlackMm`. `barTopBeside` is how far out the
+  // bar's middle is at its top end, which is no further down the arm than half way to the sheath's stop.
+  const railAlong = Math.min(SHOULDER.railAlongMm, stopAlong / 2), railAt = plus(shoulderAt, times(armward, railAlong));
+  const carriageFrom = railAlong - SHOULDER.railTubeMm / 2 + WORN.clearMm, carriageTo = railAlong + SHOULDER.carriagePastMm;
+  const barTopShare = stopAlong > 0 ? Math.min(0.5, carriageTo / stopAlong) : 0, barTopBeside = topBeside + (stopBeside - topBeside) * barTopShare;
+  const sheathPassMm = SHOULDER.railTubeMm / 2 + WORN.clearMm + SHOULDER.entryTubeMm / 2;
+  const boreSlackMm = Math.max(0, upperMm / 2 - (hollowOf(ids.upperLink)?.wallMm ?? TUBES.upper.wallMm) - WORN.sheathMm / 2);
+  // The ring bearing's rail is as far out as the bar where it crosses it, or further: to clear the skin and the cuff as
+  // the arm turns under it, the arm being deeper from its bone toward the back than at its outside, and to leave the
+  // sheath its way down inside it.
+  let underMm = 0;
+  const underRail = (point: Vec) => {
+    const off = minus(point, railAt), along = dotOf(off, armward);
+    if (Math.abs(along) <= SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm) underMm = Math.max(underMm, lengthOf(minus(off, times(armward, along))));
+  };
+  for (const shift of [-1, 0, 1]) for (const point of cutPoints(surface, plus(railAt, times(armward, shift * SHOULDER.railTubeMm / 2)), armward, [`upperarm.${side === 'left' ? 'L' : 'R'}`])) underRail(point);
+  if (upper) for (let i = 0; i < upper.mesh.positions.length; i += 3) underRail([upper.mesh.positions[i]!, upper.mesh.positions[i + 1]!, upper.mesh.positions[i + 2]!]);
+  const railMm = Math.max(bar(railAlong), barTopBeside + sheathPassMm - boreSlackMm, underMm + SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm);
+  // The upper arm's bar: from the ring bearing's carriage to the sheath's stop, the elbow cable's sheath inside it; from
+  // the stop, two cheeks either side of the elbow's sector to the hinge. It ends at its carriage, which holds the rail from
+  // below and from both sides and reaches SHOULDER.carriagePastMm past the rail's middle: the abduction link hangs the rail
+  // from above, so nothing of the bar is between the rail and the shoulder. `lineTop` is where the bar's line reaches the
+  // shoulder's level.
+  const lineTop = beside(shoulderAt, topBeside), elbowUpper = beside(elbowAt, stopBeside), stop = stopAt ? beside(stopAt, stopBeside) : null;
+  const barEnd = stop ?? elbowUpper, along = unitOf(minus(barEnd, lineTop)), barUp = unitOf(crossOf(along, Y));
+  const barTop = between(lineTop, barEnd, barTopShare), carriage = beside(railAt, railMm);
+  const sheathBeside = Math.min(railMm - sheathPassMm, barTopBeside + boreSlackMm);
+  const sheathCrossing = beside(shoulderAt, sheathBeside), sheathEntry = beside(plus(shoulderAt, times(armward, carriageTo)), sheathBeside);
+  const atShoulder = (point: Vec) => Math.hypot(point[0] - shoulderAt[0], point[2] - shoulderAt[2]) < 1e-6;
   const stopMesh = stop ? wheel(stop, along, upperMm / 2 + 2, 10) : null;
   // The elbow guard's plates (machine.ts, ELBOW_GUARD) stand between the upper arm's parts at the hinge and the forearm bar:
   // the upper arm's out from all the upper arm carries within their reach of the pin, and from all that turns with the
@@ -766,10 +796,9 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     stopBeside + forkMm + WORN.clearMm + (foreMm + 2) / 2,
     guard && guardIn !== null ? guardIn + 2 * guard.plateMm + guard.gapMm + (foreMm + 2) / 2 : -Infinity);
   // The planes the rest stands in, out from the arm's middle line: the elbow cable's at its drum and the sheath's end as far
-  // out as the upper bar's top, which the sheath goes into, and from the stop on the fork's; the shoulder's flexion link
-  // and abduction bearing just beyond the bar's top, which passes under them as the arm turns about its length; the
-  // shoulder cable's beyond them; the back frame's mast between the two cables'.
-  const { shoulder: SHOULDER } = WORN;
+  // out as the upper bar's line at the shoulder's level, and from the stop on the fork's; the shoulder's flexion link and
+  // abduction bearing a bar's and a link's width beyond that; the shoulder cable's beyond them; the back frame's mast
+  // between the two cables'.
   const flexionMm = topBeside + upperMm / 2 + 1 + SHOULDER.linkTubeMm / 2 + WORN.clearMm + SHOULDER.bearingWidthMm / 2 + SHOULDER.bearingOutMm;
   const planes = { elbow: topBeside, shoulder: flexionMm + SHOULDER.laneMm };
   const mastMm = (planes.elbow + planes.shoulder) / 2;
@@ -824,7 +853,12 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       });
       powerRuns.push([onMast, middle]);
     }
-    const route = routeCable(layout, cable), line = cablePath(route).map(({ x, y, z }) => beside([x, y, z], planeOf[name]([x, y, z])));
+    // The layout runs the elbow cable through the shoulder's middle and straight down the arm's line to the sheath's stop:
+    // beside the arm it crosses the shoulder's level, and passes the rail, as far out as its sheath enters the bar.
+    const sheathed = name === 'elbow' && !!stop;
+    const line = cablePath(routeCable(layout, cable)).map(({ x, y, z }): Vec => beside([x, y, z], sheathed && atShoulder([x, y, z]) ? sheathBeside : planeOf[name]([x, y, z])));
+    const crossing = sheathed ? line.map(atShoulder).lastIndexOf(true) : -1;
+    if (crossing >= 0) line.splice(crossing + 1, 0, sheathEntry);
     cableParts.push({
       id: `${name}-cable`, name: cable.name || `${title} cable`, on: 'body', paddingMm: 0, path: line,
       shapes: [{ color: COLORS.cable, mesh: tube(filled(line, 12), 2, 6) }],
@@ -897,35 +931,25 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     label: { at: plus(releaseAt, times(Y, RELEASE.mm[2] / 2)), facing: Y },
   };
 
-  // The ring bearing's rail is on a post from the bar, far enough out to clear the skin and the cuff as the arm turns under
-  // it: the arm is deeper from its bone toward the back than at its outside.
-  const railAlong = Math.min(SHOULDER.railAlongMm, stopAlong / 2), railAt = plus(shoulderAt, times(armward, railAlong));
-  let underMm = 0;
-  const underRail = (point: Vec) => {
-    const off = minus(point, railAt), along = dotOf(off, armward);
-    if (Math.abs(along) <= SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm) underMm = Math.max(underMm, lengthOf(minus(off, times(armward, along))));
-  };
-  for (const shift of [-1, 0, 1]) for (const point of cutPoints(surface, plus(railAt, times(armward, shift * SHOULDER.railTubeMm / 2)), armward, [`upperarm.${side === 'left' ? 'L' : 'R'}`])) underRail(point);
-  if (upper) for (let i = 0; i < upper.mesh.positions.length; i += 3) underRail([upper.mesh.positions[i]!, upper.mesh.positions[i + 1]!, upper.mesh.positions[i + 2]!]);
-  // And far enough out that the bar's own outside passes inside the rail's, clear of the hoop the rail is fixed along.
-  const railMm = Math.max(bar(railAlong) + upperMm / 2 - SHOULDER.railTubeMm / 2 + WORN.clearMm, underMm + SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm);
-  const onBar = beside(railAt, bar(railAlong)), carriage = beside(railAt, railMm);
-  // The carriage's flat block stops `clearMm` short of the hoop at its middle. The hoop curves round it, so its two ends
-  // along the rail come nearer: 0.9 to 1.0 mm short on the six simulated arms.
-  const { hoop: HOOP } = WORN, carriageOutMm = SHOULDER.railTubeMm / 2 - WORN.clearMm;
+  // The carriage is the bar's own top end: from outside the rail in to the inner side of the sheath's entry tube, so it
+  // stands on the end of the bar's tube however far in from the rail the bar is. An arm drawn with no length has no
+  // entry tube.
+  const carriageIn = sheathBeside - SHOULDER.entryTubeMm / 2, carriageOut = railMm + 7;
+  const entryTube = tube([sheathCrossing, sheathEntry], SHOULDER.entryTubeMm / 2, 8);
+  const carriageBlock = beside(plus(shoulderAt, times(armward, (carriageFrom + carriageTo) / 2)), (carriageIn + carriageOut) / 2);
   const forkAlong = unitOf(minus(elbowUpper, barEnd)), forkUp = unitOf(crossOf(forkAlong, Y));
   const cheeks = stop ? [-1, 1].map(end => ({ color: COLORS.bar, mesh: block(plus(between(stop, elbowUpper, 0.5), times(Y, end * (WORN.sheaveMm / 2 + 2.5))), [forkAlong, forkUp, Y], [lengthOf(minus(elbowUpper, stop)) + 10, upperMm * 0.8, 3]) })) : [];
   const bars: WornPart[] = [{
-    id: 'upper-bar', name: 'Upper arm bar', on: 'body', paddingMm: 0, at: top, path: stop ? [top, stop, elbowUpper] : [top, elbowUpper],
+    id: 'upper-bar', name: 'Upper arm bar', on: 'body', paddingMm: 0, at: between(sheathCrossing, sheathEntry, 0.5), path: stop ? [barTop, stop, elbowUpper] : [barTop, elbowUpper],
     shapes: [
-      // The bar's top first, where the sheath goes in: a cable's fitting reaches as far as a part's first shape.
-      { color: COLORS.hinge, mesh: wheel(top, along, upperMm / 2 + 1, 8) },
-      { color: COLORS.bar, mesh: tube(filled([top, barEnd], 20), upperMm / 2, 12) },
-      { color: COLORS.hinge, mesh: block(beside(railAt, railMm + carriageOutMm - HOOP.carriageMm[1] / 2), [barUp, Y, along], HOOP.carriageMm) },
-      { color: COLORS.hinge, mesh: tube([onBar, carriage], 4, 8) },
+      // The sheath's entry tube first, about its middle: a cable's fitting reaches as far as a part's first shape, and this
+      // one holds the sheath from the shoulder's level to the carriage.
+      ...(entryTube.positions.length ? [{ color: COLORS.hinge, mesh: entryTube }] : []),
+      { color: COLORS.hinge, mesh: block(carriageBlock, [barUp, Y, along], [SHOULDER.carriageMm, carriageOut - carriageIn, carriageTo - carriageFrom]) },
+      { color: COLORS.bar, mesh: tube(filled([barTop, barEnd], 20), upperMm / 2, 12) },
       ...cheeks,
     ],
-    label: { at: plus(between(top, barEnd, 0.5), times(Y, upperMm / 2)), facing: Y },
+    label: { at: plus(between(barTop, barEnd, 0.5), times(Y, upperMm / 2)), facing: Y },
   }, {
     id: 'forearm-bar', name: 'Forearm bar', on: 'body', paddingMm: 0, path: [elbowAt, anchorAt, hookAt].map(at => beside(at, foreBeside)),
     shapes: [{ color: COLORS.bar, mesh: tube(filled([elbowAt, anchorAt, hookAt].map(at => beside(at, foreBeside)), 20), foreMm / 2, 12) }],
@@ -935,9 +959,9 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // The shoulder: three bearings whose axes meet at the shoulder's middle, in the order the body's shoulder turns
   // (body/lifelike/joints.ts, shoulderTurn): the flexion bearing on the back frame, about the line across the shoulders;
   // the flexion link from it over the shoulder to the abduction bearing; the abduction link from that down the arm to the
-  // ring bearing's rail round the upper arm's line, on which the carriage on the bar runs as the upper arm turns about its
-  // length. Each is drawn as the arm hangs, then raised with the arm's flexion: the layout's arm is in its own plane, so it
-  // has no abduction and no turn about its length.
+  // ring bearing's rail round the upper arm's line, which hangs from it and on which the bar's carriage runs as the upper
+  // arm turns about its length. Each is drawn as the arm hangs, then raised with the arm's flexion: the layout's arm is in
+  // its own plane, so it has no abduction and no turn about its length.
   const flexionDeg = wearer.posed.joints.arms[side].flexionDeg, raised = shoulderTurn({ ...ZERO_ARM, flexionDeg }, side);
   const round = (radiusMm: number, deg: number, downMm = 0): Vec => {
     const turn = deg * Math.PI / 180;
@@ -948,20 +972,18 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     return Array.from({ length: steps + 1 }, (_, i) => round(radiusMm, fromDeg + (toDeg - fromDeg) * i / steps, downMm));
   };
   // The rail covers the upper arm's turn in the everyday activities (body/activities.ts), from the design's own, and past
-  // each end half the carriage's length and `clearMm`; the abduction link's hoop lies along the rail's outer side, the
-  // bar's outside passing inside it.
-  const hoopMm = railMm + SHOULDER.railTubeMm / 2 + HOOP.thickMm / 2;
+  // each end half the carriage's length and a clearance.
   const designTurn = wearer.posed.joints.arms[side].rotationDeg, turnsDeg = activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.rotationDeg - designTurn));
-  const spareDeg = (HOOP.carriageMm[0] / 2 + WORN.clearMm) / railMm * 180 / Math.PI;
+  const spareDeg = (SHOULDER.carriageMm / 2 + WORN.clearMm) / railMm * 180 / Math.PI;
   const [railFrom, railTo] = [Math.min(0, ...turnsDeg) - spareDeg, Math.max(0, ...turnsDeg) + spareDeg];
   const abductionAt = round(flexionMm, 90), abductionAxis = unitOf(minus(abductionAt, shoulderAt));
   const linkMm = SHOULDER.linkTubeMm / 2, bearing = (at: Vec, axis: Vec) => ({ color: COLORS.hinge, mesh: wheel(at, axis, SHOULDER.bearingMm / 2, SHOULDER.bearingWidthMm) });
-  // The hoop reaches round as far as the strut up to the abduction bearing, wherever the rail ends. The strut's tube is
-  // slotted over the strip, its inner side level with the strip's: any further in, the bar and its carriage would meet
-  // it turning under it.
-  const hoopFrom = Math.min(railFrom, 90), hoopTo = Math.max(railTo, 90), strutMm = railMm + SHOULDER.railTubeMm / 2 + linkMm;
-  const rail = arc(railMm, railFrom, railTo, railAlong), hoop = arc(hoopMm, hoopFrom, hoopTo, railAlong);
-  const hoopFace = (outMm: number) => [-0.5, 0.5].map(off => arc(hoopMm + outMm, hoopFrom, hoopTo, railAlong + off * HOOP.wideMm));
+  // The abduction link is an arc over the rail, on the shoulder's side of it and as far from the arm's line, which the
+  // rail hangs from along its length, and a strut from the arc up to the abduction bearing. Nothing of it goes round
+  // outside the rail, where bending the elbow fully brings the forearm and the hand.
+  const hangAlong = railAlong - (SHOULDER.railTubeMm + SHOULDER.linkTubeMm) / 2;
+  const rail = arc(railMm, railFrom, railTo, railAlong), hanger = arc(railMm, railFrom, Math.max(railFrom, Math.min(railTo, SHOULDER.hangToDeg)), hangAlong);
+  const strutFrom = round(railMm, Math.max(railFrom, Math.min(railTo, SHOULDER.strutDeg)), hangAlong);
   const shoulderParts: WornPart[] = [{
     id: 'flexion-bearing', name: 'Shoulder flexion bearing', on: 'body', paddingMm: 0, at: flexionBearingAt,
     shapes: [bearing(flexionBearingAt, Y)],
@@ -975,12 +997,12 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     shapes: [bearing(abductionAt, abductionAxis)],
     label: { at: plus(abductionAt, times(abductionAxis, SHOULDER.bearingWidthMm / 2)), facing: abductionAxis },
   }, {
-    id: 'abduction-link', name: 'Shoulder abduction link', on: 'body', paddingMm: 0, path: hoop,
+    id: 'abduction-link', name: 'Shoulder abduction link', on: 'body', paddingMm: 0, path: hanger,
     shapes: [
-      { color: COLORS.frame, mesh: shell(hoopFace(-HOOP.thickMm / 2), hoopFace(HOOP.thickMm / 2)) },
-      { color: COLORS.frame, mesh: tube(filled([round(strutMm, 90, railAlong), round(flexionMm - SHOULDER.bearingWidthMm / 2, 90)], 12), linkMm, 8) },
+      { color: COLORS.frame, mesh: tube(hanger, linkMm, 8) },
+      { color: COLORS.frame, mesh: tube(filled([strutFrom, round(flexionMm - SHOULDER.bearingWidthMm / 2, 90)], 12), linkMm, 8) },
     ],
-    label: { at: hoop[hoop.length - 1]!, facing: unitOf(minus(hoop[hoop.length - 1]!, round(0, 0, railAlong))) },
+    label: { at: hanger[hanger.length - 1]!, facing: unitOf(minus(hanger[hanger.length - 1]!, round(0, 0, hangAlong))) },
   }, {
     // `at` is where the bar's carriage is on the rail as the layout draws the arm.
     id: 'shoulder-joint', name: 'Shoulder ring bearing', on: 'body', paddingMm: 0, at: carriage, path: rail,
@@ -988,16 +1010,16 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     label: { at: rail[0]!, facing: Y },
   }];
 
-  // The elbow cable's sheath: from its end on the back frame, across the shoulder, into the upper bar's top and inside it
-  // to the stop, where the cable leaves it for the elbow's sector.
+  // The elbow cable's sheath: from its end on the back frame, across the shoulder, down its entry tube inside the abduction
+  // link and the rail to the bar's carriage, and inside the bar to the stop, where the cable leaves it for the elbow's sector.
   const sheathParts: WornPart[] = stop && stopMesh ? [{
     id: 'sheath-end', name: 'Sheath end', on: 'body', paddingMm: 0, at: sheathEndAt,
     shapes: [{ color: COLORS.hinge, mesh: block(sheathEndAt, [X, Z, Y], [14, 14, 14], 14) }],
     label: { at: plus(sheathEndAt, times(Y, 7)), facing: backward },
   }, {
-    id: 'elbow-sheath', name: 'Elbow cable sheath', on: 'body', paddingMm: 0, path: [sheathEndAt, top, stop],
-    shapes: [{ color: COLORS.sheath, mesh: tube(filled([sheathEndAt, top, stop], 12), WORN.sheathMm / 2, 8) }],
-    label: { at: between(sheathEndAt, top, 0.5), facing: backward },
+    id: 'elbow-sheath', name: 'Elbow cable sheath', on: 'body', paddingMm: 0, path: [sheathEndAt, sheathCrossing, sheathEntry, stop],
+    shapes: [{ color: COLORS.sheath, mesh: tube(filled([sheathEndAt, sheathCrossing, sheathEntry, stop], 12), WORN.sheathMm / 2, 8) }],
+    label: { at: between(sheathEndAt, sheathCrossing, 0.5), facing: backward },
   }, {
     id: 'sheath-stop', name: 'Sheath stop', on: 'body', paddingMm: 0, at: stop,
     shapes: [{ color: COLORS.hinge, mesh: stopMesh }],
@@ -1085,7 +1107,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     const middle = plus(armJoints(wearer.posed, side).elbow, times(upper.axis, (fromMm + toMm) / 2));
     cuffs.push({
       id: 'upper-cuff', name: 'Upper arm cuff', on: 'body', paddingMm: 0, at: middle,
-      shapes: [{ color: COLORS.printed, mesh: upper.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, top, barEnd) }))],
+      shapes: [{ color: COLORS.printed, mesh: upper.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, barTop, barEnd) }))],
       label: { at: plus(middle, times(upper.up, stations[Math.floor(stations.length / 2)]!.oval.halfDepth)) },
     }, ...strapPart('upper-straps', 'Upper arm cuff straps', 'body', middle, upper.straps, upper.closures));
   }
