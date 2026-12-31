@@ -203,8 +203,8 @@
       {
         "id": "arm-lift",
         "title": "What the arm can lift",
-        "narration": "Step five is the lift readout. With the elbow bent, the hand can lift forty eight point one pounds, held by the elbow motor. Stretched out, it can lift thirty two point six, held by the shoulder motor. The ratings are twenty five and twenty pounds, so both checks pass.",
-        "expected": "The lift step shows 48.1 lb with the elbow bent and 32.6 lb straight out against the 25 lb and 20 lb ratings, and both checks pass."
+        "narration": "Step five is the lift readout. With the elbow bent, the hand can lift forty eight point one pounds, held by the elbow motor. Stretched out, it can lift thirty two point five, held by the shoulder motor. The ratings are twenty five and twenty pounds, so both checks pass.",
+        "expected": "The lift step shows 48.1 lb with the elbow bent and 32.5 lb straight out against the 25 lb and 20 lb ratings, and both checks pass."
       },
       {
         "id": "arm-motor",
@@ -215,8 +215,8 @@
       {
         "id": "arm-mass",
         "title": "The mass budget",
-        "narration": "Step seven adds up the mass. The whole machine weighs two point one nine kilograms, against a target of five. Most of the weight sits on the arm, and a little at the back. That leaves two point eight one kilograms to spare. Every link is also the thinnest wall that still holds.",
-        "expected": "The mass step shows the machine at 2.19 kg against the 5 kg target with 2.81 kg to spare, and its seven checks pass."
+        "narration": "Step seven adds up the mass. The whole machine weighs two point two kilograms, against a target of five. Most of the weight sits on the arm, and a little at the back. That leaves two point eight kilograms to spare. Every link is also the thinnest wall that still holds.",
+        "expected": "The mass step shows the machine at 2.2 kg against the 5 kg target with 2.8 kg to spare, and its seven checks pass."
       },
       {
         "id": "arm-result",

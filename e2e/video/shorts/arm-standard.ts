@@ -190,7 +190,7 @@ export const armStandard: Actions = {
       await expect(panel(page)).toContainText('48.1 lb, held by the Elbow motor');
       await expect(panel(page)).toContainText('against the 25 lb rating');
       await expect(panel(page)).toContainText('against the 20 lb rating');
-      await expect(panel(page)).toContainText('32.6 lb, held by the Shoulder motor');
+      await expect(panel(page)).toContainText('32.5 lb, held by the Shoulder motor');
       await expect(panel(page)).toContainText('All 2 checks of this step pass.');
     },
   },
@@ -229,9 +229,9 @@ export const armStandard: Actions = {
       await checks(page, 'mass and the lightest walls').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(checks(page, 'mass and the lightest walls')).toContainText('2.19 kg against 5 kg');
-      await expect(panel(page)).toContainText('2.19 kg');
-      await expect(panel(page)).toContainText('2.81 kg');
+      await expect(checks(page, 'mass and the lightest walls')).toContainText('2.2 kg against 5 kg');
+      await expect(panel(page)).toContainText('2.2 kg');
+      await expect(panel(page)).toContainText('2.8 kg');
       await expect(panel(page)).toContainText('All 7 checks of this step pass.');
     },
   },

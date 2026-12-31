@@ -558,7 +558,7 @@ export const armEveryday: Actions = {
       await expect(check(page, EVERYDAY, 'Put on and taken off with one hand')).toContainText('Pass');
       await sentence(page, 2, -2.6);
       await check(page, EVERYDAY, 'Shoulder straps press lightly').hover();
-      await expect(check(page, EVERYDAY, 'Shoulder straps press lightly')).toContainText('1.3 kPa, under the 5.6 kPa held all day');
+      await expect(check(page, EVERYDAY, 'Shoulder straps press lightly')).toContainText('1.4 kPa, under the 5.6 kPa held all day');
       await sentence(page, 3);
       await step(page, 9).click();
       await expect(title(page)).toHaveText('Pass or fail, design code and parts');
@@ -584,7 +584,7 @@ export const armEveryday: Actions = {
       const passing: Record<string, string> = {
         'Liners come out and wash': 'lifts out of its shell',
         'Charges overnight': 'full within 1.5 h, inside a 7 h night',
-        'Weight on the shoulders and hips': '24.4 N on the shoulders and 10.4 N on the hips, under the 145 N and 135 N',
+        'Weight on the shoulders and hips': '24.4 N on the shoulders and 10.5 N on the hips, under the 145 N and 135 N',
         'No finger caught at the elbow hinge': 'The elbow guard covers it: a plate on each bar reaching 100 mm from the hinge',
       };
       const failing: Record<string, string> = {
