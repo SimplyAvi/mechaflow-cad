@@ -287,7 +287,7 @@ export const armEveryday: Actions = {
       await check(page, EVERYDAY, 'Fits under a coat sleeve').hover();
       await sentence(page, 4);
       await failsHere(page, 'Fits under a coat sleeve').hover();
-      await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 137 mm past a sleeve’s ease; the forearm bar stands furthest out.');
+      await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 119 mm past a sleeve’s ease; the forearm bar stands furthest out.');
       await sentence(page, 5);
       await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
       await sentence(page, 6);
@@ -297,7 +297,7 @@ export const armEveryday: Actions = {
       const failing: Record<string, string> = {
         'Clear of a car seat': 'the power cable reaches 13 mm into the seat back',
         'No higher than the head': 'the shoulder drum stands 12 mm above the top of the head',
-        'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 196 mm of girth, 137 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
+        'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 178 mm of girth, 119 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
         'Off for CPR within 10 s': 'A helper takes it off in about 18 s, in 8 steps, 8 s past the 10 s before compressions start. Limit: 10 s.',
       };
       for (const [label, words] of Object.entries(failing)) {
