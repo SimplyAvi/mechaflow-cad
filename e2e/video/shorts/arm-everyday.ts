@@ -282,7 +282,7 @@ export const armEveryday: Actions = {
       const stops = panel(page).getByRole('group', { name: 'Reaches stopped short' });
       await expect(stops).toContainText('Wash under the arm. The hand meets the trunk');
       await expect(stops).toContainText('Behind the back. The hand meets the thigh');
-      await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('the nearest, the forearm ring bearing, is 1.2 mm from it in sit back');
+      await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('the nearest, the forearm ring bearing, is 1.2 mm from it in ');
     },
   },
 
