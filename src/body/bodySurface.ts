@@ -27,14 +27,21 @@ export interface BodySurface {
   /** A mark for each triangle, so that a question reads each once without keeping a set of those it has read. */
   marks: Uint32Array;
   question: { count: number };
+  /** The triangles seen along x, listed in columns COLUMN_MM square over the grid's y and z: for each column where its
+   * triangles start in `triangles`. Made the first time a line along x is drawn through the skin (insideBody), since
+   * most surfaces are asked only about points the grid's boxes answer for. */
+  columns: { made: { start: Uint32Array; triangles: Uint32Array } | null };
 }
+
+/** A grid box's side cut this many ways, each way across x: a column is about a triangle's width, so a line along x
+ * through it reads only the few triangles round the line, not every one in the boxes along it. */
+const COLUMNS_A_BOX = 8;
+const COLUMN_MM = CELL_MM / COLUMNS_A_BOX;
 
 /** A box no triangle touches is wholly outside the body or wholly inside it: the skin does not pass through it. */
 const OUTSIDE = 1, INSIDE = 2;
 
-const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** The body's skin in a pose, ready to be asked about. */
 export function bodySurface(skin: BodySkin, posed: PosedBody): BodySurface {
@@ -68,8 +75,34 @@ export function bodySurface(skin: BodySkin, posed: PosedBody): BodySurface {
   }
   return {
     skin, posed, positions, low: low as unknown as Vec, count, cellStart, cellTriangles, cellSide: sidesOf(count, cellStart),
-    marks: new Uint32Array(triangles), question: { count: 0 },
+    marks: new Uint32Array(triangles), question: { count: 0 }, columns: { made: null },
   };
+}
+
+/** Each triangle listed in every column its extents across y and z touch, counted first, then filled, as the boxes are.
+ * The columns cover the grid's y and z exactly, so a line outside them is outside the grid. */
+function columnsOf(surface: BodySurface): { start: Uint32Array; triangles: Uint32Array } {
+  const { positions, low, count } = surface, { indices } = surface.skin, triangles = indices.length / 3;
+  const ny = count[1] * COLUMNS_A_BOX, nz = count[2] * COLUMNS_A_BOX;
+  const columnOf = (value: number, axis: 1 | 2) => Math.max(0, Math.min((axis === 1 ? ny : nz) - 1, Math.floor((value - low[axis]) / COLUMN_MM)));
+  const span = new Int32Array(triangles * 4), start = new Uint32Array(ny * nz + 1);
+  for (let t = 0; t < triangles; t++) {
+    for (const axis of [1, 2] as const) {
+      const [a, b, c] = [positions[indices[t * 3]! * 3 + axis]!, positions[indices[t * 3 + 1]! * 3 + axis]!, positions[indices[t * 3 + 2]! * 3 + axis]!];
+      span[t * 4 + (axis - 1) * 2] = columnOf(Math.min(a, b, c), axis);
+      span[t * 4 + (axis - 1) * 2 + 1] = columnOf(Math.max(a, b, c), axis);
+    }
+    for (let y = span[t * 4]!; y <= span[t * 4 + 1]!; y++) for (let z = span[t * 4 + 2]!; z <= span[t * 4 + 3]!; z++) start[y * nz + z + 1]!++;
+  }
+  for (let i = 1; i < start.length; i++) start[i]! += start[i - 1]!;
+  const listed = new Uint32Array(start[start.length - 1]!), filled = new Uint32Array(ny * nz);
+  for (let t = 0; t < triangles; t++) {
+    for (let y = span[t * 4]!; y <= span[t * 4 + 1]!; y++) for (let z = span[t * 4 + 2]!; z <= span[t * 4 + 3]!; z++) {
+      const column = y * nz + z;
+      listed[start[column]! + filled[column]!++] = t;
+    }
+  }
+  return { start, triangles: listed };
 }
 
 /** Which side of the skin each empty box is on. A triangle is listed in every box its extents touch, so between two
@@ -99,35 +132,36 @@ function sidesOf(count: readonly [number, number, number], cellStart: Uint32Arra
 
 /** The side of the skin a point's box is on, or 0 where the skin passes through its box and the box cannot say. */
 function boxSide(surface: BodySurface, point: Vec): number {
-  const { low, count } = surface, at = [0, 1, 2].map(axis => Math.floor((point[axis]! - low[axis]!) / CELL_MM));
-  if (at.some((cell, axis) => cell! < 0 || cell! >= count[axis]!)) return OUTSIDE;
-  return surface.cellSide[(at[0]! * count[1] + at[1]!) * count[2] + at[2]!]!;
+  const { low, count } = surface;
+  const x = Math.floor((point[0] - low[0]) / CELL_MM), y = Math.floor((point[1] - low[1]) / CELL_MM), z = Math.floor((point[2] - low[2]) / CELL_MM);
+  if (x < 0 || y < 0 || z < 0 || x >= count[0] || y >= count[1] || z >= count[2]) return OUTSIDE;
+  return surface.cellSide[(x * count[1] + y) * count[2] + z]!;
 }
 
-const corner = (surface: BodySurface, triangle: number, which: number): Vec => {
-  const i = surface.skin.indices[triangle * 3 + which]! * 3, p = surface.positions;
-  return [p[i]!, p[i + 1]!, p[i + 2]!];
-};
-
-/** How far a point is from a triangle, squared. After Ericson, Real-Time Collision Detection (2005), section 5.1.5:
- * the nearest point is a corner, on an edge or on the face, told apart by the point's place against each edge. */
-function distanceSquared(p: Vec, a: Vec, b: Vec, c: Vec): number {
-  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
-  const d1 = dot(ab, ap), d2 = dot(ac, ap);
-  if (d1 <= 0 && d2 <= 0) return dot(ap, ap);
-  const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
-  if (d3 >= 0 && d4 <= d3) return dot(bp, bp);
+/** How far a point is from a triangle, squared, its corners read from `p` at `a`, `b` and `c`. After Ericson, Real-Time
+ * Collision Detection (2005), section 5.1.5: the nearest point is a corner, on an edge or on the face, told apart by the
+ * point's place against each edge. Written out a number at a time, as it is asked of every triangle near a point. */
+function distanceSquared(p0: number, p1: number, p2: number, p: Float32Array, a: number, b: number, c: number): number {
+  const a0 = p[a]!, a1 = p[a + 1]!, a2 = p[a + 2]!, b0 = p[b]!, b1 = p[b + 1]!, b2 = p[b + 2]!, c0 = p[c]!, c1 = p[c + 1]!, c2 = p[c + 2]!;
+  const ab0 = b0 - a0, ab1 = b1 - a1, ab2 = b2 - a2, ac0 = c0 - a0, ac1 = c1 - a1, ac2 = c2 - a2, ap0 = p0 - a0, ap1 = p1 - a1, ap2 = p2 - a2;
+  const d1 = ab0 * ap0 + ab1 * ap1 + ab2 * ap2, d2 = ac0 * ap0 + ac1 * ap1 + ac2 * ap2;
+  if (d1 <= 0 && d2 <= 0) return ap0 * ap0 + ap1 * ap1 + ap2 * ap2;
+  const bp0 = p0 - b0, bp1 = p1 - b1, bp2 = p2 - b2, d3 = ab0 * bp0 + ab1 * bp1 + ab2 * bp2, d4 = ac0 * bp0 + ac1 * bp1 + ac2 * bp2;
+  if (d3 >= 0 && d4 <= d3) return bp0 * bp0 + bp1 * bp1 + bp2 * bp2;
+  const away = (base0: number, base1: number, base2: number, edge0: number, edge1: number, edge2: number, share: number) => {
+    const off0 = p0 - base0 - edge0 * share, off1 = p1 - base1 - edge1 * share, off2 = p2 - base2 - edge2 * share;
+    return off0 * off0 + off1 * off1 + off2 * off2;
+  };
   const vc = d1 * d4 - d3 * d2;
-  const away = (base: Vec, edge: Vec, share: number) => { const off: Vec = [p[0] - base[0] - edge[0] * share, p[1] - base[1] - edge[1] * share, p[2] - base[2] - edge[2] * share]; return dot(off, off); };
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) return away(a, ab, d1 / (d1 - d3));
-  const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
-  if (d6 >= 0 && d5 <= d6) return dot(cp, cp);
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) return away(a0, a1, a2, ab0, ab1, ab2, d1 / (d1 - d3));
+  const cp0 = p0 - c0, cp1 = p1 - c1, cp2 = p2 - c2, d5 = ab0 * cp0 + ab1 * cp1 + ab2 * cp2, d6 = ac0 * cp0 + ac1 * cp1 + ac2 * cp2;
+  if (d6 >= 0 && d5 <= d6) return cp0 * cp0 + cp1 * cp1 + cp2 * cp2;
   const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) return away(a, ac, d2 / (d2 - d6));
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) return away(a0, a1, a2, ac0, ac1, ac2, d2 / (d2 - d6));
   const va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return away(b, sub(c, b), (d4 - d3) / (d4 - d3 + d5 - d6));
-  const normal = cross(ab, ac), height = dot(normal, ap);
-  return height * height / dot(normal, normal);
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return away(b0, b1, b2, c0 - b0, c1 - b1, c2 - b2, (d4 - d3) / (d4 - d3 + d5 - d6));
+  const n0 = ab1 * ac2 - ab2 * ac1, n1 = ab2 * ac0 - ab0 * ac2, n2 = ab0 * ac1 - ab1 * ac0, height = n0 * ap0 + n1 * ap1 + n2 * ap2;
+  return height * height / (n0 * n0 + n1 * n1 + n2 * n2);
 }
 
 /** How far, mm, a point is moved sideways before a line is drawn through it, a different way each try. The body's two
@@ -138,35 +172,31 @@ const NUDGES_MM: readonly (readonly [number, number])[] = [[0.00137, 0.00091], [
 
 /** Whether a point is inside the body: a line through it, fore and aft (along x), crosses the skin an odd number of
  * times ahead of the point, and as the skin is closed, an odd number behind it too. Where the two disagree the line
- * ran along an edge, and it is drawn again a little to one side. Only the row of boxes the line runs through is read. */
+ * ran along an edge, and it is drawn again a little to one side. Only the triangles listed in the column the line runs
+ * down are read: any the line passes through are listed there, as its y and z are within their extents. */
 export function insideBody(surface: BodySurface, point: Vec): boolean {
   const side = boxSide(surface, point);
   if (side) return side === INSIDE;
-  const { low, count, cellStart, cellTriangles } = surface;
+  const { low, count, positions: p } = surface, { indices } = surface.skin, columns = surface.columns.made ??= columnsOf(surface);
+  const ny = count[1] * COLUMNS_A_BOX, nz = count[2] * COLUMNS_A_BOX;
   let ahead = 0;
   for (const [nudgeY, nudgeZ] of NUDGES_MM) {
     const y = point[1] + nudgeY, z = point[2] + nudgeZ;
-    const [cy, cz] = [Math.floor((y - low[1]) / CELL_MM), Math.floor((z - low[2]) / CELL_MM)];
-    if (cy < 0 || cz < 0 || cy >= count[1] || cz >= count[2]) return false;
-    const seen = new Set<number>();
+    const columnY = Math.floor((y - low[1]) / COLUMN_MM), columnZ = Math.floor((z - low[2]) / COLUMN_MM);
+    if (columnY < 0 || columnZ < 0 || columnY >= ny || columnZ >= nz) return false;
+    const column = columnY * nz + columnZ;
     let behind = 0;
     ahead = 0;
-    for (let cx = 0; cx < count[0]; cx++) {
-      const cell = (cx * count[1] + cy) * count[2] + cz;
-      for (let k = cellStart[cell]!; k < cellStart[cell + 1]!; k++) {
-        const t = cellTriangles[k]!;
-        if (seen.has(t)) continue;
-        seen.add(t);
-        // The triangle seen along x: the line passes through it when it is on the same side of all three edges.
-        const a = corner(surface, t, 0), b = corner(surface, t, 1), c = corner(surface, t, 2);
-        const side = (from: Vec, to: Vec) => (to[1] - from[1]) * (z - from[2]) - (to[2] - from[2]) * (y - from[1]);
-        const [ab, bc, ca] = [side(a, b), side(b, c), side(c, a)];
-        if (!((ab > 0 && bc > 0 && ca > 0) || (ab < 0 && bc < 0 && ca < 0))) continue;
-        // Where the line meets the triangle's plane, from the same three numbers as shares of its corners.
-        const x = (bc * a[0] + ca * b[0] + ab * c[0]) / (ab + bc + ca);
-        if (x > point[0]) ahead++;
-        else behind++;
-      }
+    for (let k = columns.start[column]!; k < columns.start[column + 1]!; k++) {
+      const t = columns.triangles[k]! * 3, a = indices[t]! * 3, b = indices[t + 1]! * 3, c = indices[t + 2]! * 3;
+      const ay = p[a + 1]!, az = p[a + 2]!, by = p[b + 1]!, bz = p[b + 2]!, cy = p[c + 1]!, cz = p[c + 2]!;
+      // The triangle seen along x: the line passes through it when it is on the same side of all three edges.
+      const ab = (by - ay) * (z - az) - (bz - az) * (y - ay), bc = (cy - by) * (z - bz) - (cz - bz) * (y - by), ca = (ay - cy) * (z - cz) - (az - cz) * (y - cy);
+      if (!((ab > 0 && bc > 0 && ca > 0) || (ab < 0 && bc < 0 && ca < 0))) continue;
+      // Where the line meets the triangle's plane, from the same three numbers as shares of its corners.
+      const x = (bc * p[a]! + ca * p[b]! + ab * p[c]!) / (ab + bc + ca);
+      if (x > point[0]) ahead++;
+      else behind++;
     }
     if (ahead % 2 === behind % 2) break;
   }
@@ -188,7 +218,7 @@ export function skinDistance(surface: BodySurface, point: Vec, withinMm = 60): n
  * group there that says whether it may be; the triangle says which part of the skin it is, finer than its group.
  */
 export function skinNearest(surface: BodySurface, point: Vec, withinMm = 60): { distanceMm: number; group: number; triangle: number } {
-  const { low, count, cellStart, cellTriangles, marks, question } = surface;
+  const { low, count, cellStart, cellTriangles, marks, question, positions } = surface, { indices } = surface.skin;
   const from = [0, 1, 2].map(axis => Math.max(0, Math.floor((point[axis]! - withinMm - low[axis]!) / CELL_MM)));
   const to = [0, 1, 2].map(axis => Math.min(count[axis]! - 1, Math.floor((point[axis]! + withinMm - low[axis]!) / CELL_MM)));
   let nearest = withinMm * withinMm, group = -1, triangle = -1;
@@ -199,8 +229,8 @@ export function skinNearest(surface: BodySurface, point: Vec, withinMm = 60): { 
       const t = cellTriangles[k]!;
       if (marks[t] === mark) continue;
       marks[t] = mark;
-      const away = distanceSquared(point, corner(surface, t, 0), corner(surface, t, 1), corner(surface, t, 2));
-      if (away < nearest) { nearest = away; triangle = t; group = surface.skin.groups[surface.skin.indices[t * 3]! * 4]!; }
+      const away = distanceSquared(point[0], point[1], point[2], positions, indices[t * 3]! * 3, indices[t * 3 + 1]! * 3, indices[t * 3 + 2]! * 3);
+      if (away < nearest) { nearest = away; triangle = t; group = surface.skin.groups[indices[t * 3]! * 4]!; }
     }
   }
   return { distanceMm: (insideBody(surface, point) ? -1 : 1) * Math.sqrt(nearest), group, triangle };
@@ -212,7 +242,7 @@ export function skinNearest(surface: BodySurface, point: Vec, withinMm = 60): { 
  * and the classes overlap, so each keeps its own running nearest rather than only the one nearest triangle's.
  */
 export function skinNearestByClass(surface: BodySurface, point: Vec, withinMm: number, bitsOf: (triangle: number) => number, classBits: readonly number[]): number[] {
-  const { low, count, cellStart, cellTriangles, marks, question } = surface;
+  const { low, count, cellStart, cellTriangles, marks, question, positions } = surface, { indices } = surface.skin;
   const from = [0, 1, 2].map(axis => Math.max(0, Math.floor((point[axis]! - withinMm - low[axis]!) / CELL_MM)));
   const to = [0, 1, 2].map(axis => Math.min(count[axis]! - 1, Math.floor((point[axis]! + withinMm - low[axis]!) / CELL_MM)));
   const nearest = classBits.map(() => withinMm * withinMm), found = classBits.map(() => false);
@@ -225,7 +255,7 @@ export function skinNearestByClass(surface: BodySurface, point: Vec, withinMm: n
       marks[t] = mark;
       const bits = bitsOf(t);
       if (!bits) continue;
-      const away = distanceSquared(point, corner(surface, t, 0), corner(surface, t, 1), corner(surface, t, 2));
+      const away = distanceSquared(point[0], point[1], point[2], positions, indices[t * 3]! * 3, indices[t * 3 + 1]! * 3, indices[t * 3 + 2]! * 3);
       for (let c = 0; c < classBits.length; c++) if ((bits & classBits[c]!) && away < nearest[c]!) { nearest[c] = away; found[c] = true; }
     }
   }
