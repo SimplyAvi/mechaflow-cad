@@ -179,19 +179,43 @@ describe('the snug line round a cut through the body', () => {
 });
 
 describe('a point well clear of the skin', () => {
+  const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  /** How many of the skin's triangles the ray from `from` along `way` passes through, each triangle tried in turn: odd
+   * for a point inside the skin. It owes nothing to the surface's boxes, which the quick answer is read from. */
+  const crossed = (positions: Float32Array, from: Vec, way: Vec) => {
+    const corner = (vertex: number): Vec => [positions[vertex * 3]!, positions[vertex * 3 + 1]!, positions[vertex * 3 + 2]!];
+    let count = 0;
+    for (let t = 0; t < skin.indices.length; t += 3) {
+      const a = corner(skin.indices[t]!), toB = minus(corner(skin.indices[t + 1]!), a), toC = minus(corner(skin.indices[t + 2]!), a);
+      const p = cross(way, toC), det = dot(toB, p);
+      if (Math.abs(det) < 1e-12) continue;
+      const fromA = minus(from, a), u = dot(fromA, p) / det, q = cross(fromA, toB), v = dot(way, q) / det;
+      if (u >= 0 && v >= 0 && u + v <= 1 && dot(toC, q) / det > 0) count++;
+    }
+    return count;
+  };
   for (const { id, side } of ARMS) {
     it(`is said to be clear of ${id}'s body only where it is outside it`, () => {
       // What reads a pose against the body skips every point said to be clear, so one said clear inside the body would be
       // a part of the arm in the body that nothing counts.
-      const { posed, surface } = surfaceFor(id, side), crown = crownOf(posed);
-      let clear = 0, unsaid = 0;
+      const { posed, surface } = surfaceFor(id, side), crown = crownOf(posed), middle: Vec = [crown[0], crown[1], crown[2] / 2];
+      let clear = 0, unsaid = 0, tried = 0;
       for (let x = -400; x <= 900; x += 35) for (let y = -500; y <= 500; y += 35) for (let z = -100; z <= crown[2] + 100; z += 35) {
         if (!inClearBox(surface, x, y, z)) { unsaid++; continue; }
-        clear++;
-        expect(insideBody(surface, [x, y, z]), `${x}, ${y}, ${z}`).toBe(false);
+        // One clear point in 97 is tried, spread through the lattice, along the ray away from the body's middle.
+        if (clear++ % 97) continue;
+        tried++;
+        expect(crossed(surface.positions, [x, y, z], minus([x, y, z], middle)) % 2, `${x}, ${y}, ${z}`).toBe(0);
       }
       expect(clear).toBeGreaterThan(1000);
       expect(unsaid).toBeGreaterThan(1000);
+      expect(tried).toBeGreaterThan(100);
+      // The same count tells a point in the chest from one outside it.
+      const chest: Vec = [crown[0], crown[1], crown[2] - 400];
+      expect(crossed(surface.positions, chest, [0, 0.3, 1]) % 2).toBe(1);
+      expect(inClearBox(surface, chest[0], chest[1], chest[2])).toBe(false);
       for (const joint of Object.values(armJoints(posed, side))) expect(inClearBox(surface, joint[0], joint[1], joint[2])).toBe(false);
       expect(inClearBox(surface, crown[0], crown[1], crown[2] + 5000)).toBe(true);
     });

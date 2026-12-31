@@ -5,7 +5,8 @@
  * goal: a reach "counts a pose against how far the reaching forearm and hand go into the trunk or the worn arm, so the
  * ... readings come from poses a person can take"): the pose a reading comes from has the forearm and the hand out of the
  * rest of the body, a place the hand comes to only through the trunk is missed, and a pose in the body does not count as
- * reaching. */
+ * reaching. The upper arm comes across the body only as far as it is raised forward, so an arm low by the side is not
+ * brought across through the chest. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { armInBodyMm } from '../test/armInBody';
@@ -27,7 +28,10 @@ const whole = bodySurface(skin, standing);
 /** The skin of the front of the standing trunk on the line forward at `y` and `z`, to half a millimetre. */
 function frontSkin(y: number, z: number): Vec {
   let x = 400;
-  while (!insideBody(whole, [x, y, z])) x -= 0.5;
+  while (!insideBody(whole, [x, y, z])) {
+    x -= 0.5;
+    if (x < -400) throw new Error(`The line forward at y ${y}, z ${z} misses the body`);
+  }
   return [x, y, z];
 }
 
@@ -96,6 +100,17 @@ describe('reaching a place', () => {
     const reach = reachFor(skin, standing, 'right', { at: place, facing: [-1, 0, 0], base: place }, {});
     expect(reach.reaches).toBe(false);
     expect(reach.missMm).toBeGreaterThanOrEqual(200 - 1);
+  });
+});
+
+describe('coming across the body', () => {
+  it('lets the upper arm across only as far as it is raised forward', () => {
+    expect(leastAbductionDeg(-30)).toBe(0);
+    expect(leastAbductionDeg(0)).toBe(0);
+    expect(leastAbductionDeg(90)).toBeCloseTo(-ACROSS_DEG, 9);
+    // Raised 30° forward, the upper arm is in the plane 26° past straight ahead when it is 13.7° across.
+    expect(leastAbductionDeg(30)).toBeCloseTo(-13.7, 1);
+    for (let flexionDeg = 0; flexionDeg < 90; flexionDeg += 10) expect(leastAbductionDeg(flexionDeg + 10)).toBeLessThan(leastAbductionDeg(flexionDeg));
   });
 });
 
