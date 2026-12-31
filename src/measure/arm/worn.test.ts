@@ -18,11 +18,12 @@
  * the hinge pin: a sleeve and a screw into a pillar, whose stud stops at the fork cheek's inner face, hold the upper arm's
  * plate, a screw and, where needed, a shim the forearm's, each turning with its own bar. From the ask to leave material
  * all round the hinge pin's hole in the fork's cheeks: each cheek is drawn with the hole in it, the pin through it, and a
- * wall of the pin's radius or more round it in every direction, wide enough to seat the sleeve. From the goal of letting
- * a helper take it off for CPR in 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame
- * and named from the worn arm's side, where a helper reaches it. The designs are the standard's for the simulated sample
- * arms 01, 12 and 24 (left) and 06 (right), for the elbow guard all six, 03 and 22 (right) besides, and for the wall round
- * the pin's hole all 24, each on its own side, at the default standing height of 1750 mm. */
+ * wall of the pin's radius or more round it in every direction, wide enough to seat the sleeve, and is still the fork's
+ * 3 mm strap back to the sheath's stop. From the goal of letting a helper take it off for CPR in 10 s: the shoulder
+ * release that parts the arm from the back frame is drawn on the frame and named from the worn arm's side, where a helper
+ * reaches it. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and 06 (right), for the
+ * elbow guard all six, 03 and 22 (right) besides, and for the wall round the pin's hole all 24, each on its own side, at
+ * the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -825,7 +826,9 @@ describe('the elbow guard over the hinge', () => {
   // holds the pin on each of the 24, drawn on its own side. Each of its two cheeks is drawn with the pin's hole in it, no
   // smaller than the pin and no looser than a round drawn as flats is, the pin goes through both, and from the pin's
   // surface each cheek runs on at least WORN.forkWallMm, the pin's radius, in every direction in its plane, read every
-  // half degree. The arm is read level and straight: the cheeks ride with the upper arm, so one pose shows every pose's.
+  // half degree. The eye is the end of the fork's strap, not a ring by itself: each cheek is 3 mm thick and runs back
+  // unbroken to the sheath's stop. The arm is read level and straight: the cheeks ride with the upper arm, so one pose
+  // shows every pose's.
   it.each(SAMPLE_ARMS.map(arm => [arm.id, arm.side] as const))('leaves a wall round the hinge pin’s hole in each cheek of %s’s fork', (id, side) => {
     const { part } = wornFor(id, side), middle = part('elbow-hinge').at!, [, stop] = part('upper-bar').path!;
     // The plane the elbow turns in, through the pin's middle, from along the fork toward the sheath's stop; drawn level,
@@ -852,7 +855,6 @@ describe('the elbow guard over the hinge', () => {
       expect(wall, `the least wall, at ${wallAt}° from the bar`).toBeGreaterThanOrEqual(WORN.forkWallMm - 1e-6);
       expect(hole[0], 'the hole at its tightest').toBeGreaterThanOrEqual(pin!.radius - 1e-6);
       expect(hole[1], 'the hole at its loosest').toBeLessThan(pin!.radius + 0.05);
-      // The eye is the end of the fork's strap, not a ring by itself: 3 mm thick, the cheek runs back unbroken to the stop.
       expect(Math.max(...outs) - Math.min(...outs), 'the cheek’s thickness').toBeCloseTo(3, 6);
       expect(stretchOf(flat, mesh.indices, 0)![1], 'the cheek’s reach toward the stop').toBeGreaterThanOrEqual(toStop);
     }
