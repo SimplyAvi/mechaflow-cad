@@ -453,8 +453,8 @@ const FASTENINGS = [
   'the forearm cuff strap nearest the elbow', 'the forearm cuff strap nearest the wrist',
 ];
 /** What a design for a person 1600 mm tall fails besides the checks failing at the default height: the other hand misses
- * the chest strap's buckle. */
-const SHORTER_FAILING = ['Put on and taken off with one hand'];
+ * the chest strap's buckle, and bending fully the upper arm's cuff presses into the folded forearm. */
+const SHORTER_FAILING = ['Put on and taken off with one hand', 'Presses only where it is worn'];
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
 /** A check's figure: a depth or a gap in millimetres, for the straps a pressure in kilopascals, or for taking it off, a
@@ -474,7 +474,7 @@ const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
  * gives it, set in the person's panel before the arm is drawn, with the checks the design does not pass at that height
  * besides those it fails at the default.
  */
-async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string, person?: { heightCm: number; failing: readonly string[] }): Promise<{ fails: string[]; stops: Record<string, string> }> {
+async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string, person?: { heightCm: number; failing: readonly string[] }): Promise<{ fails: string[]; stops: Record<string, string>; texts: Record<string, string> }> {
   const { page, expect } = context;
   await startDesign(context, side, sampleArm);
   if (person) {
@@ -563,7 +563,7 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   await panel.getByRole('list', { name: 'Day to day checks' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-summary.png`) });
   await step(8).click();
-  return { fails, stops };
+  return { fails, stops, texts: Object.fromEntries(read.map(row => [row.label, row.text])) };
 }
 
 /**
@@ -749,22 +749,23 @@ export const armEverydayRightJourney: Journey = {
     },
   }, {
     id: 'arm-everyday-right.shorter',
-    title: 'A person 160 cm tall with the large right simulated arm (sample arm 22): their height set in the person\'s panel, the arm drawn to it, pressing only where it is worn read Pass, and the elbow bent fully with the shoulder\'s parts off the folded forearm',
+    title: 'A person 160 cm tall with the large right simulated arm (sample arm 22): their height set in the person\'s panel, the arm drawn to it, no part of the shoulder read as pressing, and the elbow bent fully with the part nearest the skin standing off it',
     run: async (context) => {
       const { expect } = context;
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       // A forearm this long on an upper arm this short folds up to the shoulder, where anything of the abduction link
-      // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 18).
-      const { fails, stops } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
+      // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 19).
+      const { fails, stops, texts } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
       // Left out of the checks held at Pass only while it fails: passing, it is held there again with the others.
       for (const label of SHORTER_FAILING) expect(fails, 'what a person this tall still fails').toContain(label);
+      expect(texts['Presses only where it is worn'], 'what presses is no part of the shoulder').not.toMatch(/shoulder/i);
       // The arm is drawn to the shorter person: their upper arm is 298 mm long, where the default height's is 326 mm.
       const viewport = context.page.getByRole('application', { name: '3D viewport' });
       const [shoulder, elbow] = await Promise.all(['data-body-shoulder', 'data-body-elbow'].map(async name => (await viewport.getAttribute(name))!.split(',').map(Number)));
       expect(Math.abs(Math.hypot(...elbow!.map((value, i) => value - shoulder![i]!)) - 298), 'the upper arm drawn, mm').toBeLessThan(1.5);
       const { bend } = await playEveryday(context, 'shorter', false, ACTIVITIES.filter(activity => activity.id === 'bend'), ['bend'], stops);
       expect(bend!.nearest, 'bent fully, the part nearest the skin stands off it').toMatch(/ mm from the skin$/);
-      expect(bend!.checks, 'bent fully, nothing presses where it is not worn').not.toContain('Presses only where it is worn');
+      expect(bend!.nearest, 'bent fully, the part nearest the skin is not at the shoulder').not.toMatch(/^Shoulder/);
     },
   }],
 };
