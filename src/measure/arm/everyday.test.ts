@@ -16,11 +16,11 @@ import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { activitiesFor, frameAt, type ActivityId } from '../../body/activities';
-import { bodySurface, insideBody } from '../../body/bodySurface';
+import { bodySurface, insideBody, skinDistance } from '../../body/bodySurface';
 import { BODY, parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, crownOf, type ArmPose, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
-import { ON_IT_MM, reachFor, TOUCHING_MM } from '../../body/reach';
+import { leastAbduction, ON_IT_MM, reachFor, TOUCHING_MM } from '../../body/reach';
 import { REGION_BIT, type SkinRegion } from '../../body/skinRegions';
 import { legJoints } from '../../body/lifelike/joints';
 import { trunkOf } from '../../body/harness';
@@ -725,6 +725,36 @@ describe('putting it on and taking it off with one hand', () => {
     expect(reached.fails).toBe(true);
     expect(reached.mm).toBeGreaterThanOrEqual(150 - 1);
     expect(reached.inBodyMm).toBeLessThanOrEqual(TOUCHING_MM);
+  });
+
+  // Well inside the arm's length, a buckle 60 mm under the chest's skin is come to only by a hand through the chest, so
+  // the check fails it by its depth.
+  it('fails a buckle under the chest’s skin, which only a hand through the body comes to', () => {
+    // The front of the chest at the body's middle, 200 mm below the shoulders.
+    const middle = trunkOf(posed).middle, front = vertex(skinPoint('chest', p => Math.hypot(p[1] - middle[1], p[2] - (middle[2] - 200)) - p[0] * 0.2));
+    const at: Vec = [front[0] - 60, front[1], front[2]];
+    const prep = prepared([pointPart('chest-strap', 'Chest strap', at, { fastens: { at, facing: [1, 0, 0] } })]);
+    const [buckle] = fasteningsOf(prep), depthMm = -skinDistance(bodySurface(skin, buckle!.posed), buckle!.place.at);
+    expect(depthMm).toBeGreaterThan(40);
+    const reached = reachFastening(prep, buckle!);
+    expect(reached.fails).toBe(true);
+    expect(reached.mm).toBeGreaterThanOrEqual(depthMm - TOUCHING_MM);
+    expect(reached.inBodyMm).toBeLessThanOrEqual(TOUCHING_MM);
+  });
+
+  // The range decides arm 01's reading: its other hand comes to the upper arm cuff's strap with the upper arm as far
+  // across the body as daily activities take it, and an upper arm let further across would reach what a person does not.
+  it('stops the other upper arm of arm 01 as far across the body as the range lets it, short of the upper arm cuff’s strap', () => {
+    const { drawn, design, wearer: armWearer } = designFor('arm-01', 'left');
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
+    const strap = fasteningsOf(prep).find(item => item.name === 'Upper arm cuff straps')!;
+    const { arm, missMm, inBodyMm } = reachFor(skin, strap.posed, 'right', strap.place, { shoulder: { side: 'left', at: armJoints(armWearer.posed, 'left').shoulder } });
+    expect(missMm).toBeGreaterThan(ON_IT_MM);
+    expect(inBodyMm).toBeLessThanOrEqual(TOUCHING_MM);
+    expect(arm.abductionDeg).toBeLessThan(-20);
+    expect(arm.abductionDeg).toBeGreaterThanOrEqual(leastAbduction(arm.flexionDeg) - 1e-9);
+    expect(arm.abductionDeg).toBeLessThan(leastAbduction(arm.flexionDeg) + 0.5);
   });
 });
 
