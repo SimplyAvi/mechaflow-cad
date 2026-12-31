@@ -202,4 +202,16 @@ describe('the forearm fitted to its sections along it', () => {
     expect(Math.abs(girth(body.rest, 155) / sections[2]!.girthMm - 1)).toBeLessThan(0.03);
     expect(Math.abs(girth(body.rest, 55) / sections[0]!.girthMm - 1)).toBeLessThan(0.03);
   });
+
+  it('stretches the forearm by its thickest girth alone where no section given can be read on it', () => {
+    const alone = fitMeasured(skin, skeletonFor('arm-12')).rest;
+    // None given, and one given past the elbow, 400 mm from the wrist of a forearm 267 mm long.
+    for (const given of [[], [{ atMm: 400, girthMm: 300, widthMm: 100 }]]) expect(fitMeasured(skin, skeletonFor('arm-12', given)).rest).toEqual(alone);
+  });
+
+  it('places the same skin for a size fitted again after another', () => {
+    const first = fitMeasured(skin, skeletonFor('arm-01', sectionsOf('arm-01'))).rest;
+    fitMeasured(skin, skeletonFor('arm-24', sectionsOf('arm-24')));
+    expect(fitMeasured(skin, skeletonFor('arm-01', sectionsOf('arm-01'))).rest).toEqual(first);
+  });
 });

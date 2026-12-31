@@ -19,7 +19,8 @@ export interface ForearmSection { atMm: number; girthMm: number; widthMm: number
 /** One arm's sizes: the lengths shoulder joint to elbow, elbow to wrist and wrist crease to the middle fingertip, and how
  * big round the upper arm and forearm are at their thickest and how broad the hand is across the knuckles. A girth or
  * breadth left out keeps the mesh's own, scaled with the height. With `forearmSections`, the forearm's girths and widths at
- * places along it from the wrist up, the forearm is fitted to each of them instead of to its thickest girth alone. */
+ * places along it from the wrist up, the forearm is stretched across place by place to meet each of them; where none can
+ * be read on it, its thickest girth alone stretches it. */
 export interface ArmSize {
   upperArmMm: number; forearmMm: number; handMm: number;
   upperArmGirthMm?: number; forearmGirthMm?: number; handBreadthMm?: number;
@@ -140,22 +141,27 @@ export function measuredSkeleton(size: PersonSize): MeasuredSkeleton {
 }
 
 const fittedTo = new WeakMap<MeasuredSkeleton, FittedBody>();
-/** The forearms' stretch along them, by the skin and the size it was worked out for, the last STRETCHES_KEPT sizes: a person
- * is posed on a skeleton made afresh from their size each time the design changes, and working the stretch out takes far
- * longer than placing the skin. */
+/** The forearms' stretch across, place by place along them, by the skin and the size it was worked out for, the last
+ * STRETCHES_KEPT sizes given forearm sections: a person is posed on a skeleton made afresh from their size each time the
+ * design changes, and working the stretch out takes far longer than placing the skin. */
 const stretchesFor = new WeakMap<BodySkin, Map<string, Map<number, AcrossAlong>>>();
 const STRETCHES_KEPT = 8;
 
 /** At most this far apart, in mm of the mesh's forearm, are the places a forearm fitted to its sections is read and
- * stretched across at, evenly from the elbow to the wrist: closer than the rows of points round the forearm's skin, which
- * are 2 to 18 mm apart along it, so each row can be stretched by itself. */
+ * stretched across at, evenly from the elbow to the wrist. The rows of points round the forearm's skin are 2 to 18 mm apart
+ * along it, so most rows are stretched by places of their own, and a place no row lies near takes the stretch either side
+ * of it (BEND_WEIGHT). */
 const FOREARM_STEP_MM = 5;
 /** The stretch is worked out again from what the skin then reads until it is within this share of every girth and width
- * given, or the last pass brought it no closer, or it has been worked out MOST_PASSES times. A cut through the skin's
- * triangles reads the stretch of the rows either side of it, and near the elbow and the wrist the upper arm and the hand
- * move part of the forearm's skin, so one pass does not land on the sections. */
+ * given, or a pass makes what is missed (costOf) less than LEAST_GAIN of it smaller, or it has been worked out MOST_PASSES
+ * times. A pass whose step would miss by more takes half the step instead, at most HALVINGS times, and is the last if
+ * that does not help either. A cut through the skin's triangles reads the stretch of the rows either side of it, and near
+ * the elbow and the wrist the upper arm and the hand move part of the forearm's skin, so one pass does not land on the
+ * sections. */
 const CLOSE_SHARE = 0.001;
+const LEAST_GAIN = 0.01;
 const MOST_PASSES = 6;
+const HALVINGS = 3;
 /** How much the sections past the first and the last given count, against those given, where both cannot be met: a cut
  * between two rows of points reads both rows, so a section given there can need the row past it bigger than the mesh's
  * shape would make it. At 0.3 the sample arms' forearms are within 0.9% of each girth given, and arm 24's, given only from
@@ -228,7 +234,9 @@ function sectionAt(sections: readonly ForearmSection[], atMm: number): { girthMm
  * millimetre of the mesh from the elbow along its middle line, its stretch across the forearm (`width`) and from the palm
  * to the back of the hand (`depth`), as the forearm lies palm down. Palm down, the pose turns the forearm's skin about its
  * middle line by `turn`, none of it at the elbow and all of it at the wrist; so the way across it at a place, `wide` at the
- * wrist, is in the mesh `wide` turned about the line by the share of `turn` the skin there is not turned.
+ * wrist, is in the mesh `wide` turned about the line by the share of `turn` the skin there is not turned. The widths are
+ * met palm down only, as the sections are given: turned otherwise, the skin near the elbow turns less than at the wrist, as
+ * a forearm's does, so there its widest way across is no longer from the thumb's side to the little finger's.
  */
 interface AcrossAlong { atMm: number[]; width: number[]; depth: number[]; span: number; wide: Vec3; turn: number }
 const between = (atMm: readonly number[], values: readonly number[], t: number): number => {
@@ -290,10 +298,15 @@ function forearmProfiles(skin: BodySkin, skeleton: MeasuredSkeleton, place: (i: 
     const at0 = seen(bare), byWidth = seen(wider).map((p, n) => [p[0] - at0[n]![0], p[1] - at0[n]![1]]), byDepth = seen(deeper).map((p, n) => [p[0] - at0[n]![0], p[1] - at0[n]![1]]);
     const height = own.map(i => dot(sub(read(bare, i), elbow), line));
     const meshAt = own.map(i => dot(sub([skin.positions[i * 3]!, skin.positions[i * 3 + 1]!, skin.positions[i * 3 + 2]!], from), line));
-    const edges: [number, number][] = [];
+    // Each edge once, though the two triangles either side of it both have it.
+    const edges: [number, number][] = [], joined = new Set<number>();
     for (let t = 0; t < skin.indices.length; t += 3) {
       const corners = [slot[skin.indices[t]!]!, slot[skin.indices[t + 1]!]!, slot[skin.indices[t + 2]!]!];
-      if (corners.every(n => n >= 0)) for (let e = 0; e < 3; e++) edges.push([corners[e]!, corners[(e + 1) % 3]!]);
+      if (!corners.every(n => n >= 0)) continue;
+      for (let e = 0; e < 3; e++) {
+        const a = corners[e]!, b = corners[(e + 1) % 3]!, key = Math.min(a, b) * own.length + Math.max(a, b);
+        if (!joined.has(key)) { joined.add(key); edges.push([a, b]); }
+      }
     }
     // Where each place's cut crosses the skin: an edge, and how far along it from its first end; and the way across the
     // forearm there, seen along the middle line.
@@ -315,7 +328,7 @@ function forearmProfiles(skin: BodySkin, skeleton: MeasuredSkeleton, place: (i: 
     const sectionOf = (k: number, s: Stretch) => {
       const cut = cutOf(k, s), [cu, cw] = ways[k]!;
       let least = Infinity, most = -Infinity;
-      for (const p of cut) { const along = p[0] * cu + p[1] * cw; least = Math.min(least, along); most = Math.max(most, along); }
+      for (const p of cut) { const out = p[0] * cu + p[1] * cw; least = Math.min(least, out); most = Math.max(most, out); }
       return { girthMm: aroundHull(cut), widthMm: most - least };
     };
     /** The stretch of each point, from the stretch across and from palm to back at each place. */
@@ -337,8 +350,8 @@ function forearmProfiles(skin: BodySkin, skeleton: MeasuredSkeleton, place: (i: 
     const asked = (k: number) => { const s = sectionAt(sorted, fromWrist(k)); return { girthMm: Math.min(biggest.girthMm, s.girthMm), widthMm: Math.min(biggest.widthMm, s.widthMm) }; };
     const target = readable.map((k, m) => {
       if (isFitted[m]) return asked(k);
-      const end = k < byElbow ? byElbow : byWrist, at = asked(end), own = mesh[m]!, there = meshOf(end);
-      return { girthMm: Math.min(biggest.girthMm, at.girthMm * own.girthMm / there.girthMm), widthMm: Math.min(biggest.widthMm, at.widthMm * own.widthMm / there.widthMm) };
+      const end = k < byElbow ? byElbow : byWrist, at = asked(end), here = mesh[m]!, there = meshOf(end);
+      return { girthMm: Math.min(biggest.girthMm, at.girthMm * here.girthMm / there.girthMm), widthMm: Math.min(biggest.widthMm, at.widthMm * here.widthMm / there.widthMm) };
     });
     const n = readable.length, weights = [...isFitted, ...isFitted].map(fit => fit ? 1 : HELD_WEIGHT);
     const nearest = atMm.map(t => readable.reduce((best, k, m) => Math.abs(atMm[k]! - t) < Math.abs(atMm[readable[best]!]! - t) ? m : best, 0));
@@ -364,12 +377,12 @@ function forearmProfiles(skin: BodySkin, skeleton: MeasuredSkeleton, place: (i: 
       if (Math.max(...miss.map((r, m) => isFitted[m % n] ? Math.abs(r) : 0)) < CLOSE_SHARE) break;
       // How each girth and width changes with each unknown, read by nudging it: rows of the misses it moves, by its column.
       const change = x.map((_, j) => {
-        const place = j % n, alongWidth = j < n, nudged = [...x];
+        const read = j % n, alongWidth = j < n, nudged = [...x];
         nudged[j]! += NUDGE;
-        const values = stretchAt(nudged)[alongWidth ? 'width' : 'depth'], into = now[alongWidth ? 'width' : 'depth'], kept = touched[place]!.map(v => into[v]!);
-        for (const v of touched[place]!) into[v] = values[below[v]!]! + (values[below[v]! + 1]! - values[below[v]!]!) * past[v]!;
-        const column = touching[place]!.flatMap(m => { const [girth, width] = missOf(m, now); return [[m, (girth - miss[m]!) / NUDGE], [n + m, (width - miss[n + m]!) / NUDGE]] as const; });
-        touched[place]!.forEach((v, c) => { into[v] = kept[c]!; });
+        const values = stretchAt(nudged)[alongWidth ? 'width' : 'depth'], into = now[alongWidth ? 'width' : 'depth'], kept = touched[read]!.map(v => into[v]!);
+        for (const v of touched[read]!) into[v] = values[below[v]!]! + (values[below[v]! + 1]! - values[below[v]!]!) * past[v]!;
+        const column = touching[read]!.flatMap(m => { const [girth, width] = missOf(m, now); return [[m, (girth - miss[m]!) / NUDGE], [n + m, (width - miss[n + m]!) / NUDGE]] as const; });
+        touched[read]!.forEach((v, c) => { into[v] = kept[c]!; });
         return column;
       });
       // Least squares for the step: the weighted misses after it, read straight from how each girth and width changes with
@@ -382,17 +395,21 @@ function forearmProfiles(skin: BodySkin, skeleton: MeasuredSkeleton, place: (i: 
         for (const [b, db] of entries) A[a]![b]! += weights[m]! * da * db;
       }));
       bends(x).forEach((bend, m) => {
-        const first = m < n - 2 ? m : m - (n - 2) + n, at = [first, first + 1, first + 2], by = [1, -2, 1];
+        const lead = m < n - 2 ? m : m - (n - 2) + n, at = [lead, lead + 1, lead + 2], by = [1, -2, 1];
         at.forEach((a, p) => {
           B[a]! -= BEND_WEIGHT * by[p]! * bend;
           at.forEach((b, q) => { A[a]![b]! += BEND_WEIGHT * by[p]! * by[q]!; });
         });
       });
-      const move = solve(A, B), next = x.map((v, j) => v + move[j]!), then = stretchFor(next);
-      const nextMiss = misses(then), nextCost = costOf(next, nextMiss);
-      if (!(nextCost < cost)) break;
-      const settled = nextCost > cost * 0.99;
-      x = next; now = then; miss = nextMiss; cost = nextCost;
+      const move = solve(A, B);
+      let taken: { next: number[]; then: Stretch; nextMiss: number[]; nextCost: number } | null = null;
+      for (let share = 1, tries = 0; tries <= HALVINGS && !taken; share /= 2, tries++) {
+        const next = x.map((v, j) => v + share * move[j]!), then = stretchFor(next), nextMiss = misses(then), nextCost = costOf(next, nextMiss);
+        if (nextCost < cost) taken = { next, then, nextMiss, nextCost };
+      }
+      if (!taken) break;
+      const settled = taken.nextCost > cost * (1 - LEAST_GAIN);
+      x = taken.next; now = taken.then; miss = taken.nextMiss; cost = taken.nextCost;
       if (settled) break;
     }
     const done = stretchAt(x);
@@ -402,9 +419,20 @@ function forearmProfiles(skin: BodySkin, skeleton: MeasuredSkeleton, place: (i: 
   return profiles;
 }
 
+/** forearmProfiles for `skeleton`, worked out once for a size and kept for the STRETCHES_KEPT sizes used last. */
+function keptProfiles(skin: BodySkin, skeleton: MeasuredSkeleton, place: (i: number, out: Float32Array, profiles: ReadonlyMap<number, AcrossAlong>) => void): Map<number, AcrossAlong> {
+  const kept = stretchesFor.get(skin) ?? new Map<string, Map<number, AcrossAlong>>(), key = JSON.stringify(skeleton.size);
+  stretchesFor.set(skin, kept);
+  const profiles = kept.get(key) ?? forearmProfiles(skin, skeleton, place);
+  kept.delete(key);
+  kept.set(key, profiles);
+  if (kept.size > STRETCHES_KEPT) kept.delete(kept.keys().next().value!);
+  return profiles;
+}
+
 /** The skin on a measured skeleton, standing in the mesh's own pose: each vertex is stretched with each of its groups, about
  * that group's joint, and the results are blended by its weights. A forearm given its sections along it is stretched across
- * place by place (forearmProfiles). The same skeleton is fitted once, and a forearm's stretch worked out once for a size. */
+ * place by place (forearmProfiles). The same skeleton is fitted once, and a forearm's stretch kept for the last few sizes. */
 export function fitMeasured(skin: BodySkin, skeleton: MeasuredSkeleton): FittedBody {
   const known = fittedTo.get(skeleton);
   if (known && known.indices === skin.indices) return known;
@@ -446,12 +474,7 @@ export function fitMeasured(skin: BodySkin, skeleton: MeasuredSkeleton): FittedB
     }
     out[i * 3] = px; out[i * 3 + 1] = py; out[i * 3 + 2] = pz;
   };
-  const kept = stretchesFor.get(skin) ?? new Map<string, Map<number, AcrossAlong>>(), key = JSON.stringify(skeleton.size);
-  stretchesFor.set(skin, kept);
-  const profiles = kept.get(key) ?? forearmProfiles(skin, skeleton, place);
-  kept.delete(key);
-  kept.set(key, profiles);
-  if (kept.size > STRETCHES_KEPT) kept.delete(kept.keys().next().value!);
+  const profiles = skeleton.size.arm.forearmSections?.length ? keptProfiles(skin, skeleton, place) : new Map<number, AcrossAlong>();
   const rest = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) place(i, rest, profiles);
   const fitted: FittedBody = { ...skeleton, vertexCount: count, rest, group: skin.groups, weight, indices: skin.indices };
