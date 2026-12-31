@@ -158,6 +158,14 @@ describe('one cord on a large wearer', () => {
   });
 });
 
+describe('the suit core on one cord', () => {
+  it('carries 180 N on the shoulders for one leg cord and 360 N for two, both under the 376 N they bear', () => {
+    const shoulders = (d: typeof left.design) => d.core.checks.find(c => c.label === 'Weight on the shoulders')!;
+    expect(shoulders(left.design).text).toMatch(/^180 N on the shoulders, under the 376 N they bear/);
+    expect(shoulders(two.design).text).toMatch(/^360 N on the shoulders, under the 376 N they bear/);
+  });
+});
+
 describe('standing up on one cord', () => {
   it('reads the fitted cord pull, not the empty leg being nothing', () => {
     const ph = phasesOf(left.design);

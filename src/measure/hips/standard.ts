@@ -446,13 +446,13 @@ export function oneLegAdvice(d: HipsDesign, both: HipsDesign | null): string {
   const names = ['left', 'right'] as const;
   const needs = LEGS.map(i => {
     const e = d.efforts.legs[i]!;
-    return d.shares[i] * Math.max(e.today.knee, e.today.hip, e.sit.knee, e.sit.hip, e.trained.knee / RISE_TARGET.knee, e.trained.hip / RISE_TARGET.hip);
+    return d.shares[i] * Math.max(e.today.knee, e.today.hip, e.sit.knee, e.sit.hip, e.kept.knee, e.kept.hip, e.trained.knee / RISE_TARGET.knee, e.trained.hip / RISE_TARGET.hip, e.trainedSit.knee / RISE_TARGET.knee, e.trainedSit.hip / RISE_TARGET.hip);
   });
   const short = LEGS.filter(i => needs[i]! > d.shares[i]! + 1e-9);
   const strength = short.map(i => `the ${names[i]} leg needs about ${pct(Math.ceil(needs[i]! * 100) / 100)} of a healthy older adult’s strength, not ${pct(d.shares[i]!)}`);
   const bothPasses = both ? LEGS.every(i => {
     const e = both.efforts.legs[i]!;
-    return e.today.knee <= 1 && e.today.hip <= 1 && e.sit.knee <= 1 && e.sit.hip <= 1 && e.trained.knee <= RISE_TARGET.knee && e.trained.hip <= RISE_TARGET.hip;
+    return e.today.knee <= 1 && e.today.hip <= 1 && e.sit.knee <= 1 && e.sit.hip <= 1 && e.kept.knee <= 1 && e.kept.hip <= 1 && e.trained.knee <= RISE_TARGET.knee && e.trained.hip <= RISE_TARGET.hip && e.trainedSit.knee <= RISE_TARGET.knee && e.trainedSit.hip <= RISE_TARGET.hip;
   }) : null;
   const other = d.fitted[0] ? 'right' : 'left';
   const cord = bothPasses === null ? '' : bothPasses ? `a cord on the ${other} leg too would pass` : `even a cord on the ${other} leg too would not pass`;

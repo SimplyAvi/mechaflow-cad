@@ -320,7 +320,7 @@ export interface HipsDesign {
     trainedSit: { knee: number; hip: number };
     /** Each leg on its own, the left first, standing up and sitting down today and standing up after training: a leg with no
      * cord carries its own share with its own strength alone. */
-    legs: { today: LegEffort; sit: LegEffort; trained: LegEffort }[];
+    legs: { today: LegEffort; sit: LegEffort; trained: LegEffort; kept: LegEffort; trainedSit: LegEffort }[];
     weaned: { knee: number; hip: number };
     /** Back to the seat from part way up, with the cords let go and with them kept on. */
     letGo: { knee: number; hip: number };
@@ -631,7 +631,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   };
   const perLeg = (run: Run, i: Leg): LegEffort => ({ knee: peakEffort(run, 'knee', i), hip: peakEffort(run, 'hip', i) });
   const trainedLeg = (e: LegEffort): LegEffort => ({ knee: e.knee / (1 + TRAINING_GAIN.knee), hip: e.hip / (1 + TRAINING_GAIN.hip) });
-  const legEfforts = LEGS.map(i => ({ today: perLeg(runs.rise, i), sit: perLeg(runs.sit, i), trained: trainedLeg(perLeg(runs.rise, i)) }));
+  const legEfforts = LEGS.map(i => ({ today: perLeg(runs.rise, i), sit: perLeg(runs.sit, i), trained: trainedLeg(perLeg(runs.rise, i)), kept: perLeg(keptOn, i), trainedSit: trainedLeg(perLeg(runs.sit, i)) }));
   const beltPiece = fitting.find(p => p.id === 'hip-belt')!;
   // The loaded hip's arc presses the belt at its sized width over the quarter of the girth round that hip: the belt is sized
   // for the one hip's press, not for half of two, as it takes the whole of one cord's pull on its side.
