@@ -1,6 +1,7 @@
 /* How the arm assist stops, in the simulation: on the wearer's stop button, a stop in the app, a fault that stops it or a
  * loss of power, the motors hold the arm where it is, then lower it to the wearer's side at one slow set speed, and only
  * then let go. docs/arm-assist-standard.md, "In use: faults, stop, repair and who may do what", gives the reasons. */
+import type { BodySkin } from '../../body/lifelike/body';
 import { armJoints, RELAXED_ARM, ZERO_ARM, type ArmPose } from '../../body/lifelike/joints';
 import { reachFor, type Reach } from '../../body/reach';
 import type { WornPart } from '../../body/wornShapes';
@@ -86,11 +87,11 @@ export const downAfter = (motion: Extract<Motion, { kind: 'lower' }>): number =>
 /** How the wearer's other hand reaches the stop button on the belt, standing as the design draws them; null where the
  * drawing has no button. The place is the middle of its head's face, facing out from the belt; the wrist stays in front
  * of the panel the head stands out from. */
-export function stopReach(wearer: Pick<Wearer, 'posed' | 'side'>, parts: readonly WornPart[]): Reach | null {
+export function stopReach(skin: BodySkin, wearer: Pick<Wearer, 'posed' | 'side'>, parts: readonly WornPart[]): Reach | null {
   const button = parts.find(part => part.id === 'stop-button');
   if (!button?.label.facing || !button.at) return null;
   const side = wearer.side, free = side === 'left' ? 'right' : 'left';
-  return reachFor(wearer.posed, free, { at: button.label.at, facing: button.label.facing, base: button.at }, { shoulder: { side, at: armJoints(wearer.posed, side).shoulder } });
+  return reachFor(skin, wearer.posed, free, { at: button.label.at, facing: button.label.facing, base: button.at }, { shoulder: { side, at: armJoints(wearer.posed, side).shoulder } });
 }
 
 /** The free arm's pose on the stop button, as the wearer is told it: an arm that comes across the body, or back, is said

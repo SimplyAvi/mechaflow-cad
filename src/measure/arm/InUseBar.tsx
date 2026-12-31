@@ -40,7 +40,7 @@ export function useInUse(everyday: Everyday | null, design: ArmDesign | null, op
   const nowS = current?.nowS ?? 0;
   const limits = state.session.limits;
   const faults = useMemo(() => design ? faultsOf({ design, limits }) : [], [design, limits]);
-  const reach = useMemo(() => everyday && openedAt !== null ? stopReach(everyday.prep.input.wearer, everyday.prep.input.parts) : null, [everyday, openedAt]);
+  const reach = useMemo(() => everyday && openedAt !== null ? stopReach(everyday.prep.input.skin, everyday.prep.input.wearer, everyday.prep.input.parts) : null, [everyday, openedAt]);
   const { arm, phase } = armAt(state.session.motion, nowS);
   const moving = openedAt !== null && (phase === 'lifting' || phase === 'holding' || phase === 'lowering');
   const update = (change: (state: InUseState, nowS: number) => InUseState, at?: number) => {

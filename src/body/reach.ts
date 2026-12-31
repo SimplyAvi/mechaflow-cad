@@ -1,92 +1,310 @@
 /* Whether a hand reaches a place on the person's own body, such as a stop button on what they wear: the arm's angles are
  * searched, within the range daily activities take, until the tip of the middle finger is as near the place as it comes,
- * the hand coming to it from the side it faces. The rest of the body stays as it is posed, so the place moves with it.
- * docs/lifelike-body.md, "Reaching a place on the body". */
+ * the hand coming to it from the side it faces and the arm staying out of the rest of the body. The rest of the body
+ * stays as it is posed, so the place moves with it. docs/lifelike-body.md, "Reaching a place on the body". */
 import { FULL_BEND_DEG, SOURCES } from './activities';
-import { armJoints, poseAtJoints, type ArmPose, type BodyPlace, type BodySide, type PosedBody, type Vec } from './lifelike/joints';
+import { bodySurface, closeHoles, inClearBox, insideBody, skinNearest, type BodySurface } from './bodySurface';
+import { GROUP_NAMES, poseBody, type BodySkin, type FittedBody } from './lifelike/body';
+import { armJoints, poseAtJoints, withArmPose, type ArmPose, type BodyPlace, type BodySide, type PosedBody, type Vec } from './lifelike/joints';
+import { fitMeasured } from './lifelike/measured';
 
-type Searched = 'flexionDeg' | 'abductionDeg' | 'rotationDeg' | 'elbowDeg';
-/** How far across the body the upper arm comes, past straight ahead, degrees: daily activities take 116° of cross-body
- * adduction (Namdari 2012), which is measured round from out to the side, where straight ahead is 90°. */
+/** The upper arm comes this far across the body past straight ahead, degrees: daily activities take it 116° across from
+ * out to the side (Namdari 2012). */
 export const ACROSS_DEG = 26;
 /** The angles searched, each between the least and most it may take, degrees. Flexion from 30° back to level forward and
- * abduction from level out to the side to `ACROSS_DEG` across the body, inside the range of a healthy shoulder, and no
- * further across than `leastAbductionDeg` gives for its flexion; the upper arm turned up to 102° inward, the most daily
- * activities take (Namdari 2012), or 90° outward; the elbow from straight to as far as it bends (Soucie 2011). */
-export const REACH_RANGE: Readonly<Record<Searched, readonly [number, number]>> = {
+ * abduction from hanging to level, inside the range of a healthy shoulder, and as far across the body as ACROSS_DEG with
+ * the arm level forward, less the lower it hangs (`leastAbductionDeg`); the upper arm turned up to 102° inward, the most
+ * daily activities take (Namdari 2012), or 90° outward; the elbow from straight to as far as it bends (Soucie 2011); the
+ * forearm turned 50° either way (Morrey 1981); the wrist bent 54° toward the palm or 60° back, and 17° toward the thumb
+ * or 40° toward the little finger, the most daily activities take (Ryu 1991). */
+export const REACH_RANGE: Readonly<Record<keyof ArmPose, readonly [number, number]>> = {
   flexionDeg: [-30, 90], abductionDeg: [-ACROSS_DEG, 90], rotationDeg: [-90, 102], elbowDeg: [0, FULL_BEND_DEG],
+  forearmDeg: [-50, 50], wristDeg: [-60, 54], deviationDeg: [-17, 40],
 };
-/** The least abduction at a flexion, degrees, below zero across the body. Seen from above, the upper arm points no more
- * than `ACROSS_DEG` across from straight ahead: all of it with the arm level forward, less the lower the arm, and none
- * with the arm hanging or back, where coming across would put it in the trunk. */
-export const leastAbductionDeg = (flexionDeg: number): number => (
-  flexionDeg <= 0 ? 0 : -Math.atan(Math.tan(ACROSS_DEG * Math.PI / 180) * Math.sin(flexionDeg * Math.PI / 180)) * 180 / Math.PI
-);
-/** The pose brought back from further across the body than its raise allows. */
-const inReach = (arm: ArmPose): ArmPose => ({ ...arm, abductionDeg: Math.max(arm.abductionDeg, leastAbductionDeg(arm.flexionDeg)) });
-export const REACH_SOURCE = `The upper arm's turn up to 102° inward, and its reach up to ${ACROSS_DEG}° across the body from straight ahead, the ${90 + ACROSS_DEG}° of cross-body adduction daily activities take: ${SOURCES.namdari}; the elbow's bend up to ${FULL_BEND_DEG}°: ${SOURCES.soucie}`;
+const RAD = Math.PI / 180;
+/** The least abduction at a flexion, degrees: negative is across the body, as far as keeps the upper arm within the plane
+ * ACROSS_DEG past straight ahead, so an arm hanging by the side is not brought across through the chest. */
+export const leastAbductionDeg = (flexionDeg: number) => (flexionDeg > 0 ? -Math.atan(Math.tan(ACROSS_DEG * RAD) * Math.sin(flexionDeg * RAD)) / RAD : 0);
+export const REACH_SOURCE = `The upper arm's turn up to 102° inward, and its reach up to ${ACROSS_DEG}° across the body from straight ahead, the ${90 + ACROSS_DEG}° of cross-body adduction daily activities take: ${SOURCES.namdari}; the elbow's bend up to ${FULL_BEND_DEG}°: ${SOURCES.soucie}; the forearm's turn 50° either way: ${SOURCES.morrey}; the wrist's bend and tilt: ${SOURCES.ryu}`;
 /** The fingertip within this of the place counts as on it, mm: half the radius of a 40 mm button's head. */
 export const ON_IT_MM = 10;
+/** Rounding in the skin's distance, mm: a point of the arm this far inside the rest of the body is touching it, not in
+ * it. The same as a worn part's against the skin (measure/arm/everyday.ts). */
+export const TOUCHING_MM = 0.5;
 
 export interface Reach {
   /** The arm's pose that comes nearest. */
   arm: ArmPose;
   /** How far the fingertip is from the place in that pose, mm. */
   missMm: number;
+  /** How far the reaching arm, from the middle of the upper arm to the fingertips, is inside the rest of the body in that
+   * pose, at the deepest of its skin's points, mm: 0 where it is clear of it. */
+  inBodyMm: number;
+  /** The fingertip on the place, the arm out of the rest of the body. */
   reaches: boolean;
   /** The body with the arm in that pose. */
   posed: PosedBody;
 }
 
-const SEARCHED: readonly Searched[] = ['flexionDeg', 'abductionDeg', 'rotationDeg', 'elbowDeg'];
+const SEARCHED: readonly (keyof ArmPose)[] = ['flexionDeg', 'abductionDeg', 'rotationDeg', 'elbowDeg', 'forearmDeg', 'wristDeg', 'deviationDeg'];
+const SUFFIX = { left: 'L', right: 'R' } as const;
 const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const length = (a: Vec) => Math.hypot(a[0], a[1], a[2]);
 
 /** A place to reach: where the fingertip goes, the way it faces (a unit vector away from the body), and a point on the
  * face of what it stands on, such as the panel a button's head stands out from, which the wrist stays in front of. */
 export interface ReachPlace { at: Vec; facing: Vec; base: Vec }
 
+/* ---- The rest of the body ---- */
+
+/** Between the points the rest of the body is read at in the search, mm. Its skin's triangles are 10 to 30 mm across, so
+ * its distance read at points this far apart and mixed between them follows the skin to a millimetre or two. */
+const NODE_MM = 10;
+/** Skin is looked for this far from such a point first, mm, and twice as far each time none is found inside the body:
+ * further than a point mixed with one in the body can be from the skin. */
+const NEAR_MM = 30;
+/** The search holds the arm this far off the rest of the body, mm: what the mixed distance can be out by, so the pose it
+ * settles on is clear on the skin itself. */
+const CLEAR_MM = 2;
+/** This many of the arm's skin points, spread over it, are followed through the whole search. */
+const FOLLOWED = 160;
+
+/** `fitted`'s skin with only the points `ids` name, to pose them alone. */
+function only(fitted: FittedBody, ids: Iterable<number>): FittedBody {
+  const list = [...ids], rest = new Float32Array(list.length * 3), group = new Uint8Array(list.length * 4), weight = new Float32Array(list.length * 4);
+  list.forEach((id, i) => {
+    for (let axis = 0; axis < 3; axis++) rest[i * 3 + axis] = fitted.rest[id * 3 + axis]!;
+    for (let k = 0; k < 4; k++) { group[i * 4 + k] = fitted.group[id * 4 + k]!; weight[i * 4 + k] = fitted.weight[id * 4 + k]!; }
+  });
+  return { ...fitted, vertexCount: list.length, rest, group, weight };
+}
+
+/** What one arm is kept out of as it reaches: the body's skin without that arm, closed at the shoulder, in the pose; the
+ * arm from the middle of the upper arm to the fingertips as skin points to pose alone, and which of them are spread over
+ * it; and how far a point is from the rest's skin, negative inside it. */
+interface Around {
+  skin: BodySkin;
+  rest: BodySurface;
+  whole: FittedBody;
+  spread: readonly number[];
+  away: (x: number, y: number, z: number) => number;
+}
+
+/** How far a point is from the skin, negative inside it, read at the nodes of a grid over the body the first time each is
+ * asked about and mixed between the eight round the point. Far from the skin it reads NEAR_MM. */
+function awayFrom(surface: BodySurface): Around['away'] {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], { positions } = surface;
+  for (let i = 0; i < positions.length; i++) { low[i % 3] = Math.min(low[i % 3]!, positions[i]!); high[i % 3] = Math.max(high[i % 3]!, positions[i]!); }
+  const [x0, y0, z0] = low.map(value => value - NODE_MM) as [number, number, number];
+  const [nx, ny, nz] = [x0, y0, z0].map((value, axis) => Math.ceil((high[axis]! + NODE_MM - value) / NODE_MM) + 1) as [number, number, number];
+  // Kept as exactly as it is first given: a node read again as a rounded figure would turn the same search another way.
+  const values = new Float64Array(nx * ny * nz).fill(NaN);
+  const node = (i: number, j: number, k: number): number => {
+    const id = (i * ny + j) * nz + k, known = values[id]!;
+    if (!Number.isNaN(known)) return known;
+    const point: Vec = [x0 + i * NODE_MM, y0 + j * NODE_MM, z0 + k * NODE_MM];
+    let near = skinNearest(surface, point, NEAR_MM);
+    for (let within = NEAR_MM * 2; near.triangle < 0 && near.distanceMm < 0 && within <= NEAR_MM * 64; within *= 2) near = skinNearest(surface, point, within);
+    return values[id] = near.distanceMm;
+  };
+  return (x, y, z) => {
+    const u = (x - x0) / NODE_MM, v = (y - y0) / NODE_MM, w = (z - z0) / NODE_MM, i = Math.floor(u), j = Math.floor(v), k = Math.floor(w);
+    if (i < 0 || j < 0 || k < 0 || i >= nx - 1 || j >= ny - 1 || k >= nz - 1) return NEAR_MM;
+    const a = u - i, b = v - j, c = w - k;
+    const near = (node(i, j, k) * (1 - a) + node(i + 1, j, k) * a) * (1 - b) + (node(i, j + 1, k) * (1 - a) + node(i + 1, j + 1, k) * a) * b;
+    const far = (node(i, j, k + 1) * (1 - a) + node(i + 1, j, k + 1) * a) * (1 - b) + (node(i, j + 1, k + 1) * (1 - a) + node(i + 1, j + 1, k + 1) * a) * b;
+    return near * (1 - c) + far * c;
+  };
+}
+
+const around = new WeakMap<PosedBody, Partial<Record<BodySide, Around>>>();
+/** The rest of `posed` round `side`'s arm, worked out once for a posed body: the reaches to several places on it share it. */
+function aroundArm(skin: BodySkin, posed: PosedBody, side: BodySide): Around {
+  const known = around.get(posed)?.[side];
+  if (known?.skin === skin) return known;
+  const s = SUFFIX[side], [upper, fore, hand] = [`upperarm.${s}`, `forearm.${s}`, `hand.${s}`].map(name => GROUP_NAMES.indexOf(name as typeof GROUP_NAMES[number]));
+  const mostly = (vertex: number) => skin.groups[vertex * 4]!, ofArm = (vertex: number) => { const g = mostly(vertex); return g === upper || g === fore || g === hand; };
+  const kept: number[] = [];
+  for (let t = 0; t < skin.indices.length; t += 3) {
+    const [a, b, c] = [skin.indices[t]!, skin.indices[t + 1]!, skin.indices[t + 2]!];
+    if (!ofArm(a) && !ofArm(b) && !ofArm(c)) kept.push(a, b, c);
+  }
+  // The rest is posed before the whole skin is fitted again: fitMeasured keeps one fit a skeleton, by its triangles.
+  const rest = bodySurface({ ...skin, indices: closeHoles(Uint16Array.from(kept)) }, posed), fitted = fitMeasured(skin, posed.body);
+  // The upper arm's skin joins the trunk's at the shoulder, so only its half by the elbow is told from the trunk.
+  const { shoulder, elbow } = armJoints(posed, side), along = minus(elbow, shoulder), half = dot(along, along) / 2;
+  const byElbow = (vertex: number) => dot(minus([rest.positions[vertex * 3]!, rest.positions[vertex * 3 + 1]!, rest.positions[vertex * 3 + 2]!], shoulder), along) >= half;
+  const ids = Array.from({ length: skin.positions.length / 3 }, (_, vertex) => vertex).filter(vertex => mostly(vertex) === fore || mostly(vertex) === hand || (mostly(vertex) === upper && byElbow(vertex)));
+  const step = Math.max(1, ids.length / FOLLOWED), spread = Array.from({ length: Math.min(FOLLOWED, ids.length) }, (_, i) => Math.floor(i * step));
+  const made: Around = { skin, rest, whole: only(fitted, ids), spread, away: awayFrom(rest) };
+  around.set(posed, { ...around.get(posed), [side]: made });
+  return made;
+}
+
+/** How far into the rest of the body the deepest of the arm's points is in `posed`, on the skin itself and not mixed
+ * between the grid's nodes: read on each point the grid leaves in doubt. 0 where all are clear. */
+function deepestOnSkin(body: Around, posed: PosedBody): number {
+  const out = new Float32Array(body.whole.vertexCount * 3);
+  poseBody(body.whole, posed.frames, out, posed.twists);
+  let deep = 0;
+  for (let i = 0; i < out.length; i += 3) {
+    const point: Vec = [out[i]!, out[i + 1]!, out[i + 2]!];
+    // Mixed between nodes NODE_MM apart, a distance is out by less than that: further out, the point is clear.
+    if (inClearBox(body.rest, point[0], point[1], point[2]) || body.away(point[0], point[1], point[2]) > NODE_MM || !insideBody(body.rest, point)) continue;
+    let near = skinNearest(body.rest, point, NEAR_MM);
+    for (let within = NEAR_MM * 2; near.triangle < 0 && within <= NEAR_MM * 64; within *= 2) near = skinNearest(body.rest, point, within);
+    deep = Math.max(deep, -near.distanceMm);
+  }
+  return deep;
+}
+
+/* ---- The search ---- */
+
+/** Ways for the hand to come to the place that are tried: where the wrist is, spread over the half ball the place faces. */
+const WAYS = 32;
+/** How the ways are held out of the body, in turn: a millimetre into it counts as `intoBody` off the place, and the arm
+ * is turned at most `turns` times. A way first passes a little through the body to come round it, then is held out of
+ * it: an arm point by the elbow moves a tenth as far as the fingertip as the elbow bends, so the last weight is past ten. */
+const HELD_OUT: readonly { intoBody: number; turns: number }[] = [{ intoBody: 1, turns: 8 }, { intoBody: 4, turns: 8 }, { intoBody: 16, turns: 16 }];
+/** At the last weight the nearest this many ways go on, each joined by the whole arm's points nearest the body, at most
+ * JOINING at a time and ROUNDS times over, and settled again each time. */
+const KEPT = 8;
+const JOINING = 16;
+const ROUNDS = 5;
+/** The arm is turned at most this many times to bring the wrist to a way's place, before the body counts. */
+const TURNS = 16;
+/** Each degree an angle moves from where the arm was counts as this many mm off the place: enough to take the pose that
+ * moves the arm least of those as near, and so little that a pose moved 100° more is 0.1 mm further off at most. */
+const HELD = 0.02;
+/** Each angle is tried this far on to read how the pose changes with it, degrees. */
+const SLOPE_DEG = 0.5;
+/** The parts a pose is short by before its angles' moves: the fingertip's three, the wrist behind the base, and the three
+ * of the wrist off where a way puts it. */
+const FIRST = 7;
+
+/** Two unit vectors square to `facing` and to each other. */
+function sidesOf(facing: Vec): [Vec, Vec] {
+  const other: Vec = Math.abs(facing[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], side = cross(other, facing), size = length(side), across: Vec = [side[0] / size, side[1] / size, side[2] / size];
+  return [across, cross(facing, across)];
+}
+
+/** Solves `a` x = `b` in place by elimination, `b` becoming x: `a` is symmetric and positive, its diagonal damped. */
+function solve(a: number[][], b: number[]): void {
+  const n = b.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const share = a[j]![i]! / a[i]![i]!;
+      for (let k = i; k < n; k++) a[j]![k]! -= share * a[i]![k]!;
+      b[j]! -= share * b[i]!;
+    }
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    for (let k = i + 1; k < n; k++) b[i]! -= a[i]![k]! * b[k]!;
+    b[i]! /= a[i]![i]!;
+  }
+}
+
 /**
  * How near `side`'s fingertip comes to the place, with the rest of `posed` as it is and the body placed by `at` as it was.
  * A wrist behind the base would mean the hand came through what the place is on, so it counts against a pose by how far
- * behind it is.
+ * behind it is; and the arm inside the rest of the body, the trunk or the other arm, is a pose a person cannot take, so
+ * it counts against a pose by how far in it is.
  */
-export function reachFor(posed: PosedBody, side: BodySide, { at: place, facing, base }: ReachPlace, at: BodyPlace, from: ArmPose = posed.joints.arms[side]): Reach {
-  const poseWith = (arm: ArmPose) => poseAtJoints(posed.body, { ...posed.joints, arms: { ...posed.joints.arms, [side]: arm } }, at);
-  // Four angles for three places' worth of reach leave many poses that come onto it; a hundredth of a millimetre for each
-  // degree moved from `from` picks the one that moves the arm least. From the arm as it hangs, the furthest pose in range
-  // is 414° away, so the choice costs at most 4.1 mm of the miss, inside the 10 mm that counts as on the place.
-  const cost = (arm: ArmPose) => {
-    const joints = armJoints(poseWith(arm), side), moved = SEARCHED.reduce((sum, key) => sum + Math.abs(arm[key] - from[key]), 0);
-    return length(minus(joints.fingertip, place)) + Math.max(0, -dot(minus(joints.wrist, base), facing)) + moved / 100;
+export function reachFor(skin: BodySkin, posed: PosedBody, side: BodySide, { at: place, facing, base }: ReachPlace, at: BodyPlace, from: ArmPose = posed.joints.arms[side]): Reach {
+  const body = aroundArm(skin, posed, side), count = SEARCHED.length;
+  const least = (arm: ArmPose, key: keyof ArmPose) => (key === 'abductionDeg' ? Math.max(REACH_RANGE[key][0], leastAbductionDeg(arm.flexionDeg)) : REACH_RANGE[key][0]);
+  const inRange = (arm: ArmPose): ArmPose => {
+    const held = { ...arm };
+    for (const key of SEARCHED) held[key] = Math.min(REACH_RANGE[key][1], Math.max(REACH_RANGE[key][0], held[key]));
+    held.abductionDeg = Math.max(held.abductionDeg, leastAbductionDeg(held.flexionDeg));
+    return held;
   };
-  // Coordinate descent from the arm as it hangs, from bent arms turned inward and from arms raised across the body, each
-  // angle tried a step either way, the step halved when nothing helps; a single start can settle with the elbow out to
-  // the side, and an arm that hangs cannot come across until it is raised.
-  const descend = (start: ArmPose): { arm: ArmPose; best: number } => {
-    let arm: ArmPose = { ...start }, best = cost(arm);
-    for (let step = 16; step >= 0.25; step /= 2) {
-      for (let moved = true, rounds = 0; moved && rounds < 40; rounds++) {
-        moved = false;
-        for (const key of SEARCHED) {
-          for (const way of [1, -1]) {
-            const [low, high] = REACH_RANGE[key], value = Math.min(high, Math.max(low, arm[key] + way * step));
-            if (value === arm[key]) continue;
-            // Lowering the arm brings it back from across the body with it.
-            const tried = inReach({ ...arm, [key]: value }), found = cost(tried);
-            if (found < best - 1e-6) { arm = tried; best = found; moved = true; }
-          }
-        }
-      }
+  // What a pose is short by, each part in mm, for the search to bring the sum of their squares down: the fingertip off
+  // the place, the wrist behind the base, the wrist off `wristAt` where a way puts it, each angle's move from `from`, and
+  // each of `points` short of CLEAR_MM off the rest of the body, `intoBody` times over. Returns that sum without the
+  // moves, which only choose between poses as near.
+  const shortBy = (arm: ArmPose, wristAt: Vec | null, intoBody: number, points: FittedBody, skinAt: Float32Array, into: Float64Array): number => {
+    const tried = withArmPose(posed, side, arm), joints = armJoints(tried, side), off = minus(joints.fingertip, place), wristOff: Vec = wristAt ? minus(joints.wrist, wristAt) : [0, 0, 0];
+    into[0] = off[0]; into[1] = off[1]; into[2] = off[2]; into[3] = Math.max(0, -dot(minus(joints.wrist, base), facing));
+    into[4] = wristOff[0]; into[5] = wristOff[1]; into[6] = wristOff[2];
+    let sum = dot(off, off) + into[3]! * into[3]! + dot(wristOff, wristOff);
+    SEARCHED.forEach((key, k) => { into[FIRST + k] = HELD * (arm[key] - from[key]); });
+    if (!intoBody) return sum;
+    poseBody(points, tried.frames, skinAt, tried.twists);
+    for (let i = 0, p = 0; p < skinAt.length; i++, p += 3) {
+      const x = skinAt[p]!, y = skinAt[p + 1]!, z = skinAt[p + 2]!, short = inClearBox(body.rest, x, y, z) ? 0 : Math.max(0, CLEAR_MM - body.away(x, y, z)) * intoBody;
+      into[FIRST + count + i] = short; sum += short * short;
     }
-    return { arm, best };
+    return sum;
   };
-  const starts = [
-    from, ...[30, 60, 90].flatMap(rotationDeg => [60, 100, 140].map(elbowDeg => ({ ...from, flexionDeg: 15, rotationDeg, elbowDeg }))),
-    ...[45, 80].flatMap(flexionDeg => [60, 110].map(elbowDeg => ({ ...from, flexionDeg, abductionDeg: leastAbductionDeg(flexionDeg), rotationDeg: 90, elbowDeg }))),
-  ].map(inReach);
-  const { arm } = starts.map(descend).reduce((a, b) => (b.best < a.best ? b : a));
-  const reached = poseWith(arm), missMm = length(minus(armJoints(reached, side).fingertip, place));
-  return { arm, missMm, reaches: missMm <= ON_IT_MM, posed: reached };
+  // Damped least squares (Levenberg-Marquardt), the slopes read by trying each angle half a degree on: unlike one angle
+  // tried at a time, it turns several together, which is what sliding a hand along the skin takes.
+  const settle = (start: ArmPose, wristAt: Vec | null, intoBody: number, turns: number, points: FittedBody): { arm: ArmPose; left: number } => {
+    const size = FIRST + count + (intoBody ? points.vertexCount : 0), skinAt = new Float32Array(points.vertexCount * 3);
+    const now = new Float64Array(size), tried = new Float64Array(size), slopes = SEARCHED.map(() => new Float64Array(size));
+    const total = (parts: Float64Array) => parts.reduce((sum, part) => sum + part * part, 0);
+    let arm = inRange(start), left = shortBy(arm, wristAt, intoBody, points, skinAt, now), all = total(now), damping = 0.01;
+    for (let turn = 0; turn < turns; turn++) {
+      SEARCHED.forEach((key, k) => {
+        const by = arm[key] + SLOPE_DEG <= REACH_RANGE[key][1] ? SLOPE_DEG : -SLOPE_DEG, slope = slopes[k]!;
+        shortBy(inRange({ ...arm, [key]: arm[key] + by }), wristAt, intoBody, points, skinAt, tried);
+        for (let i = 0; i < size; i++) slope[i] = (tried[i]! - now[i]!) / by;
+      });
+      const down = slopes.map(slope => { let sum = 0; for (let i = 0; i < size; i++) sum += slope[i]! * now[i]!; return sum; });
+      // An angle at the end of its range that the slope would push further stays where it is.
+      const free = SEARCHED.map((key, k) => !(arm[key] <= least(arm, key) && down[k]! > 0) && !(arm[key] >= REACH_RANGE[key][1] && down[k]! < 0));
+      const square = slopes.map(a => slopes.map(b => { let sum = 0; for (let i = 0; i < size; i++) sum += a[i]! * b[i]!; return sum; }));
+      let gained = 0;
+      for (let attempt = 0; attempt < 8 && !gained; attempt++) {
+        const a = square.map((row, j) => row.map((value, k) => (!free[j] || !free[k] ? (j === k ? 1 : 0) : j === k ? value * (1 + damping) + 1e-9 : value)));
+        const step = down.map((value, k) => (free[k] ? -value : 0));
+        solve(a, step);
+        const next = inRange(SEARCHED.reduce((to, key, k) => ({ ...to, [key]: arm[key] + step[k]! }), arm));
+        const nextLeft = shortBy(next, wristAt, intoBody, points, skinAt, tried), nextAll = total(tried);
+        if (nextAll < all - 1e-9) { gained = all - nextAll; arm = next; left = nextLeft; all = nextAll; now.set(tried); damping = Math.max(damping / 3, 1e-6); } else damping *= 4;
+      }
+      if (gained < 1e-4) break;
+    }
+    return { arm, left };
+  };
+  // The hand does not bend, so with the fingertip on the place the wrist is on a ball round it. The wrist is tried at
+  // points spread over the half of that ball the place faces, each a way for the hand to come to the place: the arm is
+  // first brought to each without the body, from the arm as it is and from an arm bent across the body, then each is
+  // held out of the body. A search from a few arm poses alone settles against the body short of the place.
+  const first = armJoints(posed, side), handMm = length(minus(first.fingertip, first.wrist)), [across, up] = sidesOf(facing), golden = Math.PI * (3 - Math.sqrt(5));
+  const ways = Array.from({ length: WAYS }, (_, i): Vec => {
+    const rise = 1 - (i + 0.5) / WAYS, flat = Math.sqrt(1 - rise * rise), a = flat * Math.cos(i * golden), b = flat * Math.sin(i * golden);
+    return [0, 1, 2].map(axis => place[axis]! + handMm * (facing[axis]! * rise + across[axis]! * a + up[axis]! * b)) as [number, number, number];
+  });
+  const bent: ArmPose[] = [from, { ...from, flexionDeg: 45, abductionDeg: 0, rotationDeg: 90, elbowDeg: 100, forearmDeg: -50, wristDeg: 30 }];
+  const spread = only(body.whole, body.spread), nearer = (a: { left: number }, b: { left: number }) => a.left - b.left;
+  let found = ways.map(wristAt => bent.map(start => settle(start, wristAt, 0, TURNS, spread)).sort(nearer)[0]!);
+  for (const { intoBody, turns } of HELD_OUT.slice(0, -1)) found = found.map(one => settle(one.arm, null, intoBody, turns, spread));
+  // A spread of the arm's skin points is followed; the deepest of the whole arm's other points that a pose brings to the
+  // body join it for that pose, so it is held out of the body on every point without every point being followed.
+  const every = new Float32Array(body.whole.vertexCount * 3), last = HELD_OUT[HELD_OUT.length - 1]!;
+  const touching = (arm: ArmPose, has: ReadonlySet<number>): number[] => {
+    const tried = withArmPose(posed, side, arm), touch: { point: number; away: number }[] = [];
+    poseBody(body.whole, tried.frames, every, tried.twists);
+    for (let i = 0, p = 0; p < every.length; i++, p += 3) {
+      if (has.has(i) || inClearBox(body.rest, every[p]!, every[p + 1]!, every[p + 2]!)) continue;
+      const away = body.away(every[p]!, every[p + 1]!, every[p + 2]!);
+      if (away < CLEAR_MM - TOUCHING_MM) touch.push({ point: i, away });
+    }
+    return touch.sort((a, b) => a.away - b.away).slice(0, JOINING).map(one => one.point);
+  };
+  let held = found.map(one => ({ ...one, followed: new Set(body.spread), joined: true }));
+  for (let round = 0; round < ROUNDS && held.some(one => one.joined); round++) {
+    held = held.map(one => {
+      const more = touching(one.arm, one.followed);
+      if (round && !more.length) return { ...one, joined: false };
+      const followed = new Set([...one.followed, ...more]);
+      return { ...settle(one.arm, null, last.intoBody, last.turns, only(body.whole, followed)), followed, joined: true };
+    }).sort(nearer).slice(0, KEPT);
+  }
+  const { arm } = held[0]!, reached = poseAtJoints(posed.body, { ...posed.joints, arms: { ...posed.joints.arms, [side]: arm } }, at);
+  const missMm = length(minus(armJoints(reached, side).fingertip, place)), inBodyMm = deepestOnSkin(body, reached);
+  return { arm, missMm, inBodyMm, reaches: missMm <= ON_IT_MM && inBodyMm <= TOUCHING_MM, posed: reached };
 }

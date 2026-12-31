@@ -20,12 +20,14 @@ import { bodySurface, insideBody } from '../../body/bodySurface';
 import { BODY, parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, crownOf, type ArmPose, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
+import { ON_IT_MM, reachFor, TOUCHING_MM } from '../../body/reach';
 import { REGION_BIT, type SkinRegion } from '../../body/skinRegions';
 import { legJoints } from '../../body/lifelike/joints';
 import { trunkOf } from '../../body/harness';
 import { intoSlab, type Slab, type Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
+import { armInBodyMm } from '../../test/armInBody';
 import { startingSettings } from '../cuff';
 import { parseHandAssets } from '../hand/lifelike';
 import { SAMPLE_ARMS } from '../sample/arms';
@@ -652,15 +654,23 @@ describe('getting into a car', () => {
 const FASTENED = ['Chest strap buckle', 'Waist belt buckle', 'Upper arm cuff strap nearest the elbow', 'Upper arm cuff strap nearest the shoulder', 'Forearm cuff strap nearest the elbow', 'Forearm cuff strap nearest the wrist'];
 
 describe('putting it on and taking it off with one hand', () => {
-  it('reaches the chest strap’s and the belt’s buckles with the other hand', () => {
+  it('reaches the buckles and the cuffs’ straps of arm 12 with the other hand, its forearm and hand outside the body', () => {
     const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
     const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
     const fastenings = fasteningsOf(prep);
     expect(fastenings.map(item => item.name)).toEqual(FASTENED);
-    const buckles = fastenings.slice(0, 2).map(buckle => reachFastening(prep, buckle));
-    expect(buckles.map(buckle => buckle.fails)).toEqual([false, false]);
-    for (const buckle of buckles) expect(buckle.mm, buckle.partName).toBeLessThanOrEqual(10);
+    for (const fastening of fastenings) {
+      const reached = reachFastening(prep, fastening);
+      expect(reached.fails, reached.partName).toBe(false);
+      expect(reached.mm, reached.partName).toBeLessThanOrEqual(ON_IT_MM);
+      expect(reached.inBodyMm, reached.partName).toBeLessThanOrEqual(TOUCHING_MM);
+      // The same reach, read on the posed skin itself: the cuffs' straps are on the worn arm, which the hand comes round.
+      // Before the reach kept the arm out, the hand was 28 to 60 mm inside the trunk or the worn arm at each of the four.
+      const reach = reachFor(skin, fastening.posed, 'right', fastening.place, { shoulder: { side: 'left', at: armJoints(armWearer.posed, 'left').shoulder } });
+      expect(reach.missMm, reached.partName).toBeCloseTo(reached.mm, 9);
+      expect(armInBodyMm(skin, reach.posed, 'right'), reached.partName).toBeLessThanOrEqual(TOUCHING_MM);
+    }
   });
 
   it('reads each strap of a cuff, and fails by name the one the other hand cannot come to', () => {
@@ -678,13 +688,38 @@ describe('putting it on and taking it off with one hand', () => {
     expect(check.fix).toMatch(/^Close the upper arm cuff strap nearest the shoulder where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
   });
 
-  it('fails a buckle the other hand cannot come to, at the middle of the back', () => {
-    const at = along(vertex(upperBack), normal(upperBack), 4);
-    const prep = prepared([pointPart('waist-belt', 'Waist belt', at, { fastens: [{ name: 'Waist belt buckle', at, facing: normal(upperBack) }] })]);
+  it('says which fastenings the other hand misses, and which it comes to only through the body', () => {
+    const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
+    const reached = (partName: string, mm: number, inBodyMm: number): Finding => ({ check: 'fastenings', activity: 'chair', share: 0, arm: armWearer.posed.joints.arms.left, partId: null, partName, against: 'the other hand', mm, inBodyMm, fails: mm > ON_IT_MM || inBodyMm > TOUCHING_MM });
+    const check = (findings: Finding[]) => finish(prep, [], findings).checks.find(item => item.id === 'everyday-fastenings')!;
+    const passing = check([reached('Chest strap buckle', 0.4, 0), reached('Upper arm cuff straps', 6.2, 0.3)]);
+    expect(passing.pass).toBe(true);
+    expect(passing.text).toContain('the other hand reaches each of the chest strap buckle and the upper arm cuff straps; the furthest, the upper arm cuff straps, to within 6.2 mm. Limit: 10 mm.');
+    const missing = check([reached('Chest strap buckle', 0.4, 0), reached('Upper arm cuff straps', 18.7, 0), reached('Forearm cuff straps', 15, 0)]);
+    expect(missing.pass).toBe(false);
+    expect(missing.text).toContain('the other hand misses the upper arm cuff straps by 19 mm and the forearm cuff straps by 15 mm. Limit: 10 mm.');
+    expect(missing.fix).toBe('Move the upper arm cuff straps where the other hand reaches: today its fingertip misses by 19 mm.');
+    // The fingertip on the strap, the hand 12 mm inside the worn arm: not a miss by 3 mm, which would read as within 10 mm.
+    const through = check([reached('Upper arm cuff straps', 18.7, 0), reached('Forearm cuff straps', 3, 12)]);
+    expect(through.pass).toBe(false);
+    expect(through.text).toContain('the other hand misses the upper arm cuff straps by 19 mm, and comes to the forearm cuff straps only with its arm 12 mm inside the body. Limit: 10 mm.');
+    const onlyThrough = check([reached('Forearm cuff straps', 3, 12)]);
+    expect(onlyThrough.text).toContain('the other hand comes to the forearm cuff straps only with its arm 12 mm inside the body. Limit: 10 mm.');
+    expect(onlyThrough.fix).toBe('Move the forearm cuff straps where the other hand reaches: today it comes to them only with its arm 12 mm inside the body.');
+  });
+
+  it('fails a buckle further from the free shoulder than the arm is long, by at least the difference', () => {
+    // Carried on the belt, 150 mm past the fingertip of the free arm hanging straight down: the trunk does not lean.
+    const free = armJoints(posed, 'right'), armMm = [[free.shoulder, free.elbow], [free.elbow, free.wrist], [free.wrist, free.fingertip]].reduce((sum, [a, b]) => sum + Math.hypot(b![0] - a![0], b![1] - a![1], b![2] - a![2]), 0);
+    const at: Vec = [free.shoulder[0], free.shoulder[1], free.shoulder[2] - armMm - 150];
+    const prep = prepared([pointPart('waist-belt', 'Waist belt', at, { fastens: [{ name: 'Waist belt buckle', at, facing: [1, 0, 0] }] })]);
     const [buckle] = fasteningsOf(prep);
     const reached = reachFastening(prep, buckle!);
     expect(reached.fails).toBe(true);
-    expect(reached.mm).toBeGreaterThan(10);
+    expect(reached.mm).toBeGreaterThanOrEqual(150 - 1);
+    expect(reached.inBodyMm).toBeLessThanOrEqual(TOUCHING_MM);
   });
 });
 
@@ -758,14 +793,24 @@ describe('on the simulated arms', () => {
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The others
     // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'car-seat', 'head-height', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps', 'emergency'];
+    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'car-seat', 'head-height', 'table', 'door-frame', 'doorway-width', 'bed', 'straps', 'emergency'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
+    // The other hand reaches every fastening from outside the body on four arms. On arms 01 and 03, whose forearm and
+    // hand are the shortest, it reaches both buckles and stops short of the cuffs' straps: they passed only while the
+    // reach let the hand through the trunk and the worn arm.
+    const fastenings = everyday.checks.find(check => check.id === 'everyday-fastenings')!;
+    expect(fastenings.pass, fastenings.text).toBe(!['arm-01', 'arm-03'].includes(id));
+    if (!fastenings.pass) {
+      expect(fastenings.text).toMatch(/the other hand misses the upper arm cuff strap nearest the (elbow|shoulder) by \d+ mm/);
+      expect(fastenings.text).not.toMatch(/buckle|inside the body/);
+      expect(fastenings.fix).toMatch(/^Close the (upper arm|forearm) cuff strap nearest the (elbow|shoulder|wrist) where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
+    }
     // Every fastening is read, each strap of both cuffs among them: one left out would let the check pass without it.
-    const fastenings = fasteningsOf(everyday.prep);
-    expect(fastenings.map(fastening => fastening.name)).toEqual(FASTENED);
-    expect(fastenings.map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'upper-straps', 'forearm-straps', 'forearm-straps']);
+    const read = fasteningsOf(everyday.prep);
+    expect(read.map(fastening => fastening.name)).toEqual(FASTENED);
+    expect(read.map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'upper-straps', 'forearm-straps', 'forearm-straps']);
     // Its sentence names each as reached, which it says only when none is missed.
-    expect(everyday.checks.find(check => check.id === 'everyday-fastenings')!.text).toMatch(new RegExp(`reaches each of ${FASTENED.slice(0, -1).map(name => `the ${name.toLowerCase()}`).join(', ')} and the ${FASTENED.at(-1)!.toLowerCase()};`));
+    if (fastenings.pass) expect(fastenings.text).toMatch(new RegExp(`reaches each of ${FASTENED.slice(0, -1).map(name => `the ${name.toLowerCase()}`).join(', ')} and the ${FASTENED.at(-1)!.toLowerCase()};`));
     // Sitting with the worn forearm level in front, where the other hand comes to them. The forearm cuff's straps close
     // facing the body's middle (design decision 14). The upper arm cuff's strap nearest the elbow closes facing forward,
     // turned toward the body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the
