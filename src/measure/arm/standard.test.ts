@@ -13,7 +13,8 @@ import { layoutOf, pointOf } from '../../layout/geometry';
 import { movePoint, removePoint } from '../../layout/edit';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
-import { SAMPLE_ARMS } from '../sample/arms';
+import { drawableReadings } from '../armShape';
+import { SAMPLE_ARMS, trueSize } from '../sample/arms';
 import { childsArm } from '../../test/childsArm';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
@@ -111,6 +112,18 @@ describe('the arm assist standard', () => {
       expect(Math.max(design.upperCuff.layout.fromMm, design.upperCuff.layout.toMm), id).toBe(toMm);
       expect(Math.min(design.upperCuff.layout.fromMm, design.upperCuff.layout.toMm), id).toBe(Math.round(0.32 * upperMm));
     }
+  });
+
+  it.each([
+    // About 1,000 mm tall: 75% and 85% of the upper arm are both nearer the shoulder than 48 mm.
+    [186, [60, 84, 112, 138]],
+    // About 700 mm tall: 48 mm below the shoulder would leave a cuff 40 mm long, under the cuff tool's least, 60 mm.
+    [130, [42, 59, 78, 98, 102]],
+    [326, [104, 147, 196, 245, 277]],
+  ])('reads an upper arm %d mm long no nearer the shoulder than 48 mm leaves, in order, and never a cuff under its least length', (upperMm, placesMm) => {
+    const readings = upperReference(designOf(SMALL).measuredReference!, upperMm).readings;
+    expect(readings.map(reading => reading.distanceMm)).toEqual(placesMm);
+    expect(drawableReadings(readings).map(reading => reading.distanceMm)).toEqual(placesMm);
   });
 
   it('draws the forearm and the hand at the simulated arm’s own lengths, and the upper arm at the person’s height', () => {
