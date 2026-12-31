@@ -1135,6 +1135,25 @@ export const armOversightJourney: Journey = {
       await expect(said).toHaveText('Restarted: the arm assist helps again from the side.');
       await expect(viewport).toHaveAttribute('data-in-use-light', 'green');
 
+      // A harness buckle open (the ask: a spare buckle that fits the belt's 50 mm webbing, not only one 25 mm buckle): a
+      // warning, so the arm keeps working, and its repair lists the buckle's switch and a buckle for each strap.
+      await bar.getByLabel('Make a fault happen').selectOption({ label: 'Harness strap open' });
+      await bar.getByRole('button', { name: 'Make it happen' }).click();
+      await expect(said).toHaveText('Harness strap open made to happen: buckles closed 1 of 2, past 2 of 2.');
+      await expect(viewport).toHaveAttribute('data-in-use-light', 'yellow');
+      await bar.getByRole('region', { name: 'Faults' }).getByRole('listitem').filter({ hasText: 'Harness strap open' }).getByRole('button', { name: 'Open the repair' }).click();
+      await expect(repair.getByRole('heading')).toHaveText('Repair: Harness strap open');
+      await expect(repair.locator('dt:text-is("Spares") + dd').getByRole('listitem')).toHaveText([
+        /, 1, from the parts library$/,
+        '25 mm side-release buckle for the chest strap (not in the parts library)',
+        '50 mm side-release buckle for the waist belt (not in the parts library)',
+      ]);
+      await repair.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: context.outputPath('arm-oversight-harness-repair.png') });
+      await repair.getByRole('button', { name: 'Record the repair' }).click();
+      await expect(said).toHaveText('Repair recorded: harness strap open is cleared.');
+      await expect(viewport).toHaveAttribute('data-in-use-light', 'green');
+
       // As a clinician: the overview with the repair on it, the fit signed off and a limit set.
       await roles.getByRole('button', { name: 'Clinician' }).click();
       const overview = bar.getByRole('region', { name: 'Overview' });
