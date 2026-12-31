@@ -38,9 +38,9 @@ export interface Reach {
   /** How far the fingertip is from the place in that pose, mm. */
   missMm: number;
   /** How far the reaching arm, from the middle of the upper arm to the fingertips, is inside the rest of the body in that
-   * pose, at the deepest of its skin's points, mm: 0 where it is clear of it. */
+   * pose, at the deepest of its skin's points, mm: 0 where it is clear of it, and where no skin was given to read. */
   inBodyMm: number;
-  /** The fingertip on the place, the arm out of the rest of the body. */
+  /** The fingertip on the place, the arm out of the rest of the body where its skin was given. */
   reaches: boolean;
   /** The body with the arm in that pose. */
   posed: PosedBody;
@@ -211,10 +211,11 @@ function solve(a: number[][], b: number[]): void {
  * How near `side`'s fingertip comes to the place, with the rest of `posed` as it is and the body placed by `at` as it was.
  * A wrist behind the base would mean the hand came through what the place is on, so it counts against a pose by how far
  * behind it is; and the arm inside the rest of the body, the trunk or the other arm, is a pose a person cannot take, so
- * it counts against a pose by how far in it is.
+ * it counts against a pose by how far in it is. A caller with no skin to give passes null: nothing then keeps the arm out
+ * of the body, and the reach says only how near the fingertip comes.
  */
-export function reachFor(skin: BodySkin, posed: PosedBody, side: BodySide, { at: place, facing, base }: ReachPlace, at: BodyPlace, from: ArmPose = posed.joints.arms[side]): Reach {
-  const body = aroundArm(skin, posed, side), count = SEARCHED.length;
+export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide, { at: place, facing, base }: ReachPlace, at: BodyPlace, from: ArmPose = posed.joints.arms[side]): Reach {
+  const body = skin ? aroundArm(skin, posed, side) : null, count = SEARCHED.length;
   const least = (arm: ArmPose, key: keyof ArmPose) => (key === 'abductionDeg' ? Math.max(REACH_RANGE[key][0], leastAbductionDeg(arm.flexionDeg)) : REACH_RANGE[key][0]);
   const inRange = (arm: ArmPose): ArmPose => {
     const held = { ...arm };
@@ -226,13 +227,13 @@ export function reachFor(skin: BodySkin, posed: PosedBody, side: BodySide, { at:
   // the place, the wrist behind the base, the wrist off `wristAt` where a way puts it, each angle's move from `from`, and
   // each of `points` short of `offMm` off the rest of the body, `intoBody` times over. Returns that sum without the
   // moves, which only choose between poses as near.
-  const shortBy = (arm: ArmPose, wristAt: Vec | null, intoBody: number, offMm: number, points: FittedBody, skinAt: Float32Array, into: Float64Array): number => {
+  const shortBy = (arm: ArmPose, wristAt: Vec | null, intoBody: number, offMm: number, points: FittedBody | null, skinAt: Float32Array, into: Float64Array): number => {
     const tried = withArmPose(posed, side, arm), joints = armJoints(tried, side), off = minus(joints.fingertip, place), wristOff: Vec = wristAt ? minus(joints.wrist, wristAt) : [0, 0, 0];
     into[0] = off[0]; into[1] = off[1]; into[2] = off[2]; into[3] = Math.max(0, -dot(minus(joints.wrist, base), facing));
     into[4] = wristOff[0]; into[5] = wristOff[1]; into[6] = wristOff[2];
     let sum = dot(off, off) + into[3]! * into[3]! + dot(wristOff, wristOff);
     SEARCHED.forEach((key, k) => { into[FIRST + k] = HELD * (arm[key] - from[key]); });
-    if (!intoBody) return sum;
+    if (!intoBody || !body || !points) return sum;
     poseBody(points, tried.frames, skinAt, tried.twists);
     for (let i = 0, p = 0; p < skinAt.length; i++, p += 3) {
       const x = skinAt[p]!, y = skinAt[p + 1]!, z = skinAt[p + 2]!, short = inClearBox(body.rest, x, y, z) ? 0 : Math.max(0, offMm - body.away(x, y, z)) * intoBody;
@@ -242,8 +243,8 @@ export function reachFor(skin: BodySkin, posed: PosedBody, side: BodySide, { at:
   };
   // Damped least squares (Levenberg-Marquardt), the slopes read by trying each angle half a degree on: unlike one angle
   // tried at a time, it turns several together, which is what sliding a hand along the skin takes.
-  const settle = (start: ArmPose, wristAt: Vec | null, intoBody: number, offMm: number, turns: number, points: FittedBody): { arm: ArmPose; left: number } => {
-    const size = FIRST + count + (intoBody ? points.vertexCount : 0), skinAt = new Float32Array(points.vertexCount * 3);
+  const settle = (start: ArmPose, wristAt: Vec | null, intoBody: number, offMm: number, turns: number, points: FittedBody | null): { arm: ArmPose; left: number } => {
+    const followed = intoBody && points ? points.vertexCount : 0, size = FIRST + count + followed, skinAt = new Float32Array(followed * 3);
     const now = new Float64Array(size), tried = new Float64Array(size), slopes = SEARCHED.map(() => new Float64Array(size));
     const total = (parts: Float64Array) => parts.reduce((sum, part) => sum + part * part, 0);
     let arm = inRange(start), left = shortBy(arm, wristAt, intoBody, offMm, points, skinAt, now), all = total(now), damping = 0.01;
@@ -280,8 +281,17 @@ export function reachFor(skin: BodySkin, posed: PosedBody, side: BodySide, { at:
     return [0, 1, 2].map(axis => place[axis]! + handMm * (facing[axis]! * rise + across[axis]! * a + up[axis]! * b)) as [number, number, number];
   });
   const bent: ArmPose[] = [from, { ...from, flexionDeg: 45, abductionDeg: 0, rotationDeg: 90, elbowDeg: 100, forearmDeg: -50, wristDeg: 30 }];
-  const spread = only(body.whole, body.spread), nearer = (a: { left: number }, b: { left: number }) => a.left - b.left;
-  const towards = ways.map(wristAt => bent.map(start => settle(start, wristAt, 0, 0, TURNS, spread)).sort(nearer)[0]!);
+  const nearer = (a: { left: number }, b: { left: number }) => a.left - b.left;
+  const towards = ways.map(wristAt => bent.map(start => settle(start, wristAt, 0, 0, TURNS, null)).sort(nearer)[0]!);
+  /** `arm` read as a reach: `shortMm` is how far the fingertip is off the place and the wrist behind the base, together. */
+  const read = (arm: ArmPose, deep: (reached: PosedBody) => number): { reach: Reach; shortMm: number } => {
+    const reached = poseAtJoints(posed.body, { ...posed.joints, arms: { ...posed.joints.arms, [side]: arm } }, at), joints = armJoints(reached, side);
+    const missMm = length(minus(joints.fingertip, place)), inBodyMm = deep(reached);
+    const reach: Reach = { arm, missMm, inBodyMm, reaches: missMm <= ON_IT_MM && inBodyMm <= TOUCHING_MM, posed: reached };
+    return { reach, shortMm: Math.hypot(missMm, Math.max(0, -dot(minus(joints.wrist, base), facing))) };
+  };
+  if (!body) return towards.map(one => read(settle(one.arm, null, 0, 0, TURNS, null).arm, () => 0)).sort((a, b) => a.shortMm - b.shortMm)[0]!.reach;
+  const spread = only(body.whole, body.spread);
   // A spread of the arm's skin points is followed; the deepest of the whole arm's other points that a pose brings to the
   // body join it for that pose, so it is held out of the body on every point without every point being followed.
   const every = new Float32Array(body.whole.vertexCount * 3), last = HELD_OUT[HELD_OUT.length - 1]!;
@@ -295,8 +305,7 @@ export function reachFor(skin: BodySkin, posed: PosedBody, side: BodySide, { at:
     }
     return touch.sort((a, b) => a.away - b.away).slice(0, JOINING).map(one => one.point);
   };
-  /** The ways held `offMm` off the rest of the body, the one the search likes best first, each read on the skin itself:
-   * `shortMm` is how far the fingertip is off the place and the wrist behind the base, together. */
+  /** The ways held `offMm` off the rest of the body, the one the search likes best first, each read on the skin itself. */
   const heldOff = (offMm: number): { reach: Reach; shortMm: number }[] => {
     let found = towards;
     for (const { intoBody, turns } of HELD_OUT.slice(0, -1)) found = found.map(one => settle(one.arm, null, intoBody, offMm, turns, spread));
@@ -309,12 +318,7 @@ export function reachFor(skin: BodySkin, posed: PosedBody, side: BodySide, { at:
         return { ...settle(one.arm, null, last.intoBody, offMm, last.turns, only(body.whole, followed)), followed, joined: true };
       }).sort(nearer).slice(0, KEPT);
     }
-    return held.map(({ arm }) => {
-      const reached = poseAtJoints(posed.body, { ...posed.joints, arms: { ...posed.joints.arms, [side]: arm } }, at), joints = armJoints(reached, side);
-      const missMm = length(minus(joints.fingertip, place)), inBodyMm = deepestOnSkin(body, reached);
-      const reach: Reach = { arm, missMm, inBodyMm, reaches: missMm <= ON_IT_MM && inBodyMm <= TOUCHING_MM, posed: reached };
-      return { reach, shortMm: Math.hypot(missMm, Math.max(0, -dot(minus(joints.wrist, base), facing))) };
-    });
+    return held.map(({ arm }) => read(arm, reached => deepestOnSkin(body, reached)));
   };
   // The search reads the rest of the body mixed between a grid's nodes, so a pose it settles on can be a little in the
   // skin itself. Held the least off, the nearest pose that is clear on the skin itself is taken; where the pose the search

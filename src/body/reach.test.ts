@@ -6,7 +6,7 @@
  * ... readings come from poses a person can take"): the pose a reading comes from has the forearm and the hand out of the
  * rest of the body, a place the hand comes to only through the trunk is missed, and a pose in the body does not count as
  * reaching. The upper arm comes across the body only as far as it is raised forward, so an arm low by the side is not
- * brought across through the chest. */
+ * brought across through the chest. A caller with no skin still learns how near the fingertip comes. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { armInBodyMm } from '../test/armInBody';
@@ -100,6 +100,23 @@ describe('reaching a place', () => {
     const reach = reachFor(skin, standing, 'right', { at: place, facing: [-1, 0, 0], base: place }, {});
     expect(reach.reaches).toBe(false);
     expect(reach.missMm).toBeGreaterThanOrEqual(200 - 1);
+  });
+});
+
+describe('with no skin to read', () => {
+  // The suit core's checks have only the skeleton (src/suit/core.ts).
+  it('says how near the fingertip comes, every angle within range, and reads nothing of the body', () => {
+    const place: Vec = [joints.shoulder[0] + 150, joints.shoulder[1] + 60, joints.shoulder[2] - 450];
+    const reach = reachFor(null, standing, 'right', { at: place, facing: [1, 0, 0], base: place }, {});
+    expect(reach.reaches).toBe(true);
+    expect(length(armJoints(reach.posed, 'right').fingertip, place)).toBeCloseTo(reach.missMm, 6);
+    expect(reach.missMm).toBeLessThan(1);
+    expect(reach.inBodyMm).toBe(0);
+    inRange(reach.arm);
+    const far: Vec = [joints.shoulder[0] + armMm + 200, joints.shoulder[1], joints.shoulder[2]];
+    const missed = reachFor(null, standing, 'right', { at: far, facing: [-1, 0, 0], base: far }, {});
+    expect(missed.reaches).toBe(false);
+    expect(missed.missMm).toBeGreaterThanOrEqual(200 - 1);
   });
 });
 
