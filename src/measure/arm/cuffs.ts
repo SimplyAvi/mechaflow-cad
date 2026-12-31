@@ -23,7 +23,7 @@ export const UPPER_READINGS_AT = [0.32, 0.45, 0.6, 0.75, 0.85] as const;
  * arm the cuff starts this far down or further from 1,720 mm tall; a shorter arm's would start under those parts, 43 mm
  * down for a person 1,550 mm tall, and the sleeve would have to go round the sector's tie too, 68 to 78 mm past its ease.
  * An upper arm under 159 mm long, a person's under about 850 mm tall, has no room for that and the cuff tool's least
- * length, CUFF_MIN_LENGTH_MM: its cuff keeps that length and starts nearer the shoulder. */
+ * length, CUFF_MIN_LENGTH_MM: its cuff keeps that length and starts nearer the shoulder, no nearer than 85% of the arm. */
 export const SHOULDER_CLEAR_MM = 48;
 
 /** The upper arm as the cuff tool reads an arm: readings of one section, the forearm's largest scaled up, along the middle of

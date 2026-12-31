@@ -736,7 +736,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const railAlong = Math.min(SHOULDER.railAlongMm, stopAlong / 2), railAt = plus(shoulderAt, times(armward, railAlong));
   const carriageFrom = railAlong - SHOULDER.railTubeMm / 2 + WORN.clearMm, carriageTo = railAlong + SHOULDER.carriagePastMm;
   const barTopShare = stopAlong > 0 ? Math.min(0.5, carriageTo / stopAlong) : 0, barTopBeside = topBeside + (stopBeside - topBeside) * barTopShare;
-  const sheathPassMm = SHOULDER.railTubeMm / 2 + WORN.clearMm + SHOULDER.entryTubeMm / 2;
+  const sheathPassMm = Math.max(SHOULDER.railTubeMm, SHOULDER.linkTubeMm) / 2 + WORN.clearMm + SHOULDER.entryTubeMm / 2;
   const boreSlackMm = Math.max(0, upperMm / 2 - (hollowOf(ids.upperLink)?.wallMm ?? TUBES.upper.wallMm) - WORN.sheathMm / 2);
   // The ring bearing's rail is as far out as the bar where it crosses it, or further: to clear the skin and the cuff as
   // the arm turns under it, the arm being deeper from its bone toward the back than at its outside, and to leave the
@@ -982,8 +982,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // rail hangs from along its length, and a strut from the arc up to the abduction bearing. Nothing of it goes round
   // outside the rail, where bending the elbow fully brings the forearm and the hand.
   const hangAlong = railAlong - (SHOULDER.railTubeMm + SHOULDER.linkTubeMm) / 2;
-  const rail = arc(railMm, railFrom, railTo, railAlong), hanger = arc(railMm, railFrom, Math.max(railFrom, Math.min(railTo, SHOULDER.hangToDeg)), hangAlong);
-  const strutFrom = round(railMm, Math.max(railFrom, Math.min(railTo, SHOULDER.strutDeg)), hangAlong);
+  const rail = arc(railMm, railFrom, railTo, railAlong), hanger = arc(railMm, railFrom, Math.min(railTo, SHOULDER.hangToDeg), hangAlong);
+  const strutFrom = round(railMm, Math.min(railTo, SHOULDER.strutDeg), hangAlong);
   const shoulderParts: WornPart[] = [{
     id: 'flexion-bearing', name: 'Shoulder flexion bearing', on: 'body', paddingMm: 0, at: flexionBearingAt,
     shapes: [bearing(flexionBearingAt, Y)],

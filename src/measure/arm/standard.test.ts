@@ -120,7 +120,7 @@ describe('the arm assist standard', () => {
     // About 700 mm tall: 48 mm below the shoulder would leave a cuff 40 mm long, under the cuff tool's least, 60 mm.
     [130, [42, 59, 78, 98, 102]],
     [326, [104, 147, 196, 245, 277]],
-  ])('reads an upper arm %d mm long no nearer the shoulder than 48 mm leaves, in order, and never a cuff under its least length', (upperMm, placesMm) => {
+  ])('reads an upper arm %d mm long no nearer the shoulder than 48 mm leaves, in order, and keeps the cuff its least length on one with no room for both', (upperMm, placesMm) => {
     const readings = upperReference(designOf(SMALL).measuredReference!, upperMm).readings;
     expect(readings.map(reading => reading.distanceMm)).toEqual(placesMm);
     expect(drawableReadings(readings).map(reading => reading.distanceMm)).toEqual(placesMm);
