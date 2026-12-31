@@ -110,7 +110,8 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // at most 53.9 s, 18.2 s and 9.7 s on a laptop in ten runs, 27.3 s a step. Times 1.8, that is 49.1 s, so 50 s.
   'arm-everyday': 50,
   // The small and the large right arms' out-of-the-way checks worked out in the browser, each with the doorway and the
-  // bed shown: at most 18.7 s on a laptop in ten runs. Times 1.8, that is 34 s.
+  // bed shown: at most 18.7 s on a laptop in ten runs. Times 1.8, that is 34 s. Its second step, the large right arm
+  // drawn for a shorter person and bent fully, took 15.1 and 15.7 s in two runs.
   'arm-everyday-right': 34,
   // The median arm's step in a US customary project, then the arm tried in use there, which waits out one stop in real
   // time (2 s held, 9 s lowered): at most 12.7 s and 13.4 s on a laptop over ten runs, 26.1 s for the two. Times 1.8,
