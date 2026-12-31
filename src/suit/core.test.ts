@@ -78,13 +78,13 @@ describe('the parts, each weighed', () => {
       expect(parts.find(p => p.id === 'chest-band')!.basis).not.toMatch(/buckle/);
       expect(parts.find(p => p.id === 'hip-belt')!.basis).not.toMatch(/buckle/);
     }
-    expect(coreParts(LEGS, body).find(p => p.id === 'chest-band')!.grams).toBe(9);
-    expect(coreParts(LEGS, body).find(p => p.id === 'hip-belt')!.grams).toBe(113);
+    expect(coreParts(LEGS, body).find(p => p.id === 'chest-band')!.grams).toBe(8);
+    expect(coreParts(LEGS, body).find(p => p.id === 'hip-belt')!.grams).toBe(103);
   });
 
   it('weighs a whole-body core at about the 0.65 kg of legs alone plus the arms’ frame, panel and power', () => {
     const total = (config: SuitConfig) => coreParts(config, body).reduce((sum, p) => sum + p.grams, 0);
-    // Typed from the parts at 1750 mm: legs alone 120 + 9 + 8.1 + 40 + 113 + 79 + 159 + 60 belt docks + 16 end links = 604.1 g.
+    // Typed from the parts at 1750 mm: legs alone 120 + 8 + 8.1 + 40 + 103 + 79 + 179 + 60 belt docks + 16 end links = 613.1 g.
     expect(total(LEGS)).toBeGreaterThan(500);
     expect(total(LEGS)).toBeLessThan(650);
     expect(total(WHOLE) - total(LEGS)).toBeGreaterThan(900);

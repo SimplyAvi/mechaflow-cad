@@ -121,7 +121,7 @@ describe('finding electronics by the words people use', () => {
     expect(ids('end stop')).toEqual(['limit-switch-omron-ss-5gl-f', 'limit-switch-pololu-1403']);
     expect(ids('psu')).toEqual(['supply-meanwell-lrs-150-24']);
     // 'buck' alone is also the start of 'buckle', so it finds the harness buckles with the converter.
-    expect(ids('buck')).toContain('converter-pololu-d36v50f6');
+    expect(ids('buck').sort()).toEqual(['buckle-cobra-pro-style-50', 'buckle-z-25-one-side', 'converter-pololu-d36v50f6']);
     expect(ids('buck converter')).toEqual(['converter-pololu-d36v50f6']);
     expect(ids('contactor')).toEqual(['relay-omron-g2r-1-e-dc24']);
     expect(ids('arduino')).toEqual(['controller-arduino-uno-r3']);
