@@ -45,7 +45,7 @@ describe('the suit on the wearer', () => {
     const worn = suitWorn(suit, METRIC, true, 'mass');
     // Two arm modules have no slide or pull-tab to reach, so check 6 has no mark.
     expect(worn.marks.map(mark => [mark.number, mark.state])).toEqual([[1, 'pass'], [2, 'pass'], [3, 'pass'], [4, 'pass'], [5, 'pass'], [7, 'not-run']]);
-    expect(worn.marks.filter(mark => mark.selected).map(mark => mark.id)).toEqual(['mass']);
+    expect(worn.marks.filter(mark => mark.selected).map(mark => mark.number)).toEqual([2]);
     expect(worn.labels).toEqual([]);
     expect(suitWorn(suit, METRIC, false, null).marks).toEqual([]);
   });
