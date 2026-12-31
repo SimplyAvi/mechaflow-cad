@@ -178,9 +178,9 @@ export const hipsAssist: Actions = {
       // The narration says no strap presses harder sitting upright than a waistband worn all day.
       await expect(check(page, fitting, 'Thigh cuffs: sitting hooked on')).toContainText('Pass');
       await expect(check(page, fitting, 'Thigh cuffs: sitting hooked on')).toContainText('within the 4.2 kPa worn all day');
-      // The narration says about fifteen millimetres over the seat and one point six kilograms.
+      // The narration says about fifteen millimetres over the seat and one point seven kilograms.
       await expect(check(page, fitting, 'Nothing under the seat')).toContainText(/passes 1[5-6] mm over the seat/);
-      await expect(check(page, fitting, 'Light')).toContainText(/1\.6\d kg/);
+      await expect(check(page, fitting, 'Light')).toContainText(/1\.7\d kg/);
     },
   },
 
