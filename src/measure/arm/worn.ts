@@ -527,13 +527,15 @@ function buckleOn(id: string, name: string, itemId: string, strap: StrapRows, y:
   const up = unitOf(minus(rise, times(along, dotOf(rise, along)))), way = crossOf(along, up);
   const steps = [-1, -0.5, 0, 0.5, 1];
   const back = steps.flatMap(a => steps.map(b => plus(plus(at, times(along, a * size.longMm / 2)), times(up, b * size.wideMm / 2))));
-  // Moved out along the buckle's own way, not the skin's, a place comes out a little less than it is moved: the back is
-  // kept 1 mm off the skin where it is nearest.
+  // Out until the nearest of 25 places across its back is 1 mm off the skin. Moved along the buckle's own way, not the
+  // skin's, a place comes out a little less than it is moved, and the skin may come nearer between the places.
   const base = plus(at, times(way, Math.max(0, 1 - Math.min(...back.map(place => skinDistance(surface, place))))));
   return {
     id, name, on: 'body', paddingMm: 0, at: base,
     shapes: itemShapes(itemId, base, way, along, [COLORS.buckle]),
-    label: { at: plus(base, times(way, size.thickMm)), facing: way },
+    // Named at its upper edge: its strap's name is pinned on the webbing's middle line beside it, and two names pinned at
+    // one height that near each other leave the second no room.
+    label: { at: plus(plus(base, times(way, size.thickMm)), times(up, size.wideMm / 2)), facing: way },
     fastens: [{ name, at: plus(plus(base, times(along, out * tabsMm)), times(way, size.thickMm)), facing: way }],
   };
 }
