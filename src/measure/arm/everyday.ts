@@ -152,25 +152,64 @@ const probesOf = (part: WornPart): Vec[] => part.shapes.filter(shape => !shape.w
  * halving their triangles across the longest edge until none is longer than SURFACE_MM. Two triangles halve the edge they
  * share into the same points, and a corner drawn twice is one place, so each is kept once. Webbing is not read. */
 function surfaceOf(part: WornPart): Float64Array {
-  const seen = new Set<string>(), out: number[] = [];
-  const keep = (p: Vec) => { const key = `${p[0]},${p[1]},${p[2]}`; if (!seen.has(key)) { seen.add(key); out.push(p[0], p[1], p[2]); } };
+  const kept = keptOnce();
   const apart = (p: Vec, q: Vec) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const split = (p: Vec, q: Vec, r: Vec): void => {
+    const m: Vec = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    kept.keep(m[0], m[1], m[2]);
+    halve(p, m, r);
+    halve(m, q, r);
+  };
   const halve = (a: Vec, b: Vec, c: Vec): void => {
     const ab = apart(a, b), bc = apart(b, c), ca = apart(c, a), longest = Math.max(ab, bc, ca);
     // Written as not longer than, so a corner that is not a number ends the halving rather than halving without end.
     if (!(longest > SURFACE_MM)) return;
-    const [p, q, r] = longest === ab ? [a, b, c] : longest === bc ? [b, c, a] : [c, a, b], m: Vec = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
-    keep(m);
-    halve(p, m, r);
-    halve(m, q, r);
+    if (longest === ab) split(a, b, c);
+    else if (longest === bc) split(b, c, a);
+    else split(c, a, b);
   };
   for (const shape of part.shapes) {
     if (shape.webbing) continue;
     const corners = cornersOf(shape.mesh), { indices } = shape.mesh;
-    corners.forEach(keep);
+    for (const corner of corners) kept.keep(corner[0], corner[1], corner[2]);
     for (let t = 0; t < indices.length; t += 3) halve(corners[indices[t]!]!, corners[indices[t + 1]!]!, corners[indices[t + 2]!]!);
   }
-  return Float64Array.from(out);
+  return Float64Array.from(kept.points);
+}
+
+const BITS = new Float64Array(1), WORDS = new Uint32Array(BITS.buffer);
+/** A number's 64 bits folded into a running FNV-1a hash. */
+const hashed = (value: number, hash: number): number => {
+  BITS[0] = value;
+  return Math.imul(Math.imul(hash ^ WORDS[0]!, 0x01000193) ^ WORDS[1]!, 0x01000193);
+};
+/** Points kept once each, three numbers each, in the order first kept: a point at exactly the place of one kept already is
+ * that point. Each is found by a hash of its numbers in an open table, not by a text key: a new string for every point made
+ * preparing the checks, which runs again each time the design changes, take four times as long. */
+function keptOnce(): { keep: (x: number, y: number, z: number) => void; points: number[] } {
+  const points: number[] = [];
+  let table = new Int32Array(1 << 10).fill(-1);
+  const slotOf = (x: number, y: number, z: number, within: Int32Array): number => {
+    const mask = within.length - 1;
+    // Minus zero equals zero but has other bits; plus zero it is zero, so the two hash alike.
+    for (let slot = hashed(z + 0, hashed(y + 0, hashed(x + 0, 0x811c9dc5))) & mask; ; slot = (slot + 1) & mask) {
+      const at = within[slot]!;
+      if (at < 0 || (points[at] === x && points[at + 1] === y && points[at + 2] === z)) return slot;
+    }
+  };
+  const keep = (x: number, y: number, z: number): void => {
+    const slot = slotOf(x, y, z, table);
+    if (table[slot]! >= 0) return;
+    table[slot] = points.length;
+    points.push(x, y, z);
+    // Kept no more than half full, so a point is found a slot or two from where its hash puts it.
+    if (points.length / 3 * 2 > table.length) {
+      const grown = new Int32Array(table.length * 2).fill(-1);
+      for (let i = 0; i < points.length; i += 3) grown[slotOf(points[i]!, points[i + 1]!, points[i + 2]!, grown)] = i;
+      table = grown;
+    }
+  };
+  return { keep, points };
 }
 
 /** `indices` with each hole closed. Skin cut away leaves a loop of edges that only one triangle has; a fan of triangles from
