@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { sharedView } from '../library/view';
 import { requiredSafetyFactor, statedNeeds } from './needs';
 import { narrowChecks, runChecks } from './run';
+import { builtInChecks } from './providers';
 import { registerChecks } from './registry';
 import type { CheckEntry, CheckInput, CheckState } from './types';
 import { METRIC } from '../units/units';
@@ -19,7 +20,7 @@ function input(document: CadDocument): CheckInput {
 }
 
 afterEach(() => {
-  for (const id of ['bearing-seats', 'motors', 'drivers', 'power', 'stop', 'tendons']) registerChecks({ id, run: () => [] });
+  for (const provider of builtInChecks) registerChecks(provider);
 });
 
 describe('the checks of a design for a person', () => {
@@ -67,7 +68,7 @@ describe('the checks of a design for a person', () => {
     registerChecks({ id: 'tendons', run: () => [entry('tendon:cord', 'pass')] });
     for (const regions of [['hip', 'thigh', 'knee'], ['lower-leg'], ['foot']] as const) {
       const ids = narrowChecks(runChecks(input(document)), regions).checks.map(item => item.id);
-      // A passive suit has no motor and no supply: what passes, is not checked or is a note among their checks goes.
+      // A passive suit has no motor and no battery for power: what passes, is not checked or is a note among their checks goes.
       for (const id of ['motor:ok', 'motor:note', 'driver:unwired', 'power:ok', 'stop:present']) expect(ids, `${regions} ${id}`).not.toContain(id);
       // Its cord is a tension cable, and a fuse that fails is shown whatever the design is for.
       expect(ids, `${regions}`).toEqual(expect.arrayContaining(['tendon:cord', 'fuse:over', 'seat:fail']));

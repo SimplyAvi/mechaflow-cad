@@ -54,6 +54,7 @@ describe('the checks of a region', () => {
     for (const id of ['hand', 'wrist', 'forearm'] as const) {
       expect(checksFor(id), id).toEqual(expect.arrayContaining(['cuff-pressure', 'tendons']));
       for (const machine of ['motors', 'drivers', 'grip', 'bolts', 'hollow-links']) expect(checksFor(id), `${id} ${machine}`).not.toContain(machine);
+      expect(checksFor(id), id).toEqual(expect.arrayContaining(['power', 'stop']));
     }
     for (const id of ['upper-arm', 'elbow', 'shoulder'] as const) {
       expect(checksFor(id), id).toEqual(expect.arrayContaining(['hollow-links', 'bolts', 'motors', 'drivers', 'power', 'stop']));
@@ -61,20 +62,18 @@ describe('the checks of a region', () => {
     }
     expect(checksFor('trunk')).toEqual(expect.arrayContaining(['bolts', 'motors', 'drivers', 'power', 'stop']));
     expect(checksFor('head-neck')).not.toContain('motors');
+    expect(checksFor('head-neck')).toEqual(expect.arrayContaining(['power', 'stop']));
   });
 
   it('are a passive suit\'s on the legs: what is worn, its cord and its frames, with no motor, driver, power or stop check', () => {
     // The captain's direction: the leg and hip assist avoids motors and heavy equipment. See docs/hips-assist-standard.md.
     const legs = REGIONS.filter(region => region.group === 'leg').map(region => region.id);
     expect(legs).toEqual(['hip', 'thigh', 'knee', 'lower-leg', 'foot']);
-    const powered = ['motors', 'drivers', 'power', 'stop'];
-    const upperArm = checksFor('upper-arm');
-    expect(upperArm).toEqual(expect.arrayContaining(powered));
     for (const id of legs) {
-      expect(checksFor(id), id).toEqual(expect.arrayContaining(['cuff-pressure', 'weight', 'fit', 'wires', 'tendons', 'hollow-links', 'bolts', 'pins']));
-      expect(checksFor(id), id).not.toContain('grip');
-      // Nothing else goes: a leg's list is the upper arm's less those four.
-      expect([...checksFor(id)].sort(), id).toEqual(upperArm.filter(check => !powered.includes(check)).sort());
+      expect([...checksFor(id)].sort(), id).toEqual([
+        'bolts', 'budget', 'cuff-pressure', 'downloads', 'fit', 'hollow-links', 'manufacturing', 'pin-rules', 'pins', 'ratings', 'studies', 'tendons',
+        'weight', 'wire-heat', 'wires', 'wiring-coverage',
+      ]);
     }
   });
 
