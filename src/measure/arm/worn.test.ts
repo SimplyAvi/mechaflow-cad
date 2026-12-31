@@ -819,7 +819,6 @@ describe('the elbow guard over the hinge', () => {
       // Each screw keeps its place along its own bar as the elbow bends, so each plate turns with its bar.
       for (const places of [along.upper, along.fore]) for (const place of places) expect(place).toBeCloseTo(places[0]!, 4);
     });
-
   }
 
   // Intent (the task to give the fork's cheeks material all round the hinge pin's hole on every simulated arm): the fork
@@ -828,10 +827,10 @@ describe('the elbow guard over the hinge', () => {
   // surface each cheek runs on at least WORN.forkWallMm, the pin's radius, in every direction in its plane, read every
   // half degree. The arm is read level and straight: the cheeks ride with the upper arm, so one pose shows every pose's.
   it.each(SAMPLE_ARMS.map(arm => [arm.id, arm.side] as const))('leaves a wall round the hinge pin’s hole in each cheek of %s’s fork', (id, side) => {
-    const { part } = wornFor(id, side), middle = part('elbow-hinge').at!, [top, stop] = part('upper-bar').path!;
-    // The plane the elbow turns in, through the pin's middle, from along the upper bar toward the shoulder; drawn level,
+    const { part } = wornFor(id, side), middle = part('elbow-hinge').at!, [, stop] = part('upper-bar').path!;
+    // The plane the elbow turns in, through the pin's middle, from along the fork toward the sheath's stop; drawn level,
     // the pin lies across the body.
-    const bar = Math.hypot(top![0] - stop![0], top![2] - stop![2]), e1 = [(top![0] - stop![0]) / bar, (top![2] - stop![2]) / bar] as const;
+    const toStop = Math.hypot(stop![0] - middle[0], stop![2] - middle[2]), e1 = [(stop![0] - middle[0]) / toStop, (stop![2] - middle[2]) / toStop] as const;
     const inPlane = (point: Vec): [number, number] => { const x = point[0] - middle[0], z = point[2] - middle[2]; return [x * e1[0] + z * e1[1], z * e1[0] - x * e1[1]]; };
     const out = (point: Vec) => outOf(side) * (point[1] - middle[1]);
     const [pin] = part('elbow-hinge').shapes.map(shape => roundOf(shape.mesh, inPlane, out)).sort((a, b) => a.radius - b.radius);
@@ -853,6 +852,9 @@ describe('the elbow guard over the hinge', () => {
       expect(wall, `the least wall, at ${wallAt}° from the bar`).toBeGreaterThanOrEqual(WORN.forkWallMm - 1e-6);
       expect(hole[0], 'the hole at its tightest').toBeGreaterThanOrEqual(pin!.radius - 1e-6);
       expect(hole[1], 'the hole at its loosest').toBeLessThan(pin!.radius + 0.05);
+      // The eye is the end of the fork's strap, not a ring by itself: 3 mm thick, the cheek runs back unbroken to the stop.
+      expect(Math.max(...outs) - Math.min(...outs), 'the cheek’s thickness').toBeCloseTo(3, 6);
+      expect(stretchOf(flat, mesh.indices, 0)![1], 'the cheek’s reach toward the stop').toBeGreaterThanOrEqual(toStop);
     }
   });
 
