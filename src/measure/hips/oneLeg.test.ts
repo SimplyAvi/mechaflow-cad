@@ -182,7 +182,9 @@ describe('standing up on one cord', () => {
 });
 
 describe('a design with no leg named', () => {
-  it('names its shank cuffs as it did before one leg was possible', () => {
+  it('names its slides and shank cuffs as it did before one leg was possible', () => {
+    expect(two.design.parts.find(part => part.id === 'slides')!.name).toBe('Two slides and pull-tabs');
+    expect(left.design.parts.find(part => part.id === 'slides')!.name).toBe('One slide and pull-tab');
     expect(two.design.parts.find(part => part.id === 'shank-cuffs')!.name).toBe('Two shank cuffs with breakaway links');
     expect(left.design.parts.find(part => part.id === 'shank-cuffs')!.name).toBe('One shank cuff with breakaway link');
   });

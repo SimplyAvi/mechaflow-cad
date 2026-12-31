@@ -241,7 +241,7 @@ function partOf(parts: readonly Part[], id: PartId): Part {
 function legPartsFor(legs: number): Part[] {
   const each = (id: PartId, name: string, gramsEach: number, on: Part['on'], basis: string, tail = ''): Part => ({ id, name: `${WORDS[legs]} ${name}${legs === 1 ? '' : 's'}${tail}`, grams: gramsEach * legs, on, basis });
   return [
-    each('slides', 'slide and pull-tab', 50, 'pelvis', 'Estimate: 50 g each, a Rise–Steady slide and a pull-tab on the belt beside each hip.'),
+    each('slides', 'slide', 50, 'pelvis', 'Estimate: 50 g each, a Rise–Steady slide and a pull-tab on the belt beside each hip.', ` and pull-tab${legs === 1 ? '' : 's'}`),
     each('hip-frames', 'hip frame', 120, 'thigh', 'Estimate: 120 g each, a hinged glass-filled nylon frame with its arc.'),
     each('knee-frames', 'knee frame', 150, 'thigh', 'Estimate: 150 g each, a hinged frame with its arc and a telescoping bar to the hip frame. Half rides on the thigh, half on the shank.'),
     each('thigh-cuffs', 'thigh cuff', 80, 'thigh', 'Estimate: 80 g each.'),
