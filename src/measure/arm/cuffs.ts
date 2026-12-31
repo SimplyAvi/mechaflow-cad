@@ -16,7 +16,7 @@ export const UPPER_ARM_RATIO = 1.1;
 /** Where along the upper arm, as shares of its length from the elbow, the stand-in readings are: from 32% to 85% of it, which
  * keeps the cuff's end off the forearm at the elbow. From 30%, bending fully, arm 24's forearm, as big round and as wide as
  * it was measured, reached 1.7 mm into the shell's end. */
-const UPPER_READINGS_AT = [0.32, 0.45, 0.6, 0.75, 0.85] as const;
+export const UPPER_READINGS_AT = [0.32, 0.45, 0.6, 0.75, 0.85] as const;
 
 /** The upper arm as the cuff tool reads an arm: five readings of one section, the forearm's largest scaled up, along the middle of
  * the upper arm from the elbow. */
@@ -75,11 +75,9 @@ export function clearOfElbow(settings: CuffSettings, reference: MeasuredReferenc
 
 /** The upper arm's cuff beginning, from the elbow, no nearer it than the elbow guard's plate on the upper bar reaches along
  * the arm, ELBOW_GUARD.reachMm, but never shorter than a cuff with these settings can be made. The stand-in readings
- * begin at 30% of the upper arm, which is inside that reach on an upper arm shorter than 332 mm, a person under about
- * 1,783 mm tall. The plate stands out beyond everything the upper arm carries within its reach, so a coat sleeve over a
- * cuff that begins under it has to go round both: for a person 1,650 mm tall the plate would lie over 8 mm of the cuff,
- * and four of the six simulated arms read 12 to 27 mm past the sleeve's ease there (docs/arm-assist-standard.md,
- * decision 18). */
+ * begin at 32% of the upper arm, which is inside that reach on an upper arm shorter than 311 mm, a person under about
+ * 1,670 mm tall. The plate stands out beyond everything the upper arm carries within its reach, so a coat sleeve over a
+ * cuff that begins under it has to go round both (docs/arm-assist-standard.md, decision 19). */
 function clearOfElbowGuard(settings: CuffSettings, reference: MeasuredReference): CuffSettings {
   const shape = armShape(reference.readings);
   if (!shape) return settings;
