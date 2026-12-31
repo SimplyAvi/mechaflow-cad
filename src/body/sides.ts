@@ -1,6 +1,7 @@
 /* Which side of the body a design is for: the arms and the legs each take left, right, both or none. See docs/body-outline.md. */
 
 import { ARM_REGIONS, LEG_REGIONS, type BodyRegionId, type BodySide, type PersonBrief } from '../precision/documents';
+import { leadsToHipsStandard } from './regions';
 
 export { ARM_REGIONS, LEG_REGIONS };
 
@@ -16,9 +17,13 @@ export const hasLegs = (regions: readonly BodyRegionId[]): boolean => regions.so
 export const sidesOf = (choice: SideChoice | undefined): Side[] => choice === 'both' ? ['left', 'right'] : choice ? [choice] : [];
 export const armSides = (person: Pick<PersonBrief, 'arms'> | null | undefined): Side[] => sidesOf(person?.arms);
 
+/** The side of the legs before one is named: both where the hip assist standard takes the design, since its suit is worn on
+ * both legs (docs/hips-assist-standard.md#legs), and the right otherwise, as for the arms. */
+export const unnamedLegs = (regions: readonly BodyRegionId[]): BodySide => leadsToHipsStandard(regions) ? 'both' : 'right';
+
 /** The side of each group of regions: left, right or both for a group that has a region, none for one that has not. */
 export const sidesFor = (regions: readonly BodyRegionId[], arms: SideChoice, legs: SideChoice): Pick<PersonBrief, 'arms' | 'legs'> =>
-  ({ arms: hasArms(regions) ? arms ?? 'right' : null, legs: hasLegs(regions) ? legs ?? 'right' : null });
+  ({ arms: hasArms(regions) ? arms ?? 'right' : null, legs: hasLegs(regions) ? legs ?? unnamedLegs(regions) : null });
 
 export const capital = (side: Side): string => side === 'left' ? 'Left' : 'Right';
 

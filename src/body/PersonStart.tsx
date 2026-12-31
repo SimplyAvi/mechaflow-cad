@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { BodyOutline } from './BodyOutline';
 import { SideChoose } from './SideChoose';
 import { personBrief } from './person';
-import { ARM_REGIONS, LEG_REGIONS, hasArms, hasLegs, sidesOf, type Side, type SideChoice } from './sides';
+import { ARM_REGIONS, LEG_REGIONS, hasArms, hasLegs, sidesOf, unnamedLegs, type Side, type SideChoice } from './sides';
 import { inBodyOrder, leadsToArmStandard, leadsToHandStandard, leadsToHipsStandard, measuresFromPhotos, REGIONS, regionOf, regionsNoun, regionsTitle, sizesOf, type BodyRegionId } from './regions';
 import { DEFAULT_HEIGHT_MM, HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
@@ -28,7 +28,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
   // null until a click on the figure or a radio names it, so a part picked from the list is not taken as a chosen side.
   const [armsAsked, setArms] = useState<SideChoice | null>(null);
   const [legsAsked, setLegs] = useState<SideChoice | null>(null);
-  const arms = armsAsked ?? 'right', legs = legsAsked ?? 'right';
+  const arms = armsAsked ?? 'right', legs = legsAsked ?? unnamedLegs(chosen);
   const [height, setHeight] = useState(centimetres(DEFAULT_HEIGHT_MM));
   const root = useRef<HTMLDivElement>(null);
   const wasSizing = useRef(false);
@@ -43,10 +43,12 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
   const armsPicked = hasArms(chosen), legsPicked = hasLegs(chosen);
   const sides = { arms: armsPicked ? arms : null, legs: legsPicked ? legs : null };
   /** A click on the figure picks or drops a region, on the side of the figure it was on: the first of a limb picked sets its side, and
-   * a click on the other side of a limb already picked adds that side, so the limb is for both. */
+   * a click on the other side of a limb already picked adds that side, so the limb is for both. Legs that start as both, for the
+   * hip assist, are held as both: a click adds or drops a part on both legs rather than leaving the other leg out. */
   const toggle = (region: BodyRegionId, from: Side | null) => {
     const group = ARM_REGIONS.includes(region) ? 'arms' : LEG_REGIONS.includes(region) ? 'legs' : null;
-    const held = group === 'arms' ? armsAsked : group === 'legs' ? legsAsked : null, set = group === 'arms' ? setArms : setLegs;
+    const unnamedBoth = unnamedLegs(chosen) === 'both' ? 'both' : null;
+    const held = group === 'arms' ? armsAsked : group === 'legs' ? legsAsked ?? unnamedBoth : null, set = group === 'arms' ? setArms : setLegs;
     const first = group !== null && !chosen.some(id => (group === 'arms' ? ARM_REGIONS : LEG_REGIONS).includes(id));
     const other = group !== null && from !== null && held !== null && !sidesOf(held).includes(from);
     if (group && from) {
@@ -65,6 +67,8 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
     const heightMm = Number(height) * 10;
     const heightOk = Number.isFinite(heightMm) && heightMm >= HEIGHT_RANGE_MM[0] && heightMm <= HEIGHT_RANGE_MM[1];
     const person = () => personBrief(chosen, sides, heightOk ? heightMm : DEFAULT_HEIGHT_MM);
+    // The hip assist's suit is worn on both legs, so the design its simulated wearer starts is for both whichever leg is named.
+    const wearer = () => personBrief(chosen, { ...sides, legs: 'both' }, heightOk ? heightMm : DEFAULT_HEIGHT_MM);
     return <div ref={root} className="start start-person start-sizing" role="group" aria-labelledby={`${id}-region`}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSizing(false); } }}>
       <h3 id={`${id}-region`}>{regionsTitle(chosen, sides)}</h3>
@@ -96,8 +100,8 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
         <p className="start-note">From standard body proportions, not measured. Photo measuring covers the forearm, wrist and hand so far, so how round it is has to be taken by hand.</p>
         <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'proportions')}>Start designing for the {noun}</button>
         {leadsToHipsStandard(chosen) && <>
-          <p className="start-note">Or try the hip assist standard on a lifelike simulated wearer: ten steps from their body to an elastic suit worn on both legs, with no motor, that helps them stand up, steadies the knees and stays out of the way.</p>
-          <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'wearer')}>Try a simulated wearer</button>
+          <p className="start-note">Or try the hip assist standard on a lifelike simulated wearer: ten steps from their body to an elastic suit worn on both legs, with no motor, that helps them stand up, steadies the knees and stays out of the way.{legs !== 'both' && ` Trying it starts a design for both legs, not the ${legs} leg alone.`}</p>
+          <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(wearer(), 'wearer')}>Try a simulated wearer</button>
         </>}
       </>}
       <button type="button" className="start-back" onClick={() => setSizing(false)}>Back to the body</button>

@@ -317,6 +317,61 @@ describe('designing for a person', () => {
     expect(turnBar()).toBeVisible();
   });
 
+  it('starts a design for the hip and the leg below it for both legs, the legs the hip assist suit is worn on', async () => {
+    const memory = await workspace();
+    press('Design for a person');
+    for (const region of ['Hip', 'Thigh', 'Knee']) press(region, parts());
+    expect([...document.querySelectorAll('.body-part[data-selected]')].map(part => part.getAttribute('data-side')).sort())
+      .toEqual(['left', 'left', 'left', 'right', 'right', 'right']);
+    next();
+    const sizing = screen.getByRole('group', { name: 'Both-side hip, thigh and knee' });
+    const legs = within(sizing).getByRole('group', { name: 'Which legs?' });
+    expect(within(legs).getByRole('radio', { name: 'Both' })).toBeChecked();
+    expect(sizing).not.toHaveTextContent('Trying it starts');
+    press('Start designing for the hip, thigh and knee', sizing);
+
+    await waitFor(() => expect(documentName()).toHaveValue('Both-side hip, thigh and knee'));
+    command('Save');
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Both-side hip, thigh and knee'));
+    const saved = [...memory.files.entries()].find(([path]) => path.endsWith('.mfassembly.json') && !path.includes('recovery'))!;
+    const stored = parseDocument(new TextDecoder().decode(saved[1])).document;
+    expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['hip', 'thigh', 'knee'], arms: null, legs: 'both', heightMm: 1750 });
+  });
+
+  it('adds and drops a part on both legs with a click on the figure, once the legs start as both for the hip assist', async () => {
+    await workspace();
+    press('Design for a person');
+    for (const region of ['Hip', 'Thigh']) press(region, parts());
+    const lit = (region: string) => [...document.querySelectorAll(`.body-part[data-region="${region}"][data-selected]`)].map(part => part.getAttribute('data-side')).sort();
+    fireEvent.click(figure('knee', 'right'));
+    expect(lit('knee')).toEqual(['left', 'right']);
+    expect(lit('hip')).toEqual(['left', 'right']);
+    fireEvent.click(figure('knee', 'left'));
+    expect(lit('knee')).toEqual([]);
+    expect(lit('thigh')).toEqual(['left', 'right']);
+    fireEvent.click(figure('knee', 'left'));
+    next();
+    expect(screen.getByRole('group', { name: 'Both-side hip, thigh and knee' })).toBeVisible();
+  });
+
+  it('starts the hip assist on a simulated wearer for both legs when one leg was picked on the figure', async () => {
+    // Intent: the suit the hip assist standard makes is worn on both legs, so the design its simulated wearer starts is named
+    // for both, not for the leg picked, which a reader of the list of designs would take it to be for alone.
+    await workspace();
+    press('Design for a person');
+    for (const region of ['hip', 'thigh', 'knee']) fireEvent.click(figure(region, 'right'));
+    next();
+    const sizing = screen.getByRole('group', { name: 'Right hip, thigh and knee' });
+    expect(within(within(sizing).getByRole('group', { name: 'Which legs?' })).getByRole('radio', { name: 'Right' })).toBeChecked();
+    expect(sizing).toHaveTextContent('Trying it starts a design for both legs, not the right leg alone.');
+    press('Try a simulated wearer', sizing);
+
+    await waitFor(() => expect(documentName()).toHaveValue('Both-side hip, thigh and knee'));
+    const hips = await screen.findByRole('complementary', { name: 'Hip assist standard' });
+    expect(hips).toHaveTextContent('Both-side hip, thigh and knee');
+    expect(screen.getByRole('button', { name: /^Designing for a person: Both-side hip, thigh and knee/ })).toBeVisible();
+  });
+
   it('sizes a part with no photo measuring from the standard proportions at a height, and keeps the height', async () => {
     const memory = await workspace();
     press('Design for a person');
