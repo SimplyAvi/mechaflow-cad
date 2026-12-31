@@ -211,7 +211,7 @@ function armModule(side: Side, inputs: ArmInputs | null | undefined): ArmModule 
     const lightest = armDesign({ ...inputs, machine: null, ids: null });
     const saved = drawn.budget.totalKg - lightest.budget.totalKg;
     // The lighter machine is taken only where it passes what the drawn one passes: lightening may not cost a check.
-    const take = saved > 1e-3 && lightest.failures.length <= drawn.failures.length;
+    const take = saved > 1e-3 && lightest.failures.every(check => drawn.failures.some(other => other.id === check.id));
     return take ? { side, design: lightest, problem: '', source: 'lightest', savedKg: saved } : { side, design: drawn, problem: '', source: 'drawn', savedKg: 0 };
   } catch (cause) {
     return { side, design: null, problem: cause instanceof Error ? cause.message : String(cause), source: 'drawn', savedKg: 0 };
@@ -322,7 +322,7 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
       const lighter = room > 0
         ? `about ${room.toFixed(1)} kg or less added to the leg suit; this suit adds ${carriedKg.toFixed(1)} kg, ${armsKg.toFixed(1)} kg of it the arm modules at their lightest and ${(carriedKg - armsKg).toFixed(1)} kg the battery, controller, frame, docks and stop`
         : `the leg suit alone already takes ${share(alone.share)}, so no added mass passes`;
-      fix = `${lighter}; or legs at ${needs}% of a healthy older adult’s strength, not ${Math.round(wearer.strength * 100)}%${trained <= 1 ? `. After the training the hip standard plans (${Math.round(TRAINING_GAIN.knee * 100)}% more at the knee, ${Math.round(TRAINING_GAIN.hip * 100)}% at the hip) the same wearer stands up in this suit within a healthy older adult’s share` : ''}. The arm modules are already at the lightest machines their own checks allow, so this suit is too heavy for this wearer to stand up in today.`;
+      fix = `${lighter}; or legs at ${needs}% of a healthy older adult’s strength, not ${Math.round(wearer.strength * 100)}%${trained <= 1 ? `. After the training the hip standard plans (${Math.round(TRAINING_GAIN.knee * 100)}% more at the knee, ${Math.round(TRAINING_GAIN.hip * 100)}% at the hip) the same wearer stands up in this suit within a healthy older adult’s share` : ''}.${arms.length ? ` The arm modules are already at the lightest machines their own checks allow${arms.some(arm => arm.source === 'drawn') ? ', or as drawn where a lighter one would cost a check' : ''}, so this suit` : ' This suit'} is too heavy for this wearer to stand up in today.`;
     }
     add('standing', 'Standing up and sitting down', 'knees', {
       state: pass ? 'pass' : 'fail', value: `${share(now.share)} of the wearer’s ${now.joint} strength, ${now.doing}`,
@@ -398,9 +398,13 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
   });
 
   /* ---- Modules, parts, steps and the code ---- */
+  const coreFails = core.checks.filter(check => !check.pass).map(check => check.label);
   const modules: SuitDesign['modules'] = [
     ...arms.map(arm => ({ name: armName(arm.side), standard: ARM_STANDARD.id, code: arm.design?.code ?? null, passes: arm.design ? arm.design.passes : null, failing: arm.design?.failures.map(check => check.label) ?? [] })),
     ...(legs ? [{ name: config.legs.length === 2 ? 'Leg modules, left and right' : legName(config.legs[0]!), standard: HIPS_STANDARD.id, code: legs.standard.code, passes: legs.standard.passes, failing: legs.standard.failures.map(check => check.label) }] : []),
+    // The core is listed with the modules only where a check of its own fails: the one cord family is not among the seven
+    // whole-suit checks, and a suit with a rope under its factor is not to the standard.
+    ...(coreFails.length ? [{ name: 'Core', standard: 'Suit core', code: null, passes: false, failing: coreFails }] : []),
   ];
   const parts: SuitPart[] = [
     ...core.parts.map(part => ({ module: 'Core', name: part.name, grams: part.grams, basis: part.basis })),

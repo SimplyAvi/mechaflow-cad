@@ -49,20 +49,48 @@ export function simulatedArmFor(side: Side, wearer: WearerId): SampleArm {
   return SAMPLE_ARMS.filter(arm => arm.side === side).reduce((best, arm) => Math.abs(arm.bodyMassKg - massKg) < Math.abs(best.bodyMassKg - massKg) ? arm : best);
 }
 
-const regionsFor = (config: SuitConfig, kept: readonly BodyRegionId[] = []): BodyRegionId[] => [
-  ...kept.filter(id => !ARM_REGIONS.includes(id) && !LEG_REGIONS.includes(id)),
-  ...(config.arms.length ? ARM_MODULE_REGIONS : []), ...(config.legs.length ? LEG_MODULE_REGIONS : []),
-];
-
-/** Each picked arm that has no measurements yet takes the wearer's simulated arm of that side. */
-function measured(assembly: AssemblyDocument, config: SuitConfig, wearer: WearerId): AssemblyDocument {
-  return config.arms.reduce((doc, side) => referenceFor(doc, side) ? doc : withReferenceFor(doc, side, simulatedReference(simulatedArmFor(side, wearer))), assembly);
+/** A design's regions for these limbs. A limb that is picked keeps the regions the design already names for it and gains
+ * its module's where they do not yet lead to its standard; regions that never made a module, such as a forearm and wrist
+ * designed on their own, stay when no module is picked; a module's regions go when its limb is dropped. */
+function regionsFor(config: SuitConfig, kept: readonly BodyRegionId[] = []): BodyRegionId[] {
+  const of = (all: readonly BodyRegionId[], module: readonly BodyRegionId[], leads: (ids: readonly BodyRegionId[]) => boolean, picked: boolean): BodyRegionId[] => {
+    const had = kept.filter(id => all.includes(id));
+    if (!picked) return leads(had) ? [] : had;
+    return leads(had) ? had : [...had, ...module.filter(id => !had.includes(id))];
+  };
+  return [
+    ...kept.filter(id => !ARM_REGIONS.includes(id) && !LEG_REGIONS.includes(id)),
+    ...of(ARM_REGIONS, ARM_MODULE_REGIONS, leadsToArmStandard, config.arms.length > 0),
+    ...of(LEG_REGIONS, LEG_MODULE_REGIONS, leadsToHipsStandard, config.legs.length > 0),
+  ];
 }
 
-/** The wearer kept for the suit, and for the hip standard where the suit has a leg, so both work the same person. */
+const isSimulated = (id: string): boolean => id.startsWith('simulated-');
+const simulatedFor = (side: Side, wearer: WearerId) => simulatedReference(simulatedArmFor(side, wearer));
+
+/** Each picked arm that has no measurements of its own takes the wearer's simulated arm of that side. Measurements stamped
+ * with the other arm are not this arm's. */
+function measured(assembly: AssemblyDocument, config: SuitConfig, wearer: WearerId): AssemblyDocument {
+  return config.arms.reduce((doc, side) => {
+    const held = referenceFor(doc, side);
+    return held && (held.arm ?? side) === side ? doc : withReferenceFor(doc, side, simulatedFor(side, wearer));
+  }, assembly);
+}
+
+/** The wearer kept for the suit, and for the hip standard where the suit has a leg, so both work the same person. The
+ * person's height follows, and each arm sized on a simulated arm takes the new wearer's; an arm that was measured keeps
+ * its measurements. */
 export function withSuitWearer(assembly: AssemblyDocument, wearer: WearerId): AssemblyDocument {
-  const kept = editDocument(assembly, draft => { draft.metadata = { ...draft.metadata, [KEY]: { ...savedOf(assembly), wearer } }; });
-  return configOf(kept)?.legs.length ? withHipsWearer(kept, wearer) : kept;
+  const config = configOf(assembly), heightMm = WEARERS.find(item => item.id === wearer)!.heightMm;
+  const sized = (config?.arms ?? []).reduce((doc, side) => {
+    const held = referenceFor(doc, side), next = simulatedFor(side, wearer);
+    return held && isSimulated(held.id) && held.id !== next.id ? withReferenceFor(doc, side, next) : doc;
+  }, assembly);
+  const kept = editDocument(sized, draft => {
+    draft.metadata = { ...draft.metadata, [KEY]: { ...savedOf(assembly), wearer } };
+    if (draft.person && isSuit(assembly)) draft.person = { ...draft.person, heightMm };
+  });
+  return config?.legs.length ? withHipsWearer(kept, wearer) : kept;
 }
 
 /** A new design for a suit on these limbs, sized on a simulated wearer. */
@@ -72,15 +100,33 @@ export function newSuit(blank: AssemblyDocument, config: SuitConfig, wearer: Wea
   return withSuitWearer(measured(withPerson(blank, person, name), picked, wearer), wearer);
 }
 
+/** The design's arm records moved to suit the arms now picked, which arms.ts does between one arm and two. With no arm
+ * picked the design still holds the last arm's measurements, stamped with that arm, so the move starts from it. One arm to
+ * the other goes by way of both, so the first arm's measurements and records are kept for when it is picked again. */
+function towardArms(assembly: AssemblyDocument, arms: BodySide | null, wearer: WearerId): AssemblyDocument {
+  const person = assembly.person!;
+  const from: BodySide | null = person.arms ?? assembly.measuredReference?.arm ?? null;
+  if (arms === null || from === null || from === arms) return assembly;
+  // A person with an arm side names an arm region, so the arm's regions come back with it; withSuitConfig sets them after.
+  const start = person.arms === null ? editDocument(assembly, draft => { draft.person = personBrief([...person.regions, ...ARM_MODULE_REGIONS.filter(id => !person.regions.includes(id))], { arms: from, legs: person.legs }, person.heightMm); }) : assembly;
+  if (from === 'both' || arms === 'both') return withArmsChosen(start, arms);
+  return withArmsChosen(measured(withArmsChosen(start, 'both'), { arms: ['left', 'right'], legs: [] }, wearer), arms);
+}
+
 /** The design with its limbs changed: the person's regions and sides follow, an arm that is new takes a simulated arm, and
  * an arm or a leg that is dropped keeps what was measured of it for when it is picked again. */
 export function withSuitConfig(assembly: AssemblyDocument, config: SuitConfig): AssemblyDocument {
   const person = assembly.person, picked = inOrder(config);
   if (!person || !hasLimb(picked)) return assembly;
   const wearer = suitWearerOf(assembly), arms = choiceOf(picked.arms);
-  // Going between one arm and two moves an arm's records between the design's two slots, which arms.ts does.
-  const moved = person.arms !== null && arms !== null && person.arms !== arms ? withArmsChosen(assembly, arms) : assembly;
-  const regions = personBrief(regionsFor(picked, person.regions), { arms, legs: choiceOf(picked.legs) }, person.heightMm);
+  const moved = towardArms(assembly, arms, wearer);
+  const ids = regionsFor(picked, person.regions);
+  // A side stays with regions kept for a limb that has no module.
+  const sides = {
+    arms: arms ?? (ids.some(id => ARM_REGIONS.includes(id)) ? person.arms : null),
+    legs: choiceOf(picked.legs) ?? (ids.some(id => LEG_REGIONS.includes(id)) ? person.legs : null),
+  };
+  const regions = personBrief(ids, sides, person.heightMm);
   return withSuitWearer(measured(editDocument(moved, draft => { draft.person = regions; }), picked, wearer), wearer);
 }
 
@@ -91,19 +137,21 @@ export function suitInputsOf(assembly: AssemblyDocument, safetyFactor: number): 
   return { config, wearer: suitWearerOf(assembly), arms: Object.fromEntries(config.arms.map(side => [side, inputsOf(armView(assembly, side), safetyFactor)])) };
 }
 
+/** The suits kept: enough to go back and forth between the sets on one wearer without working one twice. */
+const KEPT = 16;
 const worked = new Map<string, SuitDesign>();
 export const keyOf = (inputs: SuitInputs): string => digest(canonicalJson(inputs));
-/** The standard's suit for these inputs, worked once. */
-export function suitFor(inputs: SuitInputs): SuitDesign {
-  const key = keyOf(inputs);
+/** The standard's suit for these inputs, worked once. `key` is `keyOf(inputs)`, where the caller already has it. */
+export function suitFor(inputs: SuitInputs, key = keyOf(inputs)): SuitDesign {
   let design = worked.get(key);
   if (!design) {
     design = suitDesign(inputs);
     worked.set(key, design);
+    if (worked.size > KEPT) worked.delete(worked.keys().next().value!);
   }
   return design;
 }
-export const isSuitWorked = (inputs: SuitInputs): boolean => worked.has(keyOf(inputs));
+export const isSuitWorked = (key: string): boolean => worked.has(key);
 
 export type StepState = 'done' | 'pass' | 'fail' | 'later';
 /** Each step's state: the modules' steps by their own standards, step 6 by the whole-suit checks, the result by both. A step

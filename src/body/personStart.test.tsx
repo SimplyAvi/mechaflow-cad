@@ -44,11 +44,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('the first question: who it is for', () => {
-  it('offers a person and standard robotics side by side, with the sentence below them', async () => {
+  it('offers a person, a suit for a person and standard robotics side by side, with the sentence below them', async () => {
     await workspace();
     const who = within(start()).getByRole('list', { name: 'Who it is for' });
     expect(within(who).getAllByRole('button').map(button => button.textContent)).toEqual([
-      expect.stringMatching(/^Design for a person/), expect.stringMatching(/^Standard robotics/),
+      expect.stringMatching(/^Design for a person/), expect.stringMatching(/^Suit for a person/), expect.stringMatching(/^Standard robotics/),
     ]);
     expect(within(start()).getByRole('textbox', { name: 'What are you building?' })).toBeVisible();
   });

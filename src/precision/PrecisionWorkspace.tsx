@@ -1822,16 +1822,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [suitStep, setSuitStep] = useState<SuitStepId>('limbs');
   const [suitCheck, setSuitCheck] = useState<TogetherId | null>(null);
   const [suitFacing, setSuitFacing] = useState<'front' | 'back'>('front');
-  const [suitExported, setSuitExported] = useState<{ documentId: string; said: string } | null>(null);
+  const [suitExported, setSuitExported] = useState<{ code: string; said: string } | null>(null);
   const suitDocument = suitOpen ? activeDocument as AssemblyDocument : null;
   const suitInputs = useMemo(() => suitDocument ? suitInputsOf(suitDocument, safetyFactor.value) : null, [suitDocument, safetyFactor.value]);
   const suit = useSuitStandard(suitInputs);
   const suitMarks = suitStep === 'together';
+  // A check picked in one suit is not picked in another that has no such check: after the limbs change, or in another design.
+  const suitPicked = suitCheck && suit.design?.checks.some(check => check.id === suitCheck && check.state !== 'not-part') ? suitCheck : null;
   const suitView = useMemo(() => suit.design ? {
     size: (({ heightMm, massKg }) => ({ heightMm, massKg }))(bodyFor(suit.design).wearer),
-    suit: suitWorn(suit.design, unitsFor(system), suitMarks, suitCheck),
+    suit: suitWorn(suit.design, unitsFor(system), suitMarks, suitPicked),
     opacity: 1,
-  } : null, [suit.design, suitMarks, suitCheck, system]);
+  } : null, [suit.design, suitMarks, suitPicked, system]);
   // The hip assist's own effect clears the wearer when its standard closes; the suit's is drawn after it, and leaves the
   // view alone when it is the hip standard that has just opened.
   const showSuit = useEffectEvent(() => { if (suitOpen || !hipsOpen) scene.current?.setHips(suitView ?? (hipsOpen ? hipsView : null)); });
@@ -1865,13 +1867,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   const exportSuit = async (design: SuitDesign) => {
     if (activeDocument?.kind !== 'assembly') return;
-    const documentId = activeDocument.id;
     try {
       const said = await saveFile(suitFileName(design), zip(suitFiles(design)), 'application/zip');
-      setSuitExported({ documentId, said: said ? `${said}: the suit sheet, the parts list and the suit as data.` : 'Export cancelled.' });
+      setSuitExported({ code: design.code, said: said ? `${said}: the suit sheet, the parts list and the suit as data.` : 'Export cancelled.' });
       if (said) documents.announce(said);
     } catch (cause) {
-      setSuitExported({ documentId, said: cause instanceof Error ? cause.message : String(cause) });
+      setSuitExported({ code: design.code, said: cause instanceof Error ? cause.message : String(cause) });
     }
   };
   const [suitStartId, setSuitStartId] = useState<string | null>(null);
@@ -2754,11 +2755,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         inUseOpen={Boolean(inUsePose)} onInUse={() => { setActivitiesOpen(false); setInUseAt(performance.now()); }} />}
       {suitOpen && suitInputs && <SuitStandardPanel key={activeDocument!.id} units={quantities} locked={sketching} config={suitInputs.config} wearer={suitInputs.wearer}
         design={suit.design} working={suit.working} problem={suit.problem} viewing={suitStep} onView={step => { setSuitStep(step); if (step !== 'together') setSuitCheck(null); }}
-        selected={suitCheck} onSelect={setSuitCheck}
+        selected={suitPicked} onSelect={setSuitCheck}
         onWearer={wearer => suitChange('Choose the simulated wearer', `The suit is for the simulated ${wearer} wearer.`, assembly => withSuitWearer(assembly, wearer))}
         onLimbs={config => suitChange('Change the suit’s limbs', `The suit is now the ${suitName(config).toLowerCase()}.`, assembly => withSuitConfig(assembly, config))}
         onArmStandard={forArm ? openArmStandard : undefined} onHipsStandard={forHips ? openHipsStandard : undefined}
-        onExport={design => void exportSuit(design)} exported={suitExported?.documentId === activeDocument!.id ? suitExported.said : ''}
+        onExport={design => void exportSuit(design)} exported={suitExported && suitExported.code === suit.design?.code ? suitExported.said : ''}
         onClose={closeSuitStandard} />}
       {hipsOpen && <HipsStandardPanel key={activeDocument!.id} units={quantities} locked={sketching} title={person ? personTitle(person) : activeDocument!.name}
         wearer={hipsWearer} standard={hips.standard} working={hips.working} problem={hips.problem}

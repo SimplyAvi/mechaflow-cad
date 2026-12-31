@@ -69,7 +69,7 @@ export function SuitStart({ onStart, onBack, onHandOnly }: {
           </label>)}
         </div>
         <div className="suit-sets" role="group" aria-label="Sets">
-          {SETS.map(item => <button key={item.id} type="button" aria-pressed={set === item.id} onClick={() => setConfig(item.config)}>{item.label}</button>)}
+          {SETS.map(item => <button key={item.id} type="button" aria-pressed={set === item.id} onClick={() => { if (set !== item.id) setConfig(item.config); }}>{item.label}</button>)}
         </div>
       </div>
       <div className="suit-pick-worn">

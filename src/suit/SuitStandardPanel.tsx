@@ -129,7 +129,7 @@ function Limbs({ config, design, locked, onLimbs, headingId }: Props & { heading
           </label>)}
         </div>
         <div className="suit-sets" role="group" aria-label="Sets">
-          {SETS.map(item => <button key={item.id} type="button" disabled={locked} aria-pressed={set === item.id} onClick={() => onLimbs(item.config)}>{item.label}</button>)}
+          {SETS.map(item => <button key={item.id} type="button" disabled={locked} aria-pressed={set === item.id} onClick={() => { if (set !== item.id) onLimbs(item.config); }}>{item.label}</button>)}
         </div>
         <p className="measure-note">Click a limb to add its module, or a picked one to drop it. Sides are the wearer’s own.</p>
       </div>

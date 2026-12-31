@@ -48,7 +48,7 @@ describe('the ways to start a design', () => {
   it('asks who it is for first, with the sentence below, and offers four ways to start a machine', async () => {
     await workspace();
     expect(within(within(start()).getByRole('list', { name: 'Who it is for' })).getAllByRole('button').map(way => way.textContent))
-      .toEqual([expect.stringMatching(/^Design for a person/), expect.stringMatching(/^Standard robotics/)]);
+      .toEqual([expect.stringMatching(/^Design for a person/), expect.stringMatching(/^Suit for a person/), expect.stringMatching(/^Standard robotics/)]);
     expect(within(start()).queryByRole('list', { name: 'Ways to start' })).not.toBeInTheDocument();
     expect(within(start()).getByRole('textbox', { name: 'What are you building?' })).toBeVisible();
     robotics();

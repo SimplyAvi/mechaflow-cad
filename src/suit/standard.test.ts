@@ -25,6 +25,7 @@ const percent = (text: string) => Number(/([\d.]+)%/.exec(text)![1]);
 const grams = (design: SuitDesign, module: string) => design.parts.filter(part => part.module === module).reduce((sum, part) => sum + (part.grams ?? 0), 0);
 
 const whole = suitOf(WHOLE), legs = suitOf(LEGS), arms = suitOf(ARMS), rightArm = suitOf(RIGHT_ARM), rightLeg = suitOf(RIGHT_LEG);
+const wholeOn = { small: suitOf(WHOLE, 'small'), middling: whole, large: suitOf(WHOLE, 'large') };
 
 describe('what is picked', () => {
   it('names the suit from its limbs, by the wearer’s own sides', () => {
@@ -97,6 +98,13 @@ describe('the arms at their lightest', () => {
 });
 
 describe('the whole suit, checked', () => {
+  it('fails the whole-body suit at standing up on each of the three simulated wearers, and not for want of a check', () => {
+    for (const suit of Object.values(wholeOn)) {
+      expect(suit.checks[0]!.state).toBe('fail');
+      expect(suit.passes).toBe(false);
+    }
+  });
+
   it('runs seven checks in the order they are numbered', () => {
     expect(whole.checks.map(item => [item.number, item.id])).toEqual([[1, 'standing'], [2, 'mass'], [3, 'shoulders'], [4, 'straps'], [5, 'clear'], [6, 'reach'], [7, 'stop']]);
   });

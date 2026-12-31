@@ -76,6 +76,10 @@ describe('the suit standard panel', () => {
     expect(onLimbs).toHaveBeenLastCalledWith({ arms: ['right'], legs: ['left', 'right'] });
     fireEvent.click(within(panel()).getByRole('button', { name: 'Whole body' }));
     expect(onLimbs).toHaveBeenLastCalledWith(WHOLE);
+    // The set already worn changes nothing: pressing One leg on a left-leg suit would not move it to the right.
+    onLimbs.mockClear();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Two legs' }));
+    expect(onLimbs).not.toHaveBeenCalled();
     cleanup();
     show(null, 'limbs', { arms: [], legs: ['left'] });
     expect(within(panel()).getByRole<HTMLInputElement>('checkbox', { name: 'Left leg' }).disabled).toBe(true);

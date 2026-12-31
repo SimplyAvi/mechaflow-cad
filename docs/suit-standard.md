@@ -29,22 +29,22 @@ The lifelike body wears the suit in the view throughout, turned to the front or 
 | --- | --- | --- |
 | 1 | Standing up and sitting down | Standing up, sitting down and going back to the seat part way up stay within the wearer's own strength today, with every module's mass where it is worn. With no leg module the wearer's legs are taken as a healthy older adult's. |
 | 2 | Total mass | Every part is weighed, the back unit included, and each module is within its own standard's mass. |
-| 3 | Shoulders | The suit's weight and the arms' load on the shoulders stay at or under 376 N, the core's limit. |
+| 3 | Shoulders | What pulls on the shoulder straps stays at or under 376 N, the core's limit: the leg cords at their break links. The arms' weight and load and the core's own weight go down the back frame onto the belt. |
 | 4 | Straps | Every strap is at or under 16 kPa, and 4.2 kPa seated, the core's limits. |
 | 5 | Modules clear of each other | No module meets another in the everyday activities or standing up. Not part of a suit with one module. |
 | 6 | Hands reach the slides and pull-tabs | Not part of a suit with no leg module. |
 | 7 | A stop within reach | The wearer can stop the suit themselves in this configuration. |
 
-A check is one of four things: pass, fail, not run yet, or not part of this suit. A suit is to the standard only when every module passes its own standard and every check that is part of it passes.
+A check is one of four things: pass, fail, not run yet, or not part of this suit. A suit is to the standard only when every module passes its own standard, the core passes its own checks (the one cord family among them) and every check that is part of the suit passes.
 
 ### A suit too heavy to stand up in
 
-The arm modules cannot be made lighter by the suit: AS-1 already picks, for each joint, the lightest machine that passes its own checks. So a suit still too heavy fails check 1, and the failure says what would pass: how much mass could be added to the leg suit, how much this suit adds and how that splits between the arm modules and the back unit, and the leg strength at which the same suit would pass. The whole-body suit fails this way on all three simulated wearers (the middling wearer uses 102.9% of their knee strength sitting down in a 6.6 kg suit), and its leg modules then fail HU-2's own standing check as well.
+The arm modules cannot be made lighter by the suit: AS-1 already picks, for each joint, the lightest machine that passes its own checks. So a suit still too heavy fails check 1, and the failure says what would pass: how much mass could be added to the leg suit, how much this suit adds and how that splits between the arm modules and the back unit, and the leg strength at which the same suit would pass. The whole-body suit fails this way on all three simulated wearers (the middling wearer's weighs 6.6 kg), and its leg modules then fail HU-2's own standing check as well.
 
 ### The wearer's stop
 
 - **Legs or hands only:** nothing is powered. The pull-tabs let the cords go.
-- **One arm:** the belt button, placed toward the free hand.
+- **One arm, with or without leg modules:** the belt button, placed toward the free hand. The core's `needsHandsFreeStop` also names an arm with a leg; the suit standard goes by whether a hand is free, which it is with one arm module.
 - **Two arms or the whole body:** no hand is free, so the wearer's stop is a chin pad at the collar, which needs no hand, voice or working arm. The standard places it and draws it, and marks check 7 **not run yet**: the chin pad has not been tried in use in simulation. Until it is, a suit with two arm modules cannot be to the standard.
 
 ## What leaves
@@ -56,6 +56,7 @@ The arm modules cannot be made lighter by the suit: AS-1 already picks, for each
 - Standing up is worked in the hip standard's side view, which lumps the arms with the trunk: what rides on the arms is taken at the elbows' height.
 - What would pass on mass is a straight line between the leg suit alone and this suit; the share climbs a little faster than that, so the figure errs low.
 - The suit on the body is drawn in the hip standard's standing pose; the back view turns the same drawing.
+- Choosing another wearer sizes each simulated arm again for that wearer; an arm that was measured keeps its measurements.
 - The picker's weights are the middling wearer's. The panel's are worked for the wearer chosen.
 
 ## Tests
