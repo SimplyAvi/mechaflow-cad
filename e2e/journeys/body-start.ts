@@ -5,5 +5,5 @@ import * as shared from './shared';
 export const bodyStart: Journey = {
   id: 'body-start',
   title: 'A new design for a person, picked on the body outline, and for standard robotics',
-  steps: [shared.personStart('body-start'), shared.roboticsStart('body-start')],
+  steps: [shared.personStart('body-start'), shared.legChecks('body-start'), shared.roboticsStart('body-start')],
 };
