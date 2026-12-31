@@ -265,14 +265,14 @@
       {
         "id": "everyday-eat",
         "title": "An activity played on the body",
-        "narration": "Let's play the activities. Here the person sits at a table and brings the hand to the mouth, the way you'd eat or drink. The arm's angles come from a published study of daily living. The part nearest the skin is marked in orange and named in the view. At the furthest moment, that's the forearm's ring bearing, four point seven millimetres from the skin.",
-        "expected": "The activity bar opens, hand to mouth plays on the seated person at a table, and at its furthest moment the forearm ring bearing is marked 4.7 mm from the skin."
+        "narration": "Let's play the activities. Here the person sits at a table and brings the hand to the mouth, the way you'd eat or drink. The arm's angles come from a published study of daily living. The part nearest the skin is marked in orange and named in the view. At the furthest moment, that's the end of the elbow cable's sheath, four point seven millimetres from the skin.",
+        "expected": "The activity bar opens, hand to mouth plays on the seated person at a table, and at its furthest moment the sheath stop is marked 4.7 mm from the skin."
       },
       {
         "id": "everyday-reaches",
         "title": "Reaches that stop at the body",
-        "narration": "Combing the hair takes the hand to the back of the head. The forearm's ring bearing comes nearest the skin there, five and a half millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
-        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the forearm ring bearing is marked 5.5 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
+        "narration": "Combing the hair takes the hand to the back of the head. The end of the elbow cable's sheath comes nearest the skin there, four point eight millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
+        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the sheath stop is marked 4.8 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
       },
       {
         "id": "everyday-places",
@@ -289,8 +289,8 @@
       {
         "id": "everyday-changes",
         "title": "Changes that took parts out of the way",
-        "narration": "Getting this far took design changes, and a failed check drove each one. The stop button moved from the shoulder strap down to the belt, because the arm pressed into it reaching across the body. The hard cuff shells now cover only the outer side of the arm, with soft straps round the rest. So the cuffs clear each other when the elbow bends all the way, by nine and a half millimetres. On the back, the frame now holds the plate by its top edge, above a chair's backrest. The elbow's motor moved up beside the shoulder's, clear of a hand reaching behind the back. And the whole back unit sits closer in behind the shoulder, so the person can lie flat in bed. The shoulder now turns on three bearings that meet at the person's own shoulder. With a ring bearing at the forearm too, the device's joints stay together within one millimetre in every activity. And the elbow's cable runs in a sheath inside the upper bar, so no bare cable runs along the upper arm.",
-        "expected": "The person is turned to their front, back and side while the changed parts are pointed at, the cuffs check reads 9.5 mm apart at the full bend, and the joints check reads at most 1 mm apart."
+        "narration": "Getting this far took design changes, and a failed check drove each one. The stop button moved from the shoulder strap down to the belt, because the arm pressed into it reaching across the body. The hard cuff shells now cover only the outer side of the arm, with soft straps round the rest. So the cuffs clear each other when the elbow bends all the way, by twelve millimetres. On the back, the frame now holds the plate by its top edge, above a chair's backrest. The elbow's motor moved up beside the shoulder's, clear of a hand reaching behind the back. And the whole back unit sits closer in behind the shoulder, so the person can lie flat in bed. The shoulder now turns on three bearings that meet at the person's own shoulder. With a ring bearing at the forearm too, the device's joints stay together within one millimetre in every activity. And the elbow's cable runs in a sheath inside the upper bar, so no bare cable runs along the upper arm.",
+        "expected": "The person is turned to their front, back and side while the changed parts are pointed at, the cuffs check reads 12 mm apart at the full bend, and the joints check reads at most 1 mm apart."
       },
       {
         "id": "everyday-fault",
@@ -325,8 +325,8 @@
       {
         "id": "everyday-added",
         "title": "What a day of wearing it asks",
-        "narration": "A day of wearing it asks more than the activities do, so more was added. A motor's winding can reach seventy degrees Celsius, so the motors stay off the skin, the nearest sixty nine millimetres away. The free hand alone reaches every buckle and strap, and the shoulder straps press lightly. The last step lists the rest. The liners come out to wash, the pack charges overnight, and the weight on the shoulders and hips is light. But the battery lasts three point two hours of an active arm, not a whole day. The pack's too big to fly without asking the airline. And two plates on the elbow's hinge now keep a finger from being caught between the bars. Splashed water and noise at the ear are stated as limits, because the makers give no figures yet.",
-        "expected": "Step 8 reads the motors 69 mm off the skin and the buckles and straps passing, and step 9 lists the day to day checks, 2 of 6 failing, with two limits stated."
+        "narration": "A day of wearing it asks more than the activities do, so more was added. A motor's winding can reach seventy degrees Celsius, so the motors stay off the skin, the nearest sixty six millimetres away. The free hand alone reaches every buckle and strap, and the shoulder straps press lightly. The last step lists the rest. The liners come out to wash, the pack charges overnight, and the weight on the shoulders and hips is light. But the battery lasts three point two hours of an active arm, not a whole day. The pack's too big to fly without asking the airline. And two plates on the elbow's hinge now keep a finger from being caught between the bars. Splashed water and noise at the ear are stated as limits, because the makers give no figures yet.",
+        "expected": "Step 8 reads the motors 66 mm off the skin and the buckles and straps passing, and step 9 lists the day to day checks, 2 of 6 failing, with two limits stated."
       },
       {
         "id": "everyday-outro",

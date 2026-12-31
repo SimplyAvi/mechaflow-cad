@@ -421,7 +421,8 @@ describe('a coat sleeve over the arm', () => {
   });
 
   // From correcting the coat sleeve's reading: the sleeve goes over the forearm the view draws, the lifelike one fitted to
-  // the measured forearm, not the body's own forearm hidden inside it, which is slimmer.
+  // the measured forearm, not the body's own forearm hidden inside it: fitted to the same girths and widths, that is still
+  // another mesh, and a part made on the forearm the view draws lies on that one's skin.
   it('reads the forearm round the forearm the view draws, so a part lying on its skin adds nothing round it', () => {
     const { positions } = drawnFore!.skin, first: Vec = [positions[0]!, positions[1]!, positions[2]!];
     const onSkin: WornPart = { ...pointPart('forearm-cuff', 'Forearm cuff', first), shapes: [{ color: '#000000', mesh: drawnFore!.skin }] };

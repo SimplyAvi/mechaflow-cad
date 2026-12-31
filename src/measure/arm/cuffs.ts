@@ -12,8 +12,10 @@ import { CUFF_MATERIALS, CUFF_MIN_LENGTH_MM, cuffLayout, startingSettings, type 
 /** How much bigger round, and across, the upper arm is than the forearm's largest section: an average adult's relaxed upper arm
  * (about 30 cm round) against the widest part of the forearm (about 27 cm). */
 export const UPPER_ARM_RATIO = 1.1;
-/** Where along the upper arm, as shares of its length from the elbow, the stand-in readings are: from 30% to 85% of it, which keeps the cuff's end off the forearm at the elbow. */
-const UPPER_READINGS_AT = [0.3, 0.45, 0.6, 0.75, 0.85] as const;
+/** Where along the upper arm, as shares of its length from the elbow, the stand-in readings are: from 32% to 85% of it, which
+ * keeps the cuff's end off the forearm at the elbow. From 30%, bending fully, arm 24's forearm, as big round and as wide as
+ * it was measured, reached 1.7 mm into the shell's end. */
+const UPPER_READINGS_AT = [0.32, 0.45, 0.6, 0.75, 0.85] as const;
 
 /** The upper arm as the cuff tool reads an arm: five readings of one section, the forearm's largest scaled up, along the middle of
  * the upper arm from the elbow. */
@@ -49,10 +51,11 @@ export const forearmShelled = (settings: CuffSettings, side: 'left' | 'right'): 
 
 /** How far short of the elbow, along the forearm from the wrist crease, the forearm cuff ends at the least, mm. Nearer,
  * the end of its shell over the top of the forearm, which with the palm down is the side the elbow folds toward, meets the
- * upper arm as the elbow bends to 90°, as in sitting back with the forearms on a chair's armrests: on the simulated body,
- * read all over, 30 mm short of the elbow it reaches 2.5 mm into arm 01's upper arm and 5.9 mm into arm 03's, 35 mm short
- * 4.7 mm into arm 03's, and 40 mm short it is clear on every arm. The distance is read off the simulated body, not a
- * clinical source; a clinician fitting the cuff sets it. */
+ * upper arm as the elbow bends to 90°, as in sitting back with the forearms on a chair's armrests. On the simulated body
+ * with its forearm fitted only to the widest reading, read all over, 35 mm short of the elbow it reached 4.7 mm into arm
+ * 03's upper arm, and 40 mm short it was clear on every arm. With the forearm fitted at each reading, 30 mm short it reaches
+ * 0.7 mm into arm 03's and 35 mm short it is clear. The distance is read off the simulated body, not a clinical source; a
+ * clinician fitting the cuff sets it. */
 export const ELBOW_CLEAR_MM = 40;
 
 /** The forearm cuff ending at the forearm's last reading, or, where the forearm is too short for that, ELBOW_CLEAR_MM or a
