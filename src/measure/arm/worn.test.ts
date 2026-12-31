@@ -747,11 +747,11 @@ describe('the elbow guard over the hinge', () => {
   // Intent (the task to draw what holds each guard plate to its bar): the machine's mass counts the plates and what holds
   // them. Aluminium at 2700 kg/m³: the two 1.5 mm plates, each a quarter of a disc 100 mm out from the pin and a 100 by
   // 14.5 mm strip, 2 × (7854 + 1450) × 1.5 = 27,912 mm³; a 16 mm sleeve on the 12 mm pin and a 7 mm pillar counted solid,
-  // each 15 mm long, (88.0 + 38.5) × 15 = 1,897 mm³; a 28 mm shim on the pin, 1.5 mm thick, 754 mm³; and the two stainless
+  // each 15 mm long, (88.0 + 38.5) × 15 = 1,897 mm³; a 28 mm shim on the pin, 2 mm thick, 1,005 mm³; and the two stainless
   // screws, the parts library's 0.51 g for the M3 6 mm one and 0.62 g for the M3 8 mm one.
   it('counts the guard plates and what holds them in the machine’s mass', () => {
     const { machine, ids } = wornFor('arm-12', 'left');
-    expect(standInOf(layoutOf(machine), ids.elbowGuardBox!)!.massKg).toBeCloseTo((27_912 + 1_897 + 754) * 2700e-9 + (0.51 + 0.62) / 1000, 4);
+    expect(standInOf(layoutOf(machine), ids.elbowGuardBox!)!.massKg).toBeCloseTo((27_912 + 1_897 + 1_005) * 2700e-9 + (0.51 + 0.62) / 1000, 4);
   });
 });
 

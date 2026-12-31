@@ -71,11 +71,11 @@ export const HINGE_PIN_MM = 12;
  * Both screws are countersunk, so each head is flush with its plate's face toward the other plate, which passes it `gapMm`
  * away. The upper one reaches 4.5 mm past its plate, so at the least stand it ends 1.5 mm short of the cheek: nothing comes
  * through the cheek into the elbow's sector, which turns 1 mm inside it. The mass budget counts the sleeve, and the pillar
- * as solid, `mostStandMm` long, rounded up from the 13.5 mm the longest of the six simulated arms needs so that it takes in
- * the stud too, and the shim `mostShimMm` thick, the most any of them needs.
+ * as solid, `mostStandMm` long, rounded up from the 13.8 mm the longest of the six simulated arms needs so that it takes in
+ * the stud too, and the shim `mostShimMm` thick, rounded up from the 1.8 mm the thickest of them needs.
  * docs/arm-assist-standard.md, design decision 13, gives the reasons. */
 export const GUARD_FIXING = {
-  sleeveAcrossMm: 16, pillarAcrossMm: 7, shimAcrossMm: 28, studMm: 3, upperAtMm: 13.5, foreAtMm: 10.5, leastStandMm: 6, mostStandMm: 15, mostShimMm: 1.5,
+  sleeveAcrossMm: 16, pillarAcrossMm: 7, shimAcrossMm: 28, studMm: 3, upperAtMm: 13.5, foreAtMm: 10.5, leastStandMm: 6, mostStandMm: 15, mostShimMm: 2,
   screws: { upper: 'screw~countersunk~M3x0.5~6~A2-70', fore: 'screw~countersunk~M3x0.5~8~A2-70' },
 } as const;
 /** What the two plates and what holds them weigh, kg: the screws at the library's mass. */
