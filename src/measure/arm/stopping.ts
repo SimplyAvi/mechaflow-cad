@@ -2,8 +2,8 @@
  * loss of power, the motors hold the arm where it is, then lower it to the wearer's side at one slow set speed, and only
  * then let go. docs/arm-assist-standard.md, "In use: faults, stop, repair and who may do what", gives the reasons. */
 import type { BodySkin } from '../../body/lifelike/body';
-import { armJoints, RELAXED_ARM, ZERO_ARM, type ArmPose } from '../../body/lifelike/joints';
-import { reachFor, type Reach } from '../../body/reach';
+import { armJoints, RELAXED_ARM, ZERO_ARM, type ArmPose, type BodySide } from '../../body/lifelike/joints';
+import { ON_IT_MM, reachFor, type Reach } from '../../body/reach';
 import type { WornPart } from '../../body/wornShapes';
 import type { ArmDesign } from './standard';
 import type { Wearer } from './wearer';
@@ -99,6 +99,14 @@ export function stopReach(skin: BodySkin, wearer: Pick<Wearer, 'posed' | 'side'>
 export function reachWords(arm: ArmPose): string {
   const deg = (value: number) => `${Math.abs(Math.round(value))}°`;
   return `the shoulder ${deg(arm.flexionDeg)} ${Math.round(arm.flexionDeg) >= 0 ? 'forward' : 'back'} and ${deg(arm.abductionDeg)} ${Math.round(arm.abductionDeg) >= 0 ? 'out' : 'across'}, the elbow bent ${deg(arm.elbowDeg)}`;
+}
+
+/** What the wearer is told of that reach: the pose their `free` hand reaches the button in, or that it does not and by
+ * how much. A miss is rounded up, so one just past the limit does not read as the limit. */
+export function stopReachWords(reach: Reach, free: BodySide): string {
+  if (reach.missMm > ON_IT_MM) return `Checked on the body, your ${free} hand does not reach it: its fingertip stays ${Math.ceil(reach.missMm)} mm from it.`;
+  if (!reach.reaches) return `Checked on the body, your ${free} hand does not reach it: it comes to it only with its arm ${Math.ceil(reach.inBodyMm)} mm inside your body.`;
+  return `Checked on the body, your ${free} hand reaches it with ${reachWords(reach.arm)}.`;
 }
 
 /* ---- Taking it off ---- */
