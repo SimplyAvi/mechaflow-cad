@@ -113,10 +113,12 @@ export const MACHINE_DRAWING = 11;
 export const BACK = {
   elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-80, 0, 250], guide: [-90, 0, PULLEYS.shoulderMm / 2],
 } as const;
-export const BACK_FOR_MM = 1750;
+const BACK_FOR_MM = 1750;
 /** The shortest person the frame comes nearer the shoulder for, mm: the shortest its places were read for, on six simulated
- * arms. Nearer still, the guide pulley would reach the shoulder's sector, at the share of a person about 1030 mm tall. */
-export const BACK_NEAREST_FOR_MM = 1400;
+ * arms. A shorter person gets these places, and the bed was not read for them: their mattress is nearer than the frame
+ * clears. The frame could follow them only to the share of a person about 1030 mm tall, where the guide pulley would
+ * reach the shoulder's sector. */
+const BACK_NEAREST_FOR_MM = 1400;
 /** Where the back frame stands from the shoulder for a person this tall, mm. A shorter person's back is less deep behind
  * the shoulder in the share they are shorter, and the mattress they lie back on that much nearer: 107.9 mm behind it at
  * 1550 mm, where the elbow drum's flange and the guide pulley's rim, 110 mm behind at `BACK`'s places, would be in it. The
@@ -129,8 +131,8 @@ export function backFor(heightMm: number): Record<keyof typeof BACK, [number, nu
   const place = ([behind, across, up]: readonly [number, number, number]): [number, number, number] => [Math.round(behind * nearer), across, up];
   return { elbowDrum: place(BACK.elbowDrum), hinge: place(BACK.hinge), shoulderDrum: place(BACK.shoulderDrum), guide: place(BACK.guide) };
 }
-/** Whether the back frame stands at `BACK`'s own places for a person this tall: at `BACK_FOR_MM` or taller, and from about
- * 1740 mm, where the nearer places still round to the same whole millimetres. */
+/** Whether the back frame stands at `BACK`'s own places for a person this tall: at `BACK_FOR_MM` or taller, and from
+ * 1740.3 mm, where the nearer places still round to the same whole millimetres. */
 const standsAtBack = (heightMm: number): boolean => {
   const now = backFor(heightMm);
   return (Object.keys(BACK) as (keyof typeof BACK)[]).every(place => now[place][0] === BACK[place][0]);

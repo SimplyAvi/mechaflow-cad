@@ -130,10 +130,11 @@ export interface ArmProgress {
   /** The first step not done, or the last. */
   current: StepId;
   /** The machine is in the layout, whether it was drawn for other sizes than the person's now or by an earlier drawing of the
-   * standard's, and whether it was moved by hand. */
+   * standard's whose machine differs from the one drawn now, and whether it was moved by hand. */
   drawn: boolean;
   stale: boolean;
-  /** It was drawn by an earlier drawing of the standard's, which is why it is out of date even where the sizes are the same. */
+  /** It was drawn by an earlier drawing of the standard's whose machine differs from the one drawn now for a person this tall,
+   * which is why it is out of date even where the sizes are the same. */
   earlierDrawing: boolean;
   edited: boolean;
   /** The drawing has lost a point the standard drew, which is why it is no longer read back. */
