@@ -2,7 +2,8 @@
 /* The arm assist standard worked out for a small, a median and a large simulated left arm: the same inputs give the same
  * design and code every time and every step says what it decided; a different arm or hand end changes it and runs the
  * checks again; the arm drawn into a design is the arm the standard would draw, and one moved by hand is kept and followed;
- * and a design that fails says what would make each failure pass. The whole path in the app is the gate's arm-standard journey. */
+ * and a design that fails says what would make each failure pass; a forearm too short for the forearm ring bearing's two
+ * races is not worked out, and says why. The whole path in the app is the gate's arm-standard journey. */
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { activitiesFor } from '../../body/activities';
@@ -12,7 +13,7 @@ import { layoutOf, pointOf } from '../../layout/geometry';
 import { movePoint, removePoint } from '../../layout/edit';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
-import { SAMPLE_ARMS } from '../sample/arms';
+import { SAMPLE_ARMS, trueSize } from '../sample/arms';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
 import { PULLEYS } from './machine';
@@ -26,6 +27,17 @@ const designOf = (id: string): AssemblyDocument =>
   withSimulatedArm(withPerson(newAssembly(`Left arm, ${id}`), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left')), arm(id));
 const blankOf = () => withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
 const work = (assembly: AssemblyDocument) => armDesign(inputsOf(assembly, SAFETY)!);
+/** Arm 01, the smallest simulated arm, photographed, so with no length of its own: the body draws its forearm at 14.6% of
+ * the person's height, here a child's, and it is measured at `distancesMm` along that shorter forearm, at its true size there. */
+const childsArm = (heightMm: number, distancesMm: readonly number[]): AssemblyDocument =>
+  editDocument(withSimulatedArm(withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', heightMm)), arm(SMALL)), draft => {
+    const reference = draft.measuredReference!, first = reference.readings[0]!;
+    delete reference.forearmLengthMm;
+    reference.readings = distancesMm.map((distanceMm, i) => {
+      const size = trueSize(arm(SMALL), distanceMm);
+      return { ...first, id: `child-${i}`, distanceMm, circumferenceMm: Math.round(size.circumferenceMm), widthMm: Math.round(size.widthMm) };
+    });
+  });
 /** The wearer's fingers typed at 0.06 N·m, twice a relaxed stroke hand's stiffness: the small hand fits at the starting
  * figures, and this takes the 3.56 N spring, which presses its skin past the limits (docs/arm-assist-standard.md, "The
  * simulated arms"). */
@@ -125,6 +137,20 @@ describe('the arm assist standard', () => {
     // 14.6% of 1,500 mm is 219 mm; the readings reach 195 mm.
     expect(design.sizes.foreMm).toBe(219);
     expect(design.forearmCuff.layout.toMm).toBe(179);
+  });
+
+  // From flagging a forearm too short for both ring bearing races: the race nearer the elbow stands just past the elbow
+  // guard, toward the wrist, which on a short enough forearm put it on the other race, or both at the cuff's wrist end,
+  // and said nothing. The bracket to a race starts at least 100 mm (the guard's reach) + 5 mm (the bracket's radius) +
+  // 1.5 mm (the clearance) = 106.5 mm from the hinge.
+  it('works out nothing on a child’s forearm too short for the ring bearing’s two races, and says why', () => {
+    // 14.6% of 1,050 mm is 153.3 mm, drawn 153 mm. The readings end at 105 mm, before the cuff's limit 40 mm short of the
+    // elbow, so the cuff runs 15 to 105 mm and its races are at 37.5 and 82.5 mm. Clear of the guard, a race is at most 153 − 106.5 = 46.5 mm
+    // from the wrist crease: 9 mm from the other, where two 12 mm races need 12 mm.
+    expect(() => work(childsArm(1050, [15, 60, 105]))).toThrow('The forearm is too short for the forearm bar’s ring bearing. Moved toward the wrist until the bar’s brackets to them are clear of the elbow guard, its two races would be 9 mm apart, middle to middle, and races 12 mm wide need 12 mm not to overlap. This forearm is 153 mm from the wrist crease to the elbow.');
+    // 14.6% of 800 mm is 116.8 mm, drawn 117 mm, and the cuff runs 15 to 75 mm: even at 15 mm a race's bracket is
+    // 117 − 15 = 102 mm from the hinge.
+    expect(() => work(childsArm(800, [15, 45, 75]))).toThrow('The forearm is too short for the forearm bar’s ring bearing. Even at the forearm cuff’s end by the wrist, the bar’s bracket to a race would be 102 mm from the elbow’s hinge, inside the elbow guard’s reach, where it needs 106.5 mm. This forearm is 117 mm from the wrist crease to the elbow.');
   });
 
   it('says what would make each failure pass, and gives a stiffer small hand’s failed checks the hand assist standard’s words', () => {

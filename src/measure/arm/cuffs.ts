@@ -97,11 +97,41 @@ export function cuffKg(reference: MeasuredReference, settings: CuffSettings): { 
 /** The forearm bar's ring bearing on the forearm cuff, so the cuff turns with the forearm as the hand turns palm up or
  * down while the bar stays beside the elbow's hinge: two printed races, at a quarter and three quarters of the cuff's length,
  * each 12 mm wide and 5 mm thick, 1 mm off the shell, running in a groove round it. On a short forearm, where the bar's
- * bracket to the race nearer the elbow would be under the elbow guard, worn.ts stands that race just past the guard. Each
+ * bracket to the race nearer the elbow would be under the elbow guard, that race stands just past the guard
+ * (forearmRaces), and on one too short for both the standard is not worked out. Each
  * race is an arc 30° either side of a middle 20° from the arm's outer side toward the back, which keeps it inside the
  * forearm's shell: that shell reaches 10° past the outer side and 100° toward the back, so the race stays on it and
  * nothing of it is on the inner side, against the body. */
 export const FOREARM_RING = { gapMm: 1, thickMm: 5, widthMm: 12, at: [0.25, 0.75], halfSpanDeg: 30, towardBackDeg: 20 } as const;
+
+const mm = (value: number) => `${Number(value.toFixed(1))} mm`;
+
+/** Where along the forearm cuff, mm from the wrist crease, the ring bearing's races stand, in FOREARM_RING.at's order: each
+ * at its share of the cuff, except one whose bracket to the forearm bar would be nearer the elbow's hinge than `needMm`,
+ * under the elbow guard, which stands just past that, toward the wrist. `fromElbow` is how far from the hinge, mm, the
+ * bracket to a race at a place along the cuff starts. On a forearm too short for that, a problem in words instead: where
+ * even the cuff's end at the wrist is not past the guard, or where the races so moved would overlap, as two races in their
+ * grooves cannot. */
+export function forearmRaces(layout: Pick<CuffLayout, 'fromMm' | 'toMm'>, fromElbow: (atMm: number) => number, needMm: number): { atMm: number[] } | { problem: string } {
+  const { fromMm, toMm } = layout;
+  const placed = FOREARM_RING.at.map(share => fromMm + (toMm - fromMm) * share);
+  if (placed.every(atMm => fromElbow(atMm) >= needMm)) return { atMm: placed };
+  const end = fromElbow(fromMm) > fromElbow(toMm) ? fromMm : toMm;
+  if (fromElbow(end) < needMm) {
+    return { problem: `The forearm is too short for the forearm bar’s ring bearing. Even at the forearm cuff’s end by the wrist, the bar’s bracket to a race would be ${mm(fromElbow(end))} from the elbow’s hinge, inside the elbow guard’s reach, where it needs ${mm(needMm)}.` };
+  }
+  const atMm = placed.map(atMm => {
+    if (fromElbow(atMm) >= needMm) return atMm;
+    let [near, far] = [atMm, end];
+    for (let i = 0; i < 40; i++) { const middle = (near + far) / 2; if (fromElbow(middle) >= needMm) far = middle; else near = middle; }
+    return far;
+  });
+  const apartMm = Math.min(...atMm.slice(1).map((place, i) => Math.abs(place - atMm[i]!)));
+  if (apartMm < FOREARM_RING.widthMm) {
+    return { problem: `The forearm is too short for the forearm bar’s ring bearing. Moved toward the wrist until the bar’s brackets to them are clear of the elbow guard, its two races would be ${mm(apartMm)} apart, middle to middle, and races ${mm(FOREARM_RING.widthMm)} wide need ${mm(FOREARM_RING.widthMm)} not to overlap.` };
+  }
+  return { atMm };
+}
 
 /** What the two races weigh, kg, in the cuff's shell material: a solid arc each, round the middle of the cuff. */
 export function forearmRingKg(layout: CuffLayout, settings: CuffSettings): number {

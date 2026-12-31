@@ -25,14 +25,15 @@ import { drawableReadings } from '../armShape';
 import { CUFF_SHELL_MATERIALS, CUFF_MATERIALS, cuffPart, cuffRecord, linerChoiceNames, type CuffLayout, type CuffSettings } from '../cuff';
 import type { HandAssistSettings } from '../hand/assist';
 import { standardDesign as handDesign, type StandardDesign as HandDesign, type Value, type Decided, type Table } from '../hand/standard';
-import { cuffKg, forearmRingKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
-import { PULLEYS, DRUM_MM, SHEATH, sizesOf, type MachineIds, type Sizes } from './machine';
+import { cuffKg, forearmRaces, forearmRingKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
+import { PULLEYS, DRUM_MM, ELBOW_GUARD, SHEATH, guardOf, sizesOf, type MachineIds, type Sizes } from './machine';
 import { LEAST_WALL_MM, lightestMotor, linksOf, proposeMachine } from './machineChoice';
 import { activitiesFor, frameAt, FULL_BEND_DEG } from '../../body/activities';
 import type { BodySide } from '../../body/lifelike/joints';
 import { DOOR_CLEAR_MM, HEAD_RESTRAINT } from '../../body/surroundings';
 import { CPR_S, CPR_SOURCE, EAR_DBA, EAR_SOURCE, poseWords, SKIN_C, SKIN_SOURCE, SLEEVE_EASE_MM } from './everyday';
 import { dayChecks, dayLimits, LOAD, LOAD_SOURCES } from './dayToDay';
+import { raceClearMm } from './worn';
 import { ON_IT_MM } from '../../body/reach';
 
 export type { Value, Decided, Table };
@@ -204,6 +205,13 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
   const sizes = sizesOf(reference, person);
 
   const forearm = cuffKg(reference, inputs.cuff);
+  // The forearm bar's ring bearing on the forearm as the standard draws it, straight from the wrist crease to the elbow: on
+  // one too short for both races clear of the elbow guard the worn drawing has nowhere to put them, so nothing is worked
+  // out, before the hand's own problems, which a hand on such a forearm would only add to. The standard draws every
+  // machine with the guard; one drawn before it has none.
+  const guard = inputs.machine && inputs.ids ? guardOf(inputs.machine, inputs.ids) : ELBOW_GUARD;
+  const races = guard ? forearmRaces(forearm.layout, atMm => sizes.foreMm - atMm, raceClearMm(guard)) : null;
+  if (races && 'problem' in races) throw Error(`${races.problem} This forearm is ${sizes.foreMm} mm from the wrist crease to the elbow.`);
   const upperRef = upperReference(reference, sizes.upperMm), upperSet = upperSettings(upperRef);
   const upper = cuffKg(upperRef, upperSet);
   const cuffMass = { upper: upper.kg, fore: forearm.kg };
