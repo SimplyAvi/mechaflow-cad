@@ -3,10 +3,11 @@
  * body)"): the search brings the fingertip onto a place the arm can reach, with every angle inside the range daily
  * activities take, and says it misses a place further away than the arm is long, by at least the difference. And (the
  * goal: a reach "counts a pose against how far the reaching forearm and hand go into the trunk or the worn arm, so the
- * ... readings come from poses a person can take"): the pose a reading comes from has the forearm and the hand out of the
- * rest of the body, a place the hand comes to only through the trunk is missed, and a pose in the body does not count as
- * reaching. The upper arm comes across the body only as far as it is raised forward, so an arm low by the side is not
- * brought across through the chest. A caller with no skin still learns how near the fingertip comes. */
+ * ... readings come from poses a person can take"): the pose a reading comes from has the arm, from the middle of the
+ * upper arm to the fingertips, out of the rest of the body, a place the hand comes to only through the trunk is missed,
+ * and a pose in the body does not count as reaching. The upper arm comes across the body only as far as it is raised
+ * forward, so an arm low by the side is not brought across through the chest. A caller with no skin still learns how
+ * near the fingertip comes. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { armInBodyMm } from '../test/armInBody';
@@ -121,11 +122,20 @@ describe('with no skin to read', () => {
 });
 
 describe('keeping the reaching arm out of the body', () => {
-  // The right hand comes to the far side of the belly: 100 mm left of the body's middle, 350 mm below the shoulders. The
-  // pose that moves the arm least to put the fingertip there has the hand 24 mm inside the belly.
+  // The right hand comes to the far side of the belly: 100 mm left of the body's middle, 350 mm below the shoulders. And
+  // to the front of its own thigh, 650 mm below the shoulders.
   const belly = frontSkin(100, joints.shoulder[2] - 350), place: Vec = [belly[0] + 5, belly[1], belly[2]];
+  const thigh = frontSkin(-100, joints.shoulder[2] - 650), onThigh: Vec = [thigh[0] + 5, thigh[1], thigh[2]];
 
-  it('comes to a place 5 mm off the far side of the belly with the forearm and hand outside the trunk', () => {
+  it('has something to keep out of: with no skin given, the same search comes to both places through the body', () => {
+    const toBelly = reachFor(null, standing, 'right', { at: place, facing: [1, 0, 0], base: belly }, {}), toThigh = reachFor(null, standing, 'right', { at: onThigh, facing: [1, 0, 0], base: thigh }, {});
+    expect(toBelly.reaches).toBe(true);
+    expect(toThigh.reaches).toBe(true);
+    expect(armInBodyMm(skin, toBelly.posed, 'right')).toBeGreaterThan(5);
+    expect(armInBodyMm(skin, toThigh.posed, 'right')).toBeGreaterThan(20);
+  });
+
+  it('comes to a place 5 mm off the far side of the belly with the arm outside the trunk', () => {
     const reach = reachFor(skin, standing, 'right', { at: place, facing: [1, 0, 0], base: belly }, {});
     expect(reach.missMm).toBeLessThanOrEqual(ON_IT_MM);
     expect(reach.inBodyMm).toBeLessThanOrEqual(TOUCHING_MM);
@@ -137,9 +147,7 @@ describe('keeping the reaching arm out of the body', () => {
   });
 
   it('comes to the front of its own thigh from outside it', () => {
-    // 300 mm below the hip's height on the reaching side, where an arm bent a little forward passes through the thigh.
-    const thigh = frontSkin(-100, joints.shoulder[2] - 650);
-    const reach = reachFor(skin, standing, 'right', { at: [thigh[0] + 5, thigh[1], thigh[2]], facing: [1, 0, 0], base: thigh }, {});
+    const reach = reachFor(skin, standing, 'right', { at: onThigh, facing: [1, 0, 0], base: thigh }, {});
     expect(reach.reaches).toBe(true);
     expect(armInBodyMm(skin, reach.posed, 'right')).toBeLessThanOrEqual(TOUCHING_MM);
   });

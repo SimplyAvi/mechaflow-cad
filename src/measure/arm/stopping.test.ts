@@ -122,8 +122,7 @@ describe('the other hand reaching the stop button, on the simulated arms', () =>
     expect(reach.arm.abductionDeg).toBeGreaterThanOrEqual(leastAbductionDeg(reach.arm.flexionDeg));
     // The worn arm is not moved to do it.
     expect(reach.posed.joints.arms[side]).toEqual(wearer.posed.joints.arms[side]);
-    // Read on the posed skin itself, by none of what the search reads the body through: a search that leaves the body out
-    // puts the hand 8 to 19 mm inside the chest on arms 12, 24, 06 and 22.
+    // Read again on the posed skin, from the middle of the upper arm to the fingertips.
     expect(armInBodyMm(skin, reach.posed, free)).toBeLessThanOrEqual(TOUCHING_MM);
     expect(reach.inBodyMm).toBeLessThanOrEqual(TOUCHING_MM);
     expect(stopReachWords(reach, free)).toBe(`Checked on the body, your ${free} hand reaches it with the shoulder ${Math.round(reach.arm.flexionDeg)}° forward and ${Math.round(reach.arm.abductionDeg)}° out, the elbow bent ${Math.round(reach.arm.elbowDeg)}°.`);
