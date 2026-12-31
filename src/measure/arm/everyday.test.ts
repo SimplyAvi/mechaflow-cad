@@ -860,9 +860,10 @@ describe('on the simulated arms', () => {
 
 describe('the back frame clear of a bed for a shorter person', () => {
   // From keeping the elbow drum clear of a bed at 1550 mm: that person's back is less deep behind the shoulder, and the
-  // mattress 108 mm behind the shoulder's middle, where the elbow drum's flange, the guide pulley's rim and the shoulder
-  // cable on it stood 110 mm behind it and a NEMA 23 elbow motor 108 mm. Every corner of every part the back carries is
-  // read, a cable by its surface, not the spread of corners and the cables' middle lines the bed check reads.
+  // mattress 107.9 mm behind the shoulder's middle, where the elbow drum's flange and the guide pulley's rim stood 110 mm
+  // behind it, the shoulder cable on the pulley 111.7 mm and a NEMA 23 elbow motor 108.5 mm. Every corner of every part
+  // the back carries is read, a cable by its surface, not the spread of corners and the cables' middle lines the bed
+  // check reads.
   it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('on %s (%s), nothing the back carries reaches into the mattress under a person 1550 mm tall', (id, side) => {
     const { drawn, design, wearer: armWearer, hand, forearm } = designFor(id, side, 1550);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
@@ -877,10 +878,13 @@ describe('the back frame clear of a bed for a shorter person', () => {
       return lowest < top ? [`${part.id} ${(top - lowest).toFixed(1)} mm`] : [];
     });
     expect(into).toEqual([]);
-    // The bed check names no part on arms 01, 12, 03, 06 and 22. On arm 24, the largest, it may still name the shoulder's
-    // abduction link, whose yoke round the upper arm the back frame does not carry.
-    const failing = reading.findings.filter(finding => finding.check === 'bed' && finding.fails).map(finding => finding.partId);
-    expect(failing.filter(partId => id !== 'arm-24' || partId !== 'abduction-link')).toEqual([]);
+    // On the two large arms the bed check may name the shoulder's abduction link, whose yoke round the upper arm the back
+    // does not carry: its lowest corner is 2.4 mm into the mattress on arm 24, where the check fails, and 0.6 mm on arm
+    // 22, between the corners the check reads, where it passes for as long as it reads that spread.
+    const bed = reading.findings.filter(finding => finding.check === 'bed');
+    expect(bed.length).toBeGreaterThan(0);
+    const failing = bed.filter(finding => finding.fails).map(finding => finding.partId);
+    expect(failing.filter(partId => partId !== 'abduction-link' || !['arm-24', 'arm-22'].includes(id))).toEqual([]);
   });
 });
 
