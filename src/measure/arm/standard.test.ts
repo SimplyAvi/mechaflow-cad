@@ -102,6 +102,23 @@ describe('the arm assist standard', () => {
     expect(taller.code).not.toBe(short.code);
   });
 
+  // From keeping the elbow drum clear of a bed at 1550 mm: a shorter person's back is less deep behind the shoulder, so
+  // the back frame's places come forward in the share the person is shorter than 1750 mm; their heights are kept.
+  it('stands the back frame nearer the shoulder of a shorter person, in the share they are shorter, and no further back for a taller one', () => {
+    const backOf = (heightMm: number) => {
+      const drawn = drawArm(withPerson(designOf(MEDIAN), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', heightMm)), SAFETY);
+      const { ids } = work(drawn), at = (id: string) => pointOf(layoutOf(drawn), id)!.atMm, shoulder = at(ids.shoulder);
+      const from = (id: string) => [at(id)[0]! - shoulder[0]!, at(id)[2]! - shoulder[2]!];
+      return { elbowDrum: from(ids.elbowDrum), sheathEnd: from(ids.hinge), shoulderDrum: from(ids.shoulderDrum), guide: from(ids.guide) };
+    };
+    const standard = { elbowDrum: [-80, 130], sheathEnd: [-90, 30], shoulderDrum: [-60, 300], guide: [-90, 60] };
+    expect(backOf(1750)).toEqual(standard);
+    expect(backOf(1900)).toEqual(standard);
+    // 1,550 / 1,750 of 80, 90 and 60 mm, to the whole millimetre.
+    expect(backOf(1550)).toEqual({ elbowDrum: [-71, 130], sheathEnd: [-80, 30], shoulderDrum: [-53, 300], guide: [-80, 60] });
+    expect(backOf(1650)).toEqual({ elbowDrum: [-75, 130], sheathEnd: [-85, 30], shoulderDrum: [-57, 300], guide: [-85, 60] });
+  });
+
   it('draws the forearm and the hand at the simulated arm’s own lengths, and the upper arm at the person’s height', () => {
     const small = work(designOf(SMALL)).sizes, large = work(designOf(LARGE)).sizes;
     expect(small.foreMm).toBe(Math.round(arm(SMALL).forearmLengthMm));
