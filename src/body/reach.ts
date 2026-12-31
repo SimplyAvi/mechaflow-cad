@@ -179,8 +179,29 @@ const TURNS = 16;
 /** Each degree an angle moves from where the arm was counts as this many mm off the place: enough to take the pose that
  * moves the arm least of those as near, and so little that a pose moved 100° more is 0.1 mm further off at most. */
 const HELD = 0.02;
-/** Each angle is tried this far on to read how the pose changes with it, degrees. */
+/** Each angle is tried this far on to read how the pose changes with it, degrees: far enough to feel the body ahead of
+ * the arm while a way round it is found. */
 const SLOPE_DEG = 0.5;
+/** Each way that is kept is then finished: settled FINISHES times with each angle tried only FINE_DEG on, degrees. Half a
+ * degree moves the hand 5 mm, so a slope read over it takes the arm to be touching the body from that far off, and the
+ * search stops short of where the arm comes: by up to 6 mm of reach on the simulated arms, enough to read a strap as
+ * missed that the hand reaches. */
+const FINE_DEG = 0.02;
+const FINISHES = 2;
+/** A way is finished this much nearer the body than the search held it, mm, and where that puts it in the skin itself,
+ * as far off as it was held: the hold is what the mixed distance is commonly out by, so the arm it leaves is commonly
+ * that far off skin it could touch, and reaches less far for it. */
+const NEARER_MM = 0.5;
+/** A finished way still short of the place is loosened and finished again, LOOSENINGS times: held out of the body LOOSE
+ * times over, a quarter as firmly as the last weight, with each angle tried LOOSE_DEG on, it sinks a little into the body
+ * and slides on toward the place, past where the skin's points stopped it. An arm lying against the body has many poses
+ * that no small move betters: reaching across to the far upper arm, the search from 72 starting poses ended 9.2 to
+ * 12.1 mm from a strap without this, either side of ON_IT_MM, and 8.7 to 9.8 mm from it with it. */
+const LOOSENINGS = 2;
+const LOOSE = 4;
+const LOOSE_DEG = 0.1;
+/** A fingertip within this of the place has come to it, mm: such a way is not loosened. */
+const THERE_MM = 0.5;
 /** The parts a pose is short by before its angles' moves: the fingertip's three, the wrist behind the base, and the three
  * of the wrist off where a way puts it. */
 const FIRST = 7;
@@ -241,16 +262,16 @@ export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide
     }
     return sum;
   };
-  // Damped least squares (Levenberg-Marquardt), the slopes read by trying each angle half a degree on: unlike one angle
+  // Damped least squares (Levenberg-Marquardt), the slopes read by trying each angle `slopeDeg` on: unlike one angle
   // tried at a time, it turns several together, which is what sliding a hand along the skin takes.
-  const settle = (start: ArmPose, wristAt: Vec | null, intoBody: number, offMm: number, turns: number, points: FittedBody | null): { arm: ArmPose; left: number } => {
+  const settle = (start: ArmPose, wristAt: Vec | null, intoBody: number, offMm: number, turns: number, points: FittedBody | null, slopeDeg = SLOPE_DEG): { arm: ArmPose; left: number } => {
     const followed = intoBody && points ? points.vertexCount : 0, size = FIRST + count + followed, skinAt = new Float32Array(followed * 3);
     const now = new Float64Array(size), tried = new Float64Array(size), slopes = SEARCHED.map(() => new Float64Array(size));
     const total = (parts: Float64Array) => parts.reduce((sum, part) => sum + part * part, 0);
     let arm = inRange(start), left = shortBy(arm, wristAt, intoBody, offMm, points, skinAt, now), all = total(now), damping = 0.01;
     for (let turn = 0; turn < turns; turn++) {
       SEARCHED.forEach((key, k) => {
-        const by = arm[key] + SLOPE_DEG <= REACH_RANGE[key][1] ? SLOPE_DEG : -SLOPE_DEG, slope = slopes[k]!;
+        const by = arm[key] + slopeDeg <= REACH_RANGE[key][1] ? slopeDeg : -slopeDeg, slope = slopes[k]!;
         shortBy(inRange({ ...arm, [key]: arm[key] + by }), wristAt, intoBody, offMm, points, skinAt, tried);
         for (let i = 0; i < size; i++) slope[i] = (tried[i]! - now[i]!) / by;
       });
@@ -305,7 +326,9 @@ export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide
     }
     return touch.sort((a, b) => a.away - b.away).slice(0, JOINING).map(one => one.point);
   };
-  /** The ways held `offMm` off the rest of the body, the one the search likes best first, each read on the skin itself. */
+  /** The ways held `offMm` off the rest of the body, each read on the skin itself as the search left it, finished, and
+   * loosened and finished again: the way the search likes best first, and of each way's poses those clear on the skin
+   * itself first, the nearest of them leading. */
   const heldOff = (offMm: number): { reach: Reach; shortMm: number }[] => {
     let found = towards;
     for (const { intoBody, turns } of HELD_OUT.slice(0, -1)) found = found.map(one => settle(one.arm, null, intoBody, offMm, turns, spread));
@@ -318,11 +341,34 @@ export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide
         return { ...settle(one.arm, null, last.intoBody, offMm, last.turns, only(body.whole, followed)), followed, joined: true };
       }).sort(nearer).slice(0, KEPT);
     }
-    return held.map(({ arm }) => read(arm, reached => deepestOnSkin(body, reached)));
+    const onSkin = (arm: ArmPose) => read(arm, reached => deepestOnSkin(body, reached));
+    const clear = (pose: { reach: Reach }) => pose.reach.inBodyMm <= TOUCHING_MM;
+    const finished = (start: ArmPose, followed: ReadonlySet<number>, off: number) => {
+      let arm = start, all = followed;
+      for (let finish = 0; finish < FINISHES; finish++) {
+        all = new Set([...all, ...touching(arm, all, offMm)]);
+        arm = settle(arm, null, last.intoBody, off, last.turns, only(body.whole, all), FINE_DEG).arm;
+      }
+      return onSkin(arm);
+    };
+    const nearest = (start: ArmPose, followed: ReadonlySet<number>) => {
+      const near = finished(start, followed, offMm - NEARER_MM);
+      return clear(near) ? near : finished(start, followed, offMm);
+    };
+    return held.flatMap(one => {
+      const points = only(body.whole, one.followed);
+      let now = nearest(one.arm, one.followed);
+      const poses = [now, onSkin(one.arm)];
+      for (let loosening = 0; loosening < LOOSENINGS && now.shortMm > THERE_MM; loosening++) {
+        now = nearest(settle(now.reach.arm, null, LOOSE, offMm - NEARER_MM, last.turns, points, LOOSE_DEG).arm, one.followed);
+        poses.push(now);
+      }
+      return poses.sort((a, b) => Number(clear(b)) - Number(clear(a)) || a.shortMm - b.shortMm);
+    });
   };
   // The search reads the rest of the body mixed between a grid's nodes, so a pose it settles on can be a little in the
-  // skin itself. Held the least off, the nearest pose that is clear on the skin itself is taken; where the pose the search
-  // likes best is not clear, the ways are held further off as well, and the nearest clear pose of both is taken.
+  // skin itself. Held the least off, the nearest pose that is clear on the skin itself is taken; where the way the search
+  // likes best has no pose that is clear, the ways are held further off as well, and the nearest clear pose of both is taken.
   const outside = (poses: ReturnType<typeof heldOff>) => poses.filter(pose => pose.reach.inBodyMm <= TOUCHING_MM).sort((a, b) => a.shortMm - b.shortMm)[0];
   let poses = heldOff(OFF_MM[0]!);
   if (poses[0]!.reach.inBodyMm > TOUCHING_MM) for (const offMm of OFF_MM.slice(1)) poses = [...heldOff(offMm), ...poses];
