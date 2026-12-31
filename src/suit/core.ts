@@ -166,10 +166,10 @@ export function coreParts(config: SuitConfig, body: CoreBody, strapWidthMm: numb
   const parts: CorePart[] = [
     { id: 'shoulder-straps', name: 'Two shoulder straps', grams: Math.round(2 * cm2(strapWidthMm, strapLengthMm) * PADDED_G_CM2), on: 'trunk', basis: `Estimate: two padded straps ${strapWidthMm} mm wide and about ${Math.round(strapLengthMm)} mm long, from the panel's top over the shoulder to the belt, ${PADDED_G_CM2} g a cm² as a pack's.` },
     { id: 'chest-band', name: 'Chest band', grams: Math.round(cm2(CORE.chestWidthMm * s, body.chestGirthMm * 0.5) * WEBBING_G_CM2), on: 'trunk', basis: 'Estimate: plain webbing across the front between the straps.' },
-    { id: 'chest-buckle', name: 'Chest band buckle', on: 'trunk', ...massOf(CHEST_BUCKLE_ITEM, 12, 'the chest band’s buckle') },
+    { id: 'chest-buckle', name: 'Buckle on the chest band', on: 'trunk', ...massOf(CHEST_BUCKLE_ITEM, 12, 'the chest band’s buckle') },
     { id: 'monitor', name: 'Monitor on the chest band', grams: 40, on: 'trunk', basis: 'Estimate: a 40 g monitor with a coin cell; one monitor serves every module.' },
     { id: 'hip-belt', name: 'Hip belt', grams: Math.round(cm2(CORE.beltWidthMm * s, body.beltGirthMm) * PADDED_G_CM2), on: 'pelvis', basis: `Estimate: a padded belt ${Math.round(CORE.beltWidthMm * s)} mm wide round the belt's girth, ${PADDED_G_CM2} g a cm².` },
-    { id: 'belt-buckle', name: 'Hip belt buckle', on: 'pelvis', ...massOf(BELT_BUCKLE_ITEM, 25, 'the hip belt’s buckle') },
+    { id: 'belt-buckle', name: 'Buckle on the hip belt', on: 'pelvis', ...massOf(BELT_BUCKLE_ITEM, 25, 'the hip belt’s buckle') },
     {
       id: 'back-panel', name: 'Back panel, plate with pad and channels', on: 'trunk',
       grams: Math.round(cm2(plateW, plateH) * (CORE.plateMm / 10 * 1.2 * RIBBED + CORE.padMm / 10 * 0.06) + 20 * Math.max(1, config.legs.length)),

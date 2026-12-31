@@ -88,7 +88,7 @@ describe('the weight the harness carries', () => {
     // controller 25, battery 560 (8 cells at 70 g each), stop button 60 (its maker gives no mass), wiring 25.
     const core = carriedBy(1.5);
     expect(core.kg).toBeCloseTo(1.5 + 1.4081, 4);
-    expect(core.added.filter(item => item.name.endsWith('buckle'))).toEqual([{ name: 'chest band buckle', kg: expect.closeTo(0.0081, 9) }, { name: 'hip belt buckle', kg: 0.079 }]);
+    expect(core.added.filter(item => item.name.startsWith('buckle'))).toEqual([{ name: 'buckle on the chest band', kg: expect.closeTo(0.0081, 9) }, { name: 'buckle on the hip belt', kg: 0.079 }]);
     expect(core.unweighed).toEqual([]);
     expect(core.added.find(item => item.name === 'battery pack')!.kg).toBe(0.56);
     expect(core.added.map(item => item.name)).toEqual(expect.arrayContaining(['back panel, plate with pad and channels', 'back frame to the belt', 'stop button', 'two shoulder straps']));
@@ -97,8 +97,8 @@ describe('the weight the harness carries', () => {
     expect(weight.pass).toBe(true);
     expect(weight.text).toContain(`${Number((kg * 9.81 * 0.7).toFixed(1))} N on the shoulders and ${Number((kg * 9.81 * 0.3).toFixed(1))} N on the hips`);
     expect(weight.text).toContain('battery pack 560 g');
-    expect(weight.text).toContain('chest band buckle 8 g');
-    expect(weight.text).toContain('hip belt buckle 79 g');
+    expect(weight.text).toContain('buckle on the chest band 8 g');
+    expect(weight.text).toContain('buckle on the hip belt 79 g');
     expect(weight.text).not.toContain('have no mass yet');
   });
 
