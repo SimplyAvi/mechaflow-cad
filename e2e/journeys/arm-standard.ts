@@ -1054,7 +1054,7 @@ export const armOversightJourney: Journey = {
   title: 'The arm assist in use: a fault made to happen and seen by the wearer and a helper, the arm stopped and lowered, the repair recorded by a technician and the use looked over by a clinician',
   steps: [{
     id: 'arm-oversight.fault-repair',
-    title: 'A broken elbow cable made to happen on the design for sample arm 12: the wearer\'s light and buzz, a helper\'s fault list, the arm held then lowered, the repair a helper may not record and a technician does, the two-step restart, and the clinician\'s overview and sign-off',
+    title: 'A broken elbow cable made to happen on the design for sample arm 12: the wearer\'s light and buzz, a helper\'s fault list, the arm held then lowered, the repair a helper may not record and a technician does, the two-step restart, an open harness buckle\'s repair with a spare buckle for the chest strap and one for the belt, and the clinician\'s overview and sign-off',
     run: async (context) => {
       const { page, expect } = context;
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1136,7 +1136,8 @@ export const armOversightJourney: Journey = {
       await expect(viewport).toHaveAttribute('data-in-use-light', 'green');
 
       // A harness buckle open (the ask: a spare buckle that fits the belt's 50 mm webbing, not only one 25 mm buckle): a
-      // warning, so the arm keeps working, and its repair lists the buckle's switch and a buckle for each strap.
+      // warning, so the arm keeps working, and its repair lists the buckle's switch, a buckle for the chest strap and one
+      // for the belt.
       await bar.getByLabel('Make a fault happen').selectOption({ label: 'Harness strap open' });
       await bar.getByRole('button', { name: 'Make it happen' }).click();
       await expect(said).toHaveText('Harness strap open made to happen: buckles closed 1 of 2, past 2 of 2.');
