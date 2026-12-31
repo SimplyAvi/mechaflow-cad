@@ -239,13 +239,13 @@ function partOf(parts: readonly Part[], id: PartId): Part {
  * parts. Kong et al.'s (2026) passive suit of bands and plastic struts weighed 970 g. The core's harness, panel and belt are
  * worn whole for one leg or two; each leg's slide, frames and cuffs are made for the legs that wear a cord. */
 function legPartsFor(legs: number): Part[] {
-  const each = (id: PartId, name: string, gramsEach: number, on: Part['on'], basis: string): Part => ({ id, name: `${WORDS[legs]} ${name}${legs === 1 ? '' : 's'}`, grams: gramsEach * legs, on, basis });
+  const each = (id: PartId, name: string, gramsEach: number, on: Part['on'], basis: string, tail = ''): Part => ({ id, name: `${WORDS[legs]} ${name}${legs === 1 ? '' : 's'}${tail}`, grams: gramsEach * legs, on, basis });
   return [
     each('slides', 'slide and pull-tab', 50, 'pelvis', 'Estimate: 50 g each, a Rise–Steady slide and a pull-tab on the belt beside each hip.'),
     each('hip-frames', 'hip frame', 120, 'thigh', 'Estimate: 120 g each, a hinged glass-filled nylon frame with its arc.'),
     each('knee-frames', 'knee frame', 150, 'thigh', 'Estimate: 150 g each, a hinged frame with its arc and a telescoping bar to the hip frame. Half rides on the thigh, half on the shank.'),
     each('thigh-cuffs', 'thigh cuff', 80, 'thigh', 'Estimate: 80 g each.'),
-    each('shank-cuffs', 'shank cuff with a breakaway link', 80, 'shank', 'Estimate: 80 g each, with a magnetic breakaway link.'),
+    each('shank-cuffs', 'shank cuff', 80, 'shank', 'Estimate: 80 g each, with a magnetic breakaway link.', ' with breakaway link' + (legs === 1 ? '' : 's')),
   ];
 }
 const CORE_PART_IDS: ReadonlySet<string> = new Set(coreParts({ arms: ['left', 'right'], legs: ['left', 'right'] }, { heightMm: 1750, chestGirthMm: 900, beltGirthMm: 900 }).map(p => p.id));
@@ -623,7 +623,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     return { move, run: simulate(move, cords, strength), bare: stairs(body, { way, pattern: 'over', lead: 0, stair: STAIR }) };
   };
   // The left knee weaker: standing up with the weight even and with less on the left foot, and the stairs as taught.
-  const weakStrength: Strength = { ...strength, knee: [strength.knee[1] * WEAK_KNEE.strength, strength.knee[1]] };
+  const weakStrength: Strength = { ...strength, knee: [strength.knee[0] * WEAK_KNEE.strength, strength.knee[1]] };
   const riseWith = (share: number) => simulate(work(worn, { ...risePath(worn, plan), share: () => share }, plan.seat, 'rise'), cords, weakStrength);
   const weakWay = (way: Way) => {
     const move = stairs(worn, { way, ...WEAK_STAIRS[way], stair: STAIR });

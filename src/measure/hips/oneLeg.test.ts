@@ -9,7 +9,7 @@ import { METRIC } from '../../units/units';
 import { hipsDesign, PULL_CAP_N, WEARERS, type Wearer } from './design';
 import { play } from './scenarios';
 import { giveWay } from './sim';
-import { hipsStandard } from './standard';
+import { hipsStandard, phasesOf } from './standard';
 import { wornAt } from './worn';
 
 const middling = WEARERS[1];
@@ -158,7 +158,27 @@ describe('one cord on a large wearer', () => {
   });
 });
 
+describe('standing up on one cord', () => {
+  it('reads the fitted cord pull, not the empty leg being nothing', () => {
+    const ph = phasesOf(left.design);
+    expect(ph.mostN).toBeGreaterThan(left.design.cords.tidyN);
+    expect(ph.mostN).toBe(Math.max(...left.design.runs.rise.frames.map(f => f.tension[0])));
+  });
+
+  it('weakens the suited knee, not the healthy one, for the weaker-knee stairs', () => {
+    const ratio = (d: typeof left.design) => d.weak.strength.knee[0] / d.weak.strength.knee[1];
+    // The weak left knee is 49% of its own leg's strength; the legs' strengths stand 70% to 100% on a left cord.
+    expect(ratio(left.design)).toBeCloseTo(0.7 * 0.49, 9);
+    expect(ratio(right.design)).toBeCloseTo(0.49 / 0.7, 9);
+  });
+});
+
 describe('a design with no leg named', () => {
+  it('names its shank cuffs as it did before one leg was possible', () => {
+    expect(two.design.parts.find(part => part.id === 'shank-cuffs')!.name).toBe('Two shank cuffs with breakaway links');
+    expect(left.design.parts.find(part => part.id === 'shank-cuffs')!.name).toBe('One shank cuff with breakaway link');
+  });
+
   it('has a cord on each leg, as before', () => {
     expect(two.design.fitted).toEqual([true, true]);
     expect(two.design.shares).toEqual([0.7, 0.7]);

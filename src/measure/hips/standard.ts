@@ -135,7 +135,7 @@ function designCode(steps: StepDesign[], checks: HipsCheck[]): string {
 /** The cords through standing up: their pull as the hips leave the seat, at their most and when they are loose again. */
 export function phasesOf(d: HipsDesign) {
   const frames = d.runs.rise.frames, off = d.plan.seatOff * d.plan.duration;
-  const pull = (f: (typeof frames)[number]) => Math.min(f.tension[0], f.tension[1]);
+  const pull = (f: (typeof frames)[number]) => Math.min(...f.tension.filter((_, i) => d.fitted[i]));
   const atOff = frames.find(f => f.t >= off - 1e-9) ?? frames.at(-1)!;
   const most = frames.reduce((a, f) => pull(f) > pull(a) ? f : a);
   const loose = frames.find(f => f.t > most.t && pull(f) <= d.cords.tidyN + 1e-9) ?? frames.at(-1)!;
@@ -233,8 +233,8 @@ function madeFor(id: StepId, d: HipsDesign): Made {
         'The hip frames and the knee frames ride beside the joints, hinged at them, so they bend with the legs and fit between a chair’s arms and under a table.',
         'There is no motor and no battery for power. The only battery is the monitor’s coin cell, which drives nothing.',
         sitsHookedOn
-          ? `Sitting upright hooked on, the cords hang ${n(2 * d.pulls.seated)} on the shoulders and the straps press at most ${seatedKPa.toFixed(1)} kPa, within the ${ALL_DAY_KPA} kPa a band round the waist is tolerated at all day (Lee et al. 2020). The wearer sits upright hooked on as long as they like, with no tab to pull first.${tableOver ? ` Leaning to a table, the cords pull ${n(2 * d.pulls.table)} on the shoulders and the straps press up to ${tableKPa.toFixed(1)} kPa, over that figure and not fitted to it, so the wearer pulls the tabs before leaning to a table.` : ''}`
-          : `Sitting upright hooked on, the cords hang ${n(2 * d.pulls.seated)} on the shoulders and the straps press up to ${seatedKPa.toFixed(1)} kPa, over the ${ALL_DAY_KPA} kPa a band round the waist is tolerated at all day (Lee et al. 2020). No study found gives how long a strap is tolerated between that and the ${PRESSURE_KPA} kPa where discomfort starts, so the wearer sits hooked on only to stand up, and pulls the tabs to sit a while.`,
+          ? `Sitting upright hooked on, the cords hang ${n(cordCount(d.cords) * d.pulls.seated)} on the shoulders and the straps press at most ${seatedKPa.toFixed(1)} kPa, within the ${ALL_DAY_KPA} kPa a band round the waist is tolerated at all day (Lee et al. 2020). The wearer sits upright hooked on as long as they like, with no tab to pull first.${tableOver ? ` Leaning to a table, the cords pull ${n(cordCount(d.cords) * d.pulls.table)} on the shoulders and the straps press up to ${tableKPa.toFixed(1)} kPa, over that figure and not fitted to it, so the wearer pulls the tabs before leaning to a table.` : ''}`
+          : `Sitting upright hooked on, the cords hang ${n(cordCount(d.cords) * d.pulls.seated)} on the shoulders and the straps press up to ${seatedKPa.toFixed(1)} kPa, over the ${ALL_DAY_KPA} kPa a band round the waist is tolerated at all day (Lee et al. 2020). No study found gives how long a strap is tolerated between that and the ${PRESSURE_KPA} kPa where discomfort starts, so the wearer sits hooked on only to stand up, and pulls the tabs to sit a while.`,
       ],
     };
     case 'cords': return {
