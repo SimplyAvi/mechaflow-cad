@@ -647,21 +647,40 @@ describe('getting into a car', () => {
   });
 });
 
+/** Every fastening of the design on a simulated arm, in the order the check reads them: each buckle, then each cuff's
+ * straps from the elbow. */
+const FASTENED = ['Chest strap buckle', 'Waist belt buckle', 'Upper arm cuff strap nearest the elbow', 'Upper arm cuff strap nearest the shoulder', 'Forearm cuff strap nearest the elbow', 'Forearm cuff strap nearest the wrist'];
+
 describe('putting it on and taking it off with one hand', () => {
   it('reaches the chest strap’s and the belt’s buckles with the other hand', () => {
     const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
     const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
     const fastenings = fasteningsOf(prep);
-    expect(fastenings.map(item => item.name)).toEqual(['Chest strap buckle', 'Waist belt buckle', 'Upper arm cuff straps', 'Forearm cuff straps']);
+    expect(fastenings.map(item => item.name)).toEqual(FASTENED);
     const buckles = fastenings.slice(0, 2).map(buckle => reachFastening(prep, buckle));
     expect(buckles.map(buckle => buckle.fails)).toEqual([false, false]);
     for (const buckle of buckles) expect(buckle.mm, buckle.partName).toBeLessThanOrEqual(10);
   });
 
+  it('reads each strap of a cuff, and fails by name the one the other hand cannot come to', () => {
+    const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
+    const made = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    // The upper arm cuff's strap by the armpit closed 300 mm off the arm, the way its closure faces: past the worn arm.
+    const parts = made.map(part => part.id !== 'upper-straps' ? part : { ...part, fastens: part.fastens!.map((closure, i) => i === 1 ? { ...closure, at: along(closure.at, closure.facing, 300) } : closure) });
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
+    const reached = fasteningsOf(prep).map(fastening => reachFastening(prep, fastening));
+    expect(reached.map(finding => finding.partName)).toEqual(FASTENED);
+    expect(reached.filter(finding => finding.fails).map(finding => finding.partName)).toEqual(['Upper arm cuff strap nearest the shoulder']);
+    const check = finish(prep, [], reached).checks.find(item => item.id === 'everyday-fastenings')!;
+    expect(check.pass).toBe(false);
+    expect(check.text).toMatch(/the other hand misses the upper arm cuff strap nearest the shoulder by \d+ mm\. Limit: 10 mm\.$/);
+    expect(check.fix).toMatch(/^Close the upper arm cuff strap nearest the shoulder where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
+  });
+
   it('fails a buckle the other hand cannot come to, at the middle of the back', () => {
     const at = along(vertex(upperBack), normal(upperBack), 4);
-    const prep = prepared([pointPart('waist-belt', 'Waist belt', at, { fastens: { at, facing: normal(upperBack) } })]);
+    const prep = prepared([pointPart('waist-belt', 'Waist belt', at, { fastens: [{ name: 'Waist belt buckle', at, facing: normal(upperBack) }] })]);
     const [buckle] = fasteningsOf(prep);
     const reached = reachFastening(prep, buckle!);
     expect(reached.fails).toBe(true);
@@ -741,20 +760,30 @@ describe('on the simulated arms', () => {
     // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
     const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps', 'emergency'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
-    // Every fastening is read: a strap drawn with nowhere to close it would be left out, and the check pass without it.
-    expect(fasteningsOf(everyday.prep).map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'forearm-straps']);
-    // Sitting with the worn forearm level in front, where the other hand comes to them (design decision 14): the forearm
-    // cuff's strap nearest the elbow closes facing the body's middle, and the upper arm cuff's facing forward, turned toward
-    // the body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the piece from the
-    // shell's front edge, turned less than halfway outward.
+    // Every fastening is read, each strap of both cuffs among them: one left out would let the check pass without it.
+    const fastenings = fasteningsOf(everyday.prep);
+    expect(fastenings.map(fastening => fastening.name)).toEqual(FASTENED);
+    expect(fastenings.map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'upper-straps', 'forearm-straps', 'forearm-straps']);
+    // The other hand reaches each one, not only the furthest the check names.
+    const reached = fastenings.map(fastening => reachFastening(everyday.prep, fastening));
+    expect(reached.filter(finding => finding.fails || finding.mm > 10).map(finding => `${finding.partName}: ${finding.mm.toFixed(1)} mm`)).toEqual([]);
+    expect(everyday.checks.find(check => check.id === 'everyday-fastenings')!.text).toMatch(new RegExp(`reaches each of ${FASTENED.slice(0, -1).map(name => `the ${name.toLowerCase()}`).join(', ')} and the ${FASTENED.at(-1)!.toLowerCase()};`));
+    // Sitting with the worn forearm level in front, where the other hand comes to them. The forearm cuff's straps close
+    // facing the body's middle (design decision 14). The upper arm cuff's strap nearest the elbow closes facing forward,
+    // turned toward the body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the
+    // piece from the shell's front edge, turned less than halfway outward. Its strap by the armpit closes on the shell at
+    // its front edge, facing forward and outward (design decision 15).
     const seated = everydayPose(everyday.prep, everyday.prep.activities.find(item => item.id === 'chair')!, 0);
     const worn = armJoints(seated.posed, side).shoulder, other = armJoints(seated.posed, side === 'left' ? 'right' : 'left').shoulder;
-    const facing = (part: string) => seated.parts.find(item => item.id === part)!.fastens!.facing;
-    const towardBody = (part: string) => facing(part)[1] * Math.sign(other[1] - worn[1]);
-    expect(towardBody('forearm-straps')).toBeGreaterThan(0.9);
-    expect(facing('upper-straps')[0]).toBeGreaterThan(0.2);
-    if (['arm-12', 'arm-24', 'arm-22'].includes(id)) expect(facing('upper-straps')[0]).toBeGreaterThan(-towardBody('upper-straps'));
-    else expect(towardBody('upper-straps')).toBeGreaterThan(0.2);
+    const closures = (part: string) => seated.parts.find(item => item.id === part)!.fastens!;
+    const towardBody = (facing: Vec) => facing[1] * Math.sign(other[1] - worn[1]);
+    for (const closure of closures('forearm-straps')) expect(towardBody(closure.facing), closure.name).toBeGreaterThan(0.9);
+    const [nearElbow, nearShoulder] = closures('upper-straps').map(closure => closure.facing);
+    expect(nearElbow![0]).toBeGreaterThan(0.2);
+    if (['arm-12', 'arm-24', 'arm-22'].includes(id)) expect(nearElbow![0]).toBeGreaterThan(-towardBody(nearElbow!));
+    else expect(towardBody(nearElbow!)).toBeGreaterThan(0.2);
+    expect(nearShoulder![0]).toBeGreaterThan(0.5);
+    expect(-towardBody(nearShoulder!)).toBeGreaterThan(0.5);
     // Nothing presses into the light and buzzer on the free arm's shoulder strap; on the chest strap the worn forearm,
     // washing under the other arm, pressed into it 4.6 to 8.8 mm (docs/arm-assist-standard.md, "Design decisions in use").
     expect(everyday.readings.flatMap(reading => reading.findings).filter(finding => finding.partId === 'alert-light' && finding.fails)).toEqual([]);

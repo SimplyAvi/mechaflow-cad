@@ -378,7 +378,7 @@ function poseWith(prep: Prepared, posed: PosedBody): { carry: Record<Carrier, Ma
       ...part, shapes: part.shapes.map(shape => ({ ...shape, mesh: carriedMesh(shape.mesh, m) })),
       label: { at: moved(m, part.label.at), ...(part.label.facing ? { facing: turned(m, part.label.facing) } : {}) },
       ...(part.at ? { at: moved(m, part.at) } : {}), ...(part.path ? { path: part.path.map(point => moved(m, point)) } : {}),
-      ...(part.fastens ? { fastens: { at: moved(m, part.fastens.at), facing: turned(m, part.fastens.facing) } } : {}),
+      ...(part.fastens ? { fastens: part.fastens.map(closure => ({ ...closure, at: moved(m, closure.at), facing: turned(m, closure.facing) })) } : {}),
     };
   });
   const armFrame = prep.input.wearer.armFrame ? carry.fore.clone().multiply(prep.input.wearer.armFrame) : null;
@@ -750,12 +750,11 @@ export function aboveHead(prep: Prepared): Finding | null {
   return { check: 'head-height', activity: 'car', share: 0, arm: prep.input.wearer.posed.joints.arms[prep.side], partId: top.part.id, partName: top.part.name, against: 'the top of the head', mm: fails ? over : Math.max(0, -over), fails };
 }
 
-/** What the person opens and closes to put the device on and take it off, at the place the design closes each (WornPart's
- * `fastens`): the chest strap's and the belt's buckles, and where the strap nearest the elbow on each cuff closes. Those
- * on the worn arm the other hand comes to across the body. */
-const FASTENINGS: readonly { id: string; name: string; across: boolean }[] = [
-  { id: 'chest-strap', name: 'Chest strap buckle', across: false }, { id: 'waist-belt', name: 'Waist belt buckle', across: false },
-  { id: 'upper-straps', name: 'Upper arm cuff straps', across: true }, { id: 'forearm-straps', name: 'Forearm cuff straps', across: true },
+/** The parts the person opens and closes to put the device on and take it off, each read at every place the design closes
+ * it (WornPart's `fastens`): the chest strap's and the belt's buckles, and where each strap of each cuff closes. Those on
+ * the worn arm the other hand comes to across the body. */
+const FASTENINGS: readonly { id: string; across: boolean }[] = [
+  { id: 'chest-strap', across: false }, { id: 'waist-belt', across: false }, { id: 'upper-straps', across: true }, { id: 'forearm-straps', across: true },
 ];
 /** Where the fastenings are reached: sitting with the worn forearm level in front, as on an armrest or a table, as a person
  * straps a brace on alone. */
@@ -770,9 +769,10 @@ export function fasteningsOf(prep: Prepared): Fastening[] {
   const across = unitOf(minus(armJoints(pose.posed, free).shoulder, armJoints(pose.posed, prep.side).shoulder));
   return FASTENINGS.flatMap(fastening => {
     const part = pose.parts.find(item => item.id === fastening.id);
-    if (!part?.fastens) return [];
-    const { at } = part.fastens, way = fastening.across ? unitOf(plus(part.fastens.facing, across)) : part.fastens.facing;
-    return [{ partId: part.id, name: fastening.name, posed: pose.posed, place: { at, facing: way, base: minus(at, times(way, 5)) } }];
+    return (part?.fastens ?? []).map(({ name, at, facing }) => {
+      const way = fastening.across ? unitOf(plus(facing, across)) : facing;
+      return { partId: part!.id, name, posed: pose.posed, place: { at, facing: way, base: minus(at, times(way, 5)) } };
+    });
   });
 }
 /** Whether the other hand reaches a fastening. */
@@ -1165,9 +1165,9 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   fastenings: {
     label: 'Put on and taken off with one hand',
-    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where the hook-and-loop strap nearest the elbow on each cuff closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The reach does not yet keep the arm out of the body, so one that comes to a fastening only through the trunk still counts.`,
+    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where each hook-and-loop strap of the two cuffs closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The reach does not yet keep the arm out of the body, so one that comes to a fastening only through the trunk still counts.`,
     limit: `${ON_IT_MM} mm`,
-    fix: (worst) => `Move the ${worst.partName.toLowerCase()} where the other hand reaches: today its fingertip misses by ${round(worst.mm)} mm.`,
+    fix: (worst) => `${FASTENINGS.find(fastening => fastening.id === worst.partId)?.across ? 'Close' : 'Move'} the ${worst.partName.toLowerCase()} where the other hand reaches: today its fingertip misses by ${round(worst.mm)} mm.`,
     matters: 'A wearer often puts the arm assist on alone with the one hand that works; a buckle that hand cannot reach means waiting for someone each morning.',
   },
   straps: {
