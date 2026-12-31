@@ -167,33 +167,31 @@ describe('the arm assist standard', () => {
     expect(cuffs.why.join(' ')).toContain('begins no nearer the elbow than the 100 mm the elbow guard’s plate reaches along the upper bar');
   });
 
-  it('keeps an upper arm cuff that cannot begin past the elbow guard as long as its two straps need', () => {
-    // A 200 mm upper arm's readings run from 64 to 170 mm from the elbow. Begun 100 mm from it the cuff would be 70 mm
-    // long, and two 25 mm straps need 78 mm.
-    const reference = upperReference(designOf(MEDIAN).measuredReference!, 200), settings = upperSettings(reference);
-    expect(leastCuffLengthMm(settings)).toBe(78);
-    const layout = cuffLayout(reference, settings);
-    expect([layout.fromMm, layout.toMm, layout.straps.length]).toEqual([92, 170, 2]);
-  });
-
-  it('keeps an upper arm cuff with room for one strap at the cuff tool’s least length', () => {
-    // A 130 mm upper arm's readings run from 42 to 111 mm, 69 mm, where the tool starts with one strap, which needs 43 mm.
-    const reference = upperReference(designOf(MEDIAN).measuredReference!, 130), layout = cuffLayout(reference, upperSettings(reference));
-    expect([layout.fromMm, layout.toMm, layout.straps.length]).toEqual([51, 111, 1]);
+  it('begins an upper arm cuff at the elbow guard’s reach only where a cuff that can be made fits beyond it', () => {
+    const upperCuff = (upperMm: number) => {
+      const reference = upperReference(designOf(MEDIAN).measuredReference!, upperMm), settings = upperSettings(reference), layout = cuffLayout(reference, settings);
+      return [layout.fromMm, layout.toMm, layout.straps.length, leastCuffLengthMm(settings)];
+    };
+    // A 209 mm upper arm's readings run from 67 to 178 mm from the elbow: begun at 100 mm, the cuff is the 78 mm its two
+    // 25 mm straps need. A 208 mm one's end at 177 mm, 77 mm beyond the plate.
+    expect(upperCuff(209)).toEqual([100, 178, 2, 78]);
+    expect(upperCuff(208)).toEqual([67, 177, 2, 78]);
+    // A 130 mm upper arm's cuff has one strap and may be 60 mm long, and 111 mm is its end.
+    expect(upperCuff(130)).toEqual([42, 111, 1, 60]);
   });
 
   it('says how much of the cuff the elbow guard’s plate lies over where the cuff cannot begin past it', () => {
-    // 18.6% of 1,075 mm is 200 mm of upper arm: the cuff runs 92 to 170 mm, and the plate reaches 100 mm.
+    // 18.6% of 1,075 mm is 200 mm of upper arm: the cuff runs 64 to 170 mm, and the plate reaches 100 mm.
     const design = work(withSimulatedArm(withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', 1075)), arm(MEDIAN)));
-    expect([design.sizes.upperMm, design.upperCuff.layout.fromMm, design.upperCuff.layout.toMm]).toEqual([200, 92, 170]);
+    expect([design.sizes.upperMm, design.upperCuff.layout.fromMm, design.upperCuff.layout.toMm]).toEqual([200, 64, 170]);
     const why = design.steps.find(step => step.id === 'cuffs')!.why.join(' ');
-    expect(why).toContain('begins 92 mm from the elbow');
-    expect(why).toContain('lies over the cuff’s first 8 mm');
+    expect(why).toContain('its cuff begins 64 mm from the elbow: this upper arm is too short for a cuff that can be made beyond the 100 mm the elbow guard’s plate reaches along the upper bar.');
+    expect(why).toContain('lies over the cuff’s first 36 mm');
     expect(why).not.toContain('begins no nearer the elbow than');
     // 18.6% of 620 mm is 115 mm of upper arm: its cuff ends 98 mm from the elbow, inside the plate's reach.
     const shorter = work(withSimulatedArm(withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', 620)), arm(MEDIAN)));
-    expect([shorter.sizes.upperMm, shorter.upperCuff.layout.fromMm, shorter.upperCuff.layout.toMm]).toEqual([115, 38, 98]);
-    expect(shorter.steps.find(step => step.id === 'cuffs')!.why.join(' ')).toContain('begins 38 mm from the elbow, as far from it as the shortest cuff that can be made allows. The elbow guard’s plate reaches 100 mm along the upper bar and stands outside it, so it lies over the whole cuff, and');
+    expect([shorter.sizes.upperMm, shorter.upperCuff.layout.fromMm, shorter.upperCuff.layout.toMm]).toEqual([115, 37, 98]);
+    expect(shorter.steps.find(step => step.id === 'cuffs')!.why.join(' ')).toContain('its cuff begins 37 mm from the elbow: this upper arm is too short for a cuff that can be made beyond the 100 mm the elbow guard’s plate reaches along the upper bar. The plate stands outside the bar and lies over the whole cuff, so');
   });
 
   it('says what would make each failure pass, and gives a stiffer small hand’s failed checks the hand assist standard’s words', () => {

@@ -73,16 +73,15 @@ export function clearOfElbow(settings: CuffSettings, reference: MeasuredReferenc
   return endMm < shape.toMm ? { ...settings, toMm: Math.max(shape.fromMm + CUFF_MIN_LENGTH_MM, endMm) } : settings;
 }
 
-/** The upper arm's cuff beginning, from the elbow, no nearer it than the elbow guard's plate on the upper bar reaches along
- * the arm, ELBOW_GUARD.reachMm, but never shorter than a cuff with these settings can be made. The stand-in readings
- * begin at 32% of the upper arm, which is inside that reach on an upper arm shorter than 311 mm, a person under about
- * 1,670 mm tall. The plate stands out beyond everything the upper arm carries within its reach, so a coat sleeve over a
- * cuff that begins under it has to go round both (docs/arm-assist-standard.md, decision 19). */
+/** The upper arm's cuff beginning, from the elbow, where the elbow guard's plate on the upper bar ends, ELBOW_GUARD.reachMm
+ * along the arm, when its readings begin nearer the elbow than that. The plate stands out beyond everything the upper arm
+ * carries within its reach, so a coat sleeve over a cuff that begins under it has to go round both. Where the upper arm
+ * is too short for a cuff that can be made beyond the plate, the cuff stays where its readings put it: begun further from
+ * the elbow it would be shorter and still under the plate (docs/arm-assist-standard.md, decision 19). */
 function clearOfElbowGuard(settings: CuffSettings, reference: MeasuredReference): CuffSettings {
   const shape = armShape(reference.readings);
-  if (!shape) return settings;
-  const fromMm = Math.min(ELBOW_GUARD.reachMm, shape.toMm - leastCuffLengthMm(settings));
-  return fromMm > shape.fromMm ? { ...settings, fromMm } : settings;
+  if (!shape || shape.fromMm >= ELBOW_GUARD.reachMm) return settings;
+  return shape.toMm - ELBOW_GUARD.reachMm >= leastCuffLengthMm(settings) ? { ...settings, fromMm: ELBOW_GUARD.reachMm } : settings;
 }
 
 /** What the upper arm's cuff is made with: the tool's starting settings for it, with the shell on the outer side, begun
