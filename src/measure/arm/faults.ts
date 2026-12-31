@@ -4,6 +4,7 @@
  * Every fault can be made to happen in the simulation. docs/arm-assist-standard.md, "In use: faults, stop, repair and who
  * may do what", gives each figure's reason. */
 import { FULL_BEND_DEG, SOURCES } from '../../body/activities';
+import { HARNESS } from '../../body/harness';
 import { analyzeCable } from '../../layout/cables';
 import { layoutOf } from '../../layout/geometry';
 import { itemById } from '../../library/catalog';
@@ -187,6 +188,8 @@ function printFileOf(design: Pick<ArmDesign, 'code' | 'parts'>, name: string): s
 }
 
 const bought = (itemId: string, amount = '1'): Spare => ({ kind: 'bought', itemId, name: itemById(itemId)?.name ?? itemId, amount });
+/** A side-release buckle is sold by the width of the webbing it takes, so each strap of the harness has its own. */
+const buckle = (webbingMm: number, strap: string): Spare => ({ kind: 'other', name: `${webbingMm} mm side-release buckle for the ${strap} (not in the parts library)` });
 
 interface FaultInput { design: Pick<ArmDesign, 'code' | 'parts' | 'machine' | 'ids'>; limits: JointLimits }
 
@@ -373,7 +376,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     repair: {
       howToTell: 'The buckle opens by itself, or its switch reads open with the buckle closed.',
       part: 'The buckle and its switch',
-      spares: [bought('limit-switch-omron-ss-5gl-f'), { kind: 'other', name: '25 mm side-release buckle (not in the parts library)' }],
+      spares: [bought('limit-switch-omron-ss-5gl-f'), buckle(HARNESS.chestWidthMm, 'chest strap'), buckle(HARNESS.beltWidthMm, 'waist belt')],
       tools: ['Small screwdriver', 'Needle and strong thread'],
       steps: ['Take the harness off.', 'Change a buckle that will not latch, sewing the new one on the strap’s loop.', 'Change the switch if it reads open with the buckle closed.'],
       checkAfter: 'Both buckles closed: the switches read 2 of 2 and the light on the shoulder strap is green.',
