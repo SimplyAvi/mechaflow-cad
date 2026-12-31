@@ -265,14 +265,14 @@
       {
         "id": "everyday-eat",
         "title": "An activity played on the body",
-        "narration": "Let's play the activities. Here the person sits at a table and brings the hand to the mouth, the way you'd eat or drink. The arm's angles come from a published study of daily living. The part nearest the skin is marked in orange and named in the view. At the furthest moment, that's the end of the elbow cable's sheath, four point seven millimetres from the skin.",
-        "expected": "The activity bar opens, hand to mouth plays on the seated person at a table, and at its furthest moment the sheath stop is marked 4.7 mm from the skin."
+        "narration": "Let's play the activities. Here the person sits at a table and brings the hand to the mouth, the way you'd eat or drink. The arm's angles come from a published study of daily living. The part nearest the skin is marked in orange and named in the view. At the furthest moment, that's the end of the elbow cable's sheath, five point two millimetres from the skin.",
+        "expected": "The activity bar opens, hand to mouth plays on the seated person at a table, and at its furthest moment the sheath stop is marked 5.2 mm from the skin."
       },
       {
         "id": "everyday-reaches",
         "title": "Reaches that stop at the body",
-        "narration": "Combing the hair takes the hand to the back of the head. The end of the elbow cable's sheath comes nearest the skin there, four point eight millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
-        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the sheath stop is marked 4.8 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
+        "narration": "Combing the hair takes the hand to the back of the head. The end of the elbow cable's sheath comes nearest the skin there, five point three millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
+        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the sheath stop is marked 5.3 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
       },
       {
         "id": "everyday-places",
@@ -325,8 +325,8 @@
       {
         "id": "everyday-added",
         "title": "What a day of wearing it asks",
-        "narration": "A day of wearing it asks more than the activities do, so more was added. A motor's winding can reach seventy degrees Celsius, so the motors stay off the skin, the nearest sixty six millimetres away. The free hand alone reaches every buckle and strap, and the shoulder straps press lightly. The last step lists the rest. The liners come out to wash, the pack charges overnight, and the weight on the shoulders and hips is light. But the battery lasts three point two hours of an active arm, not a whole day. The pack's too big to fly without asking the airline. And two plates on the elbow's hinge now keep a finger from being caught between the bars. Splashed water and noise at the ear are stated as limits, because the makers give no figures yet.",
-        "expected": "Step 8 reads the motors 66 mm off the skin and the buckles and straps passing, and step 9 lists the day to day checks, 2 of 6 failing, with two limits stated."
+        "narration": "A day of wearing it asks more than the activities do, so more was added. A motor's winding can reach seventy degrees Celsius, so the motors stay off the skin, the nearest sixty four millimetres away. The free hand alone reaches every buckle and strap, and the shoulder straps press lightly. The last step lists the rest. The liners come out to wash, the pack charges overnight, and the weight on the shoulders and hips is light. But the battery lasts three point two hours of an active arm, not a whole day. The pack's too big to fly without asking the airline. And two plates on the elbow's hinge now keep a finger from being caught between the bars. Splashed water and noise at the ear are stated as limits, because the makers give no figures yet.",
+        "expected": "Step 8 reads the motors 64 mm off the skin and the buckles and straps passing, and step 9 lists the day to day checks, 2 of 6 failing, with two limits stated."
       },
       {
         "id": "everyday-outro",

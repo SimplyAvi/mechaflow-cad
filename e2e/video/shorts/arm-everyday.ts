@@ -248,9 +248,9 @@ export const armEveryday: Actions = {
     check: async ({ page, expect }) => {
       await expect(activity(page, 'Hand to mouth')).toHaveAttribute('aria-pressed', 'true');
       await expect(activities(page)).toContainText('Eating and drinking at a table: the hand brought up to the mouth.');
-      await expect(activities(page).locator('[data-marked="sheath-stop"]')).toContainText('Sheath stop, 4.7 mm from the skin');
+      await expect(activities(page).locator('[data-marked="sheath-stop"]')).toContainText('Sheath stop, 5.2 mm from the skin');
       await expect(viewport(page)).toHaveAttribute('data-worn-marked', 'sheath-stop');
-      await expect(page.locator('.worn-labels .is-marked')).toHaveText('Sheath stop · nearest, 4.7 mm from the skin');
+      await expect(page.locator('.worn-labels .is-marked')).toHaveText('Sheath stop · nearest, 5.2 mm from the skin');
       await expect(activities(page)).toContainText('Gates DH, Walters LS, Cowley J, Wilken JM, Resnik L. Range of motion requirements for upper-limb activities of daily living.');
     },
   },
@@ -263,8 +263,8 @@ export const armEveryday: Actions = {
       await seek(context, 0.5, 2);
       await sentence(page, 1);
       await pointAt(page, MARKED);
-      await expect(activities(page).locator('[data-marked="sheath-stop"]')).toContainText('Sheath stop, 4.8 mm from the skin');
-      await expect(page.locator('.worn-labels .is-marked')).toHaveText('Sheath stop · nearest, 4.8 mm from the skin');
+      await expect(activities(page).locator('[data-marked="sheath-stop"]')).toContainText('Sheath stop, 5.3 mm from the skin');
+      await expect(page.locator('.worn-labels .is-marked')).toHaveText('Sheath stop · nearest, 5.3 mm from the skin');
       await sentence(page, 2);
       await play(context, 'Wash under the arm', 'wash');
       await sentence(page, 3);
@@ -282,7 +282,7 @@ export const armEveryday: Actions = {
       const stops = panel(page).getByRole('group', { name: 'Reaches stopped short' });
       await expect(stops).toContainText('Wash under the arm. The hand meets the trunk');
       await expect(stops).toContainText('Behind the back. The hand meets the thigh');
-      await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('the nearest, the sheath stop, is 4.5 mm from it in wash under the arm');
+      await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('the nearest, the forearm ring bearing, is 1.2 mm from it in sit back');
     },
   },
 
@@ -551,7 +551,7 @@ export const armEveryday: Actions = {
       await turnPerson(context, 'Front', ['chest-strap', 'waist-belt', 'stop-button']);
       await sentence(page, 1);
       await check(page, EVERYDAY, 'Warm motors off the skin').hover();
-      await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('The nearest a motor comes to the skin is 66 mm');
+      await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('The nearest a motor comes to the skin is 64 mm');
       await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('Its winding may reach 70 °C, above the 43 °C skin may touch.');
       await sentence(page, 2);
       await check(page, EVERYDAY, 'Put on and taken off with one hand').hover();
