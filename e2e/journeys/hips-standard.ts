@@ -452,7 +452,7 @@ const oneLeg: Step = {
     const cords = tablet.getByLabel('The cords now');
     await expect(cords).toContainText('Left cord');
     await expect(cords).not.toContainText('Right cord');
-    await expect(page.getByText(/^Left cord \d+ N/).first()).toBeVisible();
+    await expect(page.getByText(/^Left cord [\d.]+ (N|lbf)$/).first()).toBeVisible();
     await expect(page.getByText(/^Right cord/)).toHaveCount(0);
     await page.screenshot({ path: context.outputPath('hips-one-leg.png') });
 
