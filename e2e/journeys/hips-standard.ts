@@ -46,7 +46,9 @@ async function startWearer(context: StepContext, heightCm: number, by: 'list' | 
   } else {
     await expect(dialog.getByRole('heading', { level: 3 })).toHaveText('Right hip, thigh and knee');
     await expect(legs.getByRole('radio', { name: 'Right' })).toBeChecked();
-    await expect(dialog).toContainText('Trying it starts a design for both legs, not the right leg alone.');
+    // The suit follows the leg named; these steps work it on both, so both is chosen.
+    await expect(dialog).toContainText('an elastic suit worn on the right leg');
+    await legs.getByRole('radio', { name: 'Both' }).check();
   }
   await dialog.getByRole('spinbutton', { name: 'Standing height' }).fill(String(heightCm));
   await dialog.getByRole('button', { name: 'Try a simulated wearer' }).click();
@@ -332,7 +334,7 @@ const stairs: Step = {
 
 const sizes: Step = {
   id: 'hips-standard.sizes',
-  title: 'Started on the figure\'s right leg, the hip assist is named for both legs, the legs its suit is worn on; the small and the large simulated wearer each get a design of their own that passes every check, and choosing the small wearer again shows its design',
+  title: 'Started on the figure\'s right leg, the start says its suit is worn on that leg, and with both legs chosen the design is named for both; the small and the large simulated wearer each get a design of their own that passes every check, and choosing the small wearer again shows its design',
   run: async (context) => {
     const { page, expect, memory } = context;
     const { panel } = await startWearer(context, 155, 'figure');
