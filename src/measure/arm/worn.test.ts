@@ -531,10 +531,18 @@ describe('the worn picture against the layout the figures are worked from', () =
         expect(at.radius).toBeCloseTo(railAt.radius, 6);
         expect(at.along).toBeCloseTo(railAt.along - (railTubeMm + linkTubeMm) / 2, 6);
       }
-      // It starts over the rail's back end and stops short of its front end, which stands on past it.
+      // It starts over the rail's back end and ends toward the arm's front, where the abduction bearing is. The rail's front
+      // end stands on past it, as far as the arm turns further washing under the other arm.
       const apart = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), railPath = part('shoulder-joint').path!;
+      const outOf = (point: Vec): Vec => {
+        const off: Vec = [point[0] - shoulder[0], point[1] - shoulder[1], point[2] - shoulder[2]], along = off[0] * arm[0] + off[1] * arm[1] + off[2] * arm[2];
+        const out: Vec = [off[0] - along * arm[0], off[1] - along * arm[1], off[2] - along * arm[2]], length = Math.hypot(out[0], out[1], out[2]);
+        return [out[0] / length, out[1] / length, out[2] / length];
+      };
+      const turnedDeg = (a: Vec, b: Vec) => { const [p, q] = [outOf(a), outOf(b)]; return Math.acos(Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])) * 180 / Math.PI; };
       expect(apart(arc[0]!, railPath[0]!)).toBeCloseTo((railTubeMm + linkTubeMm) / 2, 6);
-      expect(apart(arc.at(-1)!, railPath.at(-1)!)).toBeGreaterThan(linkTubeMm);
+      expect(turnedDeg(arc.at(-1)!, part('abduction-bearing').at!)).toBeLessThan(1e-4);
+      expect(turnedDeg(arc.at(-1)!, railPath.at(-1)!)).toBeGreaterThan(6);
       // Nothing of the link is down the arm past the rail's near side, so none of it is round the rail or beyond it.
       for (const corner of partCorners(link)) expect(about(corner, shoulder, arm).along).toBeLessThan(railAt.along - railTubeMm / 2 + 1e-6);
       // The bar is a straight tube from its carriage to the sheath's stop. Its carriage runs on the rail, so the rail is no
@@ -589,7 +597,7 @@ describe('the worn picture against the layout the figures are worked from', () =
         }
       }
       expect(laid).toBeGreaterThan(0);
-      // The sector, its tie and its cable, the ring bearing's rail and the abduction link round it end before the upper
+      // The sector, its tie and its cable, the ring bearing's rail and the abduction link over it end before the upper
       // arm's cuff, where a coat sleeve goes round the arm.
       const joints = armJoints(wearer.posed, side), length = Math.hypot(joints.elbow[0] - joints.shoulder[0], joints.elbow[1] - joints.shoulder[1], joints.elbow[2] - joints.shoulder[2]);
       const armward: Vec = [(joints.elbow[0] - joints.shoulder[0]) / length, (joints.elbow[1] - joints.shoulder[1]) / length, (joints.elbow[2] - joints.shoulder[2]) / length];

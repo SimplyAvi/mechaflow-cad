@@ -752,8 +752,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // The upper arm's bar: from the ring bearing's carriage to the sheath's stop, the elbow cable's sheath inside it; from
   // the stop, two cheeks either side of the elbow's sector to the hinge. It ends at its carriage, which holds the rail from
   // below and from both sides and reaches SHOULDER.carriagePastMm past the rail's middle: the abduction link hangs the rail
-  // from above, so nothing of the bar is between the rail and the shoulder. `lineTop` is where the bar's line reaches the
-  // shoulder's level.
+  // from above, so nothing of the bar but the sheath's entry tube is between the rail and the shoulder. `lineTop` is where
+  // the bar's line reaches the shoulder's level.
   const lineTop = beside(shoulderAt, topBeside), elbowUpper = beside(elbowAt, stopBeside), stop = stopAt ? beside(stopAt, stopBeside) : null;
   const barEnd = stop ?? elbowUpper, along = unitOf(minus(barEnd, lineTop)), barUp = unitOf(crossOf(along, Y));
   const barTop = between(lineTop, barEnd, barTopShare), carriage = beside(railAt, railMm);

@@ -863,21 +863,29 @@ describe('the shoulder on a shorter person', () => {
   // outside the ring bearing's rail meets it: on arms 24 and 22 at 1,550 mm and arm 24 at 1,650 mm. A cuff that starts
   // under the shoulder's parts takes the coat sleeve round them. And the elbow cable's sheath has to be held at the
   // shoulder's level down to the bar's carriage: run straight from the back frame to the carriage, it cuts across the
-  // shoulder as the arm is raised forward washing under the other arm (docs/arm-assist-standard.md, decision 18).
+  // shoulder as the arm is raised forward washing under the other arm. Putting on a coat, the skin at the shoulder's
+  // front swells toward the link's arc and the rail (docs/arm-assist-standard.md, decisions 16 and 18).
   const SIX = [['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const;
   /** What the shoulder's links carry, with the bar's carriage and the sheath it takes in. */
   const atTheShoulder = (id: string) => ['flexion', 'abduction'].includes(carrierOf(id)) || ['flexion-bearing', 'upper-bar', 'elbow-sheath', 'elbow-cable'].includes(id);
   /** What the elbow carries on the upper arm. At these heights the elbow guard's upper plate stands past the sleeve at the
    * cuff's elbow end (docs/arm-assist-standard.md, decision 18), which would hide what the shoulder's end reads. */
   const AT_THE_ELBOW = ['upper-guard', 'forearm-guard', 'elbow-hinge', 'elbow-pulley', 'sheath-stop'];
-  for (const heightMm of [1550, 1650]) it.each(SIX)(`at ${heightMm} mm, on %s (%s): nothing at the shoulder presses bending fully or washing under the other arm, and a coat sleeve goes over the shoulder's end of the cuff`, (id, side) => {
+  for (const heightMm of [1550, 1650]) it.each(SIX)(`at ${heightMm} mm, on %s (%s): nothing at the shoulder presses bending fully, washing under the other arm or putting on a coat, the sheath is held down to the bar's carriage, and a coat sleeve goes over the shoulder's end of the cuff`, (id, side) => {
     const { drawn, design, wearer: armWearer, hand, forearm } = designFor(id, side, heightMm);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
     const input: EverydayInput = { skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: CARRIED_KG };
     const prep = prepareEveryday(input);
-    for (const activityId of ['bend', 'wash']) {
+    for (const activityId of ['bend', 'wash', 'coat']) {
       const pressed = readActivity(prep, prep.activities.find(item => item.id === activityId)!).findings.filter(finding => finding.check === 'presses' && finding.fails && atTheShoulder(finding.partId!));
       expect(pressed.map(finding => `${activityId}: ${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
+    }
+    // The sheath's entry tube holds it, and the elbow cable inside it, from the shoulder's level down to the bar's carriage,
+    // and both go with the upper arm there.
+    const [, crossing, entry] = parts.find(part => part.id === 'elbow-sheath')!.path!;
+    expect(prep.cables.get('elbow-sheath')!.map(point => point.carrier)).toEqual(['trunk', 'upper', 'upper', 'upper']);
+    for (const cableId of ['elbow-sheath', 'elbow-cable']) for (const held of [crossing!, entry!]) {
+      expect(prep.cables.get(cableId)!.some(point => point.carrier === 'upper' && Math.hypot(point.at[0] - held[0], point.at[1] - held[1], point.at[2] - held[2]) < 1e-6), cableId).toBe(true);
     }
     // The sleeve as the coat check reads it, along the whole upper arm cuff, without what the elbow carries there.
     const shouldered = prepareEveryday({ ...input, parts: parts.filter(part => !AT_THE_ELBOW.includes(part.id)) });

@@ -40,7 +40,7 @@ const ON_ELBOW = new Set(['forearm-bar', 'elbow-pulley', 'forearm-ring', 'powere
 const ON_FORE = new Set(['forearm-cuff', 'forearm-straps', 'hand-assist', 'palm-hook']);
 export const carrierOf = (id: string): Carrier => (ON_FLEXION.has(id) ? 'flexion' : ON_ABDUCTION.has(id) ? 'abduction' : ON_UPPER.has(id) ? 'upper' : ON_ELBOW.has(id) ? 'elbow' : ON_FORE.has(id) ? 'fore' : 'trunk');
 /** The cables that are pulled tight, re-run straight between their fittings in each pose, and the elbow cable's sheath,
- * which is run the same way between its end on the back frame, the upper bar's top and its stop. */
+ * which is run the same way between its end on the back frame, its entry tube on the upper bar's carriage and its stop. */
 const CABLES = ['elbow-cable', 'shoulder-cable', 'elbow-sheath'] as const;
 /** What the shoulder release parts from the back frame and leaves strapped on the arm (stopping.ts, takingOff): everything
  * the arm carries, from the shoulder's flexion link down. Its pin is the axle the link turns on in the flexion bearing,
@@ -50,7 +50,9 @@ export const carriedByTheArm = (id: string): boolean => carrierOf(id) !== 'trunk
  * from its end on the frame, hang loose from the sectors and the upper bar they are tied to. */
 export const withTheArm = (id: string): boolean => carriedByTheArm(id) || (CABLES as readonly string[]).includes(id);
 /** What each cable wraps or passes through, each with the piece of the person it goes with. The elbow cable's sheath goes
- * into the upper bar at its top, the bar's carriage on the ring bearing. */
+ * into the upper bar through the entry tube on the bar's carriage, which holds it from the shoulder's level down to the
+ * bar: worn.ts puts the bar's place at the tube's middle and draws the tube first, so the bar's reach as a fitting is the
+ * tube's. */
 const FITTINGS: Record<typeof CABLES[number], readonly string[]> = {
   'elbow-cable': ['elbow-drum', 'sheath-end', 'upper-bar', 'sheath-stop', 'elbow-pulley'],
   'shoulder-cable': ['shoulder-drum', 'guide-pulley', 'shoulder-pulley'],
