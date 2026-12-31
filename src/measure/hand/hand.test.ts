@@ -283,7 +283,9 @@ describe('the hand assist parts', () => {
     expect(cuff.map(item => [item.role, item.part.name]).sort()).toEqual([['liner', 'Cuff liner'], ['shell', 'Forearm piece']]);
     const piece = cuff.find(item => item.role === 'shell')!.part;
     expect(piece.features.filter(feature => feature.kind === 'loft').map(feature => feature.name)).toEqual(expect.arrayContaining(['Spring housing']));
-    expect(piece.features.filter(feature => feature.kind === 'cut' && /slot$/.test(feature.id))).toHaveLength(FINGERS.length);
+    // One tray for the four lanes, one cavity for the four coils, and two cable holes for each finger.
+    expect(piece.features.filter(feature => feature.kind === 'cut' && /\/(tray|cavity)$/.test(feature.id))).toHaveLength(2);
+    expect(piece.features.filter(feature => feature.kind === 'cut' && /hole$/.test(feature.id))).toHaveLength(2 * FINGERS.length);
   });
 
   it('keeps the numbers changed in review, so the parts built from them are not called stale', () => {

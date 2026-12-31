@@ -177,6 +177,8 @@ export interface Housing {
    * under a lid that covers all four. The coils sit in two rows, a finger's coil at the end of its lane, so each pocket
    * reaches into the wall either side of it and no further. */
   pocketWidthMm: number; pocketHeightMm: number;
+  /** The distance between the lanes' middles. */
+  pitchMm: number;
   /** How far along each lane, from the end wall's outside, its coil's middle is; and where the pockets start. */
   coilAlongMm: Record<Finger, number>; pocketsFromMm: number;
   sections: HousingSection[];
@@ -262,15 +264,18 @@ function housingOn(cuff: WornCuff, coil: DeviceLayout['coil'], cableMm: number, 
   // Each lane's floor is a straight line along the shell's outside all along the rest of the cuff: through its height at
   // either end, raised by the most the shell bulges above that line between.
   const along = Array.from({ length: 41 }, (_, i) => fromMm + (layout.toMm - fromMm) * i / 40);
-  const slots = Object.fromEntries(FINGERS.map((finger, i) => {
+  // One floor for all four lanes, raised to clear the shell under the highest of them: the lanes open into one tray, which
+  // the kernel cuts in a single pass where cutting each lane and each pocket on its own took it several seconds apiece. The
+  // housing's top is as high over its middle as before, so the extra height at the outer lanes adds little girth.
+  const need = along.map(atMm => Math.max(...FINGERS.map((_, i) => {
     const u = (i - 1.5) * pitch;
     // The side of the lane nearer the middle of the back, where the shell stands highest under it.
     const inner = Math.sign(u) * Math.max(0, Math.abs(u) - slotWidthMm / 2);
-    const need = along.map(atMm => topAt(band(atMm).oval, inner, shellOut(atMm)) + liftMm);
-    const slope = (need.at(-1)! - need[0]!) / (along.at(-1)! - along[0]!);
-    const floorMm = need[0]! + Math.max(0, ...need.map((value, k) => value - need[0]! - slope * (along[k]! - fromMm)));
-    return [finger, { u, floorMm, slope }];
-  })) as Record<Finger, Slot>;
+    return topAt(band(atMm).oval, inner, shellOut(atMm)) + liftMm;
+  })));
+  const slope = (need.at(-1)! - need[0]!) / (along.at(-1)! - along[0]!);
+  const floorMm = need[0]! + Math.max(0, ...need.map((value, k) => value - need[0]! - slope * (along[k]! - fromMm)));
+  const slots = Object.fromEntries(FINGERS.map((finger, i) => [finger, { u: (i - 1.5) * pitch, floorMm, slope }])) as Record<Finger, Slot>;
   const reach = 1.5 * pitch + Math.max(slotWidthMm, pocketWidthMm) / 2 + PIECE.laneWallMm;
   /** The sections the housing is blended through over its length, end wall included: the lanes' roof along them, then a
    * step up to the lid over the pockets. Its floor lies in the middle of the shell's wall all along, so the shell and the
@@ -293,7 +298,7 @@ function housingOn(cuff: WornCuff, coil: DeviceLayout['coil'], cableMm: number, 
       return { atMm, oval, floorMm, topMm, spanDeg: [side(reach + 1), side(-reach - 1)] as [number, number] };
     });
   };
-  return { fromMm, slots, slotWidthMm, slotHeightMm, pocketWidthMm, pocketHeightMm, sections };
+  return { fromMm, slots, slotWidthMm, slotHeightMm, pocketWidthMm, pocketHeightMm, pitchMm: pitch, sections };
 }
 
 /** How far along its lane from the end wall's outside the pulley's middle is, with the carrier against the end wall. */

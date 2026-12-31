@@ -582,24 +582,30 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
     return done.id;
   });
   features.push({ id: `${key}/housing`, kind: 'loft', name: 'Spring housing', sketchIds: sections, metadata: {} });
+  // The four lanes share one floor and open into one tray, and the coils' pockets are one cavity beyond it: three cuts
+  // across the whole width, where a cut for each lane and pocket took the kernel past its time limit in the browser.
+  const slot = housing.slots.index, [y] = toPart([0, 0]);
+  const floor = (x: number) => slot.floorMm + slot.slope * (x - housing.fromMm);
+  const box = (x0: number, x1: number, heightMm: number) =>
+    [[x0, floor(x0)], [x1, floor(x1)], [x1, floor(x1) + heightMm], [x0, floor(x0) + heightMm]].map(([x, v]) => [x!, toPart([0, v!])[1]] as Uv);
+  const trayWidth = 3 * housing.pitchMm + housing.slotWidthMm, cavityWidth = 3 * housing.pitchMm + housing.pocketWidthMm;
+  const pocketsAt = housing.fromMm + housing.pocketsFromMm, end = housing.fromMm + PIECE.capMm + housing.lengthMm - PIECE.housingWallMm;
+  const tray = sketcher(`${key}/tray-outline`, 'Lane tray outline', `${key}/tray-plane`);
+  tray.polygon(box(housing.fromMm + PIECE.capMm, pocketsAt + 0.5, housing.slotHeightMm));
+  const traySketch = tray.done();
+  const cavity = sketcher(`${key}/cavity-outline`, 'Coil cavity outline', `${key}/cavity-plane`);
+  cavity.polygon(box(pocketsAt, end, 4 * housing.pocketHeightMm));
+  const cavitySketch = cavity.done();
+  // On a plane square to y at the cut's side: the XZ plane faces -y, so it is offset by -y, and a cut as deep as it is wide
+  // goes across to its other side.
+  features.push(
+    offsetPlane(`${key}/tray-plane`, 'Lane tray plane', datum(blank, 'XZ'), -(y + trayWidth / 2)), traySketch,
+    { id: `${key}/tray`, kind: 'cut', name: 'Lane tray', sketchId: traySketch.id, depthMm: tidy(trayWidth), metadata: {} },
+    offsetPlane(`${key}/cavity-plane`, 'Coil cavity plane', datum(blank, 'XZ'), -(y + cavityWidth / 2)), cavitySketch,
+    { id: `${key}/cavity`, kind: 'cut', name: 'Coil cavity', sketchId: cavitySketch.id, depthMm: tidy(cavityWidth), metadata: {} },
+  );
   for (const finger of FINGERS) {
-    const slot = housing.slots[finger], name = fingerNames[finger];
-    const floor = (x: number) => slot.floorMm + slot.slope * (x - housing.fromMm);
-    const [y] = toPart([slot.u, 0]);
-    // On a plane square to y at the cut's side: the XZ plane faces -y, so it is offset by -y, and a cut as deep as it is
-    // wide goes across to its other side. The lane stops where its coil's pocket starts; the pocket is cut through the
-    // top, for the lid to close.
-    const box = (x0: number, x1: number, heightMm: number) =>
-      [[x0, floor(x0)], [x1, floor(x1)], [x1, floor(x1) + heightMm], [x0, floor(x0) + heightMm]].map(([x, v]) => [x!, toPart([slot.u, v!])[1]] as Uv);
-    const coilX = housing.fromMm + housing.coilAlongMm[finger] / Math.hypot(1, slot.slope), half = housing.pocketWidthMm / 2;
-    const laneEnd = coilX - half + 0.5, laneStart = housing.fromMm + PIECE.capMm;
-    const lane = sketcher(`${key}/${finger}-slot-outline`, `${name} lane outline`, `${key}/${finger}-slot-plane`);
-    lane.polygon(box(laneStart, laneEnd, housing.slotHeightMm));
-    const laneSketch = lane.done();
-    const pocket = sketcher(`${key}/${finger}-pocket-outline`, `${name} pocket outline`, `${key}/${finger}-pocket-plane`);
-    pocket.polygon(box(coilX - half, coilX + half, 4 * housing.pocketHeightMm));
-    const pocketSketch = pocket.done();
-    const holePlane = `${key}/${finger}-hole-plane`;
+    const name = fingerNames[finger], holePlane = `${key}/${finger}-hole-plane`;
     // A sketch's circles inside one another are its holes, so each hole has its own.
     const [cableIn, cableBack] = pulleyEndsAt(layout, finger).map((end, i) => {
       const hole = sketcher(`${key}/${finger}-${i ? 'return-' : ''}hole-outline`, `${name} ${i ? 'return' : 'cable'} hole outline`, holePlane);
@@ -607,10 +613,6 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
       return hole.done();
     }) as [SketchFeature, SketchFeature];
     features.push(
-      offsetPlane(`${key}/${finger}-slot-plane`, `${name} lane plane`, datum(blank, 'XZ'), -(y + housing.slotWidthMm / 2)), laneSketch,
-      { id: `${key}/${finger}-slot`, kind: 'cut', name: `${name} lane`, sketchId: laneSketch.id, depthMm: tidy(housing.slotWidthMm), metadata: {} },
-      offsetPlane(`${key}/${finger}-pocket-plane`, `${name} pocket plane`, datum(blank, 'XZ'), -(y + housing.pocketWidthMm / 2)), pocketSketch,
-      { id: `${key}/${finger}-pocket`, kind: 'cut', name: `${name} coil pocket`, sketchId: pocketSketch.id, depthMm: tidy(housing.pocketWidthMm), metadata: {} },
       offsetPlane(holePlane, `${name} cable hole plane`, datum(blank, 'YZ'), housing.fromMm - 0.5),
       cableIn, { id: `${key}/${finger}-hole`, kind: 'cut', name: `${name} cable hole`, sketchId: cableIn.id, depthMm: PIECE.capMm + 1, metadata: {} },
       cableBack, { id: `${key}/${finger}-return-hole`, kind: 'cut', name: `${name} return hole`, sketchId: cableBack.id, depthMm: PIECE.capMm + 1, metadata: {} },
