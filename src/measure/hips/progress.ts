@@ -3,7 +3,7 @@
  * about a second, so each wearer's is kept once worked. See docs/hips-assist-standard.md. */
 import { editDocument } from '../../precision/documentFile';
 import type { AssemblyDocument } from '../../precision/documents';
-import { WEARERS, type WearerId } from './design';
+import { WEARERS, type SuitLegs, type Wearer, type WearerId } from './design';
 import { hipsStandard, STEPS, type HipsStandard, type StepId } from './standard';
 
 const KEY = 'hipsStandard';
@@ -24,17 +24,28 @@ export const withCleared = (assembly: AssemblyDocument, code: string | null): As
 export const nearestWearer = (heightMm: number): WearerId =>
   WEARERS.reduce((best, wearer) => Math.abs(wearer.heightMm - heightMm) < Math.abs(best.heightMm - heightMm) ? wearer : best).id;
 
-const worked = new Map<WearerId, HipsStandard>();
-/** The standard's design for a simulated wearer, worked once. */
-export function standardFor(id: WearerId): HipsStandard {
-  let standard = worked.get(id);
+/** The leg with no cord of a simulated wearer who has a suit on one leg has a healthy older adult's strength: the suit is for
+ * the leg that is weak, and the other leg carries its own share. */
+export const OTHER_LEG_SHARE = 1;
+
+/** The simulated wearer with a cord on these legs: on one leg, that leg has the wearer's strength and the other its own. */
+export function wearerWith(id: WearerId, legs: SuitLegs): Wearer {
+  const wearer = WEARERS.find(item => item.id === id)!;
+  return legs === 'both' ? wearer : { ...wearer, legs, legStrength: legs === 'left' ? [wearer.strength, OTHER_LEG_SHARE] : [OTHER_LEG_SHARE, wearer.strength] };
+}
+
+const worked = new Map<string, HipsStandard>();
+const keyOf = (id: WearerId, legs: SuitLegs) => `${id} ${legs}`;
+/** The standard's design for a simulated wearer with a cord on these legs, worked once. */
+export function standardFor(id: WearerId, legs: SuitLegs = 'both'): HipsStandard {
+  let standard = worked.get(keyOf(id, legs));
   if (!standard) {
-    standard = hipsStandard(WEARERS.find(wearer => wearer.id === id)!);
-    worked.set(id, standard);
+    standard = hipsStandard(wearerWith(id, legs));
+    worked.set(keyOf(id, legs), standard);
   }
   return standard;
 }
-export const isWorked = (id: WearerId): boolean => worked.has(id);
+export const isWorked = (id: WearerId, legs: SuitLegs = 'both'): boolean => worked.has(keyOf(id, legs));
 
 export type StepState = 'next' | 'later' | 'done' | 'pass' | 'fail';
 /** Each step's state: to do until a wearer is chosen, then whether its checks pass. */

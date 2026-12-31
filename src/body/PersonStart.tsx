@@ -67,8 +67,6 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
     const heightMm = Number(height) * 10;
     const heightOk = Number.isFinite(heightMm) && heightMm >= HEIGHT_RANGE_MM[0] && heightMm <= HEIGHT_RANGE_MM[1];
     const person = () => personBrief(chosen, sides, heightOk ? heightMm : DEFAULT_HEIGHT_MM);
-    // The hip assist's suit is worn on both legs, so the design its simulated wearer starts is for both whichever leg is named.
-    const wearer = () => personBrief(chosen, { ...sides, legs: 'both' }, heightOk ? heightMm : DEFAULT_HEIGHT_MM);
     return <div ref={root} className="start start-person start-sizing" role="group" aria-labelledby={`${id}-region`}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSizing(false); } }}>
       <h3 id={`${id}-region`}>{regionsTitle(chosen, sides)}</h3>
@@ -100,8 +98,8 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
         <p className="start-note">From standard body proportions, not measured. Photo measuring covers the forearm, wrist and hand so far, so how round it is has to be taken by hand.</p>
         <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'proportions')}>Start designing for the {noun}</button>
         {leadsToHipsStandard(chosen) && <>
-          <p className="start-note">Or try the hip assist standard on a lifelike simulated wearer: ten steps from their body to an elastic suit worn on both legs, with no motor, that helps them stand up, steadies the knees and stays out of the way.{legs !== 'both' && ` Trying it starts a design for both legs, not the ${legs} leg alone.`}</p>
-          <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(wearer(), 'wearer')}>Try a simulated wearer</button>
+          <p className="start-note">Or try the hip assist standard on a lifelike simulated wearer: ten steps from their body to an elastic suit worn on {legs === 'both' ? 'both legs' : `the ${legs} leg`}, with no motor, that helps them stand up, steadies the knees and stays out of the way.</p>
+          <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'wearer')}>Try a simulated wearer</button>
         </>}
       </>}
       <button type="button" className="start-back" onClick={() => setSizing(false)}>Back to the body</button>

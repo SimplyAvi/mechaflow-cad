@@ -354,22 +354,22 @@ describe('designing for a person', () => {
     expect(screen.getByRole('group', { name: 'Both-side hip, thigh and knee' })).toBeVisible();
   });
 
-  it('starts the hip assist on a simulated wearer for both legs when one leg was picked on the figure', async () => {
-    // Intent: the suit the hip assist standard makes is worn on both legs, so the design its simulated wearer starts is named
-    // for both, not for the leg picked, which a reader of the list of designs would take it to be for alone.
+  it('starts the hip assist on a simulated wearer for the one leg picked on the figure', async () => {
+    // Intent: the hip assist suit can be made for one leg, so the design its simulated wearer starts follows the leg named, and
+    // a reader of the list of designs sees which leg it is for.
     await workspace();
     press('Design for a person');
     for (const region of ['hip', 'thigh', 'knee']) fireEvent.click(figure(region, 'right'));
     next();
     const sizing = screen.getByRole('group', { name: 'Right hip, thigh and knee' });
     expect(within(within(sizing).getByRole('group', { name: 'Which legs?' })).getByRole('radio', { name: 'Right' })).toBeChecked();
-    expect(sizing).toHaveTextContent('Trying it starts a design for both legs, not the right leg alone.');
+    expect(sizing).toHaveTextContent('an elastic suit worn on the right leg');
+    expect(sizing).not.toHaveTextContent('Trying it starts a design for both legs');
     press('Try a simulated wearer', sizing);
 
-    await waitFor(() => expect(documentName()).toHaveValue('Both-side hip, thigh and knee'));
+    await waitFor(() => expect(documentName()).toHaveValue('Right hip, thigh and knee'));
     const hips = await screen.findByRole('complementary', { name: 'Hip assist standard' });
-    expect(hips).toHaveTextContent('Both-side hip, thigh and knee');
-    expect(screen.getByRole('button', { name: /^Designing for a person: Both-side hip, thigh and knee/ })).toBeVisible();
+    expect(hips).toHaveTextContent('Right hip, thigh and knee');
   });
 
   it('sizes a part with no photo measuring from the standard proportions at a height, and keeps the height', async () => {

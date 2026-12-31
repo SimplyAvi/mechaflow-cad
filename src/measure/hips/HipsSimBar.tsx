@@ -28,7 +28,9 @@ const strengthWords = ({ effort, sample }: Shown) => !effort ? 'not worked in th
   : sample.seated && [...effort.knee, ...effort.hip].every(share => share <= 0) ? 'none: the seat and floor carry the cords’ pull'
     : `${joints('knee', effort.knee)}, ${joints('hip', effort.hip)}`;
 
-export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, body, units, reducedMotion, seeThrough, onSeeThrough, onChoose, onPlay, onSeek, onPress, onClose }: {
+export function HipsSimBar({ fitted = [true, true], scenarios, played, shown, seconds, playing, open, body, units, reducedMotion, seeThrough, onSeeThrough, onChoose, onPlay, onSeek, onPress, onClose }: {
+  /** Which legs wear a cord, the left first: a suit for one leg shows that cord only. */
+  fitted?: readonly [boolean, boolean];
   scenarios: readonly Scenario[]; played: Played; shown: Shown; seconds: number; playing: boolean; open: readonly Alert[];
   units: Units;
   /** Whether the wearer's lifelike body is drawn in the view. */
@@ -68,7 +70,7 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, b
     </div>
 
     <dl className="hips-bar-cords" aria-label="The cords now">
-      {scenario.suit ? (['Left', 'Right'] as const).map((side, i) => <div key={side} data-state={shown.state[i]}>
+      {scenario.suit ? (['Left', 'Right'] as const).map((side, i) => !fitted[i] ? null : <div key={side} data-state={shown.state[i]}>
         <dt>{side} cord</dt>
         <dd>{CORD_WORDS[shown.state[i]!]}, {units.text('force', Math.round(shown.tension[i]!))}</dd>
       </div>) : <div>

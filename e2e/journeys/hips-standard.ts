@@ -3,7 +3,9 @@ import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace } from './shared';
 
 /** Every check of the hip assist standard, from the wearer's body to putting the suit on. */
-const CHECKS = 47;
+const CHECKS = 49;
+/** A suit on one leg has one more: the leg with no cord carries its own share. */
+const ONE_LEG_CHECKS = CHECKS + 1;
 const CODE = /^HU2-[0-9A-F]{4}-[0-9A-F]{4}$/;
 /** The most a cord pulls standing up, N, and where its harness link opens. */
 const PULL_CAP_N = 160, BREAK_N = 180;
@@ -44,7 +46,9 @@ async function startWearer(context: StepContext, heightCm: number, by: 'list' | 
   } else {
     await expect(dialog.getByRole('heading', { level: 3 })).toHaveText('Right hip, thigh and knee');
     await expect(legs.getByRole('radio', { name: 'Right' })).toBeChecked();
-    await expect(dialog).toContainText('Trying it starts a design for both legs, not the right leg alone.');
+    // The suit follows the leg named; these steps work it on both, so both is chosen.
+    await expect(dialog).toContainText('an elastic suit worn on the right leg');
+    await legs.getByRole('radio', { name: 'Both' }).check();
   }
   await dialog.getByRole('spinbutton', { name: 'Standing height' }).fill(String(heightCm));
   await dialog.getByRole('button', { name: 'Try a simulated wearer' }).click();
@@ -330,7 +334,7 @@ const stairs: Step = {
 
 const sizes: Step = {
   id: 'hips-standard.sizes',
-  title: 'Started on the figure\'s right leg, the hip assist is named for both legs, the legs its suit is worn on; the small and the large simulated wearer each get a design of their own that passes every check, and choosing the small wearer again shows its design',
+  title: 'Started on the figure\'s right leg, the start says its suit is worn on that leg, and with both legs chosen the design is named for both; the small and the large simulated wearer each get a design of their own that passes every check, and choosing the small wearer again shows its design',
   run: async (context) => {
     const { page, expect, memory } = context;
     const { panel } = await startWearer(context, 155, 'figure');
@@ -418,6 +422,53 @@ const withArm: Step = {
     await expect(panel).toBeHidden();
     await expect(canvas).not.toHaveAttribute('data-hips-shown');
     await armShown();
+  },
+};
+
+/** Asked: the suit is malleable to one leg as well as two. A design for the left hip, thigh and knee has one cord, on the left
+ * leg; the other leg stands up with a healthy older adult's strength of its own, and the tablet and the body show one cord. */
+const oneLeg: Step = {
+  id: 'hips-standard.one-leg',
+  title: 'A design for the left hip, thigh and knee works the hip assist standard on one leg: one cord on the left leg, the other leg standing up with its own strength, one cord read on the tablet and drawn on the body, and every check passing',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Design for a person' }).click();
+    for (const region of ['Hip', 'Thigh', 'Knee']) await dialog.getByRole('button', { name: region, exact: true }).click();
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await dialog.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: 'Left' }).check();
+    await dialog.getByRole('spinbutton', { name: 'Standing height' }).fill('170');
+    await dialog.getByRole('button', { name: 'Try a simulated wearer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Hip assist standard' });
+    await expect(panel.getByText(CODE)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('canvas[data-hips-shown="wearer"]')).toHaveCount(1, { timeout: 30_000 });
+    const tablet = page.getByRole('region', { name: 'Overseer’s tablet' });
+
+    // The wearer's step says what the suit is: one cord, the other leg with its own strength.
+    await expect(panel).toContainText('The suit has one cord, on the left leg');
+    await expect(panel.getByRole('definition').filter({ hasText: /^One, on the left leg/ })).toBeVisible();
+    // One cord is read on the tablet and drawn on the body, and the leg without one is not named.
+    const cords = tablet.getByLabel('The cords now');
+    await expect(cords).toContainText('Left cord');
+    await expect(cords).not.toContainText('Right cord');
+    await expect(page.getByText(/^Left cord [\d.]+ (N|lbf)$/).first()).toBeVisible();
+    await expect(page.getByText(/^Right cord/)).toHaveCount(0);
+    await page.screenshot({ path: context.outputPath('hips-one-leg.png') });
+
+    // One cord's pull falls on one shoulder and one side of the belt, and each is checked.
+    await step(panel, 2).click();
+    const fitting = 'Checks of the fitting, out of the way';
+    await expect(check(panel, fitting, 'The uneven pull on the shoulders')).toContainText('all falls on one shoulder, none on the other');
+    for (const label of ['The uneven pull on the shoulders', 'The uneven press on the belt', 'Light']) await expect(check(panel, fitting, label)).toContainText('Pass');
+    await page.screenshot({ path: context.outputPath('hips-one-leg-fitting.png') });
+
+    // The leg with no cord carries its own share.
+    await step(panel, 4).click();
+    await expect(check(panel, 'Checks of standing up the natural way', 'The leg with no cord carries its own share')).toContainText('Pass');
+
+    await step(panel, 10).click();
+    await expect(panel).toContainText(`All ${ONE_LEG_CHECKS} checks pass. This design is to the standard.`);
   },
 };
 
@@ -511,5 +562,5 @@ const suitCore: Step = {
 export const hipsStandardJourney: Journey = {
   id: 'hips-standard',
   title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, up and down the stairs, overseen from the tablet through faults and falls, alone in the view of a design for an arm and the hips, and its checks with the arm assist standard’s in US customary',
-  steps: [middling, stairs, sizes, suitCore, withArm, usCustomary],
+  steps: [middling, stairs, sizes, suitCore, withArm, usCustomary, oneLeg],
 };

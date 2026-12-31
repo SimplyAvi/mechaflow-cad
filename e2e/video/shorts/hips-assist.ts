@@ -25,6 +25,7 @@ const startWearer = async (context: StepContext, film: boolean): Promise<void> =
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
   for (const region of ['Hip', 'Thigh', 'Knee']) await dialog.getByRole('button', { name: region, exact: true }).click();
   await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: 'Both' }).check();
   if (film) await sentence(page, 1);
   await dialog.getByRole('spinbutton', { name: 'Standing height' }).fill('170');
   if (film) await sentence(page, 2);
