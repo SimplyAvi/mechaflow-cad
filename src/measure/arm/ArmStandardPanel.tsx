@@ -15,7 +15,7 @@ import './arm.css';
 import { armDesignOf, armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
 import { stopWords } from './everyday';
 import type { EverydayState } from './useEveryday';
-import { ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type ArmLimit, type HandEnd, type StepId } from './standard';
+import { ARM_STANDARD, handEndNames, inputsProblem, STEPS, type ArmCheck, type ArmDesign, type ArmLimit, type HandEnd, type StepId } from './standard';
 
 /** How far an export of the parts has got. */
 export interface ArmExport { done: number; of: number; problem?: string; file?: string }
@@ -70,6 +70,9 @@ export function ArmStandardPanel(props: Props) {
   const inputs = useMemo(() => inputsOf(document, props.safetyFactor), [document, props.safetyFactor]);
   const worked = useMemo(() => inputs ? attempt(() => armDesignOf(document, props.safetyFactor)) : { value: null, problem: 'Pick a simulated arm or measure the forearm first.' }, [inputs, document, props.safetyFactor]);
   const design = worked.value;
+  // An arm short of the readings the standard starts from is not measured yet, whatever else it holds: only past them is
+  // no design a refusal.
+  const refused = inputs !== null && !design && inputsProblem(inputs) === null;
   const progress = useMemo(() => armProgress(document, design), [document, design]);
 
   const [viewing, setViewing] = useState<StepId>(progress.current);
@@ -108,8 +111,9 @@ export function ArmStandardPanel(props: Props) {
     </fieldset>}
     <div className="standard-head">
       <p className="standard-for">{title}</p>
-      <p className="standard-code" role="status" aria-live="polite">
-        {design ? <>Design code <strong data-code={design.code}>{design.code}</strong></> : 'No design code until the arm is measured.'}
+      <p className="standard-code" role="status" aria-live="polite" data-refused={refused || undefined}>
+        {design ? <>Design code <strong data-code={design.code}>{design.code}</strong></>
+          : refused ? 'No design code: this arm is refused. Step 1 says why.' : 'No design code until the arm is measured.'}
       </p>
     </div>
     <StepRail steps={STEPS} short={SHORT} states={states} viewing={viewing} onView={setViewing} />
