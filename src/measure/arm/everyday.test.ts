@@ -531,12 +531,16 @@ describe('a coat sleeve over the arm', () => {
     expect(Math.abs(firstAdds - firstPast - SLEEVE_EASE_MM)).toBeLessThanOrEqual(1);
     expect(Math.abs(otherAdds - otherPast - SLEEVE_EASE_MM)).toBeLessThanOrEqual(1);
     expect(firstPast).toBeGreaterThanOrEqual(otherPast);
-    const both = said(0, 0);
-    expect(both.pass).toBe(true);
-    const within = /, round the (upper arm|forearm) [^.]+, the device adds ([\d.]+) mm of girth, within a sleeve’s 58\.6 mm; the [a-z ]+ stands furthest out\. Round the (upper arm|forearm) [^.]+, it adds ([\d.]+) mm, within the sleeve’s ease; the [a-z ]+ stands furthest out\. Limit: 58\.6 mm\.$/.exec(both.text)!;
-    expect([within[1], within[3]].sort()).toEqual(['forearm', 'upper arm']);
-    expect(Number(within[2])).toBeLessThanOrEqual(SLEEVE_EASE_MM);
-    expect(Number(within[2])).toBeGreaterThanOrEqual(Number(within[4]));
+    // Within the ease on both, the one that adds more is said first: the upper arm's band in the first, the forearm's in
+    // the second.
+    for (const [upperOut, foreOut, first, other] of [[60, 0, 'upper arm', 'forearm'], [55, 40, 'forearm', 'upper arm']] as const) {
+      const both = said(upperOut, foreOut);
+      expect(both.pass).toBe(true);
+      const within = /, round the (upper arm|forearm) [^.]+, the device adds ([\d.]+) mm of girth, within a sleeve’s 58\.6 mm; the [a-z ]+ stands furthest out\. Round the (upper arm|forearm) [^.]+, it adds ([\d.]+) mm, within the sleeve’s ease; the [a-z ]+ stands furthest out\. Limit: 58\.6 mm\.$/.exec(both.text)!;
+      expect([within[1], within[3]]).toEqual([first, other]);
+      expect(Number(within[2])).toBeLessThanOrEqual(SLEEVE_EASE_MM);
+      expect(Number(within[2])).toBeGreaterThan(Number(within[4]));
+    }
   });
 
   // From correcting the coat sleeve's reading: the sleeve goes over the forearm the view draws, the lifelike one fitted to

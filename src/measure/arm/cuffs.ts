@@ -85,7 +85,7 @@ function clearOfElbowGuard(settings: CuffSettings, reference: MeasuredReference)
 }
 
 /** What the upper arm's cuff is made with: the tool's starting settings for it, with the shell on the outer side, begun
- * clear of the elbow guard. */
+ * clear of the elbow guard where a cuff fits beyond it. */
 export const upperSettings = (reference: MeasuredReference): CuffSettings => clearOfElbowGuard(sideShelled(startingSettings(reference), SIDE_SHELL_DEG), reference);
 
 /** The distance round a cuff's oval at `outMm` off the arm, mm. */
