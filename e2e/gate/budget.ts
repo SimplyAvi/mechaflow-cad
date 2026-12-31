@@ -111,6 +111,9 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   'arm-everyday-right': 34,
   // The median arm's step in a US customary project: 22.7 s on a laptop with its start, 40 s times 1.8 is 72 s, over a step's own work of 10 to 22 s.
   'arm-everyday-us': 40,
+  // Three simulated arms a step for a person 1650 mm tall, each one's out-of-the-way checks worked out in the browser:
+  // 37.0 s and 35.4 s on a laptop. Times 1.8, that is 67 s.
+  'arm-everyday-shorter': 67,
   // The arm assist in use on the median arm: the first step draws it and works out its everyday checks, then waits out
   // one stop in real time (2 s held, 9 s lowered); the second waits out three, from the wearer's button, the app and an
   // empty battery. 18 to 23 s and 43 to 48 s on a laptop, 66 s at most for the two, times 1.8 is 120 s, 60 s a step.

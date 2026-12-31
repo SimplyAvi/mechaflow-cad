@@ -375,6 +375,10 @@ jobs:
             name: arm assist out of the wearer's way in US customary
             limit_minutes: 3
             step_minutes: 5
+          - journey: arm-everyday-shorter
+            name: arm assist's upper arm cuff under a coat sleeve on a person 1650 mm tall
+            limit_minutes: 4
+            step_minutes: 6
           - journey: arm-oversight
             name: arm assist in use, its faults, stop, repair and roles
             limit_minutes: 4
