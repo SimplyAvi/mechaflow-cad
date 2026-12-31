@@ -801,13 +801,13 @@ async function lieInBedShort(context: StepContext, side: 'Left' | 'Right', arms:
 }
 
 /**
- * Lying in bed for a person 1550 mm tall, on all six simulated arms the standard is held to: the bed check names nothing
- * the back carries. A journey of its own, since the other everyday journeys read a person 1750 mm tall and have no room
- * left in their jobs' limits.
+ * Lying in bed for a person 1550 mm tall, on all six simulated arms the standard is held to: the bed check fails on
+ * nothing the back carries. A journey of its own, since the other everyday journeys read a person 1750 mm tall and have
+ * no room left in their jobs' limits.
  */
 export const armEverydayShortJourney: Journey = {
   id: 'arm-everyday-short',
-  title: 'The arm assist on a person 1550 mm tall: the standing height typed in the person panel, the out-of-the-way checks read on all six simulated arms with the bed check naming nothing the back carries, and each person shown lying in bed',
+  title: 'The arm assist on a person 1550 mm tall: the standing height typed in the person panel, the out-of-the-way checks read on all six simulated arms with the bed check failing on nothing the back carries, and each person shown lying in bed',
   steps: [{
     id: 'arm-everyday-short.left',
     title: 'The small, the median and the large left simulated arms (sample arms 01, 12 and 24) on a person 1550 mm tall: the height typed in the person panel, the arm drawn to it, Clear of the bed read with the nearest part and its distance, and lying in bed shown; on the large arm the check may still fail, naming only the shoulder abduction link, which the back does not carry',
