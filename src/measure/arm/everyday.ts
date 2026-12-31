@@ -13,7 +13,7 @@
  * two halves of a device joint come apart. */
 import { Matrix4, Vector3 } from 'three';
 import { activitiesFor, activityBody, frameAt, FULL_BEND_DEG, IN_DOORWAY_SHARE, reachesOut, reachShare, stoppedAt, type Activity, type ActivityId } from '../../body/activities';
-import { bodySurface, cutPoints, hullAround, insideBody, skinNearest, skinNearestByClass, type BodySurface } from '../../body/bodySurface';
+import { bodySurface, closeHoles, cutPoints, hullAround, insideBody, skinNearest, skinNearestByClass, type BodySurface } from '../../body/bodySurface';
 import { BODY, type BodySkin } from '../../body/lifelike/body';
 import { armJoints, poseAtJoints, shoulderTurn, skinOf, trimmedIndices, ZERO_ARM, type ArmPose, type BodySide, type JointPose, type PosedBody, type Turn, type Vec } from '../../body/lifelike/joints';
 import { REGION_BIT, REGION_NAMES, skinRegions, type SkinRegion } from '../../body/skinRegions';
@@ -232,26 +232,6 @@ function keptOnce(): { keep: (x: number, y: number, z: number) => void; points: 
     }
   };
   return { keep, points };
-}
-
-/** `indices` with each hole closed. Skin cut away leaves a loop of edges that only one triangle has; a fan of triangles from
- * one of the loop's points closes it, so that whether a point is inside the skin reads true across the cut. */
-function closeHoles(indices: Uint16Array): Uint16Array {
-  const edges = new Set<string>(), next = new Map<number, number>();
-  for (let t = 0; t < indices.length; t += 3) for (let k = 0; k < 3; k++) edges.add(`${indices[t + k]},${indices[t + (k + 1) % 3]}`);
-  for (let t = 0; t < indices.length; t += 3) for (let k = 0; k < 3; k++) {
-    const a = indices[t + k]!, b = indices[t + (k + 1) % 3]!;
-    if (!edges.has(`${b},${a}`)) next.set(b, a);
-  }
-  const out = Array.from(indices), seen = new Set<number>();
-  for (const start of next.keys()) {
-    if (seen.has(start)) continue;
-    const loop = [start];
-    seen.add(start);
-    for (let at = next.get(start); at !== undefined && !seen.has(at); at = next.get(at)) { loop.push(at); seen.add(at); }
-    for (let i = 1; i + 1 < loop.length; i++) out.push(loop[0]!, loop[i]!, loop[i + 1]!);
-  }
-  return Uint16Array.from(out);
 }
 
 /** Ready to pose and check the device on its wearer: what each piece of the person carries, and each cable's fittings. */
