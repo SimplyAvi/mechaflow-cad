@@ -2,12 +2,18 @@
  * amber and the core graphite; sides get no colour of their own, because red means stop. */
 
 .precision-dialog:has(.suit-start) { width: min(980px, calc(100vw - 32px)); }
-.precision-empty.is-front-door:has(.suit-start) { width: min(980px, calc(100% - 32px)); max-height: calc(100% - 32px); }
+.precision-empty.is-front-door:has(.suit-start) { width: min(980px, calc(100% - 32px)); }
+/* While the limbs or the wearer are being picked, the shortcuts that belong to other ways to start stay out of the way. */
+.precision-empty.is-front-door:has(.suit-start) .empty-actions { display: none; }
+.precision-dialog:has(.suit-start) .dialog-actions button:not(.dialog-cancel) { display: none; }
+.suit-start .suit-wearers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .suit-start { --suit-arm: #1c6dd0; --suit-leg: #e3a21a; --suit-core: #2c3946; }
 .precision-app .start-way .suit-hint { margin: 0; color: var(--pw-muted); font-size: 12px; }
 .suit-pick { display: grid; grid-template-columns: minmax(240px, 350px) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 8px; }
 .suit-pick-body { display: grid; gap: 8px; justify-items: stretch; }
 .suit-figure { display: block; width: 100%; height: auto; max-height: 300px; }
+/* In the start card the body shares a short window with the limbs, the sets and the footer. */
+.is-front-door .suit-start .suit-figure { max-height: 232px; }
 .suit-figure-side { fill: #596a7c; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
 .suit-limb-lit { opacity: 0; }
 .suit-figure[data-pick] .suit-limb { cursor: pointer; }
@@ -26,8 +32,12 @@
 
 .precision-app .suit-pick-worn h4 { margin: 0 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; }
 .suit-worn { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
-.suit-worn li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 4px 8px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; }
-.suit-worn strong { color: var(--pw-graphite); font-size: 12.5px; }
+.suit-worn li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 0 8px; align-items: start; padding: 4px 8px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; }
+/* The weight sits beside the name, and the sentence runs under both, so a row is two lines and six fit a short window. */
+.suit-worn li > div { display: contents; }
+.suit-worn strong { grid-column: 2; grid-row: 1; color: var(--pw-graphite); font-size: 12.5px; }
+.suit-worn .suit-kg { grid-column: 3; grid-row: 1; }
+.suit-worn p { grid-column: 2 / 4; grid-row: 2; }
 .precision-app .suit-worn p { margin: 1px 0 0; color: var(--pw-muted); font-size: 11.5px; }
 .suit-code { color: var(--pw-muted); font-weight: 500; }
 .suit-kg { color: var(--pw-graphite); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -46,7 +56,6 @@
 .precision-app .start .suit-pick-foot button.suit-continue { min-height: 34px; padding: 4px 18px; border: 1px solid var(--pw-blue); border-radius: 8px; background: var(--pw-blue); color: white; font-weight: 600; }
 .precision-app .start .suit-pick-foot button.suit-continue:disabled { border-color: var(--pw-line); background: #e7edf3; color: var(--pw-muted); }
 .precision-app .start .suit-pick-foot .start-note { margin: 0; }
-.suit-wearers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .precision-app .start .suit-wearers button.start-choice { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
 @container start (max-width: 620px) { .suit-pick { grid-template-columns: minmax(0, 1fr); } .suit-figure { max-height: 300px; } }
 

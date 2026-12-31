@@ -74,8 +74,9 @@ export function SuitStart({ onStart, onBack, onHandOnly }: {
       </div>
       <div className="suit-pick-worn">
         <h4 id={`${id}-worn`}>What they will wear</h4>
-        {picked ? <WornList rows={rows} labelledBy={`${id}-worn`} about /> : <p className="suit-none">Nothing yet.</p>}
+        {/* The three figures first: in a short window the list below them scrolls. */}
         <Tiles motors={motorsOf(config)} weight={picked ? `About ${totalKg.toFixed(1)} kg` : 'None yet'} stop={wearersStop(config)} />
+        {picked ? <WornList rows={rows} labelledBy={`${id}-worn`} about /> : <p className="suit-none">Nothing yet.</p>}
         <p className="suit-note" role="status">
           {picked ? <><strong>{suitName(config)}.</strong> {stopReason(config)} Click another limb to add it, or a picked one to drop it.</> : 'Click an arm or a leg on the body, or pick a set below.'}
         </p>
