@@ -9,9 +9,11 @@
  * it off in an emergency) each read their figure from what is placed; on the simulated arms 01, 12 and 24 and right
  * arms every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where its limit comes
  * from, and for a failure what would make it pass; and, from the ask for the shoulder's flexion and abduction links,
- * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms. The parts
- * here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every piece of
- * the person is where the parts were placed. */
+ * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms; and, from
+ * the ask to draw the harness's buckles as judged parts, a buckle on a strap is read for pressing into the body away
+ * from the trunk it is worn on and for reaching into what is round the person, as the webbing it closes is not. The
+ * parts here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every
+ * piece of the person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -167,6 +169,19 @@ describe('a part pressing into the body', () => {
   it('leaves the palm hook where it is, unjudged', () => {
     const hook = pointPart('palm-hook', 'Palm hook', along(vertex(back), normal(back), -15), { leftAsIs: 'It stays exactly where the study put it.' });
     expect(findings([hook]).filter(item => item.partId === 'palm-hook')).toEqual([]);
+  });
+
+  // A strap's buckle is a hard part worn against the trunk: a thigh coming up under the belt's as the person sits, or the
+  // worn upper arm coming across the chest strap's, presses into it, which webbing lying on the skin does not read.
+  it.each([['belt-buckle', 'Waist belt buckle', 'waist-belt'], ['chest-buckle', 'Chest strap buckle', 'chest-strap']] as const)('judges the %s against the thigh by how far it is in, and not against the trunk it is worn on', (id, name, strap) => {
+    const thigh = skinPoint('thigh.L', p => -p[0]), inThigh = along(vertex(thigh), normal(thigh), -5);
+    const pressed = findings([pointPart(id, name, inThigh)]).filter(item => item.check === 'presses');
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]).toMatchObject({ partId: id, partName: name, against: 'the thigh', fails: true, mm: expect.closeTo(5, 0) });
+    expect(findings([pointPart(strap, 'Webbing', inThigh, { paddingMm: 3 })]).filter(item => item.check === 'presses')).toEqual([]);
+    const chest = skinPoint('chest', p => -p[0]), inChest = along(vertex(chest), normal(chest), -5);
+    expect(findings([pointPart(id, name, inChest)]).filter(item => item.check === 'presses')).toEqual([]);
+    expect(findings([pointPart('battery', 'Battery', inChest)]).filter(item => item.check === 'presses')).toHaveLength(1);
   });
 });
 
@@ -403,6 +418,14 @@ describe('the device against what is round the person', () => {
 
   it('reads a padded part that does not lie flat on the skin', () => {
     expect(againstBackrest(pointPart('battery', 'Battery', [FAR[0] - 20, FAR[1], FAR[2]], { paddingMm: 4 }))).toMatchObject({ fails: true, partId: 'battery', mm: expect.closeTo(20, 6) });
+  });
+
+
+  // What lies flat on the skin is what a table or a chair meets first, and is not read; a buckle stands on its strap.
+  it.each([['belt-buckle', 'Waist belt buckle', 'waist-belt'], ['chest-buckle', 'Chest strap buckle', 'chest-strap']] as const)('reads the %s reaching into a table top, and not the webbing it closes', (id, name, strap) => {
+    const around: Surroundings = { slabs: [slab('table', 'Table top', 'table')], doorway: null }, at: Vec = [FAR[0] - 20, FAR[1], FAR[2]];
+    expect(findings([pointPart(id, name, at)], 'mouth', around).find(item => item.check === 'table')).toMatchObject({ fails: true, mm: expect.closeTo(20, 6), against: 'the table top', partId: id });
+    expect(findings([pointPart(strap, 'Webbing', at, { paddingMm: 3 })], 'mouth', around).find(item => item.check === 'table')).toBeUndefined();
   });
 
   describe('through a doorway 32 in clear', () => {
@@ -680,7 +703,7 @@ describe('putting it on and taking it off with one hand', () => {
 
   it('fails a buckle the other hand cannot come to, at the middle of the back', () => {
     const at = along(vertex(upperBack), normal(upperBack), 4);
-    const prep = prepared([pointPart('waist-belt', 'Waist belt', at, { fastens: [{ name: 'Waist belt buckle', at, facing: normal(upperBack) }] })]);
+    const prep = prepared([pointPart('belt-buckle', 'Waist belt buckle', at, { fastens: [{ name: 'Waist belt buckle', at, facing: normal(upperBack) }] })]);
     const [buckle] = fasteningsOf(prep);
     const reached = reachFastening(prep, buckle!);
     expect(reached.fails).toBe(true);
@@ -763,7 +786,7 @@ describe('on the simulated arms', () => {
     // Every fastening is read, each strap of both cuffs among them: one left out would let the check pass without it.
     const fastenings = fasteningsOf(everyday.prep);
     expect(fastenings.map(fastening => fastening.name)).toEqual(FASTENED);
-    expect(fastenings.map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'upper-straps', 'forearm-straps', 'forearm-straps']);
+    expect(fastenings.map(fastening => fastening.partId)).toEqual(['chest-buckle', 'belt-buckle', 'upper-straps', 'upper-straps', 'forearm-straps', 'forearm-straps']);
     // Its sentence names each as reached, which it says only when none is missed.
     expect(everyday.checks.find(check => check.id === 'everyday-fastenings')!.text).toMatch(new RegExp(`reaches each of ${FASTENED.slice(0, -1).map(name => `the ${name.toLowerCase()}`).join(', ')} and the ${FASTENED.at(-1)!.toLowerCase()};`));
     // Sitting with the worn forearm level in front, where the other hand comes to them. The forearm cuff's straps close
@@ -818,6 +841,11 @@ describe('on the simulated arms', () => {
     // furthest out: the upper bar, or on arm 01 the elbow guard's plate near the cuff's elbow end.
     const upperSleeve = all.filter(finding => finding.check === 'sleeve' && finding.against.startsWith('round the upper arm'));
     expect(upperSleeve.map(finding => `${carrierOf(finding.partId!)} ${finding.fails}`)).toEqual(['upper false']);
+    // Nor are the harness's two buckles, hard parts on the front of their straps (design decision 18): the belt's is clear
+    // of the thighs sitting, the chest strap's of the worn upper arm reaching across, and neither reaches into a chair, a
+    // table, a bed or a door frame.
+    const buckleFails = all.filter(finding => (finding.partId === 'chest-buckle' || finding.partId === 'belt-buckle') && finding.fails);
+    expect(buckleFails.map(finding => `${finding.check} ${finding.partId} ${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
     // The joints check reads each of the device's joints: the shoulder's three bearings, the elbow's hinge and the forearm's
     // ring bearing, whose halves stay together within the liner in every activity, the hand palm up, palm down or anywhere
     // between.

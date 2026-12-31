@@ -58,6 +58,10 @@ const WIDTH_STEP_MM = 10, MIN_STRAP_MM = 40;
 export const BATTERY_ITEM = 'pack~cell-molicel-inr21700-p45b~8s1p';
 export const CONTROLLER_ITEM = 'controller-arduino-uno-r3';
 export const STOP_ITEM = 'estop-maple-pbs113';
+/** The chest band's and the hip belt's side-release buckles: the parts library's one for the band's 25 mm webbing and its
+ * one for the belt's 50 mm, each the only buckle of its width whose seller gives a length, a width, a thickness and a mass. */
+export const CHEST_BUCKLE_ITEM = 'buckle-z-25-one-side';
+export const BELT_BUCKLE_ITEM = 'buckle-cobra-pro-style-50';
 
 /** The three zones of the back panel and the docks. Shares are of the panel's half width (across) and height (up from its
  * bottom edge). The arm mounts stand above the shoulder blades, outside the spine channel; the battery sits low where its

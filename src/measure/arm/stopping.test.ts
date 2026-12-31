@@ -139,10 +139,10 @@ describe('taking the arm assist off', () => {
       'forearm-guard-fixing', 'forearm-ring', 'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-cable', 'shoulder-joint', 'shoulder-pulley',
       'upper-bar', 'upper-cuff', 'upper-guard', 'upper-guard-fixing', 'upper-straps',
     ]);
-    // Then what holds the rest on the trunk: the chest strap's and the belt's buckles, and last the shoulder straps with the
-    // back plate and everything the plate and the frame carry.
+    // Then what holds the rest on the trunk: the chest strap and the belt, each with its buckle, and last the shoulder
+    // straps with the back plate and everything the plate and the frame carry.
     expect(steps.slice(1).map(step => [...step.frees].sort())).toEqual([
-      ['chest-strap'], ['waist-belt'], [
+      ['chest-buckle', 'chest-strap'], ['belt-buckle', 'waist-belt'], [
         'alert-light', 'back-frame', 'back-plate', 'battery', 'controller', 'elbow-drum', 'elbow-motor', 'flexion-bearing', 'guide-pulley', 'power-cable',
         'sheath-end', 'shoulder-drum', 'shoulder-motor', 'shoulder-release', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-button', 'stop-cable',
       ],
