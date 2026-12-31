@@ -17,8 +17,8 @@ export const hasLegs = (regions: readonly BodyRegionId[]): boolean => regions.so
 export const sidesOf = (choice: SideChoice | undefined): Side[] => choice === 'both' ? ['left', 'right'] : choice ? [choice] : [];
 export const armSides = (person: Pick<PersonBrief, 'arms'> | null | undefined): Side[] => sidesOf(person?.arms);
 
-/** The side of the legs before one is named: both where the hip assist standard takes the design, since its suit is worn on
- * both legs (docs/hips-assist-standard.md#legs), and the right otherwise, as for the arms. */
+/** The side of the legs before one is named: both where the hip assist standard takes the design, so its suit starts on
+ * each leg until one is named (docs/hips-assist-standard.md#legs), and the right otherwise, as for the arms. */
 export const unnamedLegs = (regions: readonly BodyRegionId[]): BodySide => leadsToHipsStandard(regions) ? 'both' : 'right';
 
 /** The side of each group of regions: left, right or both for a group that has a region, none for one that has not. */
