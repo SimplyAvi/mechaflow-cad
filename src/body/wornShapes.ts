@@ -1,8 +1,8 @@
 /* The shapes of what a person wears on the lifelike body: round bars and cables along a line, straps and pads lying on
- * the skin, shells that go part of the way round a limb, blocks, wheels and sectors of a wheel. Each is a mesh of triangles in the world
- * frame of lifelike/joints.ts, millimetres, so it is drawn as it is and its corners can be asked of the skin
- * (bodySurface.ts): the corners are close enough together that a shape standing clear at every one of them stands clear
- * between them. Nothing here knows which device is worn. */
+ * the skin, shells that go part of the way round a limb, blocks, wheels and sectors of a wheel. Each is a mesh of
+ * triangles in the world frame of lifelike/joints.ts, millimetres, so it is drawn as it is and its corners can be asked
+ * of the skin (bodySurface.ts): the corners are close enough together that a shape standing clear at every one of them
+ * stands clear between them. Nothing here knows which device is worn. */
 import type { Vec } from './lifelike/joints';
 
 export interface WornMesh { positions: number[]; indices: number[] }
