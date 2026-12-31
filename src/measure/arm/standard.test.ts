@@ -190,6 +190,10 @@ describe('the arm assist standard', () => {
     expect(why).toContain('begins 92 mm from the elbow');
     expect(why).toContain('lies over the cuff’s first 8 mm');
     expect(why).not.toContain('begins no nearer the elbow than');
+    // 18.6% of 620 mm is 115 mm of upper arm: its cuff ends 98 mm from the elbow, inside the plate's reach.
+    const shorter = work(withSimulatedArm(withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', 620)), arm(MEDIAN)));
+    expect([shorter.sizes.upperMm, shorter.upperCuff.layout.fromMm, shorter.upperCuff.layout.toMm]).toEqual([115, 38, 98]);
+    expect(shorter.steps.find(step => step.id === 'cuffs')!.why.join(' ')).toContain('begins 38 mm from the elbow, as far from it as the shortest cuff that can be made allows. The elbow guard’s plate reaches 100 mm along the upper bar and stands outside it, so it lies over the whole cuff, and');
   });
 
   it('says what would make each failure pass, and gives a stiffer small hand’s failed checks the hand assist standard’s words', () => {

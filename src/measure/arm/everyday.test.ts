@@ -525,7 +525,8 @@ describe('a coat sleeve over the arm', () => {
     expect(neither.text).toMatch(/, round the upper arm at its cuff’s middle, the device adds [\d.]+ mm of girth, [\d.]+ mm past a sleeve’s 58\.6 mm; the upper arm cuff stands furthest out\. Round the forearm [^.]+, it adds [\d.]+ mm, [\d.]+ mm past the sleeve’s ease; the forearm cuff stands furthest out\. Limit: 58\.6 mm\.$/);
     const both = said(0, 0);
     expect(both.pass).toBe(true);
-    expect(both.text).toMatch(/, round the (upper arm|forearm) [^.]+, the device adds [\d.]+ mm of girth, within a sleeve’s 58\.6 mm; the [a-z ]+ stands furthest out\. Round the (upper arm|forearm) [^.]+, it adds [\d.]+ mm, within the sleeve’s ease; the [a-z ]+ stands furthest out\. Limit: 58\.6 mm\.$/);
+    const segments = /, round the (upper arm|forearm) [^.]+, the device adds [\d.]+ mm of girth, within a sleeve’s 58\.6 mm; the [a-z ]+ stands furthest out\. Round the (upper arm|forearm) [^.]+, it adds [\d.]+ mm, within the sleeve’s ease; the [a-z ]+ stands furthest out\. Limit: 58\.6 mm\.$/.exec(both.text);
+    expect(segments?.slice(1).sort()).toEqual(['forearm', 'upper arm']);
   });
 
   // From correcting the coat sleeve's reading: the sleeve goes over the forearm the view draws, the lifelike one fitted to
@@ -698,7 +699,7 @@ describe('noise at the ear', () => {
 
 describe('for a person 1650 mm tall', () => {
   // Their upper arm is 307 mm long and 30% of it is 92 mm from the elbow, inside the 100 mm the elbow guard's upper plate
-  // reaches: a cuff begun there has the plate over its last 8 mm, and a sleeve read at the cuff's end goes round the plate.
+  // reaches: a cuff begun there has the plate over its first 8 mm, and a sleeve read at the cuff's end goes round the plate.
   it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('a coat sleeve goes over the upper arm of %s (%s) along its whole cuff, which begins where the elbow guard’s plate ends', (id, side) => {
     const { drawn, design, wearer, hand, forearm } = designFor(id, side, 1650);
     expect(design.upperCuff.layout.fromMm).toBe(100);
