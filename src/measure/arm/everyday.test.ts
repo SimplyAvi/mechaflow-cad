@@ -859,11 +859,10 @@ describe('on the simulated arms', () => {
 });
 
 describe('the back frame clear of a bed for a shorter person', () => {
-  // From keeping the elbow drum clear of a bed at 1550 mm: that person's back is less deep behind the shoulder, and the
-  // mattress 107.9 mm behind the shoulder's middle, where the elbow drum's flange and the guide pulley's rim stood 110 mm
-  // behind it, the shoulder cable on the pulley 111.7 mm and a NEMA 23 elbow motor 108.5 mm. Every corner of every part
-  // the back carries is read, a cable by its surface, not the spread of corners and the cables' middle lines the bed
-  // check reads.
+  // A person 1550 mm tall has the mattress 107.9 mm behind the shoulder's middle. At `BACK`'s places the elbow drum's
+  // flange and the guide pulley's rim would stand 110 mm behind it, the shoulder cable on the pulley 111.7 mm and a NEMA
+  // 23 elbow motor 108.5 mm. Every corner of every part the back carries is read, a cable by its surface, not the spread
+  // of corners and the cables' middle lines the bed check reads.
   it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('on %s (%s), nothing the back carries reaches into the mattress under a person 1550 mm tall', (id, side) => {
     const { drawn, design, wearer: armWearer, hand, forearm } = designFor(id, side, 1550);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
@@ -879,8 +878,9 @@ describe('the back frame clear of a bed for a shorter person', () => {
     });
     expect(into).toEqual([]);
     // On the two large arms the bed check may name the shoulder's abduction link, whose yoke round the upper arm the back
-    // does not carry: its lowest corner is 2.4 mm into the mattress on arm 24, where the check fails, and 0.6 mm on arm
-    // 22, between the corners the check reads, where it passes for as long as it reads that spread.
+    // does not carry and whose lowest corner is in the mattress: on arm 24 the check fails by it, and on arm 22 that
+    // corner lies between the corners the check reads, so it passes for as long as it reads that spread
+    // (docs/arm-assist-standard.md, design decision 20).
     const bed = reading.findings.filter(finding => finding.check === 'bed');
     expect(bed.length).toBeGreaterThan(0);
     const failing = bed.filter(finding => finding.fails).map(finding => finding.partId);

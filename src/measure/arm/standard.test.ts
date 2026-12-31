@@ -359,7 +359,7 @@ describe('the arm drawn into a design', () => {
 
   it('is made out of date by an earlier drawing of the standard’s, says so rather than that the sizes changed, and works the checks on the machine it draws now', () => {
     // Both drawn for these same sizes: one saved before the standard numbered its drawings, which keeps no drawing in its
-    // record, and one saved by the drawing before this one, with the back unit standing further behind the shoulder.
+    // record, and one saved by drawing 2, with the back unit standing further behind the shoulder.
     const drawn = drawArm(designOf(MEDIAN), SAFETY), now = work(drawn);
     expect(armProgress(drawn, now)).toMatchObject({ drawn: true, stale: false, earlierDrawing: false, states: { motors: 'done' } });
     for (const drawing of [undefined, 2]) {
@@ -377,7 +377,7 @@ describe('the arm drawn into a design', () => {
 
   it('keeps a design the drawing before this one drew with the back frame where it stands now, and asks for one drawn for a shorter person to be drawn again', () => {
     // The drawing before this one stood the back frame where this one stands it for a person 1750 mm tall or taller, and
-    // for one so little shorter, from about 1740 mm, that the nearer places round to the same whole millimetres. Their
+    // for one so little shorter, from 1740.3 mm, that the nearer places round to the same whole millimetres. Their
     // design is not out of date: called so, it would lose its export until drawn again.
     const drawnBy = (drawing: number, heightMm: number) => editDocument(drawArm(designOf(MEDIAN, heightMm), SAFETY), draft => {
       (draft.metadata.armStandard as { made: { drawing?: number } }).made.drawing = drawing;
