@@ -27,9 +27,9 @@ export interface WornPart {
   at?: Vec;
   /** The line a cable, a strap or a bar is drawn along, end to end. */
   path?: Vec[];
-  /** Each place it is opened and closed at to put it on and take it off, on the outer face of its strap, the way that
-   * place faces, and what the person works there: a buckle, where the hand squeezes its tabs, or one strap of a cuff,
-   * where its ends meet. A part of several straps has one for each strap drawn. */
+  /** Each place it is opened and closed at to put it on and take it off, the way that place faces, and what the person
+   * works there: a buckle, on its strap's outer face where the hand squeezes its tabs, or one strap of a cuff, where its
+   * ends meet or where it folds back through its shell's slot. A part of several straps has one for each strap. */
   fastens?: { name: string; at: Vec; facing: Vec }[];
   /** Why no check judges where it is, for a part whose place is not this drawing's to decide. */
   leftAsIs?: string;

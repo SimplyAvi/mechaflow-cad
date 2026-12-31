@@ -93,6 +93,13 @@ export function stopReach(wearer: Pick<Wearer, 'posed' | 'side'>, parts: readonl
   return reachFor(wearer.posed, free, { at: button.label.at, facing: button.label.facing, base: button.at }, { shoulder: { side, at: armJoints(wearer.posed, side).shoulder } });
 }
 
+/** The free arm's pose on the stop button, as the wearer is told it: an arm that comes across the body, or back, is said
+ * so and not as an angle below zero. */
+export function reachWords(arm: ArmPose): string {
+  const deg = (value: number) => `${Math.abs(Math.round(value))}°`;
+  return `the shoulder ${deg(arm.flexionDeg)} ${Math.round(arm.flexionDeg) >= 0 ? 'forward' : 'back'} and ${deg(arm.abductionDeg)} ${Math.round(arm.abductionDeg) >= 0 ? 'out' : 'across'}, the elbow bent ${deg(arm.elbowDeg)}`;
+}
+
 /* ---- Taking it off ---- */
 
 /** One step of taking the arm assist off: what to do, which worn parts it frees from the trunk, and about how long it takes, s. */

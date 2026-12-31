@@ -300,14 +300,15 @@ describe('where the arm assist takes hold of the body', () => {
       // shell's front edge, still on the front. Which way it turns, and the forearm cuff's, is read sitting, where the hand
       // comes to them (everyday.test.ts).
       expect(nearElbow!.facing[2]).toBeGreaterThan(0.2);
-      // Design decision 15: the strap by the armpit is drawn only round the back of the arm, so it closes on the shell at its
+      // Design decision 20: the strap by the armpit is drawn only round the back of the arm, so it closes on the shell at its
       // front edge, 40° round from the arm's outer side toward its front, at the strap's own place, 255.5 mm from the elbow
-      // 326 mm in front of the shoulder, and on the shell's outer face, the strap's 1.5 mm off one of its corners.
+      // 326 mm in front of the shoulder, and on the shell's outer face: across the arm, the strap's 1.5 mm out from the
+      // edge of the shell's nearest ring of corners, which is 2.5 mm along the arm from the strap.
       expect(nearShoulder!.facing[2]).toBeCloseTo(Math.sin(40 * Math.PI / 180), 2);
       expect(nearShoulder!.facing[1] * out).toBeCloseTo(Math.cos(40 * Math.PI / 180), 2);
       expect(nearShoulder!.at[0]).toBeCloseTo(326 - 255.5, 0);
-      const toShell = Math.min(...cornersOf(part('upper-cuff').shapes[0]!.mesh).map(corner => Math.hypot(corner[0] - nearShoulder!.at[0], corner[1] - nearShoulder!.at[1], corner[2] - nearShoulder!.at[2])));
-      expect(toShell).toBeCloseTo(1.5, 1);
+      const ring = cornersOf(part('upper-cuff').shapes[0]!.mesh).filter(corner => Math.abs(corner[0] - nearShoulder!.at[0]) < 3);
+      expect(Math.min(...ring.map(corner => Math.hypot(corner[1] - nearShoulder!.at[1], corner[2] - nearShoulder!.at[2])))).toBeCloseTo(1.5, 1);
     });
 
     it(`closes each of ${id}'s two forearm cuff straps on the forearm's thumb side`, () => {
@@ -352,6 +353,25 @@ describe('where the arm assist takes hold of the body', () => {
       }
     });
   }
+});
+
+it('names each strap of a cuff however many it has: one alone, the ends by their joints, and one between by its place from the elbow', () => {
+  const { machine, design } = wornFor('arm-12', 'left');
+  type Cuff = typeof design.forearmCuff | typeof design.upperCuff;
+  const strapped = <C extends Cuff>(cuff: C, straps: C['layout']['straps']): C => ({ ...cuff, layout: { ...cuff.layout, straps } });
+  const names = (made: ReturnType<typeof worn>, part: string) => made.part(part).fastens!.map(closure => closure.name);
+  const [foreFirst, foreLast] = [...design.forearmCuff.layout.straps].sort((a, b) => a.atMm - b.atMm);
+  const [upperFirst, upperLast] = [...design.upperCuff.layout.straps].sort((a, b) => a.atMm - b.atMm);
+  const three = worn(machine, {
+    ...design,
+    forearmCuff: strapped(design.forearmCuff, [foreFirst!, { ...foreFirst!, atMm: (foreFirst!.atMm + foreLast!.atMm) / 2 }, foreLast!]),
+    upperCuff: strapped(design.upperCuff, [upperFirst!, { ...upperFirst!, atMm: (upperFirst!.atMm + upperLast!.atMm) / 2 }, upperLast!]),
+  });
+  expect(names(three, 'forearm-straps')).toEqual(['Forearm cuff strap nearest the elbow', 'Forearm cuff strap 2 of 3 from the elbow', 'Forearm cuff strap nearest the wrist']);
+  expect(names(three, 'upper-straps')).toEqual(['Upper arm cuff strap nearest the elbow', 'Upper arm cuff strap 2 of 3 from the elbow', 'Upper arm cuff strap nearest the shoulder']);
+  const one = worn(machine, { ...design, forearmCuff: strapped(design.forearmCuff, [foreLast!]), upperCuff: strapped(design.upperCuff, [upperFirst!]) });
+  expect(names(one, 'forearm-straps')).toEqual(['Forearm cuff strap']);
+  expect(names(one, 'upper-straps')).toEqual(['Upper arm cuff strap']);
 });
 
 it('keeps the belt’s buckle at least 5 mm across the body from the stop button’s head on a person 1600 mm tall', () => {

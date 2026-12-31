@@ -209,7 +209,8 @@ function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: M
   };
   // Each strap closes on the forearm's thumb side, which faces the body's middle as the forearm lies palm down on an
   // armrest or a table: the other hand comes across the body to it there. The cuff turns with the forearm, so the closure
-  // stays on that side of it in every pose. The cuff is laid out from the wrist, so its last strap is the elbow's.
+  // stays on that side of it in every pose. A strap's place is measured from the wrist, so the furthest along is the
+  // elbow's.
   const strapped = layout.straps.length && settings.shellSpanDeg !== undefined;
   const fromElbow = [...layout.straps].sort((a, b) => b.atMm - a.atMm), names = strapNames('Forearm cuff', fromElbow.length, 'wrist');
   const closures: Closure[] = !strapped ? [] : fromElbow.map((strap, k) => {
@@ -345,7 +346,7 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
   // turned halfway to its inner side, or, where the strap is cut back before the front, at the end of the piece from the
   // shell's front edge. Further in, the hand would have to come between the arm and the body. A strap with nothing left
   // from the shell's front edge, as the one by the armpit, closes on the shell at that edge, where it comes through the
-  // shell's slot and folds back: what is left of it is round the back of the arm, where no hand comes.
+  // shell's slot and folds back: what is left of it, if anything, is round the back of the arm, where no hand comes.
   const closings: { atMm: number; at: Vec; facing: Vec }[] = [];
   const strapPieces = (): { inner: Vec[][]; outer: Vec[][] }[] => settings.shellSpanDeg === undefined ? [] : layout.straps.flatMap(strap => {
     const station = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
@@ -375,11 +376,12 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
       const i = places.reduce((best, k) => fromWanted(k) < fromWanted(best) ? k : best);
       closings.push({ atMm: strap.atMm, at: rowAt(0, STRAP_MM)[i]!, facing: facing(direction(i)) });
     }
-    else if (runs.length) {
-      // The strap's first place is at the last of the shell's, and its last at the shell's first.
+    else {
+      // The strap's first place is at the last of the shell's, and its last at the shell's first. The shell's ring nearest
+      // the strap gives the edge, carried along the arm to the strap's own place.
       const ring = rings.reduce((best, item) => Math.abs(item.station.atMm - strap.atMm) < Math.abs(best.station.atMm - strap.atMm) ? item : best);
-      const edge = frontEnd === 0 ? ring.round.length - 1 : 0;
-      closings.push({ atMm: strap.atMm, at: ring.at(edge, settings.gapMm + settings.wallMm + STRAP_MM), facing: facing(ring.round[edge]!) });
+      const edge = frontEnd === 0 ? ring.round.length - 1 : 0, onShell = ring.at(edge, settings.gapMm + settings.wallMm + STRAP_MM);
+      closings.push({ atMm: strap.atMm, at: plus(onShell, times(axis, strap.atMm - ring.station.atMm)), facing: facing(ring.round[edge]!) });
     }
     return runs.map(([from, to]) => {
       const rows = (outMm: number) => [-0.5, 0, 0.5].map(off => rowAt(off, outMm).slice(from, to! + 1));
@@ -387,8 +389,8 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
     });
   });
   const strapped = strapPieces().map(piece => shell(piece.inner, piece.outer));
-  // A strap the arm leaves nothing of is not drawn and has nowhere to close, so every strap drawn has its closure. The
-  // cuff is laid out from the elbow, so its first strap is the elbow's.
+  // Every strap has its closure, one the arm leaves nothing of to draw as well: it still comes through the shell's slot.
+  // A strap's place is measured from the elbow, so the nearest is the elbow's.
   const fromElbow = [...layout.straps].sort((a, b) => a.atMm - b.atMm), names = strapNames('Upper arm cuff', fromElbow.length, 'shoulder');
   const closures: Closure[] = fromElbow.flatMap((strap, k) => closings.filter(closing => closing.atMm === strap.atMm).map(({ at, facing }) => ({ name: names[k]!, at, facing })));
   const strapMesh: WornMesh | null = strapped.length ? strapped.reduce((all, mesh) => ({ positions: [...all.positions, ...mesh.positions], indices: [...all.indices, ...mesh.indices.map(index => index + all.positions.length / 3)] })) : null;

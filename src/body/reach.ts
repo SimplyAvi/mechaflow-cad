@@ -22,6 +22,8 @@ export const REACH_RANGE: Readonly<Record<Searched, readonly [number, number]>> 
 export const leastAbductionDeg = (flexionDeg: number): number => (
   flexionDeg <= 0 ? 0 : -Math.atan(Math.tan(ACROSS_DEG * Math.PI / 180) * Math.sin(flexionDeg * Math.PI / 180)) * 180 / Math.PI
 );
+/** The pose brought back from further across the body than its raise allows. */
+const inReach = (arm: ArmPose): ArmPose => ({ ...arm, abductionDeg: Math.max(arm.abductionDeg, leastAbductionDeg(arm.flexionDeg)) });
 export const REACH_SOURCE = `The upper arm's turn up to 102° inward, and its reach up to ${ACROSS_DEG}° across the body from straight ahead, the ${90 + ACROSS_DEG}° of cross-body adduction daily activities take: ${SOURCES.namdari}; the elbow's bend up to ${FULL_BEND_DEG}°: ${SOURCES.soucie}`;
 /** The fingertip within this of the place counts as on it, mm: half the radius of a 40 mm button's head. */
 export const ON_IT_MM = 10;
@@ -72,8 +74,7 @@ export function reachFor(posed: PosedBody, side: BodySide, { at: place, facing, 
             const [low, high] = REACH_RANGE[key], value = Math.min(high, Math.max(low, arm[key] + way * step));
             if (value === arm[key]) continue;
             // Lowering the arm brings it back from across the body with it.
-            const stepped = { ...arm, [key]: value }, tried = { ...stepped, abductionDeg: Math.max(stepped.abductionDeg, leastAbductionDeg(stepped.flexionDeg)) };
-            const found = cost(tried);
+            const tried = inReach({ ...arm, [key]: value }), found = cost(tried);
             if (found < best - 1e-6) { arm = tried; best = found; moved = true; }
           }
         }
@@ -84,7 +85,7 @@ export function reachFor(posed: PosedBody, side: BodySide, { at: place, facing, 
   const starts = [
     from, ...[30, 60, 90].flatMap(rotationDeg => [60, 100, 140].map(elbowDeg => ({ ...from, flexionDeg: 15, rotationDeg, elbowDeg }))),
     ...[45, 80].flatMap(flexionDeg => [60, 110].map(elbowDeg => ({ ...from, flexionDeg, abductionDeg: leastAbductionDeg(flexionDeg), rotationDeg: 90, elbowDeg }))),
-  ];
+  ].map(inReach);
   const { arm } = starts.map(descend).reduce((a, b) => (b.best < a.best ? b : a));
   const reached = poseWith(arm), missMm = length(minus(armJoints(reached, side).fingertip, place));
   return { arm, missMm, reaches: missMm <= ON_IT_MM, posed: reached };
