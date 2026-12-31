@@ -773,15 +773,15 @@ export const armEverydayUsJourney: Journey = {
 
 /** The elbow guard's plate on the upper bar reaches this far from the hinge along the arm, mm (docs/arm-assist-standard.md, decision 13). */
 const GUARD_REACH_MM = 100;
+/** The most a coat sleeve's ease lets the device add round the arm, mm. */
+const SLEEVE_EASE_MM = 58.6;
 /** The sleeve check's sentence for the upper arm: the worse of the upper arm and the forearm leads the sentence with the
  * girth it adds, and the other follows it. Its first group is where along the cuff it is read, its last what it adds, mm. */
 const UPPER_SLEEVE = /[Rr]ound the upper arm (near its cuff’s (?:elbow|shoulder) end|at its cuff’s middle), (?:it|the device) adds (\d+(?:\.\d)?) mm(?: of girth)?, within (?:the sleeve’s ease|a sleeve’s 58\.6 mm); the upper arm bar stands furthest out\./;
 
 /**
- * A simulated arm's design for a person `heightCm` tall, as a person sets it: the arm's start asks for no height, so it
- * is typed on the person panel, the body in the view stands that tall, and the arm assist standard is opened again from
- * the panel. The arm is drawn, the cuffs step says where the upper arm's cuff runs from the elbow and how long it is, and
- * the out-of-the-way step's coat sleeve check reads the upper arm out. Answers what the device adds round the upper arm, mm.
+ * A simulated arm's design for a person `heightCm` tall. The arm's start asks for no height, so it is typed on the person
+ * panel and the arm assist standard is opened again from there. Answers what the device adds round the upper arm, mm.
  */
 async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', sampleArm: string, heightCm: number, cuff: readonly [number, number]): Promise<number> {
   const { page, expect } = context;
@@ -820,6 +820,7 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
   const sleeve = check('Fits under a coat sleeve');
   await expect(sleeve).toContainText(UPPER_SLEEVE);
   const addedMm = Number(UPPER_SLEEVE.exec((await sleeve.textContent())!)![2]);
+  expect(addedMm).toBeLessThanOrEqual(SLEEVE_EASE_MM);
   // The cuff's elbow end and its strap nearest the elbow move with where the cuff begins, and these two checks read them.
   await expect(check('Cuffs clear of each other at full bend')).toContainText(/^PassCuffs clear of each other at full bend.*at 150° the cuffs are [\d.]+ mm apart/);
   await expect(check('Put on and taken off with one hand')).toContainText(/, the other hand (reaches each of |misses (?!.*the upper arm cuff straps by ))/);
@@ -827,19 +828,21 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
   await expect(panel.getByRole('list', { name: 'Day to day checks' }).getByRole('listitem').filter({ hasText: 'No finger caught at the elbow hinge' }))
     .toContainText(new RegExp(`^Pass.*The elbow guard covers it: a plate on each bar reaching ${GUARD_REACH_MM} mm from the hinge`));
   await sleeve.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: context.outputPath(`arm-everyday-shorter-${sampleArm}-sleeve.png`) });
+  await page.screenshot({ path: context.outputPath(`arm-everyday-shorter-${sampleArm}-${heightCm}cm-sleeve.png`) });
   return addedMm;
 }
 
 /**
  * A person 1650 mm tall, on the six simulated arms the standard is held to. Their upper arm is 307 mm long and 32% of it
  * is 98 mm from the elbow, inside the elbow guard's reach, so the cuff begins at the 100 mm the plate reaches and ends at
- * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, not between the cuffs over the
- * elbow, where the plate is.
+ * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, not
+ * between the cuffs over the elbow, where the plate is. A cuff begun 98 mm from the elbow is read where the plate ends
+ * and passes too, so the last step reads a person 1600 mm tall, whose cuff begun at 32% would be read under the plate:
+ * there the small arms, 01 and 03, would be 19 and 17 mm past the sleeve's ease.
  */
 export const armEverydayShorterJourney: Journey = {
   id: 'arm-everyday-shorter',
-  title: 'The arm assist on a person 1650 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the six simulated arms',
+  title: 'The arm assist on a person 1650 mm tall, and on one 1600 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the six simulated arms',
   steps: [{
     id: 'arm-everyday-shorter.left',
     title: 'The small, median and large left simulated arms (sample arms 01, 12 and 24) for a person 1650 mm tall: the height typed on the person panel, the upper arm’s cuff 100 to 261 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease',
@@ -857,6 +860,14 @@ export const armEverydayShorterJourney: Journey = {
       const added: Record<string, number> = {};
       for (const arm of ['03', '06', '22']) added[arm] = await readSleeveAtHeight(context, 'Right', arm, 165, [100, 261]);
       writeFileSync(context.outputPath('arm-everyday-shorter-right.json'), JSON.stringify({ heightMm: 1650, upperArmSleeveAddsMm: added }, null, 2));
+    },
+  }, {
+    id: 'arm-everyday-shorter.small-1600',
+    title: 'The small left and right simulated arms (sample arms 01 and 03) for a person 1600 mm tall: the upper arm’s cuff 100 to 253 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease, the upper arm bar and not the elbow guard’s plate standing furthest out',
+    run: async (context) => {
+      await context.page.emulateMedia({ reducedMotion: 'reduce' });
+      const added = { '01': await readSleeveAtHeight(context, 'Left', '01', 160, [100, 253]), '03': await readSleeveAtHeight(context, 'Right', '03', 160, [100, 253]) };
+      writeFileSync(context.outputPath('arm-everyday-shorter-small-1600.json'), JSON.stringify({ heightMm: 1600, upperArmSleeveAddsMm: added }, null, 2));
     },
   }],
 };

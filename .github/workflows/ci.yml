@@ -376,8 +376,8 @@ jobs:
             limit_minutes: 3
             step_minutes: 5
           - journey: arm-everyday-shorter
-            name: arm assist's upper arm cuff under a coat sleeve on a person 1650 mm tall
-            limit_minutes: 4
+            name: arm assist's upper arm cuff under a coat sleeve on people 1650 and 1600 mm tall
+            limit_minutes: 6
             step_minutes: 6
           - journey: arm-oversight
             name: arm assist in use, its faults, stop, repair and roles
