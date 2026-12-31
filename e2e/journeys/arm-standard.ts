@@ -591,11 +591,11 @@ const markedNameUnseen = (page: StepContext['page']) => page.evaluate(() => {
  * each from its start to its end; under reduced motion nothing plays, and each is shown at its furthest moment. `pictures`
  * are the activities photographed. A reach the panel lists as stopped short, in `stops`, says so on the bar in the same
  * words; any other says nothing of stopping. Closed, the person stands as the design has them again. Answers, by each
- * activity's id, the part nearest the skin and the checks failing in it as the bar words them at its furthest moment.
+ * activity's id, the part nearest the skin as the bar words it at its furthest moment.
  */
-async function playEveryday(context: StepContext, name: string, motion: boolean, activities: readonly (typeof ACTIVITIES)[number][], pictures: readonly string[], stops: Record<string, string>): Promise<Record<string, { nearest: string; checks: string }>> {
+async function playEveryday(context: StepContext, name: string, motion: boolean, activities: readonly (typeof ACTIVITIES)[number][], pictures: readonly string[], stops: Record<string, string>): Promise<Record<string, { nearest: string }>> {
   const { page, expect } = context;
-  const shown: Record<string, { nearest: string; checks: string }> = {};
+  const shown: Record<string, { nearest: string }> = {};
   const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
   const viewport = page.getByRole('application', { name: '3D viewport' });
   const bar = page.getByRole('region', { name: 'Everyday activities' });
@@ -663,7 +663,7 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
     await expect.poll(() => markedNameUnseen(page), `${activity.label}: the name of the part nearest the skin shows in the view`).toEqual([]);
     const checks = bar.getByRole('region', { name: 'Checks in this activity' });
     await expect(checks).toContainText(/^(Every out-of-the-way check passes in this activity\.|Fails here: .+)$/);
-    shown[activity.id] = { nearest: (await nearest.textContent())!, checks: (await checks.textContent())! };
+    shown[activity.id] = { nearest: (await nearest.textContent())! };
     if (pictures.includes(activity.id)) await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-${activity.id}.png`) });
   }
   if (motion) {
@@ -758,7 +758,9 @@ export const armEverydayRightJourney: Journey = {
       const { fails, stops, texts } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
       // Left out of the checks held at Pass only while it fails: passing, it is held there again with the others.
       for (const label of SHORTER_FAILING) expect(fails, 'what a person this tall still fails').toContain(label);
-      expect(texts['Presses only where it is worn'], 'what presses is no part of the shoulder').not.toMatch(/shoulder/i);
+      // The sentence gives the pose in words of its own, the shoulder's angles among them, before the part that presses.
+      const pressing = /\), the ([a-z ]+) presses [\d.]+ mm into /.exec(texts['Presses only where it is worn']!)?.[1];
+      expect(pressing, 'what presses is no part of the shoulder').toMatch(/^(?!shoulder )[a-z ]+$/);
       // The arm is drawn to the shorter person: their upper arm is 298 mm long, where the default height's is 326 mm.
       const viewport = context.page.getByRole('application', { name: '3D viewport' });
       const [shoulder, elbow] = await Promise.all(['data-body-shoulder', 'data-body-elbow'].map(async name => (await viewport.getAttribute(name))!.split(',').map(Number)));

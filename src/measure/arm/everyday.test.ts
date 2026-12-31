@@ -9,7 +9,9 @@
  * it off in an emergency) each read their figure from what is placed; on the simulated arms 01, 12 and 24 and right
  * arms every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where its limit comes
  * from, and for a failure what would make it pass; and, from the ask for the shoulder's flexion and abduction links,
- * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms. The parts
+ * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms; and, from
+ * the ask to fit the shoulder for a shorter person, on all six arms for a person 1550 and 1650 mm tall the abduction
+ * link presses nowhere, the sheath is held down to the bar's carriage and a coat sleeve goes over the cuff. The parts
  * here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every piece of
  * the person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
@@ -868,12 +870,13 @@ describe('the shoulder on a shorter person', () => {
   const SIX = [['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const;
   /** What the shoulder's links carry, with the bar's carriage and the sheath it takes in. */
   const atTheShoulder = (id: string) => ['flexion', 'abduction'].includes(carrierOf(id)) || ['flexion-bearing', 'upper-bar', 'elbow-sheath', 'elbow-cable'].includes(id);
-  /** What the elbow carries on the upper arm. At 1,550 mm the elbow guard's upper plate stands past the sleeve at the
-   * cuff's elbow end (docs/arm-assist-standard.md, decision 22), which would hide what the shoulder's end reads. */
-  const AT_THE_ELBOW = ['upper-guard', 'forearm-guard', 'elbow-hinge', 'elbow-pulley', 'sheath-stop'];
+  /** The elbow guard's upper plate. At 1,550 mm it lies on the cuff's elbow end and stands past the sleeve there
+   * (docs/arm-assist-standard.md, decision 22), which would hide what the rest of the cuff reads. */
+  const GUARD_PLATE = 'upper-guard';
   /** The largest arm's forearm, 308 mm long on an upper arm of 288 mm at 1,550 mm, folds onto the front of the ring
-   * bearing's rail and the abduction bearing, which the shoulder cannot do without: it touches each by under 1 mm. */
-  const TOUCHED = ['shoulder-joint', 'abduction-bearing'], TOUCH_MM = 1.5;
+   * bearing's rail and the abduction bearing, which the shoulder cannot do without: it presses 0.9 mm into the rail and
+   * 0.6 mm into the bearing. Up to this much into the forearm, mm, is let through there and nowhere else. */
+  const TOUCHED = ['shoulder-joint', 'abduction-bearing'], TOUCH_MM = 1.2;
   for (const heightMm of [1550, 1650]) it.each(SIX)(`at ${heightMm} mm, on %s (%s): the abduction link presses nowhere and nothing at the shoulder by more than a touch bending fully, washing under the other arm or putting on a coat, the sheath is held down to the bar's carriage, and a coat sleeve goes over the shoulder's end of the cuff`, (id, side) => {
     const { drawn, design, wearer: armWearer, hand, forearm } = designFor(id, side, heightMm);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
@@ -883,7 +886,7 @@ describe('the shoulder on a shorter person', () => {
       const touching = heightMm === 1550 && id === 'arm-24' && activityId === 'bend';
       const pressed = readActivity(prep, prep.activities.find(item => item.id === activityId)!).findings
         .filter(finding => finding.check === 'presses' && finding.fails && atTheShoulder(finding.partId!))
-        .filter(finding => !(touching && TOUCHED.includes(finding.partId!) && finding.mm < TOUCH_MM));
+        .filter(finding => !(touching && TOUCHED.includes(finding.partId!) && finding.against === 'the forearm' && finding.mm < TOUCH_MM));
       expect(pressed.map(finding => `${activityId}: ${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
     }
     // The sheath's entry tube holds it, and the elbow cable inside it, from the shoulder's level down to the bar's carriage,
@@ -893,11 +896,11 @@ describe('the shoulder on a shorter person', () => {
     for (const cableId of ['elbow-sheath', 'elbow-cable']) for (const held of [crossing!, entry!]) {
       expect(prep.cables.get(cableId)!.some(point => point.carrier === 'upper' && Math.hypot(point.at[0] - held[0], point.at[1] - held[1], point.at[2] - held[2]) < 1e-6), cableId).toBe(true);
     }
-    // The sleeve as the coat check reads it, along the whole upper arm cuff, without what the elbow carries there.
-    const shouldered = prepareEveryday({ ...input, parts: parts.filter(part => !AT_THE_ELBOW.includes(part.id)) });
+    // The sleeve as the coat check reads it, along the whole upper arm cuff, without the elbow guard's plate.
+    const shouldered = prepareEveryday({ ...input, parts: parts.filter(part => part.id !== GUARD_PLATE) });
     const sleeve = sleeveAt(shouldered, poseOf(shouldered, shouldered.activities.find(item => item.id === 'coat')!, 0, armWearer.posed)).find(finding => finding.against.startsWith('round the upper arm'))!;
     expect(sleeve.fails, `${sleeve.partName} ${sleeve.against} ${sleeve.mm}`).toBe(false);
-    // From 1,650 mm the cuff's elbow end is under the sleeve too, with all the elbow carries there.
+    // From 1,650 mm the cuff's elbow end is under the sleeve too, with the plate.
     if (heightMm === 1650) {
       const whole = sleeveAt(prep, poseOf(prep, prep.activities.find(item => item.id === 'coat')!, 0, armWearer.posed)).find(finding => finding.against.startsWith('round the upper arm'))!;
       expect(whole.fails, `${whole.partName} ${whole.against} ${whole.mm}`).toBe(false);
