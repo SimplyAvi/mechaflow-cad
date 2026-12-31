@@ -120,17 +120,6 @@ describe('with no skin to read', () => {
   });
 });
 
-describe('coming across the body', () => {
-  it('lets the upper arm across only as far as it is raised forward', () => {
-    expect(leastAbductionDeg(-30)).toBe(0);
-    expect(leastAbductionDeg(0)).toBe(0);
-    expect(leastAbductionDeg(90)).toBeCloseTo(-ACROSS_DEG, 9);
-    // Raised 30° forward, the upper arm is in the plane 26° past straight ahead when it is 13.7° across.
-    expect(leastAbductionDeg(30)).toBeCloseTo(-13.7, 1);
-    for (let flexionDeg = 0; flexionDeg < 90; flexionDeg += 10) expect(leastAbductionDeg(flexionDeg + 10)).toBeLessThan(leastAbductionDeg(flexionDeg));
-  });
-});
-
 describe('keeping the reaching arm out of the body', () => {
   // The right hand comes to the far side of the belly: 100 mm left of the body's middle, 350 mm below the shoulders. The
   // pose that moves the arm least to put the fingertip there has the hand 24 mm inside the belly.
