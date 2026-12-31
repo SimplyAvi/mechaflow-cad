@@ -858,6 +858,34 @@ describe('on the simulated arms', () => {
   });
 });
 
+describe('the shoulder on a shorter person', () => {
+  // Bending fully, a forearm longer than the upper arm folds up to the shoulder, where anything of the abduction link
+  // outside the ring bearing's rail meets it: on arms 24 and 22 at 1,550 mm and arm 24 at 1,650 mm. A cuff that starts
+  // under the shoulder's parts takes the coat sleeve round them. And the elbow cable's sheath has to be held at the
+  // shoulder's level down to the bar's carriage: run straight from the back frame to the carriage, it cuts across the
+  // shoulder as the arm is raised forward washing under the other arm (docs/arm-assist-standard.md, decision 18).
+  const SIX = [['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const;
+  /** What the shoulder's links carry, with the bar's carriage and the sheath it takes in. */
+  const atTheShoulder = (id: string) => ['flexion', 'abduction'].includes(carrierOf(id)) || ['flexion-bearing', 'upper-bar', 'elbow-sheath', 'elbow-cable'].includes(id);
+  /** What the elbow carries on the upper arm. At these heights the elbow guard's upper plate stands past the sleeve at the
+   * cuff's elbow end (docs/arm-assist-standard.md, decision 18), which would hide what the shoulder's end reads. */
+  const AT_THE_ELBOW = ['upper-guard', 'forearm-guard', 'elbow-hinge', 'elbow-pulley', 'sheath-stop'];
+  for (const heightMm of [1550, 1650]) it.each(SIX)(`at ${heightMm} mm, on %s (%s): nothing at the shoulder presses bending fully or washing under the other arm, and a coat sleeve goes over the shoulder's end of the cuff`, (id, side) => {
+    const { drawn, design, wearer: armWearer, hand, forearm } = designFor(id, side, heightMm);
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const input: EverydayInput = { skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: CARRIED_KG };
+    const prep = prepareEveryday(input);
+    for (const activityId of ['bend', 'wash']) {
+      const pressed = readActivity(prep, prep.activities.find(item => item.id === activityId)!).findings.filter(finding => finding.check === 'presses' && finding.fails && atTheShoulder(finding.partId!));
+      expect(pressed.map(finding => `${activityId}: ${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
+    }
+    // The sleeve as the coat check reads it, along the whole upper arm cuff, without what the elbow carries there.
+    const shouldered = prepareEveryday({ ...input, parts: parts.filter(part => !AT_THE_ELBOW.includes(part.id)) });
+    const sleeve = sleeveAt(shouldered, poseOf(shouldered, shouldered.activities.find(item => item.id === 'coat')!, 0, armWearer.posed)).find(finding => finding.against.startsWith('round the upper arm'))!;
+    expect(sleeve.fails, `${sleeve.partName} ${sleeve.against} ${sleeve.mm}`).toBe(false);
+  });
+});
+
 describe('the forearm cuff short of the elbow', () => {
   // From fitting the forearm under a coat sleeve, where the forearm cuff's end was found inside the upper arm: sitting back
   // with the forearms on a chair's armrests, the elbow bent 90°, the end of the cuff's shell over the top of the forearm
