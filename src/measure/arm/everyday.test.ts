@@ -376,7 +376,7 @@ describe('the device against what is round the person', () => {
     const drawnAt = (m: Matrix4, at: Vec): Vec => { const p = new Vector3(...at).applyMatrix4(m.clone().invert()); return [p.x, p.y, p.z]; };
     const sitting: Vec[] = [[FAR[0] - 20, FAR[1], FAR[2]], [FAR[0] + 20, FAR[1], FAR[2]], [FAR[0] + 20, FAR[1] + 10, FAR[2]]];
     const drawn = sitting.map(at => drawnAt(sat.carry.elbow, at));
-    for (const [i, at] of drawn.entries()) expect(Math.hypot(at[0] - sitting[i]![0], at[1] - sitting[i]![1], at[2] - sitting[i]![2])).toBeGreaterThan(200);
+    for (const at of drawn) expect(intoSlab(backrest, at)).toBeLessThan(-100);
     const parts = [
       pointPart('battery', 'Battery', drawnAt(sat.carry.trunk, [FAR[0] - 5, FAR[1], FAR[2]])),
       pointPart('forearm-guard', 'Forearm guard plate', drawn[1]!, { shapes: [{ color: '#000000', mesh: { positions: drawn.flat(), indices: [0, 1, 2] } }] }),
@@ -386,11 +386,19 @@ describe('the device against what is round the person', () => {
     expect(found).toMatchObject({ fails: true, partId: 'forearm-guard', mm: expect.closeTo(20, 3) });
   });
 
-  // A part with no hard piece has nothing to read and no ball; the cable read after it still is.
+  // A part with no hard piece has nothing to read, and the ball round nothing has no middle; the cable read after it
+  // still is.
   it('reads a tight cable in a slab after a part with no hard piece', () => {
     const at: Vec = [FAR[0] - 20, FAR[1], FAR[2]];
     const parts = [pointPart('battery', 'Battery', [FAR[0] + 12, FAR[1], FAR[2]]), pointPart('controller', 'Controller', FAR, { shapes: [] }), pointPart('elbow-cable', 'Elbow cable', at, { path: [at, at] })];
     expect(findings(parts, 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair')).toMatchObject({ fails: true, partId: 'elbow-cable', mm: expect.closeTo(22, 6) });
+  });
+
+  // A corner that is not a number leaves a part's ball without a middle too: its other corners are still read.
+  it('reads the corners that are numbers of a part with one that is not, after another part', () => {
+    const corners: Vec[] = [[FAR[0] - 20, FAR[1], FAR[2]], [NaN, FAR[1], FAR[2]], [FAR[0] - 20, FAR[1], FAR[2]]];
+    const parts = [pointPart('battery', 'Battery', [FAR[0] + 12, FAR[1], FAR[2]]), pointPart('controller', 'Controller', corners[0]!, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] })];
+    expect(findings(parts, 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair')).toMatchObject({ fails: true, partId: 'controller', mm: expect.closeTo(20, 6) });
   });
 
   it('reads a padded part that does not lie flat on the skin', () => {
