@@ -124,7 +124,7 @@ export function cordFamilyCheck(config: SuitConfig, cords: readonly ModuleCord[]
 /* ---- The parts, each weighed ---- */
 
 export type CorePartId =
-  | 'shoulder-straps' | 'chest-band' | 'monitor' | 'hip-belt' | 'back-panel' | 'frame' | 'shoulder-docks' | 'belt-docks' | 'end-links'
+  | 'shoulder-straps' | 'chest-band' | 'chest-buckle' | 'monitor' | 'hip-belt' | 'belt-buckle' | 'back-panel' | 'frame' | 'shoulder-docks' | 'belt-docks' | 'end-links'
   | 'controller' | 'battery' | 'stop-button' | 'wiring';
 export interface CorePart { id: CorePartId; name: string; grams: number; on: 'trunk' | 'pelvis'; basis: string }
 
@@ -154,20 +154,22 @@ export const widthFor = (forceN: number, lengthMm: number, kpa: number = STRAP_K
 export const pressureOf = (forceN: number, widthMm: number, lengthMm: number): number => forceN / ((widthMm / 1e3) * (lengthMm / 1e3)) / 1e3;
 
 /**
- * Every part of the core for a design, weighed: the straps, the chest band with the monitor, the belt, the back panel's
- * plate with its pad and channels, the frame that carries the arm mounts' load down to the belt, the docks the modules use
- * with an end link at each, and for an arm module the controller, the battery, the stop button and the wiring. Estimates
- * are of parts of their kind, to be replaced by the weighed parts; the controller, battery and stop button are the
- * library's.
+ * Every part of the core for a design, weighed: the straps, the chest band with its buckle and the monitor, the belt with
+ * its buckle, the back panel's plate with its pad and channels, the frame that carries the arm mounts' load down to the
+ * belt, the docks the modules use with an end link at each, and for an arm module the controller, the battery, the stop
+ * button and the wiring. Estimates are of parts of their kind, to be replaced by the weighed parts; the two buckles, the
+ * controller, the battery and the stop button are the library's.
  */
 export function coreParts(config: SuitConfig, body: CoreBody, strapWidthMm: number = CORE.strapWidthMm): CorePart[] {
   const s = body.heightMm / DESIGNED_FOR_MM, docks = docksFor(config), cm2 = (wMm: number, lMm: number) => wMm * lMm / 100;
   const strapLengthMm = 600 * s, plateW = 2 * CORE.plateHalfWidthMm * s, plateH = (CORE.plateBottomDropMm - CORE.plateTopDropMm) * s;
   const parts: CorePart[] = [
     { id: 'shoulder-straps', name: 'Two shoulder straps', grams: Math.round(2 * cm2(strapWidthMm, strapLengthMm) * PADDED_G_CM2), on: 'trunk', basis: `Estimate: two padded straps ${strapWidthMm} mm wide and about ${Math.round(strapLengthMm)} mm long, from the panel's top over the shoulder to the belt, ${PADDED_G_CM2} g a cm² as a pack's.` },
-    { id: 'chest-band', name: 'Chest band', grams: Math.round(cm2(CORE.chestWidthMm * s, body.chestGirthMm * 0.5) * WEBBING_G_CM2 + 12), on: 'trunk', basis: 'Estimate: plain webbing across the front between the straps, with a 12 g buckle.' },
+    { id: 'chest-band', name: 'Chest band', grams: Math.round(cm2(CORE.chestWidthMm * s, body.chestGirthMm * 0.5) * WEBBING_G_CM2), on: 'trunk', basis: 'Estimate: plain webbing across the front between the straps.' },
+    { id: 'chest-buckle', name: 'Chest band buckle', on: 'trunk', ...massOf(CHEST_BUCKLE_ITEM, 12, 'the chest band’s buckle') },
     { id: 'monitor', name: 'Monitor on the chest band', grams: 40, on: 'trunk', basis: 'Estimate: a 40 g monitor with a coin cell; one monitor serves every module.' },
-    { id: 'hip-belt', name: 'Hip belt', grams: Math.round(cm2(CORE.beltWidthMm * s, body.beltGirthMm) * PADDED_G_CM2 + 25), on: 'pelvis', basis: `Estimate: a padded belt ${Math.round(CORE.beltWidthMm * s)} mm wide round the belt's girth, ${PADDED_G_CM2} g a cm², with a 25 g buckle.` },
+    { id: 'hip-belt', name: 'Hip belt', grams: Math.round(cm2(CORE.beltWidthMm * s, body.beltGirthMm) * PADDED_G_CM2), on: 'pelvis', basis: `Estimate: a padded belt ${Math.round(CORE.beltWidthMm * s)} mm wide round the belt's girth, ${PADDED_G_CM2} g a cm².` },
+    { id: 'belt-buckle', name: 'Hip belt buckle', on: 'pelvis', ...massOf(BELT_BUCKLE_ITEM, 25, 'the hip belt’s buckle') },
     {
       id: 'back-panel', name: 'Back panel, plate with pad and channels', on: 'trunk',
       grams: Math.round(cm2(plateW, plateH) * (CORE.plateMm / 10 * 1.2 * RIBBED + CORE.padMm / 10 * 0.06) + 20 * Math.max(1, config.legs.length)),
