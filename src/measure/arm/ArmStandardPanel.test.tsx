@@ -58,10 +58,14 @@ describe('the arm assist standard panel', () => {
     expect(within(panel()).getByRole('status')).toHaveTextContent(/^Design code AS1-[0-9A-F]{4}-[0-9A-F]{4}$/);
   });
 
-  it('says an arm short of the two readings the standard starts from is not measured yet, not refused', () => {
-    render(<Harness start={childsArm(1050, [15])} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+  // The hand assist is the hand end until another is chosen, so the hand's two sizes are part of measuring the arm.
+  it.each([
+    ['one reading of the forearm', () => childsArm(1050, [15]), /^Two complete readings of the forearm are needed/],
+    ['no sizes of the hand', () => editDocument(withSimulatedArm(blank(), arm('arm-12')), draft => { delete draft.measuredReference!.hand; }), /^Type the hand’s length and breadth/],
+  ])('says an arm with %s is not measured yet, not refused', (_, start, asked) => {
+    render(<Harness start={start()} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
     expect(within(panel()).getByRole('status')).toHaveTextContent(/^No design code until the arm is measured\.$/);
-    expect(within(panel()).getByRole('alert')).toHaveTextContent(/^Two complete readings of the forearm are needed/);
+    expect(within(panel()).getByRole('alert')).toHaveTextContent(asked);
   });
 
   it('shows the arm the design holds, so Undo of taking another arm shows the earlier one again', () => {
