@@ -754,8 +754,9 @@ export const armEverydayRightJourney: Journey = {
 const SHORT_CM = 155;
 /** What that person's two large arms are held to. At this height the shoulder's abduction link still presses into the
  * forearm bent fully and the other hand does not reach the chest strap's buckle. Its yoke, a ring round the upper arm
- * that the back does not carry, also meets the mattress: 2.4 mm in at its lowest corner on arm 24, where the bed check
- * fails, and 0.6 mm on arm 22, where the check's spread of corners still reads it clear. */
+ * that the back does not carry, also meets the mattress: on arm 24 the bed check fails by it, and on arm 22 its lowest
+ * corner lies between the corners the check reads, which still read it clear (docs/arm-assist-standard.md, design
+ * decision 20). */
 const SHORT_LARGE_PASSING = PASSING_EVERYDAY.filter(label => !['Presses only where it is worn', 'Put on and taken off with one hand', 'Clear of the bed'].includes(label));
 /** A simulated arm on that person: the sample arm, the name its pictures take, and `large` for the two large arms, held
  * to `SHORT_LARGE_PASSING`, whose bed check may fail naming the shoulder abduction link and no other part. */
@@ -785,7 +786,9 @@ async function lieInBedShort(context: StepContext, side: 'Left' | 'Right', arms:
     const bed = panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem').filter({ hasText: 'Clear of the bed' });
     await bed.scrollIntoViewIfNeeded();
     await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-bed-check.png`) });
-    await expect(bed.locator('p').first()).toHaveText(large ? either(BED_CLEAR, BED_YOKE) : BED_CLEAR);
+    const reading = bed.locator('p').first();
+    await expect(reading).toHaveText(large ? either(BED_CLEAR, BED_YOKE) : BED_CLEAR);
+    const yoke = BED_YOKE.test((await reading.innerText()).replace(/\s+/g, ' ').trim());
 
     await panel.getByRole('button', { name: 'Play the activities' }).click();
     await bar.getByRole('group', { name: 'Activity' }).getByRole('button', { name: 'Lie in bed', exact: true }).click();
@@ -794,7 +797,7 @@ async function lieInBedShort(context: StepContext, side: 'Left' | 'Right', arms:
     const here = bar.getByRole('region', { name: 'Checks in this activity' });
     await here.scrollIntoViewIfNeeded();
     await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-bed.png`) });
-    await expect(here).toHaveText(large ? either(LYING_CLEAR, LYING_YOKE) : LYING_CLEAR);
+    await expect(here).toHaveText(yoke ? LYING_YOKE : LYING_CLEAR);
     await bar.getByRole('button', { name: 'Close the everyday activities' }).click();
     await expect(bar).toHaveCount(0);
   }
