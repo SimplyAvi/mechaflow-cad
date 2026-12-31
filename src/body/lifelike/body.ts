@@ -83,11 +83,37 @@ export interface BodySkeleton extends BodySize {
   girth: number;
   pivots: Record<GroupName, Vec3>; tips: Record<GroupName, Vec3>;
 }
+/** A twisted group's shape round its middle line (Twists), for a group that what is worn round it is made to and carried
+ * by its far end's whole turn, as a cuff is round a forearm (measured.ts): how far the skin stands from the line, by the
+ * place along it and the way round it. Each point of the skin goes round by its own place along the line, as any twisted
+ * group's does. The shape goes round in step with the skin from the joint to `inStepToMm` along the line, by all of the
+ * twist from `wholeFromMm` to the far end, and between them by evenly more of what the skin there leaves of it. So each
+ * point takes the shape's distance from the line where it comes to: the skin slides round inside its shape. */
+export interface RoundShape {
+  /** The way round is counted from this unit vector square to the middle line, right-handed about the line. */
+  from: Vec3;
+  /** The far end's twist, in radians, the shape was fitted at. */
+  fittedAt: number;
+  inStepToMm: number; wholeFromMm: number;
+  /** The rows of `radius`: how far apart along the line they are, the first at the joint, how many, and how many ways round,
+   * evenly, each is read at. */
+  stepMm: number; rows: number; ways: number;
+  /** Row by row, the distance from the line at each way round, mm, as the group was fitted: its far end twisted by
+   * `fittedAt`, each row then turned back by its skin's share of that, so a way round is the skin's own, standing. */
+  radius: Float32Array;
+  /** The stretches that keep the group as big round and as wide to its far end at other twists, where the skin's points
+   * come to other places round the shape: at each of `turns` twists `turnStep` radians apart, the first `fittedAt`, row by
+   * row, across the far end's `from` and then square to it. Past the last twist they stay as at it. */
+  turnStep: number; turns: number; gain: Float32Array;
+}
 export interface FittedBody extends BodySkeleton {
   vertexCount: number;
   /** The skin standing in the mesh's own pose at this size, three numbers a vertex. */
   rest: Float32Array;
   group: Uint8Array; weight: Float32Array; indices: Uint16Array;
+  /** The shapes of the groups whose skin slides round inside them when they are twisted, if any. `rest` holds such a group
+   * as its shape was fitted: where the pose puts it with its far end twisted by the shape's `fittedAt`. */
+  shapes?: Partial<Record<GroupName, RoundShape>>;
 }
 
 const index = new Map(GROUP_NAMES.map((name, i) => [name, i]));
@@ -242,6 +268,39 @@ const TOES_LEVEL = Math.PI / 4, FOOT_RIGID = 2 * Math.PI / 3;
  * from here up, so the instep and the shin over the forefoot stay with the foot. Mm. */
 const FOREFOOT_HIGH_MM = 60;
 
+/** The table's distance from the line `alongMm` from the joint and `angle` round it, read straight between the two rows
+ * and the two ways either side. */
+function radiusOf(shape: RoundShape, alongMm: number, angle: number): number {
+  const { rows, ways, radius } = shape, row = Math.min(rows - 1, Math.max(0, alongMm / shape.stepMm)), turn = angle / (2 * Math.PI) * ways;
+  const r = Math.min(rows - 2, Math.floor(row)), past = row - r, whole = Math.floor(turn), on = turn - whole;
+  const a = ((whole % ways) + ways) % ways, b = (a + 1) % ways, low = r * ways, high = low + ways;
+  return (radius[low + a]! * (1 - on) + radius[low + b]! * on) * (1 - past) + (radius[high + a]! * (1 - on) + radius[high + b]! * on) * past;
+}
+/**
+ * How far from its middle line a group's shape stands where a point of its skin is, with the group's far end twisted by
+ * `twist`: the point is `alongMm` from the joint of a group `lengthMm` long, and standing untwisted lies `angle` round the
+ * line. The table is the shape as it would be at any twist if it went round in step with the skin. Where it goes round
+ * whole it is ahead of the skin by what the skin leaves of the twist since the one it was fitted at, so the point reads
+ * the table that far back from its own way round; where it is still coming to that, by its share of as much.
+ */
+export function shapeRadius(shape: RoundShape, lengthMm: number, alongMm: number, angle: number, twist: number): number {
+  const skin = Math.min(1, Math.max(0, alongMm / lengthMm)), eased = Math.min(1, Math.max(0, (alongMm - shape.inStepToMm) / (shape.wholeFromMm - shape.inStepToMm)));
+  return radiusOf(shape, alongMm, angle - (1 - skin) * eased * (twist - shape.fittedAt));
+}
+
+/** A shape's stretch across its far end's `from` (`part` 0) or square to it (1) for a point `alongMm` from the joint, with
+ * the far end twisted by `twist`: read straight between the two twists and the two rows either side, and only as much of
+ * it as the shape there has come to turn whole with the far end. */
+function gainOf(shape: RoundShape, alongMm: number, twist: number, part: 0 | 1): number {
+  const { rows, turns, gain } = shape;
+  if (turns < 2) return 1;
+  const at = Math.min(turns - 1, Math.max(0, (twist - shape.fittedAt) / shape.turnStep)), j = Math.min(turns - 2, Math.floor(at)), on = at - j;
+  const row = Math.min(rows - 1, Math.max(0, alongMm / shape.stepMm)), r = Math.min(rows - 2, Math.floor(row)), past = row - r;
+  const read = (turn: number, k: number) => gain[(turn * rows + k) * 2 + part]!;
+  const whole = (read(j, r) * (1 - past) + read(j, r + 1) * past) * (1 - on) + (read(j + 1, r) * (1 - past) + read(j + 1, r + 1) * past) * on;
+  return 1 + Math.min(1, Math.max(0, (alongMm - shape.inStepToMm) / (shape.wholeFromMm - shape.inStepToMm))) * (whole - 1);
+}
+
 /** The fitted skin in the pose, into `out` (three numbers a vertex): each vertex follows its groups by their weights, a
  * twisted group's share of it turned about that group's middle line first, and a bent foot's about the ball. */
 export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Float32Array, twists: Twists = {}, toes: ToeBends = {}): void {
@@ -251,10 +310,16 @@ export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Floa
     return bend?.angle ? { x: bend.ball[0], z: bend.ball[1], angle: bend.angle, high: FOREFOOT_HIGH_MM * body.scale } : null;
   });
   const twisted = GROUP_NAMES.map(name => {
-    const angle = twists[name];
-    if (!angle) return null;
+    const angle = twists[name] ?? 0, shape = body.shapes?.[name] ?? null;
+    if (!angle && !shape) return null;
     const p = body.pivots[name], tip = body.tips[name], d: Vec3 = [tip[0] - p[0], tip[1] - p[1], tip[2] - p[2]], length = Math.hypot(...d);
-    return length ? { p, axis: d.map(v => v / length) as Vec3, length, angle } : null;
+    if (!length) return null;
+    const axis = d.map(v => v / length) as Vec3, from = shape?.from ?? [0, 0, 0];
+    const square: Vec3 = [axis[1] * from[2] - axis[2] * from[1], axis[2] * from[0] - axis[0] * from[2], axis[0] * from[1] - axis[1] * from[0]];
+    // The far end's own way across and square to it, as this twist turns them.
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const wide: Vec3 = [from[0] * c + square[0] * s, from[1] * c + square[1] * s, from[2] * c + square[2] * s], deep: Vec3 = [square[0] * c - from[0] * s, square[1] * c - from[1] * s, square[2] * c - from[2] * s];
+    return { p, axis, length, angle, shape, from, square, wide, deep };
   });
   for (let i = 0; i < body.vertexCount; i++) {
     const rx = body.rest[i * 3]!, ry = body.rest[i * 3 + 1]!, rz = body.rest[i * 3 + 2]!;
@@ -271,6 +336,14 @@ export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Floa
         px = p[0] + vx * c + (a[1] * vz - a[2] * vy) * s + a[0] * lift;
         py = p[1] + vy * c + (a[2] * vx - a[0] * vz) * s + a[1] * lift;
         pz = p[2] + vz * c + (a[0] * vy - a[1] * vx) * s + a[2] * lift;
+        if (twist.shape) {
+          // The turned point, moved toward or away from the middle line to where its shape stands at this twist.
+          const { shape, from, square } = twist, round = Math.atan2(vx * square[0] + vy * square[1] + vz * square[2], vx * from[0] + vy * from[1] + vz * from[2]);
+          const grown = shapeRadius(shape, twist.length, along, round, twist.angle) / shapeRadius(shape, twist.length, along, round, shape.fittedAt);
+          const ox = p[0] + along * a[0], oy = p[1] + along * a[1], oz = p[2] + along * a[2], qx = (px - ox) * grown, qy = (py - oy) * grown, qz = (pz - oz) * grown;
+          const { wide, deep } = twist, out = (gainOf(shape, along, twist.angle, 0) - 1) * (qx * wide[0] + qy * wide[1] + qz * wide[2]), up = (gainOf(shape, along, twist.angle, 1) - 1) * (qx * deep[0] + qy * deep[1] + qz * deep[2]);
+          px = ox + qx + out * wide[0] + up * deep[0]; py = oy + qy + out * wide[1] + up * deep[1]; pz = oz + qz + out * wide[2] + up * deep[2];
+        }
       }
       if (bend) {
         const dx = px - bend.x, dz = pz - bend.z;
