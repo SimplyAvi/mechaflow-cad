@@ -860,6 +860,12 @@ function expectLowered(context: StepContext, { seen, pressedS, viewed }: Watched
   expect(viewed.slice(-3), `${what}: the view shows it held, then lowering, then down`).toEqual(['holding', 'lowering', 'down']);
 }
 
+/** Waits for the hold after a stop to be over, so that a picture taken next is of the arm coming down when the run is on
+ * time. Late, it finds the arm already down and goes on: that the arm lowered is `expectLowered`'s to say. */
+async function pastTheHold(context: StepContext): Promise<void> {
+  await context.expect(context.page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-in-use-phase', /^(lowering|down)$/, { timeout: 5_000 });
+}
+
 /**
  * The arm assist in use, on the design for the median simulated arm (the ask: make a fault happen, see it as the wearer
  * and as a helper, stop the arm and watch it lower, open the repair, record it as a technician and see it on the
@@ -914,6 +920,7 @@ export const armOversightJourney: Journey = {
       await expect(fault).toContainText('What to do. Hold the wearer’s arm under the elbow while it lowers.');
       await fault.getByText('Where the limit comes from').click();
       await expect(fault.locator('details p')).toHaveText(/^The standard’s own: further apart than 5° the cable cannot be carrying the arm/);
+      await pastTheHold(context);
       await fault.scrollIntoViewIfNeeded();
       await page.screenshot({ path: context.outputPath('arm-oversight-helper.png') });
       await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
@@ -1011,7 +1018,7 @@ export const armOversightJourney: Journey = {
       const watched = await watchArm(context);
       await arm.getByRole('button', { name: 'Press the stop' }).click();
       await expect(said).toHaveText('Stop button pressed: the arm holds, then lowers to the side.');
-      await expect(viewport).toHaveAttribute('data-in-use-phase', 'lowering', { timeout: 5_000 });
+      await pastTheHold(context);
       await expect(bar.getByRole('term').filter({ hasText: 'Since the stop' })).toHaveCount(1);
       await page.screenshot({ path: context.outputPath('arm-oversight-stopped.png') });
       await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
