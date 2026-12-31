@@ -282,7 +282,7 @@ function housingOn(cuff: WornCuff, coil: DeviceLayout['coil'], cableMm: number, 
    * housing print as one solid. */
   const sections = (pocketsFromMm: number, lengthMm: number): HousingSection[] => {
     const total = PIECE.capMm + lengthMm;
-    const marks: [number, boolean][] = [[0, false], [pocketsFromMm / 2, false], [pocketsFromMm - 3, false], [pocketsFromMm + 3, true], [total, true]];
+    const marks: [number, boolean][] = [[0, false], [pocketsFromMm / 3, false], [2 * pocketsFromMm / 3, false], [pocketsFromMm - 3, false], [pocketsFromMm + 3, true], [total, true]];
     return marks.map(([offsetMm, over]) => {
       const atMm = fromMm + offsetMm;
       const { oval, flareMm } = band(atMm);

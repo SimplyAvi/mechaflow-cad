@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createWorkerKernel, EVALUATE_TIMEOUT_MS } from './client';
+import { createWorkerKernel } from './client';
 import type { KernelPart, KernelRequest, KernelResponse } from './types';
 
 const part: KernelPart = { datumPlanes: [], features: [] };
@@ -56,7 +56,7 @@ describe('the kernel worker client', () => {
     vi.useFakeTimers();
     const { client, workers } = kernel((request, worker) => { if ('part' in request && !request.part) worker.reply(request.id); }, works);
     const hung = expect(client.evaluate(part)).rejects.toThrow('took too long');
-    await vi.advanceTimersByTimeAsync(EVALUATE_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(30_000);
     await hung;
     expect(workers[0].terminated).toBe(true);
     await expect(client.evaluate(part)).resolves.toEqual(empty);
