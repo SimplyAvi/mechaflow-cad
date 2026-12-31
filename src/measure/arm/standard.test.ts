@@ -13,7 +13,8 @@ import { layoutOf, pointOf } from '../../layout/geometry';
 import { movePoint, removePoint } from '../../layout/edit';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
-import { SAMPLE_ARMS, trueSize } from '../sample/arms';
+import { SAMPLE_ARMS } from '../sample/arms';
+import { childsArm } from '../../test/childsArm';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
 import { cuffLayout, leastCuffLengthMm } from '../cuff';
@@ -29,17 +30,6 @@ const designOf = (id: string): AssemblyDocument =>
   withSimulatedArm(withPerson(newAssembly(`Left arm, ${id}`), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left')), arm(id));
 const blankOf = () => withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
 const work = (assembly: AssemblyDocument) => armDesign(inputsOf(assembly, SAFETY)!);
-/** Arm 01, the smallest simulated arm, photographed, so with no length of its own: the body draws its forearm at 14.6% of
- * the person's height, here a child's, and it is measured at `distancesMm` along that shorter forearm, at its true size there. */
-const childsArm = (heightMm: number, distancesMm: readonly number[]): AssemblyDocument =>
-  editDocument(withSimulatedArm(withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', heightMm)), arm(SMALL)), draft => {
-    const reference = draft.measuredReference!, first = reference.readings[0]!;
-    delete reference.forearmLengthMm;
-    reference.readings = distancesMm.map((distanceMm, i) => {
-      const size = trueSize(arm(SMALL), distanceMm);
-      return { ...first, id: `child-${i}`, distanceMm, circumferenceMm: Math.round(size.circumferenceMm), widthMm: Math.round(size.widthMm) };
-    });
-  });
 /** The wearer's fingers typed at 0.06 N·m, twice a relaxed stroke hand's stiffness: the small hand fits at the starting
  * figures, and this takes the 3.56 N spring, which presses its skin past the limits (docs/arm-assist-standard.md, "The
  * simulated arms"). */
