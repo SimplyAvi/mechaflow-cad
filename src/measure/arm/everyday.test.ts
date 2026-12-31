@@ -864,12 +864,12 @@ describe('the shoulder on a shorter person', () => {
   // under the shoulder's parts takes the coat sleeve round them. And the elbow cable's sheath has to be held at the
   // shoulder's level down to the bar's carriage: run straight from the back frame to the carriage, it cuts across the
   // shoulder as the arm is raised forward washing under the other arm. Putting on a coat, the skin at the shoulder's
-  // front swells toward the link's arc and the rail (docs/arm-assist-standard.md, decisions 16 and 19).
+  // front swells toward the link's arc and the rail (docs/arm-assist-standard.md, decisions 16 and 22).
   const SIX = [['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const;
   /** What the shoulder's links carry, with the bar's carriage and the sheath it takes in. */
   const atTheShoulder = (id: string) => ['flexion', 'abduction'].includes(carrierOf(id)) || ['flexion-bearing', 'upper-bar', 'elbow-sheath', 'elbow-cable'].includes(id);
   /** What the elbow carries on the upper arm. At 1,550 mm the elbow guard's upper plate stands past the sleeve at the
-   * cuff's elbow end (docs/arm-assist-standard.md, decision 19), which would hide what the shoulder's end reads. */
+   * cuff's elbow end (docs/arm-assist-standard.md, decision 22), which would hide what the shoulder's end reads. */
   const AT_THE_ELBOW = ['upper-guard', 'forearm-guard', 'elbow-hinge', 'elbow-pulley', 'sheath-stop'];
   /** The largest arm's forearm, 308 mm long on an upper arm of 288 mm at 1,550 mm, folds onto the front of the ring
    * bearing's rail and the abduction bearing, which the shoulder cannot do without: it touches each by under 1 mm. */
