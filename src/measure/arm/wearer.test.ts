@@ -39,9 +39,12 @@ const SECTION_SHARE = 0.02;
 /** How close they must be with the hand turned any other way: within 3%, about 3 mm, where a forearm fitted palm down alone
  * was up to 22% narrower to the hand, 24 mm, as the forearm cuff and the lifelike forearm turned with it. */
 const TURNED_SHARE = 0.03;
-/** The ways the forearm is turned for that, in degrees toward palm down, which is 90: as far toward palm up as the
- * everyday activities turn it, and ways between the turns the fit works its stretches out at. */
-const TURNS_DEG = [-32, -22, 0, 36, 50, 75];
+/** The ways the forearm is turned for that, in degrees toward palm down, which is 90: palm up, as far toward it as the
+ * everyday activities turn the forearm, and ways between the turns the fit works its stretches out at. */
+const TURNS_DEG = [-90, -61, -32, -22, 0, 36, 50, 75];
+/** Turns past palm up and past palm down, which no arm reaches but a dragged elbow can ask for (aimArm): the fit works no
+ * stretches out there and the pose keeps the nearer end's, which hold to 56° past either. */
+const PAST_DEG = [-135, 135];
 /** The elbow's own skin, which the upper arm moves too and the hand does not turn, reaches no further than this share of
  * the forearm from the elbow: a reading on it keeps the elbow's shape, and is not read turned. */
 const ELBOW_SKIN_SHARE = 0.25;
@@ -146,7 +149,7 @@ describe('the person an arm assist design is for', () => {
       const shoulder = armJoints(wearer.posed, side).shoulder, standing = wearer.posed.joints;
       const turnedWhole = drawableReadings(reference.readings).filter(reading => forearmMm - reading.distanceMm > ELBOW_SKIN_SHARE * forearmMm);
       expect(turnedWhole.length).toBeGreaterThanOrEqual(4);
-      for (const forearmDeg of [...TURNS_DEG, 90]) {
+      for (const forearmDeg of [...TURNS_DEG, 90, ...PAST_DEG]) {
         const posed = poseAtJoints(wearer.posed.body, { ...standing, arms: { ...standing.arms, [side]: { ...standing.arms[side], forearmDeg } } }, { shoulder: { side, at: shoulder } });
         for (const { reading, girth, width, offLine } of forearmCuts(posed, side, turnedWhole)) {
           const where = `turned ${forearmDeg}°, ${reading.distanceMm} mm from the wrist`;
