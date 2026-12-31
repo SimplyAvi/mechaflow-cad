@@ -1075,6 +1075,8 @@ export function cuffsAtFullBend(prep: Prepared): { finding: Finding | null; meet
 /* ---- In words ---- */
 
 const round = (mm: number) => (mm >= 10 ? Math.round(mm) : Math.round(mm * 10) / 10);
+/** A figure that is past its limit, rounded up below 10.5 so that it does not read as the limit it is past. */
+const past = (mm: number) => (mm >= 10.5 ? Math.round(mm) : Math.ceil(mm * 10) / 10);
 /** The worn arm's pose in a few words. */
 export function poseWords(arm: ArmPose): string {
   const deg = (value: number) => `${Math.round(value)}°`;
@@ -1149,9 +1151,9 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   fastenings: {
     label: 'Put on and taken off with one hand',
-    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where each hook-and-loop strap of the two cuffs closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take and its forearm and hand no more than ${TOUCHING_MM} mm inside the trunk or the worn arm: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The hand is held flat and the trunk still, so a person who curls the fingers or leans may reach a little further; the device’s own parts are not kept out of the reaching arm’s way.`,
+    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where each hook-and-loop strap of the two cuffs closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take and, from the middle of its upper arm to the fingertips, no more than ${TOUCHING_MM} mm inside the rest of the body: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The hand is held flat, the trunk still and the skin firm, so a person who curls the fingers, leans or presses the arm into the body may reach a little further; the device’s own parts are not kept out of the reaching arm’s way.`,
     limit: `${ON_IT_MM} mm`,
-    fix: (worst) => `${FASTENINGS.find(fastening => fastening.id === worst.partId)?.across ? 'Close' : 'Move'} the ${worst.partName.toLowerCase()} where the other hand reaches: today ${throughBody(worst) ? `it comes to them only with its arm ${round(worst.inBodyMm!)} mm inside the body` : `its fingertip misses by ${round(worst.mm)} mm`}.`,
+    fix: (worst) => `${FASTENINGS.find(fastening => fastening.id === worst.partId)?.across ? 'Close' : 'Move'} the ${worst.partName.toLowerCase()} where the other hand reaches: today ${throughBody(worst) ? `it comes there only with its arm ${past(worst.inBodyMm!)} mm inside the body` : `its fingertip misses by ${past(worst.mm)} mm`}.`,
     matters: 'A wearer often puts the arm assist on alone with the one hand that works; a buckle that hand cannot reach means waiting for someone each morning.',
   },
   straps: {
@@ -1232,8 +1234,8 @@ function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepar
     const names = mine.map(finding => finding.partName.toLowerCase());
     const sitting = `Sitting with the worn forearm level (${poseWords(worst.arm)})`;
     const each = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]!;
-    const missed = failing.filter(finding => !throughBody(finding)).map(finding => `the ${finding.partName.toLowerCase()} by ${round(finding.mm)} mm`);
-    const through = failing.filter(throughBody).map(finding => `the ${finding.partName.toLowerCase()} only with its arm ${round(finding.inBodyMm!)} mm inside the body`);
+    const missed = failing.filter(finding => !throughBody(finding)).map(finding => `the ${finding.partName.toLowerCase()} by ${past(finding.mm)} mm`);
+    const through = failing.filter(throughBody).map(finding => `the ${finding.partName.toLowerCase()} only with its arm ${past(finding.inBodyMm!)} mm inside the body`);
     text = pass ? `${sitting}, the other hand reaches each of ${each(names.map(item => `the ${item}`))}; the furthest, the ${what}, to within ${round(worst.mm)} mm.`
       : `${sitting}, the other hand ${[...(missed.length ? [`misses ${each(missed)}`] : []), ...(through.length ? [`comes to ${each(through)}`] : [])].join(', and ')}.`;
   }

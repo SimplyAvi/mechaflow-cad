@@ -509,7 +509,7 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
     expect(oneHand.text).toMatch(/the other hand misses the upper arm cuff straps by \d+ mm and the forearm cuff straps by \d+ mm\. Limit: 10 mm\.$/);
     expect(oneHand.fix).toMatch(/^To pass: Move the upper arm cuff straps where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
   }
-  expect(oneHand.basis).toContain('with the arm in the range daily activities take and its forearm and hand no more than 0.5 mm inside the trunk or the worn arm');
+  expect(oneHand.basis).toContain('with the arm in the range daily activities take and, from the middle of its upper arm to the fingertips, no more than 0.5 mm inside the rest of the body');
   for (const row of read) {
     expect(row.verdict, row.label).toMatch(/^(Pass|Fail)$/);
     // The figure, the activity it is read in, and the limit it is held to.

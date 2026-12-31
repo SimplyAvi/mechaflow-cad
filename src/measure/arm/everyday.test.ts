@@ -666,7 +666,7 @@ describe('putting it on and taking it off with one hand', () => {
       expect(reached.mm, reached.partName).toBeLessThanOrEqual(ON_IT_MM);
       expect(reached.inBodyMm, reached.partName).toBeLessThanOrEqual(TOUCHING_MM);
       // The same reach, read on the posed skin itself: the cuffs' straps are on the worn arm, which the hand comes round.
-      // Before the reach kept the arm out, the hand was 28 to 60 mm inside the trunk or the worn arm at each of the four.
+      // A search that leaves the body out puts the hand 28 to 60 mm inside the trunk or the worn arm at each of the four.
       const reach = reachFor(skin, fastening.posed, 'right', fastening.place, { shoulder: { side: 'left', at: armJoints(armWearer.posed, 'left').shoulder } });
       expect(reach.missMm, reached.partName).toBeCloseTo(reached.mm, 9);
       expect(armInBodyMm(skin, reach.posed, 'right'), reached.partName).toBeLessThanOrEqual(TOUCHING_MM);
@@ -707,7 +707,12 @@ describe('putting it on and taking it off with one hand', () => {
     expect(through.text).toContain('the other hand misses the upper arm cuff straps by 19 mm, and comes to the forearm cuff straps only with its arm 12 mm inside the body. Limit: 10 mm.');
     const onlyThrough = check([reached('Forearm cuff straps', 3, 12)]);
     expect(onlyThrough.text).toContain('the other hand comes to the forearm cuff straps only with its arm 12 mm inside the body. Limit: 10 mm.');
-    expect(onlyThrough.fix).toBe('Move the forearm cuff straps where the other hand reaches: today it comes to them only with its arm 12 mm inside the body.');
+    expect(onlyThrough.fix).toBe('Move the forearm cuff straps where the other hand reaches: today it comes there only with its arm 12 mm inside the body.');
+    // A figure just past its limit does not read as the limit.
+    const justPast = check([reached('Chest strap buckle', 10.04, 0)]);
+    expect(justPast.pass).toBe(false);
+    expect(justPast.text).toContain('the other hand misses the chest strap buckle by 10.1 mm. Limit: 10 mm.');
+    expect(check([reached('Chest strap buckle', 3, 0.52)]).fix).toBe('Move the chest strap buckle where the other hand reaches: today it comes there only with its arm 0.6 mm inside the body.');
   });
 
   it('fails a buckle further from the free shoulder than the arm is long, by at least the difference', () => {
