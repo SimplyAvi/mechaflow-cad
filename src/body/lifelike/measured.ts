@@ -153,11 +153,13 @@ const STRETCHES_KEPT = 8;
  * of it (BEND_WEIGHT). */
 const FOREARM_STEP_MM = 5;
 /** The stretch is worked out again from what the skin then reads until it is within this share of every girth and width
- * given, or a pass makes what is missed (costOf) less than LEAST_GAIN of it smaller, or it has been worked out MOST_PASSES
- * times. A pass whose step would miss by more takes half the step instead, at most HALVINGS times, and is the last if
- * that does not help either. A cut through the skin's triangles reads the stretch of the rows either side of it, and near
- * the elbow and the wrist the upper arm and the hand move part of the forearm's skin, so one pass does not land on the
- * sections. */
+ * given, and every middle held to the forearm's line within this share of its width off it, or a pass makes what is
+ * missed (costOf) less than LEAST_GAIN of it smaller, or it has been worked out MOST_PASSES times. The middles settle some
+ * 0.5 mm off the line, more than this share of a width (MIDDLE_BEND), so the forearm lying palm down stops on one of the
+ * last two; the stretches for another turn take one pass (TURN_STEP). A pass whose step would miss by more takes half the
+ * step instead, at most HALVINGS times, and is the last if that does not help either. A cut through the skin's triangles
+ * reads the stretch of the rows either side of it, and near the elbow and the wrist the upper arm and the hand move part
+ * of the forearm's skin, so one pass does not land on the sections. */
 const CLOSE_SHARE = 0.001;
 const LEAST_GAIN = 0.01;
 const MOST_PASSES = 6;
@@ -197,7 +199,10 @@ const SHAPE_WAYS = 72;
  * stretches are worked out again (10°), and read straight between. The skin's points are some 18° apart round the forearm
  * and slide round its shape by less than the hand turns, so what a cut reads swings with the turn over 20° and more. At
  * 10° the sample arms' forearms, read every 4° of turn, are within 2.1% of each width given, and within 2.3% at the
- * section nearest the elbow; at 15° that one is 2.6% off, and at 20° over 3%. */
+ * section nearest the elbow; at 15° that one is 2.6% off, and at 20° over 3%. An arm turns no further than palm up and
+ * palm down, but a pose may ask for more (aimArm, for a dragged elbow): the stretches then stay as at the nearer of the
+ * two, and the sample arms' forearms are within 3% of each girth and width as far as 56° past either, and up to 3.7% under
+ * round and 7.1% narrower a half turn from thumbs forward. */
 const TURN_STEP = Math.PI / 18;
 /** How much a stretch worked out for another turn counts, as its natural log, against a girth or width missed by the
  * same share: it is 1 where nothing asks otherwise, so the places by the elbow, whose cuts are not held to the sections
@@ -321,7 +326,8 @@ const acrossAt = (profile: AcrossAlong, line: Vec3, t: number): Vec3 => {
  * it is stretched as at the nearest place that does.
  * The forearm is also moved square to its line, by moves worked out with the stretches, so that its middle, half way
  * between its two sides across and between palm and back, lies on the line from where its shape turns whole with the hand
- * to the wrist, and not at all where the skin is the elbow's (EASE_PLACES).
+ * to the wrist, and hardly where the skin is the elbow's (EASE_PLACES): a place there is not moved, and skin between the
+ * last of them and the first place past it by under a twelfth of that place's move.
  * Last, the stretches that keep the forearm as big round and as wide to the hand are worked out for each other way the
  * hand turns (TURN_STEP), which the pose applies as it turns the skin.
  */

@@ -103,7 +103,7 @@ export interface RoundShape {
   radius: Float32Array;
   /** The stretches that keep the group as big round and as wide to its far end at other twists, where the skin's points
    * come to other places round the shape: at each of `turns` twists `turnStep` radians apart, the first `fittedAt`, row by
-   * row, across the far end's `from` and then square to it. Past the last twist they stay as at it. */
+   * row, across the far end's `from` and then square to it. Before the first twist and past the last they stay as at it. */
   turnStep: number; turns: number; gain: Float32Array;
 }
 export interface FittedBody extends BodySkeleton {
@@ -112,7 +112,8 @@ export interface FittedBody extends BodySkeleton {
   rest: Float32Array;
   group: Uint8Array; weight: Float32Array; indices: Uint16Array;
   /** The shapes of the groups whose skin slides round inside them when they are twisted, if any. `rest` holds such a group
-   * as its shape was fitted: where the pose puts it with its far end twisted by the shape's `fittedAt`. */
+   * standing untwisted, and it is as its shape was fitted once the pose has twisted its far end by the shape's `fittedAt`.
+   * Posed with no twist it is that shape turned back by `fittedAt`, not `rest` as it stands. */
   shapes?: Partial<Record<GroupName, RoundShape>>;
 }
 
