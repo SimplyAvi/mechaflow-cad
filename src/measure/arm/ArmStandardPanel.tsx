@@ -119,7 +119,7 @@ export function ArmStandardPanel(props: Props) {
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1}>{info.title}</h3>
         <p className="standard-aim">{units.prose(info.aim)}</p>
         <Status state={state} step={viewing} design={design} progress={progress} everyday={props.everyday} units={units} />
-        <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
+        <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} refused={inputs ? worked.problem : ''} act={act} />
         {step && <StepDecisions step={step} units={units} />}
         {design && viewing !== 'summary' && <CheckList checks={viewing === 'everyday' ? daily : design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
         {design && viewing !== 'summary' && <DayToDay checks={design.dayToDay.filter(check => check.step === viewing)} limits={statedLimits(design, props.everyday).filter(limit => limit.step === viewing)} units={units} />}
@@ -161,7 +161,8 @@ function Status({ state, step, design, progress, everyday, units }: { units: Uni
   return <p className="standard-status" data-state={state} role="status">{text}</p>;
 }
 
-type WorkProps = Props & { step: StepId; design: ArmDesign | null; progress: ArmProgress; problem: string; act: (action: () => void) => void };
+/** `refused` is why the standard works nothing out for the arm measured, or nothing where it has no arm to start from. */
+type WorkProps = Props & { step: StepId; design: ArmDesign | null; progress: ArmProgress; problem: string; refused: string; act: (action: () => void) => void };
 
 function Work(props: WorkProps) {
   const { step, design, progress, locked, act, onDraw, onOpenLayout, problem } = props;
@@ -183,11 +184,12 @@ function Work(props: WorkProps) {
   }
 }
 
-function Body({ document, arms, locked, units, onSimulated, onMeasure }: WorkProps) {
+function Body({ document, arms, locked, units, refused, onSimulated, onMeasure }: WorkProps) {
   const reference = document.measuredReference;
   const current = /^Sample arm (\d{2}):/.exec(reference?.notes ?? '')?.[1];
   const id = useId();
   return <>
+    {refused && <Problem units={units} className="standard-problem" text={refused} />}
     <div className="standard-fields">
       <label htmlFor={`${id}-arm`}>Simulated arm</label>
       <select id={`${id}-arm`} value={current ? `arm-${current}` : ''} disabled={locked} onChange={event => { if (event.target.value) onSimulated(event.target.value); }}>
