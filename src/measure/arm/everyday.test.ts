@@ -356,6 +356,19 @@ describe('the device against what is round the person', () => {
     expect(againstBackrest(cableAt(5))).toMatchObject({ fails: false, partId: 'elbow-cable', mm: expect.closeTo(3, 6) });
   });
 
+  // A part whose every place is too far from a slab to be the furthest in is not read against it, judged by a ball round
+  // the part. A long bar, its middle 300 mm off the slab, is read after a small part 5 mm in; the bar's end decides.
+  it('names a long part by the end of it in a slab, read after a small part nearer the slab than its middle', () => {
+    const small = pointPart('battery', 'Battery', [FAR[0] - 5, FAR[1], FAR[2]]);
+    const bar = (endMm: number) => {
+      const corners: Vec[] = [[FAR[0] + endMm, FAR[1], FAR[2]], [FAR[0] + 620, FAR[1], FAR[2]], [FAR[0] + 620, FAR[1] + 10, FAR[2]]];
+      return pointPart('elbow-motor', 'Elbow motor', corners[1]!, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] });
+    };
+    const both = (endMm: number) => findings([small, bar(endMm)], 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair');
+    expect(both(-20)).toMatchObject({ fails: true, partId: 'elbow-motor', mm: expect.closeTo(20, 6) });
+    expect(both(12)).toMatchObject({ fails: true, partId: 'battery', mm: expect.closeTo(5, 6) });
+  });
+
   describe('through a doorway 32 in clear', () => {
     let low = Infinity, high = -Infinity;
     for (let i = 1; i < P.length; i += 3) { low = Math.min(low, P[i]!); high = Math.max(high, P[i]!); }

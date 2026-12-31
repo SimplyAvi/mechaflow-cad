@@ -126,6 +126,8 @@ interface Prepared {
   probes: Map<string, Vec[]>;
   /** Each hard part's surface read all over (surfaceOf), but the cables', which are run again in each pose. */
   surfaces: Map<string, Float64Array>;
+  /** A ball round each of those surfaces (ballRound). */
+  balls: Map<string, Ball>;
   cables: Map<string, { at: Vec; carrier: Carrier }[]>;
   regions: Uint8Array;
   activities: Activity[];
@@ -182,6 +184,18 @@ function surfaceOf(part: WornPart): Float64Array {
     for (let t = 0; t < indices.length; t += 3) halve(corners[indices[t]!]!, corners[indices[t + 1]!]!, corners[indices[t + 2]!]!);
   }
   return Float64Array.from(kept.points);
+}
+
+/** A ball that holds every point of a part's surface, in the pose the design is drawn in. */
+interface Ball { centre: Vec; radiusMm: number }
+/** The ball round points, three numbers each, about the middle of the box they fill. */
+function ballRound(points: Float64Array): Ball {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < points.length; i++) { low[i % 3] = Math.min(low[i % 3]!, points[i]!); high[i % 3] = Math.max(high[i % 3]!, points[i]!); }
+  const centre: Vec = [(low[0]! + high[0]!) / 2, (low[1]! + high[1]!) / 2, (low[2]! + high[2]!) / 2];
+  let radiusMm = 0;
+  for (let i = 0; i < points.length; i += 3) radiusMm = Math.max(radiusMm, Math.hypot(points[i]! - centre[0], points[i + 1]! - centre[1], points[i + 2]! - centre[2]));
+  return { centre, radiusMm };
 }
 
 const BITS = new Float64Array(1), WORDS = new Uint32Array(BITS.buffer);
@@ -245,11 +259,14 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const design = carriersOf(wearer.posed, side);
   const undo = { trunk: design.trunk.clone().invert(), upper: design.upper.clone().invert(), elbow: design.elbow.clone().invert(), fore: design.fore.clone().invert() };
   const probes = new Map<string, Vec[]>();
-  const surfaces = new Map<string, Float64Array>();
+  const surfaces = new Map<string, Float64Array>(), balls = new Map<string, Ball>();
   for (const part of parts) {
     const cable = CABLES.includes(part.id as typeof CABLES[number]);
     probes.set(part.id, part.path && cable ? spread(filled(part.path, 8), PROBES) : probesOf(part));
-    if (!cable && !part.leftAsIs && !(LIES_ON_SKIN(part) && FLAT.has(part.id))) surfaces.set(part.id, surfaceOf(part));
+    if (cable || part.leftAsIs || (LIES_ON_SKIN(part) && FLAT.has(part.id))) continue;
+    const surface = surfaceOf(part);
+    surfaces.set(part.id, surface);
+    balls.set(part.id, ballRound(surface));
   }
   // A fitting is what a cable's design line comes within its reach of, across the layout's plane (the cable runs in a
   // plane to one side of it): its first shape's reach.
@@ -279,7 +296,7 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const hand = BODY.groups.findIndex(group => group.name === `hand.${SUFFIX[side]}`);
   const drawn = input.hand?.length ? spread(input.hand, HAND_POINTS) : null;
   return {
-    input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, probes, surfaces, cables,
+    input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, probes, surfaces, balls, cables,
     regions: skinRegions(skin, wearer.posed.body, side), activities: activitiesFor(side),
     rest: { ...skin, indices: closeHoles(trimmedIndices(skin, wearer.posed.body, side, 0)) },
     hand: drawn ? { drawn } : { own: Array.from({ length: skin.positions.length / 3 }, (_, i) => i).filter(i => skin.groups[i * 4] === hand) },
@@ -553,17 +570,24 @@ const CHECK_OF_KIND = { chair: 'chair', armrests: 'armrests', 'car-seat': 'car-s
  * nowhere on a piece is more than SURFACE_MM / √3 further in than the reading. A tight cable reaches its radius further
  * than its middle line. */
 function intoSurroundings(prep: Prepared, pose: EverydayPose, around: Surroundings): Finding[] {
-  const kinds = pose.activity.surroundings.map(kind => ({ kind, slabs: around.slabs.filter(slab => slab.kind === kind), worst: null as { part: WornPart; slab: Slab; mm: number } | null }));
-  if (!kinds.length) return [];
+  const kinds = pose.activity.surroundings.map(kind => ({ kind, worst: null as { part: WornPart; slab: Slab; mm: number } | null }));
+  const slabs = kinds.flatMap(of => around.slabs.filter(slab => slab.kind === of.kind).map(slab => ({ slab, of })));
+  if (!slabs.length) return [];
   const point: [number, number, number] = [0, 0, 0];
   for (const part of judged(pose.parts)) {
     if (FLAT.has(part.id)) continue;
-    const { points, m } = surfaceIn(prep, pose, part), radius = cableRadiusOf(part);
+    const { points, m } = surfaceIn(prep, pose, part), radius = cableRadiusOf(part), ball = prep.balls.get(part.id);
+    // By the same rule no point of a part is further into a slab than its ball's middle by more than the ball's radius, as
+    // the part is carried: where that is short of the furthest found, the part is not read against that slab. Most parts
+    // are far from each slab, and reading them all against every slab took the checks a twentieth longer.
+    const reachMm = ball ? ball.radiusMm * m.getMaxScaleOnAxis() : Infinity, middle = ball ? carriedPoint(ball.centre, 0, m, point) : point;
+    const near = slabs.filter(({ slab, of }) => !of.worst || intoSlab(slab, middle) + reachMm >= of.worst.mm);
+    if (!near.length) continue;
     for (let i = 0; i < points.length / 3; i++) {
       carriedPoint(points, i, m, point);
-      for (const each of kinds) for (const slab of each.slabs) {
-        const into = intoSlab(slab, point) + radius;
-        if (!each.worst || into > each.worst.mm) each.worst = { part, slab, mm: into };
+      for (let k = 0; k < near.length; k++) {
+        const { slab, of } = near[k]!, into = intoSlab(slab, point) + radius;
+        if (!of.worst || into > of.worst.mm) of.worst = { part, slab, mm: into };
       }
     }
   }
