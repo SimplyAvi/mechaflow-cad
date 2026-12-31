@@ -3,9 +3,9 @@
  * the hand coming to it from the side it faces and the arm staying out of the rest of the body. The rest of the body
  * stays as it is posed, so the place moves with it. docs/lifelike-body.md, "Reaching a place on the body". */
 import { FULL_BEND_DEG, SOURCES } from './activities';
-import { bodySurface, closeHoles, inClearBox, insideBody, skinNearest, type BodySurface } from './bodySurface';
+import { closeHoles, inClearBox, insideBody, skinNearest, surfaceAt, type BodySurface } from './bodySurface';
 import { GROUP_NAMES, poseBody, type BodySkin, type FittedBody } from './lifelike/body';
-import { armJoints, poseAtJoints, withArmPose, type ArmPose, type BodyPlace, type BodySide, type PosedBody, type Vec } from './lifelike/joints';
+import { armJoints, poseAtJoints, skinOf, withArmPose, type ArmPose, type BodyPlace, type BodySide, type PosedBody, type Vec } from './lifelike/joints';
 import { fitMeasured } from './lifelike/measured';
 
 /** The upper arm comes this far across the body past straight ahead, degrees: daily activities take it 116° across from
@@ -65,9 +65,10 @@ const NODE_MM = 10;
 /** Skin is looked for this far from such a point first, mm, and twice as far each time none is found inside the body:
  * further than a point mixed with one in the body can be from the skin. */
 const NEAR_MM = 30;
-/** The search holds the arm this far off the rest of the body, mm, the first and then, where that leaves no pose clear on
- * the skin itself, the second: what the mixed distance is commonly out by, and the most it is. An arm held further off
- * than it need be reaches less far: 1.5 mm more off the trunk takes 4 mm from a short arm's reach across the body. */
+/** The search holds the arm this far off the rest of the body, mm: the first, about what the mixed distance is commonly
+ * out by, and then the second as well, where the first leaves the way the search likes best with no pose clear on the
+ * skin itself. An arm held further off than it need be reaches less far: 1.5 mm more off the trunk takes 4 mm from a
+ * short arm's reach across the body. */
 const OFF_MM: readonly number[] = [0.5, 2];
 /** This many of the arm's skin points, spread over it, are followed through the whole search. */
 const FOLLOWED = 160;
@@ -82,12 +83,15 @@ function only(fitted: FittedBody, ids: Iterable<number>): FittedBody {
   return { ...fitted, vertexCount: list.length, rest, group, weight };
 }
 
-/** What one arm is kept out of as it reaches: the body's skin without that arm, closed at the shoulder, in the pose; the
- * arm from the middle of the upper arm to the fingertips as skin points to pose alone, and which of them are spread over
- * it; and how far a point is from the rest's skin, negative inside it. */
+/** What one arm is kept out of as it reaches. `others` is the body's skin without that arm, closed at the shoulder, and
+ * `rest` that skin in the pose. `ids` names the arm's points on the whole skin, from the middle of the upper arm to the
+ * fingertips; `whole` is those points to pose alone and `spread` which of them are spread over the arm. `away` is how
+ * far a point is from the rest's skin, negative inside it. */
 interface Around {
   skin: BodySkin;
+  others: BodySkin;
   rest: BodySurface;
+  ids: readonly number[];
   whole: FittedBody;
   spread: readonly number[];
   away: (x: number, y: number, z: number) => number;
@@ -132,16 +136,25 @@ function aroundArm(skin: BodySkin, posed: PosedBody, side: BodySide): Around {
     const [a, b, c] = [skin.indices[t]!, skin.indices[t + 1]!, skin.indices[t + 2]!];
     if (!ofArm(a) && !ofArm(b) && !ofArm(c)) kept.push(a, b, c);
   }
-  // The rest is posed before the whole skin is fitted again: fitMeasured keeps one fit a skeleton, by its triangles.
-  const rest = bodySurface({ ...skin, indices: closeHoles(Uint16Array.from(kept)) }, posed), fitted = fitMeasured(skin, posed.body);
+  // The rest takes its points from the whole skin posed: fitMeasured keeps one fit a skeleton, by its triangles, so
+  // posing the rest by its own triangles would fit the skin again, and again for the next to ask for the whole skin.
+  const others = { ...skin, indices: closeHoles(Uint16Array.from(kept)) }, rest = surfaceAt(others, posed, skinOf(skin, posed)), fitted = fitMeasured(skin, posed.body);
   // The upper arm's skin joins the trunk's at the shoulder, so only its half by the elbow is told from the trunk.
   const { shoulder, elbow } = armJoints(posed, side), along = minus(elbow, shoulder), half = dot(along, along) / 2;
   const byElbow = (vertex: number) => dot(minus([rest.positions[vertex * 3]!, rest.positions[vertex * 3 + 1]!, rest.positions[vertex * 3 + 2]!], shoulder), along) >= half;
   const ids = Array.from({ length: skin.positions.length / 3 }, (_, vertex) => vertex).filter(vertex => mostly(vertex) === fore || mostly(vertex) === hand || (mostly(vertex) === upper && byElbow(vertex)));
   const step = Math.max(1, ids.length / FOLLOWED), spread = Array.from({ length: Math.min(FOLLOWED, ids.length) }, (_, i) => Math.floor(i * step));
-  const made: Around = { skin, rest, whole: only(fitted, ids), spread, away: awayFrom(rest) };
+  const made: Around = { skin, others, rest, ids, whole: only(fitted, ids), spread, away: awayFrom(rest) };
   around.set(posed, { ...around.get(posed), [side]: made });
   return made;
+}
+
+/** How far inside `rest` a point is, on the skin itself, mm: 0 outside it. */
+function depthIn(rest: BodySurface, point: Vec): number {
+  if (inClearBox(rest, point[0], point[1], point[2]) || !insideBody(rest, point)) return 0;
+  let near = skinNearest(rest, point, NEAR_MM);
+  for (let within = NEAR_MM * 2; near.triangle < 0 && within <= NEAR_MM * 64; within *= 2) near = skinNearest(rest, point, within);
+  return -near.distanceMm;
 }
 
 /** How far into the rest of the body the deepest of the arm's points is in `posed`, on the skin itself and not mixed
@@ -151,14 +164,18 @@ function deepestOnSkin(body: Around, posed: PosedBody): number {
   poseBody(body.whole, posed.frames, out, posed.twists);
   let deep = 0;
   for (let i = 0; i < out.length; i += 3) {
-    const point: Vec = [out[i]!, out[i + 1]!, out[i + 2]!];
     // Mixed between nodes NODE_MM apart, a distance is out by less than that: further out, the point is clear.
-    if (inClearBox(body.rest, point[0], point[1], point[2]) || body.away(point[0], point[1], point[2]) > NODE_MM || !insideBody(body.rest, point)) continue;
-    let near = skinNearest(body.rest, point, NEAR_MM);
-    for (let within = NEAR_MM * 2; near.triangle < 0 && within <= NEAR_MM * 64; within *= 2) near = skinNearest(body.rest, point, within);
-    deep = Math.max(deep, -near.distanceMm);
+    if (!inClearBox(body.rest, out[i]!, out[i + 1]!, out[i + 2]!) && body.away(out[i]!, out[i + 1]!, out[i + 2]!) <= NODE_MM) deep = Math.max(deep, depthIn(body.rest, [out[i]!, out[i + 1]!, out[i + 2]!]));
   }
   return deep;
+}
+
+/** The same depth with the rest of the body as `reached` poses it, where `body` has it as the search's starting pose
+ * does. Every triangle of the rest is listed again for it, so it is read of a pose a reach may give and not of each the
+ * search tries. */
+function deepestAsReached(body: Around, reached: PosedBody): number {
+  const positions = skinOf(body.skin, reached), rest = surfaceAt(body.others, reached, positions);
+  return body.ids.reduce((deep, vertex) => Math.max(deep, depthIn(rest, [positions[vertex * 3]!, positions[vertex * 3 + 1]!, positions[vertex * 3 + 2]!])), 0);
 }
 
 /* ---- The search ---- */
@@ -177,7 +194,7 @@ const ROUNDS = 5;
 /** The arm is turned at most this many times to bring the wrist to a way's place, before the body counts. */
 const TURNS = 16;
 /** Each degree an angle moves from where the arm was counts as this many mm off the place: enough to take the pose that
- * moves the arm least of those as near, and so little that a pose moved 100° more is 0.1 mm further off at most. */
+ * moves the arm least of those as near, and little beside the place itself, an angle moved 50° counting as 1 mm off it. */
 const HELD = 0.02;
 /** Each angle is tried this far on to read how the pose changes with it, degrees: far enough to feel the body ahead of
  * the arm while a way round it is found. */
@@ -202,6 +219,13 @@ const LOOSE = 4;
 const LOOSE_DEG = 0.1;
 /** A fingertip within this of the place has come to it, mm: such a way is not loosened. */
 const THERE_MM = 0.5;
+/** The trunk's skin by the shoulder moves with the upper arm, so a pose clear of the rest of the body as the search began
+ * can be in it as the pose leaves it, by 1.7 mm on the simulated arms. The search is then made again against the rest as
+ * that pose leaves it, at most this many times: the two cuff strap reaches that need it there, started from 72 poses of
+ * the arm each, were searched once more from 141 starts and twice more from the other 3, and each ended clear. */
+const SEARCHED_AGAIN = 2;
+/** After the last search the nearest this many poses are read with the rest of the body as each leaves it. */
+const READ_AGAIN = 8;
 /** The parts a pose is short by before its angles' moves: the fingertip's three, the wrist behind the base, and the three
  * of the wrist off where a way puts it. */
 const FIRST = 7;
@@ -235,8 +259,13 @@ function solve(a: number[][], b: number[]): void {
  * it counts against a pose by how far in it is. A caller with no skin to give passes null: nothing then keeps the arm out
  * of the body, and the reach says only how near the fingertip comes.
  */
-export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide, { at: place, facing, base }: ReachPlace, at: BodyPlace, from: ArmPose = posed.joints.arms[side]): Reach {
-  const body = skin ? aroundArm(skin, posed, side) : null, count = SEARCHED.length;
+export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide, where: ReachPlace, at: BodyPlace, from: ArmPose = posed.joints.arms[side]): Reach {
+  return search(skin, posed, side, where, at, from, SEARCHED_AGAIN);
+}
+
+/** The reach, searching `again` times more where the pose taken is in the rest of the body as that pose leaves it. */
+function search(skin: BodySkin | null, posed: PosedBody, side: BodySide, where: ReachPlace, at: BodyPlace, from: ArmPose, again: number): Reach {
+  const { at: place, facing, base } = where, body = skin ? aroundArm(skin, posed, side) : null, count = SEARCHED.length;
   const least = (arm: ArmPose, key: keyof ArmPose) => (key === 'abductionDeg' ? Math.max(REACH_RANGE[key][0], leastAbductionDeg(arm.flexionDeg)) : REACH_RANGE[key][0]);
   const inRange = (arm: ArmPose): ArmPose => {
     const held = { ...arm };
@@ -326,6 +355,7 @@ export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide
     }
     return touch.sort((a, b) => a.away - b.away).slice(0, JOINING).map(one => one.point);
   };
+  const clear = (pose: { reach: Reach }) => pose.reach.inBodyMm <= TOUCHING_MM;
   /** The ways held `offMm` off the rest of the body, each read on the skin itself as the search left it, finished, and
    * loosened and finished again: the way the search likes best first, and of each way's poses those clear on the skin
    * itself first, the nearest of them leading. */
@@ -342,7 +372,6 @@ export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide
       }).sort(nearer).slice(0, KEPT);
     }
     const onSkin = (arm: ArmPose) => read(arm, reached => deepestOnSkin(body, reached));
-    const clear = (pose: { reach: Reach }) => pose.reach.inBodyMm <= TOUCHING_MM;
     const finished = (start: ArmPose, followed: ReadonlySet<number>, off: number) => {
       let arm = start, all = followed;
       for (let finish = 0; finish < FINISHES; finish++) {
@@ -369,8 +398,23 @@ export function reachFor(skin: BodySkin | null, posed: PosedBody, side: BodySide
   // The search reads the rest of the body mixed between a grid's nodes, so a pose it settles on can be a little in the
   // skin itself. Held the least off, the nearest pose that is clear on the skin itself is taken; where the way the search
   // likes best has no pose that is clear, the ways are held further off as well, and the nearest clear pose of both is taken.
-  const outside = (poses: ReturnType<typeof heldOff>) => poses.filter(pose => pose.reach.inBodyMm <= TOUCHING_MM).sort((a, b) => a.shortMm - b.shortMm)[0];
   let poses = heldOff(OFF_MM[0]!);
-  if (poses[0]!.reach.inBodyMm > TOUCHING_MM) for (const offMm of OFF_MM.slice(1)) poses = [...heldOff(offMm), ...poses];
-  return (outside(poses) ?? poses[0]!).reach;
+  if (!clear(poses[0]!)) for (const offMm of OFF_MM.slice(1)) poses = [...heldOff(offMm), ...poses];
+  const nearest = poses.filter(clear).sort((a, b) => a.shortMm - b.shortMm);
+  if (!nearest.length) return poses[0]!.reach;
+  // The pose taken is read against the rest as that pose leaves it, and where it is in the rest that way the search is
+  // made again from it (SEARCHED_AGAIN). After the last such search the nearest few poses are read that way, and with
+  // none clear the nearest is the reach, in the body by what it reads.
+  const asReached = ({ reach }: { reach: Reach }): Reach => {
+    const inBodyMm = Math.max(reach.inBodyMm, deepestAsReached(body, reach.posed));
+    return { ...reach, inBodyMm, reaches: reach.missMm <= ON_IT_MM && inBodyMm <= TOUCHING_MM };
+  };
+  const taken = asReached(nearest[0]!);
+  if (taken.inBodyMm <= TOUCHING_MM) return taken;
+  if (again > 0) return search(skin, taken.posed, side, where, at, from, again - 1);
+  for (const pose of nearest.slice(1, READ_AGAIN)) {
+    const read = asReached(pose);
+    if (read.inBodyMm <= TOUCHING_MM) return read;
+  }
+  return taken;
 }

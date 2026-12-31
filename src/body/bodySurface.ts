@@ -65,7 +65,13 @@ const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The body's skin in a pose, ready to be asked about. */
 export function bodySurface(skin: BodySkin, posed: PosedBody): BodySurface {
-  const positions = skinOf(skin, posed), { indices } = skin, triangles = indices.length / 3;
+  return surfaceAt(skin, posed, skinOf(skin, posed));
+}
+
+/** A skin whose points are already at `positions` in the pose, ready to be asked about: for some of a skin's triangles
+ * where the whole skin has been posed, since posing them through bodySurface fits the skin to the skeleton again. */
+export function surfaceAt(skin: BodySkin, posed: PosedBody, positions: Float32Array): BodySurface {
+  const { indices } = skin, triangles = indices.length / 3;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i++) {
     const axis = i % 3, value = positions[i]!;
@@ -158,8 +164,8 @@ function boxSide(surface: BodySurface, point: Vec): number {
   return surface.cellSide[(x * count[1] + y) * count[2] + z]!;
 }
 
-/** Whether a point's box is wholly outside the body, so the point is: a quick answer for a point well clear of the skin.
- * False says nothing, as where the skin passes through the box. */
+/** Whether a point's box is wholly outside the body, so the point is: a quick answer where no skin passes through the
+ * point's box, however near the skin in the next box is. False says nothing, as where the skin passes through the box. */
 export function inClearBox(surface: BodySurface, x: number, y: number, z: number): boolean {
   const { low, count } = surface, i = Math.floor((x - low[0]) / CELL_MM), j = Math.floor((y - low[1]) / CELL_MM), k = Math.floor((z - low[2]) / CELL_MM);
   if (i < 0 || j < 0 || k < 0 || i >= count[0] || j >= count[1] || k >= count[2]) return true;

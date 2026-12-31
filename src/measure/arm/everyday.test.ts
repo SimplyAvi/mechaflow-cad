@@ -654,7 +654,7 @@ describe('getting into a car', () => {
 const FASTENED = ['Chest strap buckle', 'Waist belt buckle', 'Upper arm cuff strap nearest the elbow', 'Upper arm cuff strap nearest the shoulder', 'Forearm cuff strap nearest the elbow', 'Forearm cuff strap nearest the wrist'];
 
 describe('putting it on and taking it off with one hand', () => {
-  it('reaches the buckles and the cuffs’ straps of arm 12 with the other hand, its forearm and hand outside the body', () => {
+  it('reaches the buckles and the cuffs’ straps of arm 12 with the other hand, its arm outside the body', () => {
     const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
     const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
@@ -665,11 +665,13 @@ describe('putting it on and taking it off with one hand', () => {
       expect(reached.fails, reached.partName).toBe(false);
       expect(reached.mm, reached.partName).toBeLessThanOrEqual(ON_IT_MM);
       expect(reached.inBodyMm, reached.partName).toBeLessThanOrEqual(TOUCHING_MM);
-      // The same reach, read on the posed skin itself: the cuffs' straps are on the worn arm, which the hand comes round.
-      // A search that leaves the body out puts the hand or the forearm 18 to 94 mm inside the trunk at each of the six.
-      const reach = reachFor(skin, fastening.posed, 'right', fastening.place, { shoulder: { side: 'left', at: armJoints(armWearer.posed, 'left').shoulder } });
+      // The same reach, read again on the posed skin: the cuffs' straps are on the worn arm, which the hand comes round.
+      const at = { shoulder: { side: 'left' as const, at: armJoints(armWearer.posed, 'left').shoulder } };
+      const reach = reachFor(skin, fastening.posed, 'right', fastening.place, at);
       expect(reach.missMm, reached.partName).toBeCloseTo(reached.mm, 9);
       expect(armInBodyMm(skin, reach.posed, 'right'), reached.partName).toBeLessThanOrEqual(TOUCHING_MM);
+      // With no skin given, the same search comes to each of the six through the body: they need the arm kept out.
+      expect(armInBodyMm(skin, reachFor(null, fastening.posed, 'right', fastening.place, at).posed, 'right'), reached.partName).toBeGreaterThan(5);
     }
   });
 
@@ -758,6 +760,19 @@ describe('putting it on and taking it off with one hand', () => {
     expect(arm.abductionDeg).toBeLessThan(-20);
     expect(arm.abductionDeg).toBeGreaterThanOrEqual(leastAbductionDeg(arm.flexionDeg) - 1e-9);
     expect(arm.abductionDeg).toBeLessThan(leastAbductionDeg(arm.flexionDeg) + 0.5);
+  });
+
+  // The trunk's skin by the shoulder moves with the upper arm, and the search keeps the trunk as it stood before the
+  // reach: a pose clear of that chest can be in the chest as drawn. Reaching the forearm cuff's strap nearest the elbow
+  // the upper arm lies along the chest, and on these two arms the nearest pose the search settles on is such a pose.
+  it.each([['arm-01', 'left'], ['arm-03', 'right']] as const)('takes a pose for %s (%s) clear of the chest as the reaching upper arm moves it', (id, side) => {
+    const { drawn, design, wearer: armWearer } = designFor(id, side), free = side === 'left' ? 'right' : 'left';
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
+    const strap = fasteningsOf(prep).find(item => item.name === 'Forearm cuff strap nearest the elbow')!;
+    const reach = reachFor(skin, strap.posed, free, strap.place, { shoulder: { side, at: armJoints(armWearer.posed, side).shoulder } });
+    expect(reach.inBodyMm).toBeLessThanOrEqual(TOUCHING_MM);
+    expect(armInBodyMm(skin, reach.posed, free)).toBeLessThanOrEqual(TOUCHING_MM);
   });
 });
 
