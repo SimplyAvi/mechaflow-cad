@@ -15,11 +15,12 @@
  * wide, with no webbing on the skin between them. From the ask to guard the elbow against pinching: the elbow guard's two
  * plates fill the angle between the bars, out to where they close on a finger, at bends from 10° to 150°, and nothing
  * that moves with the arm but the hinge comes between them. From the ask to draw what holds each guard plate to its bar on
- * the hinge pin: a sleeve and a screw into a pillar hold the upper arm's plate, a screw and, where needed, a shim the
- * forearm's, each turning with its own bar. From the goal of letting a helper take it off for CPR in
- * 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame and named from the worn arm's
- * side, where a helper reaches it. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and
- * 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing height of 1750 mm. */
+ * the hinge pin: a sleeve and a screw into a pillar, whose stud stops at the fork cheek's inner face, hold the upper arm's
+ * plate, a screw and, where needed, a shim the forearm's, each turning with its own bar. From the goal of letting a helper
+ * take it off for CPR in 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame and named
+ * from the worn arm's side, where a helper reaches it. The designs are the standard's for the simulated sample arms 01, 12
+ * and 24 (left) and 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing
+ * height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -32,7 +33,7 @@ import { cornersOf, facesEye, filled, minus, partCorners, times, type WornMesh, 
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf, standInOf } from '../../layout/geometry';
-import { screwOfItemId, standardItem } from '../../library/standards';
+import { screwOfItemId } from '../../library/standards';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint } from '../armShape';
 import { SAMPLE_ARMS } from '../sample/arms';
@@ -653,8 +654,9 @@ describe('the elbow guard over the hinge', () => {
     // so it turns with its own bar: the upper arm's by a sleeve on the pin and a screw into a pillar on the fork's outer
     // cheek, the forearm's by a screw into the forearm bar's hinge boss, on a shim where the boss stands off it; what
     // fills each space along the pin closes it, each screw's head is flush with its plate's face toward the other plate
-    // and its end inside what it is screwed into, nothing else of the device passes through them, and no sleeve, pillar or
-    // shim is longer than the mass budget counts.
+    // and its end inside what it is screwed into, the pillar's stud ends at the cheek's inner face, so nothing comes through
+    // into the elbow's sector, nothing else of the device passes through them, and no sleeve, pillar or shim is longer than
+    // the mass budget counts.
     it(`holds each of ${id}'s guard plates to its own bar on the hinge pin, bent 10° to 150°`, () => {
       const along: Record<'upper' | 'fore', number[]> = { upper: [], fore: [] };
       for (const { deg, pose, at, inPlane, out, between } of bendsFor(id, side)) {
@@ -670,20 +672,27 @@ describe('the elbow guard over the hinge', () => {
         const upperPlate = extent('upper-guard'), forePlate = extent('forearm-guard');
         // The fork's outer cheek: of the upper bar's pieces at the pin, the one standing furthest out.
         const cheek = at('upper-bar').shapes.map(shape => shape.mesh).filter(mesh => cornersOf(mesh).some(corner => Math.hypot(...inPlane(corner)) < 20))
-          .map(mesh => ({ flat: cornersOf(mesh).map(inPlane), indices: mesh.indices, outer: Math.max(...cornersOf(mesh).map(out)) })).sort((a, b) => b.outer - a.outer)[0]!;
+          .map(mesh => ({ flat: cornersOf(mesh).map(inPlane), indices: mesh.indices, inner: Math.min(...cornersOf(mesh).map(out)), outer: Math.max(...cornersOf(mesh).map(out)) }))
+          .sort((a, b) => b.outer - a.outer)[0]!;
         const [pin, boss] = rounds('elbow-hinge').sort((a, b) => a.radius - b.radius);
         const upper = rounds('upper-guard-fixing'), fore = rounds('forearm-guard-fixing');
-        const sleeve = upper.find(onPin)!, [pillar, upperHead] = upper.filter(round => !onPin(round)).sort((a, b) => a.outer - b.outer);
+        const sleeve = upper.find(onPin)!, [stud, pillar, upperHead] = upper.filter(round => !onPin(round)).sort((a, b) => a.outer - b.outer);
         const shim = fore.find(onHub), foreHead = fore.find(round => !onHub(round))!;
         const label = `${deg}° bend`;
 
-        // Out along the pin: the cheek, the sleeve and the pillar beside it, the upper arm's plate, the gap, the forearm's
-        // plate, the shim if there is one, the boss.
+        // Out along the pin: the cheek with the pillar's stud in it, the sleeve and the pillar beside it, the upper arm's
+        // plate, the gap, the forearm's plate, the shim if there is one, the boss.
         for (const stand of [sleeve, pillar!]) {
           expect(stand.inner, label).toBeCloseTo(cheek.outer, 4);
           expect(stand.outer, label).toBeCloseTo(upperPlate.inner, 4);
+          expect(stand.outer - stand.inner, label).toBeGreaterThanOrEqual(GUARD_FIXING.leastStandMm);
           expect(stand.outer - stand.inner, label).toBeLessThanOrEqual(GUARD_FIXING.mostStandMm);
         }
+        expect(stud!.outer, label).toBeCloseTo(cheek.outer, 4);
+        expect(stud!.inner, label).toBeGreaterThan(cheek.inner - 1e-6);
+        expect(Math.hypot(stud!.middle[0] - pillar!.middle[0], stud!.middle[1] - pillar!.middle[1]), label).toBeLessThan(1e-4);
+        expect(stud!.radius, label).toBeLessThan(pillar!.radius);
+        expect(covers(cheek, stud!), label).toBe(true);
         if (shim) {
           expect(shim.inner, label).toBeCloseTo(forePlate.outer, 4);
           expect(shim.outer, label).toBeCloseTo(boss!.inner, 4);
@@ -736,14 +745,13 @@ describe('the elbow guard over the hinge', () => {
   }
 
   // Intent (the task to draw what holds each guard plate to its bar): the machine's mass counts the plates and what holds
-  // them. Aluminium at 2700 kg/m³: the two 1.5 mm plates, each a quarter of a 100 mm disc and a 100 by 14.5 mm strip,
-  // 2 × (7854 + 1450) × 1.5 = 27,912 mm³; a 16 mm sleeve on the 12 mm pin and a 7 mm pillar counted solid, each 15 mm long,
-  // (88.0 + 38.5) × 15 = 1,897 mm³; a 28 mm shim on the pin, 1.5 mm thick, 754 mm³; and the two screws at the parts
-  // library's mass.
+  // them. Aluminium at 2700 kg/m³: the two 1.5 mm plates, each a quarter of a disc 100 mm out from the pin and a 100 by
+  // 14.5 mm strip, 2 × (7854 + 1450) × 1.5 = 27,912 mm³; a 16 mm sleeve on the 12 mm pin and a 7 mm pillar counted solid,
+  // each 15 mm long, (88.0 + 38.5) × 15 = 1,897 mm³; a 28 mm shim on the pin, 1.5 mm thick, 754 mm³; and the two stainless
+  // screws, the parts library's 0.51 g for the M3 6 mm one and 0.62 g for the M3 8 mm one.
   it('counts the guard plates and what holds them in the machine’s mass', () => {
     const { machine, ids } = wornFor('arm-12', 'left');
-    const screwsKg = [GUARD_FIXING.screws.upper, GUARD_FIXING.screws.fore].reduce((sum, itemId) => sum + standardItem(itemId)!.mass!.g / 1000, 0);
-    expect(standInOf(layoutOf(machine), ids.elbowGuardBox!)!.massKg).toBeCloseTo((27_912 + 1_897 + 754) * 2700e-9 + screwsKg, 4);
+    expect(standInOf(layoutOf(machine), ids.elbowGuardBox!)!.massKg).toBeCloseTo((27_912 + 1_897 + 754) * 2700e-9 + (0.51 + 0.62) / 1000, 4);
   });
 });
 

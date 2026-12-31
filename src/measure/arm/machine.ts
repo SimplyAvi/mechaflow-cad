@@ -64,26 +64,27 @@ export const ELBOW_GUARD = { reachMm: 100, plateMm: 1.5, gapMm: 1.5, stripMm: TU
 export const HINGE_PIN_MM = 12;
 /** What holds each of the elbow guard's plates to its own bar, so the plate turns with that bar and keeps its place along
  * the hinge's pin, mm. The upper arm's plate stands off the fork's outer cheek, clear of what turns with the forearm under
- * it: an aluminium sleeve on the pin fills that space, and a pillar `upperAtMm` along the bar from the pin, screwed into
- * the cheek by an M3 stud at one end, takes the plate's screw in the other. The forearm bar's hinge boss rests on the
- * forearm's plate, or on a shim where the bar stands further out, and a screw `foreAtMm` along the forearm bar from the pin
- * holds the plate to the boss. Both screws are countersunk, so each head is flush with its plate's face toward the other
- * plate, which passes it `gapMm` away; the upper one ends in the pillar, so nothing comes through the cheek into the
- * elbow's sector turning inside the fork. The longest sleeve and pillar any of the six simulated arms needs is
- * `mostStandMm`, and the thickest shim `mostShimMm`: the mass budget counts the sleeve, and the pillar as solid, that long
- * and the shim that thick.
+ * it, and by at least `leastStandMm`: an aluminium sleeve on the pin fills that space, and beside it a pillar `upperAtMm`
+ * along the bar from the pin takes the plate's screw. The pillar's M3 stud, `studMm` long, is screwed into the cheek, which
+ * is as thick, so it ends at the cheek's inner face. The forearm bar's hinge boss rests on the forearm's plate, or on a shim
+ * where the bar stands further out, and a screw `foreAtMm` along the forearm bar from the pin holds the plate to the boss.
+ * Both screws are countersunk, so each head is flush with its plate's face toward the other plate, which passes it `gapMm`
+ * away. The upper one reaches 4.5 mm past its plate, so at the least stand it ends 1.5 mm short of the cheek: nothing comes
+ * through the cheek into the elbow's sector, which turns 1 mm inside it. The mass budget counts the sleeve, and the pillar
+ * as solid, `mostStandMm` long, rounded up from the 13.5 mm the longest of the six simulated arms needs so that it takes in
+ * the stud too, and the shim `mostShimMm` thick, the most any of them needs.
  * docs/arm-assist-standard.md, design decision 13, gives the reasons. */
 export const GUARD_FIXING = {
-  sleeveMm: 16, pillarMm: 7, shimMm: 28, upperAtMm: 13.5, foreAtMm: 10.5, mostStandMm: 15, mostShimMm: 1.5,
+  sleeveAcrossMm: 16, pillarAcrossMm: 7, shimAcrossMm: 28, studMm: 3, upperAtMm: 13.5, foreAtMm: 10.5, leastStandMm: 6, mostStandMm: 15, mostShimMm: 1.5,
   screws: { upper: 'screw~countersunk~M3x0.5~6~A2-70', fore: 'screw~countersunk~M3x0.5~8~A2-70' },
 } as const;
 /** What the two plates and what holds them weigh, kg: the screws at the library's mass. */
 export function elbowGuardKg(): number {
   const { reachMm, plateMm, stripMm, materialId } = ELBOW_GUARD;
-  const { sleeveMm, pillarMm, shimMm, mostStandMm, mostShimMm, screws } = GUARD_FIXING;
+  const { sleeveAcrossMm, pillarAcrossMm, shimAcrossMm, mostStandMm, mostShimMm, screws } = GUARD_FIXING;
   const ring = (outerMm: number, boreMm: number) => Math.PI / 4 * (outerMm * outerMm - boreMm * boreMm);
   const platesMm3 = 2 * (Math.PI * reachMm * reachMm / 4 + reachMm * stripMm) * plateMm;
-  const spacersMm3 = (ring(sleeveMm, HINGE_PIN_MM) + ring(pillarMm, 0)) * mostStandMm + ring(shimMm, HINGE_PIN_MM) * mostShimMm;
+  const spacersMm3 = (ring(sleeveAcrossMm, HINGE_PIN_MM) + ring(pillarAcrossMm, 0)) * mostStandMm + ring(shimAcrossMm, HINGE_PIN_MM) * mostShimMm;
   const screwsKg = [screws.upper, screws.fore].reduce((sum, itemId) => {
     const g = standardItem(itemId)?.mass?.g;
     if (g === undefined) throw Error(`The parts library has no mass for ${itemId}`);

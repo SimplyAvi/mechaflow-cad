@@ -694,8 +694,9 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const stopMesh = stop ? wheel(stop, along, upperMm / 2 + 2, 10) : null;
   // The elbow guard's plates (machine.ts, ELBOW_GUARD) stand between the upper arm's parts at the hinge and the forearm bar:
   // the upper arm's out from all the upper arm carries within their reach of the pin, and from all that turns with the
-  // forearm there wherever the hand turns it, which passes under the plate as the elbow bends; the forearm's beyond it,
-  // the forearm bar's hinge boss on that.
+  // forearm there wherever the hand turns it, which passes under the plate as the elbow bends, and at least the least
+  // stand off the fork's outer cheek, so its screw ends in the pillar (GUARD_FIXING); the forearm's beyond it, the forearm
+  // bar's hinge boss on that.
   const guardIn = (() => {
     if (!guard) return null;
     const near = (point: Vec) => Math.hypot(point[0] - elbowAt[0], point[2] - elbowAt[2]) <= guard.reachMm;
@@ -717,7 +718,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     const foreMeshes = fore ? [fore.mesh, ...(fore.straps ? [fore.straps] : [])] : [];
     const handTurns = fore || handAssist ? forearmTurns(wearer) : [];
     const foreOut = Math.max(outOfNear(foreMeshes, handTurns), outOfNear(races.map(race => race.mesh)), outOfNear(handAssist ? [{ positions: handAssist.points.flat(), indices: [] }] : [], handTurns));
-    return Math.max(upperOut, foreOut + WORN.clearMm);
+    return Math.max(upperOut, foreOut + WORN.clearMm, stopBeside + forkMm + GUARD_FIXING.leastStandMm);
   })();
   const foreBeside = Math.max(
     fore ? outside([fore.mesh, ...races.map(race => race.mesh)], elbowAt) + foreMm / 2 + WORN.clearMm : stopBeside,
@@ -990,29 +991,29 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     });
 
     // What holds each plate to its own bar (machine.ts, GUARD_FIXING). Out from the arm along the pin: the fork's outer
-    // cheek, the sleeve, the upper arm's plate, the gap, the forearm's plate, a shim where the forearm bar's hinge boss
-    // stands further out, and the boss. Each plate's screw is the second place it is held, so it turns with its bar and not
-    // on the pin; its countersunk head is flush with the plate's face toward the other plate.
+    // cheek with the pillar's stud in it, the sleeve and the pillar, the upper arm's plate, the gap, the forearm's plate, a
+    // shim where the forearm bar's hinge boss stands further out, and the boss. Each plate's screw is the second place it
+    // is held, so it turns with its bar and not on the pin; its countersunk head is flush with the plate's face toward the
+    // other plate.
     const ring = (at: Vec, fromMm: number, toMm: number, acrossMm: number): WornMesh => wheel(beside(at, (fromMm + toMm) / 2), Y, acrossMm / 2, toMm - fromMm);
     const heads = { upper: screwDims(screwOfItemId(GUARD_FIXING.screws.upper)!), fore: screwDims(screwOfItemId(GUARD_FIXING.screws.fore)!) };
     const cheekOut = stopBeside + forkMm, upperFace = guardIn + guard.plateMm;
     const foreFace = upperFace + guard.gapMm, foreBack = foreFace + guard.plateMm, bossIn = foreBeside - (foreMm + 2) / 2;
     const upperScrew = plus(elbowAt, times(upperWay, GUARD_FIXING.upperAtMm)), foreScrew = plus(elbowAt, times(foreWay, GUARD_FIXING.foreAtMm));
-    const standing = guardIn - cheekOut > 1e-6, shimmed = bossIn - foreBack > 1e-6;
+    const shimmed = bossIn - foreBack > 1e-6;
     guardParts.push({
       id: 'upper-guard-fixing', name: 'Upper arm guard fixing', on: 'body', paddingMm: 0, at: upperScrew,
       shapes: [
-        ...standing ? [
-          { color: COLORS.hinge, mesh: ring(elbowAt, cheekOut, guardIn, GUARD_FIXING.sleeveMm) },
-          { color: COLORS.hinge, mesh: ring(upperScrew, cheekOut, guardIn, GUARD_FIXING.pillarMm) },
-        ] : [],
+        { color: COLORS.hinge, mesh: ring(elbowAt, cheekOut, guardIn, GUARD_FIXING.sleeveAcrossMm) },
+        { color: COLORS.hinge, mesh: ring(upperScrew, cheekOut, guardIn, GUARD_FIXING.pillarAcrossMm) },
+        { color: COLORS.hinge, mesh: ring(upperScrew, cheekOut - GUARD_FIXING.studMm, cheekOut, heads.upper.diameterMm) },
         { color: COLORS.screw, mesh: ring(upperScrew, upperFace - heads.upper.headHeightMm, upperFace, heads.upper.headMm) },
       ],
       label: { at: beside(upperScrew, upperFace), facing: Y },
     }, {
       id: 'forearm-guard-fixing', name: 'Forearm guard fixing', on: 'body', paddingMm: 0, at: foreScrew,
       shapes: [
-        ...shimmed ? [{ color: COLORS.hinge, mesh: ring(elbowAt, foreBack, bossIn, GUARD_FIXING.shimMm) }] : [],
+        ...shimmed ? [{ color: COLORS.hinge, mesh: ring(elbowAt, foreBack, bossIn, GUARD_FIXING.shimAcrossMm) }] : [],
         { color: COLORS.screw, mesh: ring(foreScrew, foreFace, foreFace + heads.fore.headHeightMm, heads.fore.headMm) },
       ],
       label: { at: beside(foreScrew, foreBack), facing: Y },
@@ -1092,10 +1093,10 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   };
   // In the order their labels are kept where two would overlap: what holds the machine on the person and what stops
   // it first, then what drives it, what is on the arm, the cables and the frame between them, then the elbow guard's
-  // plates and what holds them, which cover the hinge's parts from the side. The shoulder release on the frame comes after all of them, so
-  // its label gives way to every label drawn before it: seen from the side it sits among the drums', cuffs' and sector's
-  // names, and named before them it took the room of the sector's, the sheath stop's or the elbow motor's name. Zoomed in
-  // on the shoulder, it has room.
+  // plates and what holds them, which cover the hinge's parts from the side. The shoulder release on the frame comes
+  // after all of them, so its label gives way to every label drawn before it: seen from the side it sits among the
+  // drums', cuffs' and sector's names, and named before them it took the room of the sector's, the sheath stop's or the
+  // elbow motor's name. Zoomed in on the shoulder, it has room.
   const [shoulderMotor, elbowMotor] = [motorParts.find(part => part.id === 'shoulder-motor'), motorParts.find(part => part.id === 'elbow-motor')];
   const webbing = ['chest-strap', 'waist-belt', `shoulder-strap-${side}`, `shoulder-strap-${side === 'left' ? 'right' : 'left'}`].flatMap(id => harness.filter(part => part.id === id));
   const ordered = [
