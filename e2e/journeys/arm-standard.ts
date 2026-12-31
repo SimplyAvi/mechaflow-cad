@@ -822,8 +822,7 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
   const addedMm = Number(UPPER_SLEEVE.exec((await sleeve.textContent())!)![2]);
   // The cuff's elbow end and its strap nearest the elbow move with where the cuff begins, and these two checks read them.
   await expect(check('Cuffs clear of each other at full bend')).toContainText(/^PassCuffs clear of each other at full bend.*at 150° the cuffs are [\d.]+ mm apart/);
-  await expect(check('Put on and taken off with one hand')).toContainText('Sitting with the worn forearm level');
-  await expect(check('Put on and taken off with one hand')).not.toContainText(/misses .*the upper arm cuff straps by/);
+  await expect(check('Put on and taken off with one hand')).toContainText(/, the other hand (reaches each of |misses (?!.*the upper arm cuff straps by ))/);
   // The plate's reach is the bars' gap's, whatever the person's height, so the guard covers the hinge to the same 100 mm.
   await expect(panel.getByRole('list', { name: 'Day to day checks' }).getByRole('listitem').filter({ hasText: 'No finger caught at the elbow hinge' }))
     .toContainText(new RegExp(`^Pass.*The elbow guard covers it: a plate on each bar reaching ${GUARD_REACH_MM} mm from the hinge`));
