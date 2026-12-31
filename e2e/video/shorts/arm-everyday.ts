@@ -41,7 +41,7 @@ const SPOKEN = [
 /** The parts the design changes moved or added, which the words about them name. */
 const CHANGED = [
   'stop-button', 'upper-cuff', 'upper-straps', 'forearm-straps', 'back-frame', 'elbow-motor', 'shoulder-drum', 'flexion-bearing', 'abduction-bearing',
-  'shoulder-joint', 'forearm-ring', 'elbow-sheath', 'upper-bar', 'sheath-stop',
+  'shoulder-joint', 'forearm-ring', 'elbow-sheath', 'upper-bar', 'sheath-stop', 'shoulder-release',
 ];
 
 /** The part nearest the skin, named while an activity plays, for `pointAt`. */
@@ -77,6 +77,47 @@ const pointAt = async (page: Page, name: string | typeof MARKED): Promise<void> 
   }), typeof name === 'string' ? name : null);
   if (!box) throw new Error(`${typeof name === 'string' ? name : 'The marked part'} is not named in the view to point at.`);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
+};
+
+/** Zooms the view in on a named part as a person would from the keyboard, until a smaller part beside it is named too:
+ * round the shoulder a small part's name has no room among the larger parts' names until the view is enlarged. Before
+ * each press of the plus key the arrow keys bring the named part back to the middle of the view, since the view is not
+ * enlarged about the middle of what shows and would carry the part out of sight. */
+const zoomInOn = async ({ page, expect }: StepContext, near: string, part: string): Promise<void> => {
+  const view = viewport(page);
+  await view.focus();
+  const drawn = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const offset = async () => {
+    await drawn();
+    const [canvas, label] = [await view.boundingBox(), await page.locator('.worn-labels').getByText(near, { exact: true }).first().boundingBox()];
+    if (!canvas || !label) throw new Error(`${near} is not named in the view to zoom in on.`);
+    return { across: label.x + label.width / 2 - canvas.x - canvas.width / 2, down: label.y + label.height / 2 - canvas.y - canvas.height / 2, high: label.height };
+  };
+  // An arrow key pans the view by a fixed step, read off the first press, so the part is brought to within half a step,
+  // or within half its name's height before any press. A step read off a press across is kept over one read up or down:
+  // a name can move from over its part to under it as others come into view, which moves it up or down only.
+  let panPx = 0, readAcross = true;
+  const middle = async () => {
+    let at = await offset();
+    for (let presses = 0; presses < 40; presses++) {
+      const sideways = Math.abs(at.across) >= Math.abs(at.down), off = sideways ? at.across : at.down;
+      if (Math.abs(off) <= Math.max(panPx, at.high) / 2) return;
+      await page.keyboard.press(sideways ? (at.across > 0 ? 'ArrowRight' : 'ArrowLeft') : (at.down > 0 ? 'ArrowDown' : 'ArrowUp'));
+      const now = await offset(), moved = Math.abs(sideways ? now.across - at.across : now.down - at.down);
+      if (!panPx || sideways && !readAcross) [panPx, readAcross] = [moved, sideways];
+      at = now;
+    }
+    throw new Error(`${near} did not come to the middle of the view with the arrow keys.`);
+  };
+  const named = async () => {
+    await drawn();
+    return ((await view.getAttribute('data-worn-named')) ?? '').split(' ').includes(part);
+  };
+  for (let presses = 0; presses < 12 && !(await named()); presses++) {
+    await middle();
+    await page.keyboard.press('+');
+  }
+  expect(await named(), `${part} is named once the view is zoomed in on ${near}`).toBe(true);
 };
 
 /** Picks an activity, which plays it once from its start, and waits until the view shows it with what it needs round the person. */
@@ -180,7 +221,7 @@ export const armEveryday: Actions = {
       await panel(page).getByText('Left where it is and not judged: palm hook.').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(status(page)).toHaveText('4 of 20 checks of this step fail. They are not yet part of the result in step 9.');
+      await expect(status(page)).toHaveText('3 of 20 checks of this step fail. They are not yet part of the result in step 9.');
       await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).getByRole('listitem')).toHaveCount(20);
       await expect(panel(page)).toContainText('16, from the arm at rest to the assisted lift');
       await expect(panel(page).getByText('Left where it is and not judged: palm hook.')).toBeVisible();
@@ -289,23 +330,20 @@ export const armEveryday: Actions = {
       await failsHere(page, 'Fits under a coat sleeve').hover();
       await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 137 mm past a sleeve’s ease; the forearm bar stands furthest out.');
       await sentence(page, 5);
-      await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
-      await sentence(page, 6);
-      await check(page, EVERYDAY, 'Off for CPR within 10 s').locator('.standard-remedy').hover();
+      await check(page, EVERYDAY, 'Fits under a coat sleeve').locator('.standard-remedy').hover();
     },
     check: async ({ page, expect }) => {
       const failing: Record<string, string> = {
         'Clear of a car seat': 'the power cable reaches 13 mm into the seat back',
         'No higher than the head': 'the shoulder drum stands 12 mm above the top of the head',
         'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 196 mm of girth, 137 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
-        'Off for CPR within 10 s': 'A helper takes it off in about 18 s, in 8 steps, 8 s past the 10 s before compressions start. Limit: 10 s.',
       };
       for (const [label, words] of Object.entries(failing)) {
         await expect(check(page, EVERYDAY, label)).toContainText('Fail');
         await expect(check(page, EVERYDAY, label)).toContainText(words);
         await expect(check(page, EVERYDAY, label).locator('.standard-remedy')).toContainText('To pass:');
       }
-      await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).locator('li[data-pass="false"]')).toHaveCount(4);
+      await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).locator('li[data-pass="false"]')).toHaveCount(3);
     },
   },
 
@@ -337,6 +375,13 @@ export const armEveryday: Actions = {
       await check(page, EVERYDAY, 'The device’s joints follow the arm’s').hover();
       await sentence(page, 9);
       await pointAt(page, 'Sheath stop');
+      await sentence(page, 10);
+      await zoomInOn(context, 'Elbow drum', 'shoulder-release');
+      await pointAt(page, 'Shoulder release');
+      await sentence(page, 11);
+      await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
+      // Turned to their side again, framed as the next step starts from.
+      await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop']);
     },
     check: async ({ page, expect }) => {
       const drawn = ((await viewport(page).getAttribute('data-worn-parts')) ?? '').split(' ');
@@ -347,6 +392,8 @@ export const armEveryday: Actions = {
         await expect(check(page, EVERYDAY, label)).toContainText('Pass');
       }
       await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('No part presses into the skin where it is not worn');
+      await expect(check(page, EVERYDAY, 'Off for CPR within 10 s')).toContainText('Pass');
+      await expect(check(page, EVERYDAY, 'Off for CPR within 10 s')).toContainText('A helper takes it off the trunk in about 7 s, in 4 steps, within the 10 s before compressions start. Limit: 10 s.');
     },
   },
 

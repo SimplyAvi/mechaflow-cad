@@ -7,7 +7,10 @@
  * "a stop button ... that the other hand can reach (check the reach on the body)") on those arms the other hand's
  * fingertip comes onto the stop button's head with every angle inside the range daily activities take. And (the goal: "a
  * mechanical release that frees the cables in an emergency, and a helper can take the harness off quickly") the steps of
- * taking it off free the cables first and every strap, cuff and the hand assist, in seconds a helper has. */
+ * taking it off free the cables first, and nothing is left holding on to the trunk. And (the goal: "Redesign the arm
+ * assist's take-off so a helper can remove it for CPR within the check's 10 s") the first step, one pull of the shoulder
+ * release, parts the arm from the back frame with its cuffs and hand assist still strapped on, and the trunk's buckles and
+ * back plate follow; how long that takes, against CPR's 10 s, is everyday.test.ts's. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bodySurface } from '../../body/bodySurface';
@@ -19,6 +22,7 @@ import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { armDesign } from './standard';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
+import { withTheArm } from './everyday';
 import { armAt, HELD_OUT, lifting, lowering, STOP, stopReach, takingOff, type Motion } from './stopping';
 import { wearerOf } from './wearer';
 import { wornArm } from './worn';
@@ -115,17 +119,26 @@ describe('the other hand reaching the stop button, on the simulated arms', () =>
 });
 
 describe('taking the arm assist off', () => {
-  it('frees the cables first, then every strap, cuff and the hand of arm 12’s design, in under half a minute', () => {
+  it('parts the arm from the back frame in one pull that frees the cables, then frees the trunk of arm 12’s design', () => {
     const drawn = drawnFor('arm-12', 'left'), wearer = wearerOf(drawn, drawn.measuredReference!)!;
     const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
     const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: armDesign(inputsOf(drawn, 2)!), wearer, surface: bodySurface(skin, wearer.posed) }).parts;
-    const steps = takingOff(parts), freed = steps.flatMap(step => step.frees);
-    expect(steps[0]!.frees).toEqual(['elbow-cable', 'shoulder-cable']);
-    // Everything that holds on to the wearer: each strap, belt and cuff the drawing has, and the hand assist.
-    const holding = parts.filter(part => /strap|belt|cuff/i.test(part.name) || part.id === 'hand-assist').map(part => part.id);
-    expect(holding.sort()).toEqual(['chest-strap', 'forearm-cuff', 'forearm-straps', 'hand-assist', 'shoulder-strap-left', 'shoulder-strap-right', 'upper-cuff', 'upper-straps', 'waist-belt']);
-    for (const id of holding) expect(freed, id).toContain(id);
-    expect(steps.reduce((sum, step) => sum + step.seconds, 0)).toBeLessThan(30);
+    const steps = takingOff(parts, withTheArm);
+    // The release: both cables, and the arm with everything strapped on it from the shoulder's flexion link down, the elbow
+    // guard's plates on its bars included.
+    expect([...steps[0]!.frees].sort()).toEqual([
+      'abduction-bearing', 'abduction-link', 'elbow-cable', 'elbow-hinge', 'elbow-pulley', 'elbow-sheath', 'flexion-link', 'forearm-bar', 'forearm-cuff', 'forearm-guard',
+      'forearm-ring', 'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-cable', 'shoulder-joint', 'shoulder-pulley', 'upper-bar', 'upper-cuff',
+      'upper-guard', 'upper-straps',
+    ]);
+    // Then what holds the rest on the trunk: the chest strap's and the belt's buckles, and last the shoulder straps with the
+    // back plate and everything the plate and the frame carry.
+    expect(steps.slice(1).map(step => [...step.frees].sort())).toEqual([
+      ['chest-strap'], ['waist-belt'], [
+        'alert-light', 'back-frame', 'back-plate', 'battery', 'controller', 'elbow-drum', 'elbow-motor', 'flexion-bearing', 'guide-pulley', 'power-cable',
+        'sheath-end', 'shoulder-drum', 'shoulder-motor', 'shoulder-release', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-button', 'stop-cable',
+      ],
+    ]);
   });
 });

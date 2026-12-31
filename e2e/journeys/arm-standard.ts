@@ -65,13 +65,13 @@ async function expectStanding({ page, expect }: StepContext, side: 'left' | 'rig
  * on it, the stop button and its cable, both motors at their drums, the guide pulley and the two sectors, the two cuffs and
  * their soft straps with the bars, the shoulder's three bearings and two links, the elbow's hinge and its guard's two
  * plates, the forearm bar's ring bearing, the palm hook, the two cables and the elbow cable's sheath, the power cable and
- * the frame at the back. */
+ * the frame at the back with the shoulder release on it. */
 const WORN_PARTS = [
   'shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'alert-light', 'waist-belt', 'back-plate', 'battery', 'controller', 'stop-button', 'stop-cable',
   'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley',
   'upper-cuff', 'upper-straps', 'forearm-straps', 'shoulder-joint', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'forearm-ring', 'palm-hook', 'elbow-cable', 'shoulder-cable',
   'flexion-bearing', 'flexion-link', 'abduction-bearing', 'abduction-link', 'sheath-end', 'elbow-sheath', 'sheath-stop',
-  'power-cable', 'back-frame', 'upper-guard', 'forearm-guard',
+  'power-cable', 'back-frame', 'upper-guard', 'forearm-guard', 'shoulder-release',
 ];
 /** What the hand end adds to them: the hand assist on the back of the hand, or the space the powered grip is given. */
 const WORN_HAND = { 'hand-standard': 'hand-assist', 'powered-grip': 'powered-grip' } as const;
@@ -443,7 +443,7 @@ const EVERYDAY_CHECKS = [
 ];
 /** The checks the design passes on every simulated arm; the others still fail on some or all of them (docs/arm-assist-standard.md). */
 const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => ![
-  'Fits under a coat sleeve', 'Clear of a car seat', 'No higher than the head', 'Off for CPR within 10 s',
+  'Fits under a coat sleeve', 'Clear of a car seat', 'No higher than the head',
 ].includes(label));
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
@@ -970,7 +970,7 @@ export const armOversightJourney: Journey = {
     },
   }, {
     id: 'arm-oversight.stop-power',
-    title: 'The wearer\'s stop button reached by the other hand and pressed, the arm held then lowered at the set speed and restarted in two steps, the same from a helper\'s stop in the app, an empty battery lowering it on the hold-up bank, and a helper freeing the cables and taking it off',
+    title: 'The wearer\'s stop button reached by the other hand and pressed, the arm held then lowered at the set speed and restarted in two steps, the same from a helper\'s stop in the app, an empty battery lowering it on the hold-up bank, and a helper pulling the shoulder release and taking it off the trunk, the arm\'s part left on',
     run: async (context) => {
       const { page, expect } = context;
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1040,17 +1040,21 @@ export const armOversightJourney: Journey = {
       expectLowered(context, await power(), 'the battery lost');
       await page.screenshot({ path: context.outputPath('arm-oversight-power.png') });
 
-      // Down, the cables freed and the arm assist taken off, every cuff and strap in the listed steps.
-      await arm.getByRole('button', { name: 'Free the cables' }).click();
-      await expect(said).toHaveText('Cable release pulled: both drums let go and the arm hangs free of the motors.');
-      await expect(bar.getByText(/^Next: /)).toHaveText('Next: put the cables back on their drums with Put it back on, as a helper or a technician, then restart it in two steps.');
+      // Down, the shoulder release pulled and the arm assist taken off the trunk in the listed steps: the buckles, then the
+      // back plate with the frame on it.
+      await arm.getByRole('button', { name: 'Pull the release' }).click();
+      await expect(said).toHaveText('Shoulder release pulled: both drums let go and the arm comes away from the back frame, with what is strapped on it.');
+      await expect(bar.getByText(/^Next: /)).toHaveText('Next: as a helper or a technician, take it off with Take it off, or pin the arm back on its frame with Put it back on and restart it in two steps.');
       await arm.getByRole('button', { name: 'Take it off' }).click();
-      await expect(said).toHaveText('The harness is off, in the steps listed.');
+      await expect(said).toHaveText('The harness is off, in the steps listed. What is strapped on the arm stays on it.');
       const off = bar.getByRole('region', { name: 'Taking it off' });
-      await expect(off.getByRole('heading')).toHaveText(/^Taking it off: 8 steps, about \d+ s$/);
-      for (const part of ['cable release', 'forearm cuff', 'hand assist', 'upper arm cuff', 'chest strap', 'waist belt', 'shoulder straps']) await expect(off, part).toContainText(part);
-      // Off, the person stands without it.
-      await expect(viewport).not.toHaveAttribute('data-worn-parts');
+      await expect(off.getByRole('heading')).toHaveText(/^Taking it off: 4 steps, about \d+ s$/);
+      for (const part of ['shoulder release', 'chest strap', 'waist belt', 'shoulder strap', 'back plate']) await expect(off, part).toContainText(part);
+      // Off, the person stands free of the trunk's parts, with what is strapped on the arm still on it.
+      await expect.poll(async () => names(await viewport.getAttribute('data-worn-parts')).sort(), 'only the arm\'s part is still worn').toEqual([
+        'abduction-bearing', 'abduction-link', 'elbow-hinge', 'elbow-pulley', 'flexion-link', 'forearm-bar', 'forearm-cuff', 'forearm-guard', 'forearm-ring',
+        'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-joint', 'shoulder-pulley', 'upper-bar', 'upper-cuff', 'upper-guard', 'upper-straps',
+      ]);
       await off.scrollIntoViewIfNeeded();
       await page.screenshot({ path: context.outputPath('arm-oversight-taking-off.png') });
       await arm.getByRole('button', { name: 'Restart' }).click();

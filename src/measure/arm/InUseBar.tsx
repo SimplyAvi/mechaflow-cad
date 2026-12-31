@@ -13,7 +13,7 @@ import type { ArmPose } from '../../body/lifelike/joints';
 import { lowerFirst } from '../../library/holeFit';
 import '../measure.css';
 import './arm.css';
-import { standingPose, type Everyday } from './everyday';
+import { standingPose, withTheArm, type Everyday } from './everyday';
 import { ALERT_SOURCES, faultsOf, HOLD_UP_SOURCE, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, type Fault, type JointLimits } from './faults';
 import { act, alertOf, openFaults, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
 import type { ArmDesign } from './standard';
@@ -85,7 +85,7 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 function nextStep(session: Session, phase: Phase, faults: readonly Fault[]): string {
   const open = openFaults(session, faults);
   if (session.harnessOff) return 'Next: put the arm assist back on, as a helper or a technician, then restart it in two steps.';
-  if (session.cablesFree) return 'Next: put the cables back on their drums with Put it back on, as a helper or a technician, then restart it in two steps.';
+  if (session.cablesFree) return 'Next: as a helper or a technician, take it off with Take it off, or pin the arm back on its frame with Put it back on and restart it in two steps.';
   if (session.stopped) {
     if (phase === 'holding' || phase === 'lowering') return `The arm is coming down at ${STOP.degPerS}° a second and cannot drop. Hold it under the elbow and wait until it is down.`;
     if (open.some(fault => fault.severity === 'stop')) return 'Next: as a technician, open the repair of the fault and record it once it is done.';
@@ -102,7 +102,7 @@ const ACTIONS: readonly { id: ActionId; label: string; Icon: LucideIcon }[] = [
   { id: 'reset-stop', label: 'Reset stop', Icon: RotateCcw },
   { id: 'restart', label: 'Restart', Icon: Play },
   { id: 'lift', label: 'Lift', Icon: ArrowUp },
-  { id: 'free-cables', label: 'Free the cables', Icon: Unlink },
+  { id: 'free-cables', label: 'Pull the release', Icon: Unlink },
   { id: 'harness-off', label: 'Take it off', Icon: Shirt },
   { id: 'refit', label: 'Put it back on', Icon: Undo2 },
 ];
@@ -220,10 +220,10 @@ function PushBack({ design }: { design: ArmDesign }) {
 }
 
 function TakingOff({ parts, all }: { parts: Everyday['prep']['input']['parts']; all: boolean }) {
-  const steps = takingOff(parts), seconds = steps.reduce((sum, step) => sum + step.seconds, 0);
+  const steps = takingOff(parts, withTheArm), seconds = steps.reduce((sum, step) => sum + step.seconds, 0);
   return <section className="in-use-section" aria-label="Taking it off">
     <h4>Taking it off: {steps.length} steps, about {seconds} s</h4>
-    <ol className="in-use-steps">{steps.map((step, i) => <li key={step.text} data-done={all || i === 0 ? 'true' : 'false'}>{step.text} <span className="in-use-muted">{step.seconds} s</span></li>)}</ol>
+    <ol className="in-use-steps">{steps.map((step, i) => <li key={step.text} data-done={all || i === 0 && step.frees.some(withTheArm) ? 'true' : 'false'}>{step.text} <span className="in-use-muted">{step.seconds} s</span></li>)}</ol>
   </section>;
 }
 

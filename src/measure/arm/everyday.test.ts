@@ -564,14 +564,14 @@ describe('the shoulder straps’ pressure', () => {
 });
 
 describe('taking it off for CPR', () => {
-  it('adds up the steps of taking it off, and fails past the 10 s before compressions start', () => {
+  it('adds up the steps of taking it off the trunk, and arm 12’s design is off within the 10 s before compressions start', () => {
     const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
-    // Arm 12's design has every part a step frees: the cable release 1 s, the forearm cuff 3, the hand assist 4, the palm
-    // hook 1, the upper arm cuff 3, the chest strap's and the belt's buckles 1 each and the shoulder straps 4, 18 s.
-    expect(takenOff(prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG }))).toMatchObject({ seconds: 18, partName: '8 steps', fails: true });
-    // A back plate on a belt and its straps alone: the cable release, the belt's buckle and the straps, 1 + 1 + 4 s.
-    expect(takenOff(prepared([pointPart('back-plate', 'Back plate', [0, 0, 1400]), pointPart('waist-belt', 'Waist belt', [0, 0, 1100])]))).toMatchObject({ seconds: 6, fails: false });
+    // Arm 12's design has every part a step frees: the shoulder release 1 s, the chest strap's and the belt's buckles 1
+    // each and the other shoulder strap with the back plate 4, 7 s; the arm's cuffs and hand assist stay on the arm.
+    expect(takenOff(prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG }))).toMatchObject({ seconds: 7, partName: '4 steps', fails: false });
+    // A back plate on a belt and its straps alone, with no arm to part from it: the belt's buckle and the straps, 1 + 4 s.
+    expect(takenOff(prepared([pointPart('back-plate', 'Back plate', [0, 0, 1400]), pointPart('waist-belt', 'Waist belt', [0, 0, 1100])]))).toMatchObject({ seconds: 5, partName: '2 steps', fails: false });
   });
 });
 
@@ -600,7 +600,7 @@ describe('on the simulated arms', () => {
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The others
     // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps'];
+    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps', 'emergency'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     // Every fastening is read: a strap drawn with nowhere to close it would be left out, and the check pass without it.
     expect(fasteningsOf(everyday.prep).map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'forearm-straps']);

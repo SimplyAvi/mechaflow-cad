@@ -42,6 +42,13 @@ export const carrierOf = (id: string): Carrier => (ON_FLEXION.has(id) ? 'flexion
 /** The cables that are pulled tight, re-run straight between their fittings in each pose, and the elbow cable's sheath,
  * which is run the same way between its end on the back frame, the upper bar's top and its stop. */
 const CABLES = ['elbow-cable', 'shoulder-cable', 'elbow-sheath'] as const;
+/** What the shoulder release parts from the back frame and leaves strapped on the arm (stopping.ts, takingOff): everything
+ * the arm carries, from the shoulder's flexion link down. Its pin is the axle the link turns on in the flexion bearing,
+ * which stays on the frame. */
+export const carriedByTheArm = (id: string): boolean => carrierOf(id) !== 'trunk';
+/** And what comes away with it: the cables, freed by the release from their drums, and the elbow cable's sheath, freed by it
+ * from its end on the frame, hang loose from the sectors and the upper bar they are tied to. */
+export const withTheArm = (id: string): boolean => carriedByTheArm(id) || (CABLES as readonly string[]).includes(id);
 /** What each cable wraps or passes through, each with the piece of the person it goes with. The elbow cable's sheath goes
  * into the upper bar at its top, the bar's carriage on the ring bearing. */
 const FITTINGS: Record<typeof CABLES[number], readonly string[]> = {
@@ -782,13 +789,17 @@ function noiseLimit(prep: Prepared): ArmLimit | null {
   };
 }
 
-/** How long a helper takes the device off, every part of it, so the person can lie flat on their back. */
+/** How long a helper takes the device off the trunk, so the person can lie flat on their back with the chest bare. */
 export function takenOff(prep: Prepared): Finding {
-  const steps = takingOff(prep.input.parts), seconds = steps.reduce((sum, step) => sum + step.seconds, 0);
+  const steps = takingOff(prep.input.parts, withTheArm), seconds = steps.reduce((sum, step) => sum + step.seconds, 0);
   return { check: 'emergency', activity: 'bed', share: 0, arm: prep.input.wearer.posed.joints.arms[prep.side], partId: null, partName: `${steps.length} steps`, against: 'the chest and the back', mm: 0, seconds, fails: seconds > CPR_S };
 }
 /** The most a helper may take before chest compressions start, s: the American Heart Association's 10 s. */
 export const CPR_S = 10;
+/** Where a defibrillator's pads go: one on the chest, one on its side below the armpit, so the arm is moved out for it. */
+export const PADS_SOURCE = 'Resuscitation Council UK. Adult advanced life support guidelines, 2021, after the European Resuscitation Council’s: the pads front and side, the side pad in the mid-axillary line level with the V6 ECG electrode, below the armpit. https://resus.org.uk/node/11317';
+/** One pull that opens several fastenings at once, as the shoulder release does. */
+export const RELEASE_SOURCE = 'Harris J. Soldiers improve equipment safety, effectiveness. US Army, 9 March 2023: pulling the Improved Outer Tactical Vest’s quick release tab makes the cables in its four corners unbuckle, freeing the soldier at once; two of three vests failed to release in a water survival test, and pulled all the way down rather than away from the body, the tab works even under water. https://www.army.mil/article/264684/soldiers_improve_equipment_safety_effectiveness';
 export const CPR_SOURCE = 'Panchal AR, Bartos JA, Cabañas JG, et al. Part 3: Adult basic and advanced life support: 2020 American Heart Association guidelines for cardiopulmonary resuscitation and emergency cardiovascular care. Circulation 142(16 suppl 2), 2020: no more than 10 s is spent checking for a pulse before compressions start. https://doi.org/10.1161/CIR.0000000000000916';
 
 /** The person at the peak of bending the elbow fully, the arm hanging, with the elbow bent `elbowDeg` instead. */
@@ -1120,9 +1131,9 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   emergency: {
     label: `Off for CPR within ${CPR_S} s`,
-    basis: `For CPR a person lies flat on their back on something firm, the chest bare for compressions and a defibrillator’s pads. The back frame keeps them from lying flat and the straps cross the chest, so all of the device comes off first. Compressions start within ${CPR_S} s: ${CPR_SOURCE}. The steps and their times are the standard’s own for taking it off (In use), for a helper who has done it before.`,
+    basis: `For CPR a person lies flat on their back on something firm, the chest bare for compressions and a defibrillator’s pads. The back plate, with the battery on it, keeps them from lying flat and the straps cross the chest, so everything on the trunk comes off. What is strapped on the arm stays on it: the shoulder release parts it from the back frame, it covers neither the chest nor the back, and a helper moves the arm out from the side for the side pad as for anyone: ${PADS_SOURCE}. Compressions start within ${CPR_S} s: ${CPR_SOURCE}. The steps and their times are the standard’s own for taking it off (In use), for a helper who has done it before; the one pull that frees several fastenings is the vest’s: ${RELEASE_SOURCE}`,
     limit: `${CPR_S} s`,
-    fix: (worst) => `Let a helper free the person in ${CPR_S} s: a release at the shoulder that parts the arm from the back frame in one pull, and one buckle each for the chest and the belt, would save most of the ${round(worst.seconds! - CPR_S)} s over.`,
+    fix: (worst) => `Let a helper free the trunk in ${CPR_S} s, ${round(worst.seconds! - CPR_S)} s sooner: every fastening on it opened with one press, or by the shoulder release’s one pull.`,
     matters: 'If the wearer collapses, every second before chest compressions start counts against them; a device a helper cannot get off quickly delays them.',
   },
   sleeve: {
@@ -1188,7 +1199,7 @@ function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepar
     const eachN = weightOn(prep.input.carriedKg).shouldersN / 2;
     text = `Each shoulder strap carries ${round(eachN)} N of the device’s ${round(prep.input.carriedKg)} kg and bears on ${round(worst.mm)} mm of the shoulder front to back: ${round(worst.kpa!)} kPa, ${pass ? 'under' : 'over'} the ${LOAD.strapKpa} kPa held all day.`;
   }
-  else if (id === 'emergency') text = `A helper takes it off in about ${round(worst.seconds!)} s, in ${worst.partName}, ${pass ? 'within' : `${round(worst.seconds! - CPR_S)} s past`} the ${CPR_S} s before compressions start.`;
+  else if (id === 'emergency') text = `A helper takes it off the trunk in about ${round(worst.seconds!)} s, in ${worst.partName}, ${pass ? 'within' : `${round(worst.seconds! - CPR_S)} s past`} the ${CPR_S} s before compressions start.`;
   else if (id === 'cuffs') text = pass ? `Bending fully, at ${FULL_BEND_DEG}° the cuffs are ${round(worst.mm)} mm apart.` : `Bending fully, at ${FULL_BEND_DEG}° the forearm cuff reaches ${round(worst.mm)} mm into the upper arm cuff${cuffsMeetDeg !== null ? `; they meet at ${cuffsMeetDeg}°` : ''}.`;
   else if (id === 'presses') text = pass ? `No part presses into the skin where it is not worn: the nearest, the ${what}, is ${round(worst.mm)} mm from it in ${where}.` : `In ${where}, the ${what} presses ${round(worst.mm)} mm into ${worst.against}.`;
   else if (id.startsWith('cable-')) text = !pass ? `In ${where}, the ${what} presses ${round(worst.mm)} mm into ${worst.against}.`

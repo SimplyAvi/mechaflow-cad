@@ -14,9 +14,10 @@
  * before the elbow. From the ask to draw the forearm cuff's straps as two straps: each is a band of its own, a strap
  * wide, with no webbing on the skin between them. From the ask to guard the elbow against pinching: the elbow guard's two
  * plates fill the angle between the bars, out to where they close on a finger, at bends from 10° to 150°, and nothing
- * that moves with the arm but the hinge comes between them. The designs are the standard's for the simulated sample arms
- * 01, 12 and 24 (left) and 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default
- * standing height of 1750 mm. */
+ * that moves with the arm but the hinge comes between them. From the goal of letting a helper take it off for CPR in
+ * 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame and named from the worn arm's
+ * side, where a helper reaches it. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and
+ * 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -25,7 +26,7 @@ import { bodySurface, skinDistance } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
-import { cornersOf, facesEye, minus, partCorners, times, type WornPart } from '../../body/wornShapes';
+import { cornersOf, facesEye, filled, minus, partCorners, times, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf } from '../../layout/geometry';
@@ -66,7 +67,7 @@ const EVERY_PART = [
   'waist-belt', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
   'back-frame', 'upper-bar', 'forearm-bar', 'upper-straps', 'forearm-straps', 'shoulder-joint',
   'flexion-bearing', 'flexion-link', 'abduction-bearing', 'abduction-link', 'sheath-end', 'elbow-sheath', 'sheath-stop',
-  'upper-guard', 'forearm-guard',
+  'upper-guard', 'forearm-guard', 'shoulder-release',
 ];
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
@@ -297,7 +298,7 @@ describe('where the arm assist takes hold of the body', () => {
       it(`leaves no part inside ${id}'s skin past its padding, arm ${pose.name}`, () => {
         const { parts, surface } = wornFor(id, side, pose);
         const judged = parts.filter(part => part.on === 'body' && !part.leftAsIs);
-        expect(judged.length).toBe(36);
+        expect(judged.length).toBe(37);
         for (const part of judged) {
           expect([0, WEBBING_GIVE_MM], part.id).toContain(part.paddingMm);
           const deepest = Math.min(...partCorners(part).map(corner => skinDistance(surface, corner)));
@@ -627,12 +628,61 @@ describe('the elbow guard over the hinge', () => {
   }
 });
 
+describe('the shoulder release on the back frame', () => {
+  /** Seen along the shoulders' line, where the points stand, x and z, as the corners of the outline round them in turn. */
+  const outline = (points: readonly Vec[]): [number, number][] => {
+    const flat = points.map((point): [number, number] => [point[0], point[2]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const turn = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (list: [number, number][]) => {
+      const kept: [number, number][] = [];
+      for (const point of list) { while (kept.length >= 2 && turn(kept.at(-2)!, kept.at(-1)!, point) <= 1e-9) kept.pop(); kept.push(point); }
+      return kept.slice(0, -1);
+    };
+    return [...half(flat), ...half([...flat].reverse())];
+  };
+  /** How far a place, seen along the shoulders' line, is from an outline going round anticlockwise: none inside it. */
+  const fromOutline = (corners: readonly [number, number][], [x, z]: [number, number]) => {
+    let inside = true, nearest = Infinity;
+    corners.forEach((a, i) => {
+      const b = corners[(i + 1) % corners.length]!, edge = [b[0] - a[0], b[1] - a[1]], to = [x - a[0], z - a[1]];
+      if (edge[0] * to[1] - edge[1] * to[0] < 0) inside = false;
+      const share = Math.max(0, Math.min(1, (to[0] * edge[0] + to[1] * edge[1]) / (edge[0] ** 2 + edge[1] ** 2)));
+      nearest = Math.min(nearest, Math.hypot(to[0] - share * edge[0], to[1] - share * edge[1]));
+    });
+    return inside ? 0 : nearest;
+  };
+  /** The shoulder cable is drawn as a tube 4 mm across. */
+  const CABLE_MM = 4;
+
+  for (const { id, side } of ARMS) {
+    it(`puts ${id}'s shoulder release on the frame's arm to the flexion bearing, clear of where the shoulder's sector turns and of its cable`, () => {
+      const { part, layout, ids } = wornFor(id, side), shoulder = pointOf(layout, ids.shoulder)!.atMm;
+      const release = part('shoulder-release'), handle = outline(partCorners(release));
+      // On the outside of the frame's tube from the flexion bearing to the nearest point of the mast: the tube's half and
+      // the handle's half thickness out from its line.
+      const bearing = part('flexion-bearing').at!, [top, bottom] = part('back-frame').path! as [Vec, Vec];
+      const nearest = (from: Vec, a: Vec, b: Vec): Vec => {
+        const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], share = Math.max(0, Math.min(1, ((from[0] - a[0]) * ab[0] + (from[1] - a[1]) * ab[1] + (from[2] - a[2]) * ab[2]) / (ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2)));
+        return [a[0] + share * ab[0], a[1] + share * ab[1], a[2] + share * ab[2]];
+      };
+      const onArm = nearest(release.at!, bearing, nearest(bearing, top, bottom));
+      expect(Math.hypot(release.at![0] - onArm[0], release.at![1] - onArm[1], release.at![2] - onArm[2])).toBeCloseTo(WORN.frameTubeMm / 2 + WORN.release.mm[2] / 2, 0);
+      // The sector and its cable's tie turn about the shoulders' line with the arm's flexion, so the handle stays outside
+      // the circle the furthest of them goes round, in every pose.
+      const sweptMm = Math.max(...partCorners(part('shoulder-pulley')).map(point => Math.hypot(point[0] - shoulder[0], point[2] - shoulder[2])));
+      expect(fromOutline(handle, [shoulder[0], shoulder[2]]) - sweptMm).toBeGreaterThan(WORN.clearMm);
+      // The shoulder cable comes down past it from the guide pulley onto the sector.
+      for (const point of filled(part('shoulder-cable').path!, 0.5)) expect(fromOutline(handle, [point[0], point[2]]) - CABLE_MM / 2).toBeGreaterThan(WORN.clearMm);
+    });
+  }
+});
+
 describe('names for the parts that face whoever looks, as the person is turned', () => {
   /** What is on the person's chest, what is on their back, and what goes round the arm and hand. */
   const ON_THE_CHEST = ['stop-button', 'chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt'];
   const ON_THE_BACK = ['back-plate', 'battery', 'controller', 'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'back-frame', 'power-cable'];
   const ROUND_THE_ARM = ['upper-cuff', 'forearm-cuff', 'hand-assist', 'palm-hook'];
-  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable', 'flexion-bearing', 'sheath-stop', 'upper-guard', 'forearm-guard'];
+  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable', 'flexion-bearing', 'sheath-stop', 'upper-guard', 'forearm-guard', 'shoulder-release'];
 
   for (const { id, side } of ARMS) {
     const named = (to: 'front' | 'side' | 'back') => { const eye = personFrom(side, to); return wornFor(id, side).parts.filter(part => facesEye(part.label, eye)).map(part => part.id); };
