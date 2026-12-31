@@ -55,11 +55,27 @@ describe('the checks of a region', () => {
       expect(checksFor(id), id).toEqual(expect.arrayContaining(['cuff-pressure', 'tendons']));
       for (const machine of ['motors', 'drivers', 'grip', 'bolts', 'hollow-links']) expect(checksFor(id), `${id} ${machine}`).not.toContain(machine);
     }
-    for (const id of ['upper-arm', 'elbow', 'shoulder', 'thigh', 'knee'] as const) {
-      expect(checksFor(id), id).toEqual(expect.arrayContaining(['hollow-links', 'bolts', 'motors']));
+    for (const id of ['upper-arm', 'elbow', 'shoulder'] as const) {
+      expect(checksFor(id), id).toEqual(expect.arrayContaining(['hollow-links', 'bolts', 'motors', 'drivers', 'power', 'stop']));
       expect(checksFor(id), id).not.toContain('grip');
     }
+    expect(checksFor('trunk')).toEqual(expect.arrayContaining(['bolts', 'motors', 'drivers', 'power', 'stop']));
     expect(checksFor('head-neck')).not.toContain('motors');
+  });
+
+  it('are a passive suit\'s on the legs: what is worn, its cord and its frames, with no motor, driver, power or stop check', () => {
+    // The captain's direction: the leg and hip assist avoids motors and heavy equipment. See docs/hips-assist-standard.md.
+    const legs = REGIONS.filter(region => region.group === 'leg').map(region => region.id);
+    expect(legs).toEqual(['hip', 'thigh', 'knee', 'lower-leg', 'foot']);
+    const powered = ['motors', 'drivers', 'power', 'stop'];
+    const upperArm = checksFor('upper-arm');
+    expect(upperArm).toEqual(expect.arrayContaining(powered));
+    for (const id of legs) {
+      expect(checksFor(id), id).toEqual(expect.arrayContaining(['cuff-pressure', 'weight', 'fit', 'wires', 'tendons', 'hollow-links', 'bolts', 'pins']));
+      expect(checksFor(id), id).not.toContain('grip');
+      // Nothing else goes: a leg's list is the upper arm's less those four.
+      expect([...checksFor(id)].sort(), id).toEqual(upperArm.filter(check => !powered.includes(check)).sort());
+    }
   });
 
   it('of several regions are every check that matters on any of them', () => {
@@ -68,6 +84,11 @@ describe('the checks of a region', () => {
     expect(both.has('bolts')).toBe(true);
     expect(both.has('cuff-pressure')).toBe(true);
     expect(checksForAll(['head-neck']).has('motors')).toBe(false);
+    // The hip assist's own parts of the body have no motor between them; with an arm that keeps its motors, the design keeps them.
+    for (const powered of ['motors', 'drivers', 'power', 'stop']) {
+      expect(checksForAll(['hip', 'thigh', 'knee', 'lower-leg']).has(powered), powered).toBe(false);
+      expect(checksForAll(['upper-arm', 'hip', 'thigh']).has(powered), powered).toBe(true);
+    }
   });
 
   it('never include the machine-shop checks a worn device has no use for', () => {
