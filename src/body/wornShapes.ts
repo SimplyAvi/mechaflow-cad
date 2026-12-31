@@ -1,8 +1,8 @@
 /* The shapes of what a person wears on the lifelike body: round bars and cables along a line, straps and pads lying on
- * the skin, shells that go part of the way round a limb, blocks and wheels. Each is a mesh of triangles in the world
- * frame of lifelike/joints.ts, millimetres, so it is drawn as it is and its corners can be asked of the skin
- * (bodySurface.ts): the corners are close enough together that a shape standing clear at every one of them stands clear
- * between them. Nothing here knows which device is worn. */
+ * the skin, shells that go part of the way round a limb, blocks, wheels and sectors of a wheel. Each is a mesh of
+ * triangles in the world frame of lifelike/joints.ts, millimetres, so it is drawn as it is and its corners can be asked
+ * of the skin (bodySurface.ts): the corners are close enough together that a shape standing clear at every one of them
+ * stands clear between them. Nothing here knows which device is worn. */
 import type { Vec } from './lifelike/joints';
 
 export interface WornMesh { positions: number[]; indices: number[] }
@@ -143,6 +143,17 @@ export function wheel(centre: Vec, axis: Vec, radiusMm: number, lengthMm: number
   const along = unitOf(axis), half = times(along, lengthMm / 2);
   const mesh = tube([minus(centre, half), plus(centre, half)], radiusMm, sides);
   return mesh;
+}
+
+/** A sector of a wheel `lengthMm` thick about the axis square to `start` and `toward`, which are square to each other: the
+ * ring between `innerMm` and `radiusMm` from `centre`, from `fromDeg` to `toDeg`, measured from `start` toward `toward`. */
+export function sector(centre: Vec, start: Vec, toward: Vec, radiusMm: number, innerMm: number, lengthMm: number, fromDeg: number, toDeg: number, stepDeg = 5): WornMesh {
+  const [u, v] = [unitOf(start), unitOf(toward)], axis = unitOf(crossOf(u, v)), steps = Math.max(1, Math.ceil(Math.abs(toDeg - fromDeg) / stepDeg));
+  const row = (mm: number, side: number) => Array.from({ length: steps + 1 }, (_, i) => {
+    const turn = (fromDeg + (toDeg - fromDeg) * i / steps) * Math.PI / 180;
+    return plus(plus(centre, times(axis, side * lengthMm / 2)), plus(times(u, mm * Math.cos(turn)), times(v, mm * Math.sin(turn))));
+  });
+  return shell([row(innerMm, -1), row(radiusMm, -1)], [row(innerMm, 1), row(radiusMm, 1)]);
 }
 
 /** A block: `sizeMm` along each of its three directions, which are square to each other, with `centre` at its middle.

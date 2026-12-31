@@ -222,8 +222,8 @@ export const armEveryday: Actions = {
       await seek(context, 0.5, 2);
       await sentence(page, 1);
       await pointAt(page, MARKED);
-      await expect(activities(page).locator('[data-marked="shoulder-pulley"]')).toContainText('Shoulder sector, 4 mm from the skin');
-      await expect(page.locator('.worn-labels .is-marked')).toHaveText('Shoulder sector · nearest, 4 mm from the skin');
+      await expect(activities(page).locator('[data-marked="forearm-ring"]')).toContainText('Forearm ring bearing, 5.5 mm from the skin');
+      await expect(page.locator('.worn-labels .is-marked')).toHaveText('Forearm ring bearing · nearest, 5.5 mm from the skin');
       await sentence(page, 2);
       await play(context, 'Wash under the arm', 'wash');
       await sentence(page, 3);
@@ -241,7 +241,7 @@ export const armEveryday: Actions = {
       const stops = panel(page).getByRole('group', { name: 'Reaches stopped short' });
       await expect(stops).toContainText('Wash under the arm. The hand meets the trunk');
       await expect(stops).toContainText('Behind the back. The hand meets the thigh');
-      await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('the nearest, the shoulder sector, is 4 mm from it in comb the hair');
+      await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('the nearest, the forearm ring bearing, is 4.4 mm from it in wash under the arm');
     },
   },
 

@@ -469,10 +469,10 @@ function widthAcross(prep: Prepared, pose: EverydayPose, surface: BodySurface): 
   return [{ check: 'doorway-width', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: null, partName: out, against: 'the doorway', mm: fails ? width - DOOR_CLEAR_MM : DOOR_CLEAR_MM - width, fails }];
 }
 
-/** Between the places a coat sleeve is read along the forearm's cuff, mm. */
+/** Between the places a coat sleeve is read along each cuff, mm. */
 const SLEEVE_STEP_MM = 5;
-/** How far in from each end of the forearm's cuff its first and last readings are, mm: off the cuff's end faces, so the
- * cut goes through its walls. */
+/** How far in from each end of a cuff its first and last readings are, mm: off the cuff's end faces, so the cut goes
+ * through its walls. */
 const SLEEVE_INSET_MM = 2;
 
 /** Where each edge of a mesh's triangles crosses the plane through `at` square to `normal`: the mesh's outline there. */
@@ -489,11 +489,9 @@ function meshCut(mesh: WornMesh, at: Vec, normal: Vec): Vec[] {
 }
 
 /** How far round the upper arm and the forearm the device adds to the arm's own girth, against a coat sleeve's ease: the
- * skin and every part on the arm cut through, round the upper arm at its cuff's middle and round the forearm every
- * SLEEVE_STEP_MM along its cuff, where it is read at its worst. The forearm thins toward the wrist while what is on it
- * does not, so its cuff's middle is not where it is worst. The upper arm is read only at its cuff's middle: in that cuff's
- * last 15 mm toward the shoulder the cut takes in the shoulder's ring bearing and the link round it, which this check
- * leaves out (docs/arm-assist-standard.md). */
+ * skin and every part on the arm cut through every SLEEVE_STEP_MM along each cuff, where it is read at its worst. The
+ * forearm thins toward the wrist while what is on it does not, and toward the shoulder the cut takes in what turns the
+ * arm there, so a cuff's middle need not be where it is worst. */
 function underSleeve(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
   const s = SUFFIX[prep.side], joints = armJoints(pose.posed, prep.side), out: Finding[] = [];
   // The forearm a sleeve goes over is the one the view draws: the lifelike forearm, carried with the forearm, and what is
@@ -505,8 +503,8 @@ function underSleeve(prep: Prepared, pose: EverydayPose, surface: BodySurface): 
   const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const onArm = judged(pose.parts).filter(part => carrierOf(part.id) !== 'trunk' || CABLES.includes(part.id as typeof CABLES[number]));
   const stations = [
-    { cuff: 'upper-cuff', group: `upperarm.${s}`, axis: unitOf([joints.elbow[0] - joints.shoulder[0], joints.elbow[1] - joints.shoulder[1], joints.elbow[2] - joints.shoulder[2]]), along: false, words: 'round the upper arm' },
-    { cuff: 'forearm-cuff', group: `forearm.${s}`, axis: unitOf([joints.wrist[0] - joints.elbow[0], joints.wrist[1] - joints.elbow[1], joints.wrist[2] - joints.elbow[2]]), along: true, words: 'round the forearm' },
+    { cuff: 'upper-cuff', group: `upperarm.${s}`, axis: unitOf([joints.elbow[0] - joints.shoulder[0], joints.elbow[1] - joints.shoulder[1], joints.elbow[2] - joints.shoulder[2]]), drawn: false, words: 'round the upper arm', ends: ['shoulder', 'elbow'] },
+    { cuff: 'forearm-cuff', group: `forearm.${s}`, axis: unitOf([joints.wrist[0] - joints.elbow[0], joints.wrist[1] - joints.elbow[1], joints.wrist[2] - joints.elbow[2]]), drawn: true, words: 'round the forearm', ends: ['elbow', 'wrist'] },
   ];
   for (const station of stations) {
     const cuff = pose.parts.find(part => part.id === station.cuff);
@@ -514,14 +512,14 @@ function underSleeve(prep: Prepared, pose: EverydayPose, surface: BodySurface): 
     const at = cuff.at, normal = station.axis;
     const across = unitOf(cross(normal, Math.abs(normal[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), up = cross(normal, across);
     const perimeter = (points: readonly Vec[]) => { const hull = hullAround(points, across, up); return hull.reduce((sum, point, i) => { const next = hull[(i + 1) % hull.length]!; return sum + Math.hypot(dot(point, across) - dot(next, across), dot(point, up) - dot(next, up)); }, 0); };
-    // Along the forearm's line, from the cuff's middle: toward the wrist is positive.
+    // Along the arm's line, from the cuff's middle: toward the hand is positive.
     const reach = cornersOfPart(cuff).map(point => dot([point[0] - at[0], point[1] - at[1], point[2] - at[2]], normal));
-    const [low, high] = station.along && reach.length ? [Math.min(...reach) + SLEEVE_INSET_MM, Math.max(...reach) - SLEEVE_INSET_MM] : [0, 0];
+    const [low, high] = reach.length ? [Math.min(...reach) + SLEEVE_INSET_MM, Math.max(...reach) - SLEEVE_INSET_MM] : [0, 0];
     const count = high > low ? Math.ceil((high - low) / SLEEVE_STEP_MM) + 1 : 1;
     let worst: { extra: number; offMm: number; part: WornPart } | null = null;
     for (let k = 0; k < count; k++) {
       const offMm = count === 1 ? (low + high) / 2 : low + (high - low) * k / (count - 1), centre: Vec = [at[0] + normal[0] * offMm, at[1] + normal[1] * offMm, at[2] + normal[2] * offMm];
-      const skin = station.along && drawnFore
+      const skin = station.drawn && drawnFore
         ? [...meshCut(drawnFore, centre, normal), ...cutPoints(shownBody, centre, normal, [station.group])]
         : cutPoints(surface, centre, normal, [station.group]);
       if (skin.length < 3) continue;
@@ -537,7 +535,7 @@ function underSleeve(prep: Prepared, pose: EverydayPose, surface: BodySurface): 
     }
     if (!worst) continue;
     const share = high > low ? (worst.offMm - low) / (high - low) : 0.5;
-    const against = station.along ? `${station.words} ${share > 2 / 3 ? 'near its cuff’s wrist end' : share < 1 / 3 ? 'near its cuff’s elbow end' : 'at its cuff’s middle'}` : station.words;
+    const against = `${station.words} ${share > 2 / 3 ? `near its cuff’s ${station.ends[1]} end` : share < 1 / 3 ? `near its cuff’s ${station.ends[0]} end` : 'at its cuff’s middle'}`;
     const fails = worst.extra > SLEEVE_EASE_MM;
     out.push({ check: 'sleeve', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: worst.part.id, partName: worst.part.name, against, mm: fails ? worst.extra - SLEEVE_EASE_MM : SLEEVE_EASE_MM - worst.extra, fails });
   }
@@ -1015,7 +1013,7 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   sleeve: {
     label: 'Fits under a coat sleeve',
-    basis: `Round the upper arm at its cuff’s middle and round the forearm every ${SLEEVE_STEP_MM} mm along its cuff, what the device adds to the arm’s own girth, against the most a jacket sleeve leaves round the upper arm, ${SLEEVE_EASE_MM / 10} cm: ${SLEEVE_SOURCE}. No figure was found for the forearm, so the upper arm’s is held there too.`,
+    basis: `Round the upper arm and the forearm every ${SLEEVE_STEP_MM} mm along each cuff, what the device adds to the arm’s own girth, against the most a jacket sleeve leaves round the upper arm, ${SLEEVE_EASE_MM / 10} cm: ${SLEEVE_SOURCE}. No figure was found for the forearm, so the upper arm’s is held there too.`,
     limit: `${SLEEVE_EASE_MM} mm`,
     fix: (worst) => `Bring the parts on the arm ${round(worst.mm)} mm in round it: the ${worst.partName.toLowerCase()} stands furthest out.`,
   },

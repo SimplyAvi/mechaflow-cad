@@ -353,6 +353,17 @@ describe('a coat sleeve over the arm', () => {
     expect(far.mm - near.mm).toBeCloseTo(WIDER_MM, 1);
   });
 
+  // From the goal of fitting the shoulder under a coat sleeve: the upper arm is read along its whole cuff, as the forearm
+  // is, so what stands out at the cuff's shoulder end is read, not only what is round its middle.
+  it('reads the upper arm along its whole cuff, naming the part and the place it is worst', () => {
+    const upperCuff = banded('upper-cuff', 'Upper arm cuff', joints.shoulder, joints.elbow, half / 2, half * 1.5, 80);
+    // A ring 8 mm long, 10 mm in from the cuff's shoulder end.
+    const ring = (radius: number) => sleeve([upperCuff, banded('shoulder-joint', 'Shoulder ring bearing', joints.shoulder, joints.elbow, half / 2 + 6, half / 2 + 14, radius)], 'round the upper arm');
+    const near = ring(100), far = ring(120);
+    expect(far).toMatchObject({ fails: true, partId: 'shoulder-joint', partName: 'Shoulder ring bearing', against: 'round the upper arm near its cuff’s shoulder end' });
+    expect(far.mm - near.mm).toBeCloseTo(WIDER_MM, 1);
+  });
+
   // From the goal of fitting the forearm under a coat sleeve: the forearm is read along its whole cuff, through every
   // part cut where the sleeve goes round it, not at the corners near the cuff's middle.
   const length = Math.hypot(...(joints.wrist.map((x, i) => x - joints.elbow[i]!) as [number, number, number]));
@@ -599,6 +610,11 @@ describe('on the simulated arms', () => {
     const all = everyday.readings.flatMap(reading => reading.findings);
     const stopPresses = all.filter(finding => finding.check === 'presses' && finding.partId === 'stop-button');
     expect(stopPresses.map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
+    // Putting on a coat, the sleeve is read along the whole upper arm cuff and goes over it: the shoulder's sector, its
+    // cable, the abduction link and the ring bearing's rail end before the cuff, so what the upper arm carries stands
+    // furthest out: the upper bar, or on arm 01 the elbow guard's plate near the cuff's elbow end.
+    const upperSleeve = all.filter(finding => finding.check === 'sleeve' && finding.against.startsWith('round the upper arm'));
+    expect(upperSleeve.map(finding => `${carrierOf(finding.partId!)} ${finding.fails}`)).toEqual(['upper false']);
     // The joints check reads each of the device's joints: the shoulder's three bearings, the elbow's hinge and the forearm's
     // ring bearing, whose halves stay together within the liner in every activity, the hand palm up, palm down or anywhere
     // between.

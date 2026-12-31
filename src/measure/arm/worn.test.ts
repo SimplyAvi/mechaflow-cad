@@ -18,8 +18,9 @@
  * 01, 12 and 24 (left) and 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default
  * standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { activitiesFor } from '../../body/activities';
 import { bodySurface, skinDistance } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
@@ -479,6 +480,41 @@ describe('the worn picture against the layout the figures are worked from', () =
       for (const point of part('shoulder-joint').path!) {
         const at = about(point, shoulder, arm);
         expect(at.radius - barAt(at.along)).toBeGreaterThan(-1e-6);
+      }
+    });
+
+    it(`draws ${id}'s shoulder sector wherever its cable lies on it in the activities, and nothing at the shoulder down the arm where its cuff starts`, () => {
+      const { part, layout, ids, wearer } = wornFor(id, side), shoulder = pointOf(layout, ids.shoulder)!.atMm;
+      const cable = layout.cables.find(item => item.id === ids.shoulderCable)!, design = wearer.posed.joints.arms[side].flexionDeg;
+      // Angles about the shoulder in the plane the layout is drawn in, forward along the arm's line toward up, counted on
+      // from the tie, so the sector is the stretch between its first and last corner on the rim.
+      const angleOf = (point: Vec) => Math.atan2(point[2] - shoulder[2], point[0] - shoulder[0]) * 180 / Math.PI;
+      const tieDeg = angleOf(pointOf(layout, ids.sectorEnd!)!.atMm), fromTie = (deg: number) => (deg - tieDeg + 370) % 360 - 10;
+      const rim = cornersOf(part('shoulder-pulley').shapes[0]!.mesh).filter(corner => acrossAndUp(corner, shoulder) > DIAMETERS['shoulder-pulley'] / 2 - 1).map(corner => fromTie(angleOf(corner)));
+      const [first, last] = [Math.min(...rim), Math.max(...rim)];
+      expect(last - first).toBeLessThan(270);
+      // The sector turns with the arm's flexion, the guide pulley stays on the back frame: in each activity's pose, where the
+      // layout's own route lays the cable on the sector's rim, turned back with the sector, is on the drawn sector.
+      let laid = 0;
+      for (const deg of activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.flexionDeg))) {
+        const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, -1, 0), (deg - design) * Math.PI / 180);
+        const bend = routeCable(layout, cable, { origin: new Vector3(...shoulder), rotation, carried: new Set([ids.sectorEnd!]) }).bends.find(item => item.pointId === ids.shoulder);
+        if (!bend) continue;
+        laid++;
+        const leaves = bend.from.clone().sub(bend.center).applyAxisAngle(bend.axis, bend.side * bend.wrapRad).add(bend.center);
+        for (const on of [bend.from, leaves]) {
+          const onSector = fromTie(angleOf([on.x, on.y, on.z]) - (deg - design));
+          expect(onSector, `${deg}°`).toBeGreaterThanOrEqual(first - 1e-6);
+          expect(onSector, `${deg}°`).toBeLessThanOrEqual(last + 1e-6);
+        }
+      }
+      expect(laid).toBeGreaterThan(0);
+      // The sector, its tie and its cable, the ring bearing's rail and the abduction link round it end before the upper
+      // arm's cuff, where a coat sleeve goes round the arm.
+      const joints = armJoints(wearer.posed, side), length = Math.hypot(joints.elbow[0] - joints.shoulder[0], joints.elbow[1] - joints.shoulder[1], joints.elbow[2] - joints.shoulder[2]);
+      const armward: Vec = [(joints.elbow[0] - joints.shoulder[0]) / length, (joints.elbow[1] - joints.shoulder[1]) / length, (joints.elbow[2] - joints.shoulder[2]) / length];
+      for (const name of ['shoulder-pulley', 'shoulder-cable', 'shoulder-joint', 'abduction-link']) {
+        expect(Math.max(...partCorners(part(name)).map(corner => about(corner, joints.shoulder, armward).along)), name).toBeLessThan(length - UPPER_CUFF[1]);
       }
     });
 
