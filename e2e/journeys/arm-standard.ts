@@ -64,14 +64,14 @@ async function expectStanding({ page, expect }: StepContext, side: 'left' | 'rig
 /** Every part of the arm assist the person wears whatever the hand end is: the harness, the back plate with what rides
  * on it, the stop button and its cable, both motors at their drums, the guide pulley and the two sectors, the two cuffs and
  * their soft straps with the bars, the shoulder's three bearings and two links, the elbow's hinge and its guard's two
- * plates, the forearm bar's ring bearing, the palm hook, the two cables and the elbow cable's sheath, the power cable and
- * the frame at the back with the shoulder release on it. */
+ * plates with what holds each to its bar, the forearm bar's ring bearing, the palm hook, the two cables and the elbow
+ * cable's sheath, the power cable and the frame at the back with the shoulder release on it. */
 const WORN_PARTS = [
   'shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'alert-light', 'waist-belt', 'back-plate', 'battery', 'controller', 'stop-button', 'stop-cable',
   'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley',
   'upper-cuff', 'upper-straps', 'forearm-straps', 'shoulder-joint', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'forearm-ring', 'palm-hook', 'elbow-cable', 'shoulder-cable',
   'flexion-bearing', 'flexion-link', 'abduction-bearing', 'abduction-link', 'sheath-end', 'elbow-sheath', 'sheath-stop',
-  'power-cable', 'back-frame', 'upper-guard', 'forearm-guard', 'shoulder-release',
+  'power-cable', 'back-frame', 'upper-guard', 'forearm-guard', 'upper-guard-fixing', 'forearm-guard-fixing', 'shoulder-release',
 ];
 /** What the hand end adds to them: the hand assist on the back of the hand, or the space the powered grip is given. */
 const WORN_HAND = { 'hand-standard': 'hand-assist', 'powered-grip': 'powered-grip' } as const;

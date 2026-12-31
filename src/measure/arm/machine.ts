@@ -59,6 +59,22 @@ export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
  * close for a fingertip.
  * docs/arm-assist-standard.md, design decision 13, gives the reasons. */
 export const ELBOW_GUARD = { reachMm: 100, plateMm: 1.5, gapMm: 1.5, stripMm: TUBES.upper.outerMm / 2 + 2, materialId: LINK_MATERIAL_ID } as const;
+/** The elbow hinge's pin across, mm: the guard's plates, its sleeve and its shim are drilled for it. */
+export const HINGE_PIN_MM = 12;
+/** What holds each of the elbow guard's plates to its own bar, so the plate turns with that bar and keeps its place along
+ * the hinge's pin, mm. The upper arm's plate stands off the fork's outer cheek, clear of what turns with the forearm under
+ * it: an aluminium sleeve on the pin fills that space, and a pillar `upperAtMm` along the bar from the pin, screwed into
+ * the cheek by an M3 stud at one end, takes the plate's screw in the other. The forearm bar's hinge boss rests on the
+ * forearm's plate, or on a shim where the bar stands further out, and a screw `foreAtMm` along the forearm bar from the pin
+ * holds the plate to the boss. Both screws are countersunk, so each head is flush with its plate's face toward the other
+ * plate, which passes it `gapMm` away; the upper one ends in the pillar, so nothing comes through the cheek into the
+ * elbow's sector turning inside the fork. The longest sleeve and pillar any of the six simulated arms needs is
+ * `mostStandMm`, and the thickest shim `mostShimMm`.
+ * docs/arm-assist-standard.md, design decision 13, gives the reasons. */
+export const GUARD_FIXING = {
+  sleeveMm: 16, pillarMm: 7, shimMm: 28, upperAtMm: 13.5, foreAtMm: 10.5, mostStandMm: 15, mostShimMm: 1.5,
+  screws: { upper: 'screw~countersunk~M3x0.5~6~A2-70', fore: 'screw~countersunk~M3x0.5~8~A2-70' },
+} as const;
 /** What the two plates weigh, kg. */
 export function elbowGuardKg(): number {
   const { reachMm, plateMm, stripMm, materialId } = ELBOW_GUARD;
