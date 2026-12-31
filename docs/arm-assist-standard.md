@@ -187,7 +187,7 @@ On simulated arms 01, 12 and 24 (left) and 03, 06 and 22 (right, the smallest, t
 - the door frame (50 to 70 mm clear) and the doorway's width (95 to 152 mm narrower than 812.8 mm);
 - the bed (6.8 to 8.6 mm clear, the power cable on the back plate);
 - putting it on and taking it off with one hand: sitting, the other hand reaches every fastening, the furthest within 1.4 to 8.1 mm, the upper arm cuff's strap on arm 01 ([decision 14](#design-decisions)), though to the cuffs' straps the reach passes partly through the trunk;
-- the shoulder straps (0.9 to 1.1 kPa).
+- the shoulder straps (1.2 to 1.4 kPa).
 
 It fails the coat sleeve, below, and the car seat, the head's height and taking it off for CPR, which [day to day](#what-a-day-asks-of-todays-design) gives:
 
@@ -323,7 +323,7 @@ On the six simulated arms, 01, 12 and 24 (left) and 03, 06 and 22 (right), each 
 | Clear of a car seat | 8 | Fail on all six: the power cable 12 to 14 mm into the seat back | The power cable runs up the back plate's face ([decision 3](#design-decisions)), where a seat back up to the shoulders presses |
 | No higher than the head | 8 | Fail on all six: the shoulder's drum 12 mm above the top of the head | The shoulder's drum stands 300 mm above the shoulder ([decision 5](#design-decisions)) |
 | Put on and taken off with one hand | 8 | Pass on all six: the furthest fastening within 1.4 to 8.1 mm, the upper arm cuff's strap on arm 01; to the cuffs' straps the reach passes partly through the trunk | Each buckle ends at the worn arm's shoulder strap, and each cuff's strap nearest the elbow closes on its front or toward the body ([decision 14](#design-decisions)). The strap further along each cuff is not read yet |
-| Shoulder straps press lightly | 8 | Pass on all six: 0.9 to 1.1 kPa, each strap bearing on 225 or 226 mm of the shoulder | The device weighs 2.4 to 2.8 kg with its battery and controller |
+| Shoulder straps press lightly | 8 | Pass on all six: 1.2 to 1.4 kPa, each strap bearing on 225 or 226 mm of the shoulder | The device weighs 2.4 to 2.8 kg with its battery and controller |
 | Off for CPR within 10 s | 8 | Fail on all six: about 18 s in 8 steps | A release at the shoulder that parts the arm from the back frame in one pull, and one buckle each for the chest and the belt, would save most of the 8 s over |
 | Quiet at the ear | 8 | Stated on all six: the shoulder motor 147 to 166 mm and the elbow motor 192 to 212 mm from the ear, so each may make at most 15 or 16 dBA a metre away | No motor's maker gives a level; the one actuator level found, 60 dB at 650 mm, is far above it |
 
