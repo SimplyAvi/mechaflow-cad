@@ -7,7 +7,8 @@ import { materialById } from '../../layout/hollow';
 import { newReference } from '../reference';
 import type { BodyReading, MeasuredReference } from '../../precision/documents';
 import { drawableReadings } from '../armShape';
-import { CUFF_MATERIALS, CUFF_MIN_LENGTH_MM, cuffLayout, startingSettings, type CuffLayout, type CuffSettings } from '../cuff';
+import { CUFF_MATERIALS, CUFF_MIN_LENGTH_MM, cuffLayout, leastCuffLengthMm, startingSettings, type CuffLayout, type CuffSettings } from '../cuff';
+import { ELBOW_GUARD } from './machine';
 
 /** How much bigger round, and across, the upper arm is than the forearm's largest section: an average adult's relaxed upper arm
  * (about 30 cm round) against the widest part of the forearm (about 27 cm). */
@@ -72,8 +73,23 @@ export function clearOfElbow(settings: CuffSettings, reference: MeasuredReferenc
   return endMm < shape.toMm ? { ...settings, toMm: Math.max(shape.fromMm + CUFF_MIN_LENGTH_MM, endMm) } : settings;
 }
 
-/** What the upper arm's cuff is made with: the tool's starting settings for it, with the shell on the outer side. */
-export const upperSettings = (reference: MeasuredReference): CuffSettings => sideShelled(startingSettings(reference), SIDE_SHELL_DEG);
+/** The upper arm's cuff beginning, from the elbow, no nearer it than the elbow guard's plate on the upper bar reaches along
+ * the arm, ELBOW_GUARD.reachMm, but never shorter than a cuff with these settings can be made. The stand-in readings
+ * begin at 30% of the upper arm, which is inside that reach on an upper arm shorter than 332 mm, a person under about
+ * 1,783 mm tall. The plate stands out beyond everything the upper arm carries within its reach, so a coat sleeve over a
+ * cuff that begins under it has to go round both: for a person 1,650 mm tall the plate would lie over 8 mm of the cuff,
+ * and four of the six simulated arms read 12 to 27 mm past the sleeve's ease there (docs/arm-assist-standard.md,
+ * decision 18). */
+function clearOfElbowGuard(settings: CuffSettings, reference: MeasuredReference): CuffSettings {
+  const shape = armShape(reference.readings);
+  if (!shape) return settings;
+  const fromMm = Math.min(ELBOW_GUARD.reachMm, shape.toMm - leastCuffLengthMm(settings));
+  return fromMm > shape.fromMm ? { ...settings, fromMm } : settings;
+}
+
+/** What the upper arm's cuff is made with: the tool's starting settings for it, with the shell on the outer side, begun
+ * clear of the elbow guard. */
+export const upperSettings = (reference: MeasuredReference): CuffSettings => clearOfElbowGuard(sideShelled(startingSettings(reference), SIDE_SHELL_DEG), reference);
 
 /** The distance round a cuff's oval at `outMm` off the arm, mm. */
 function perimeterMm(oval: CuffLayout['stations'][number]['oval'], outMm: number): number {
