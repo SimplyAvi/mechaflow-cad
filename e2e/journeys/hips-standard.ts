@@ -547,7 +547,6 @@ const suitCore: Step = {
     for (const part of ['Two shoulder straps', 'Chest band', 'Buckle on the chest band', 'Monitor on the chest band', 'Hip belt', 'Buckle on the hip belt', 'Back panel, plate with pad and channels', 'Two belt docks', 'Two end links', 'Two slides and pull-tabs']) {
       await expect(mass.getByRole('row', { name: new RegExp(`^${part}`) })).toContainText(/\d+ g/);
     }
-    // The band's and the belt's buckles are the parts library's, each at the mass its seller lists.
     await expect(mass.getByRole('row', { name: /^Buckle on the chest band/ })).toContainText(/8\.1 g.*The library's mass for Side-release buckle, 25 mm webbing/);
     await expect(mass.getByRole('row', { name: /^Buckle on the hip belt/ })).toContainText(/79 g.*The library's mass for Side-release buckle, 50 mm webbing/);
     await mass.getByRole('row', { name: /^Two shoulder straps/ }).evaluate(row => row.scrollIntoView({ block: 'start' }));

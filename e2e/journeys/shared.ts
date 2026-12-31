@@ -1336,7 +1336,7 @@ export const decompose = (id: string, sentence: string, kind: RegExp, root: stri
 });
 
 /** An empty assembly and the library opened from it. Nothing is saved. */
-const openLibrary = async (context: StepContext): Promise<Locator> => {
+export const openLibrary = async (context: StepContext): Promise<Locator> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await page.getByRole('button', { name: 'New assembly' }).first().click();

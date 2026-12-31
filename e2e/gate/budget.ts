@@ -123,7 +123,7 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   'arm-everyday-shorter-1600': 46,
   // The arm assist in use on the median arm: the first step draws it and works out its everyday checks, then waits out
   // one stop in real time (2 s held, 9 s lowered); the second waits out three, from the wearer's button, the app and an
-  // empty battery; the third only reads two parts in Standard parts. 18 to 25 s, 43 to 48 s and 1.2 s on a laptop, 74 s
+  // empty battery; the third only reads two parts in Standard parts. 18 to 25 s, 43 to 48 s and 1.2 s on a laptop, 74.2 s
   // at most for the three, times 1.8 is 134 s, 45 s a step.
   'arm-oversight': 45,
 };
