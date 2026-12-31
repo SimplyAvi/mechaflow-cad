@@ -294,18 +294,26 @@ export interface EverydayPose {
   armFrame: Matrix4 | null;
 }
 
-/** Points, three numbers each, carried by `m` into `to`. */
-function carriedPoints<T extends number[] | Float64Array>(from: ArrayLike<number>, m: Matrix4, to: T): T {
-  const e = m.elements;
+function carriedMesh(mesh: WornMesh, m: Matrix4): WornMesh {
+  const e = m.elements, from = mesh.positions, to = new Array<number>(from.length);
   for (let i = 0; i < from.length; i += 3) {
     const x = from[i]!, y = from[i + 1]!, z = from[i + 2]!;
     to[i] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!;
     to[i + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!;
     to[i + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!;
   }
+  return { positions: to, indices: mesh.indices };
+}
+
+/** Point `index` of `from`, three numbers each, carried by `m` and written into `to`, which is returned: the checks read
+ * tens of thousands of points in each pose, one at a time, so none is made anew. */
+function carriedPoint(from: ArrayLike<number>, index: number, m: Matrix4, to: [number, number, number]): Vec {
+  const e = m.elements, x = from[index * 3]!, y = from[index * 3 + 1]!, z = from[index * 3 + 2]!;
+  to[0] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!;
+  to[1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!;
+  to[2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!;
   return to;
 }
-const carriedMesh = (mesh: WornMesh, m: Matrix4): WornMesh => ({ positions: carriedPoints(mesh.positions, m, new Array<number>(mesh.positions.length)), indices: mesh.indices });
 
 function cableLine(prep: Prepared, id: string, carry: Record<Carrier, Matrix4>): Vec[] | null {
   const kept = prep.cables.get(id);
@@ -435,26 +443,27 @@ function skinOver(surface: BodySurface, point: Vec): ReturnType<typeof skinNeare
   return near;
 }
 
-/** The points of a part the presses check reads in a pose, three numbers each: a cable's middle line, run again between
- * its fittings, every SURFACE_MM along it, and any other part's surface (surfaceOf) carried with what it is strapped to. */
-function surfaceIn(prep: Prepared, pose: EverydayPose, part: WornPart): Float64Array {
-  if (CABLES.includes(part.id as typeof CABLES[number])) return Float64Array.from(filled(part.path ?? [], SURFACE_MM).flat());
-  const surface = prep.surfaces.get(part.id)!;
-  return carriedPoints(surface, pose.carry[carrierOf(part.id)], new Float64Array(surface.length));
+const AS_IS = new Matrix4();
+/** The points of a part the presses check reads in a pose, three numbers each, and what carries them there: a cable's
+ * middle line, run again between its fittings, every SURFACE_MM along it, where it is; any other part's surface
+ * (surfaceOf), with what it is strapped to. */
+function surfaceIn(prep: Prepared, pose: EverydayPose, part: WornPart): { points: ArrayLike<number>; m: Matrix4 } {
+  if (CABLES.includes(part.id as typeof CABLES[number])) return { points: filled(part.path ?? [], SURFACE_MM).flat(), m: AS_IS };
+  return { points: prep.surfaces.get(part.id)!, m: pose.carry[carrierOf(part.id)] };
 }
 
 /** Where each part presses into the skin past its padding, other than where it is worn: read all over each hard piece,
  * and a cable as far out from its middle line as its radius, so one lying across the skin presses by how far its middle
  * line is nearer the skin than that. */
 function pressesIn(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
-  const out: Finding[] = [];
+  const out: Finding[] = [], point: [number, number, number] = [0, 0, 0];
   for (const part of judged(pose.parts)) {
     if (LIES_ON_SKIN(part)) continue;
-    const rests = restsOn(part.id, prep.side), points = surfaceIn(prep, pose, part);
+    const rests = restsOn(part.id, prep.side), { points, m } = surfaceIn(prep, pose, part);
     const radius = CABLES.includes(part.id as typeof CABLES[number]) ? CABLE_RADIUS_MM[part.id as typeof CABLES[number]] : 0;
     let worst = SLACK_MM, against = '';
-    for (let i = 0; i < points.length; i += 3) {
-      const point: Vec = [points[i]!, points[i + 1]!, points[i + 2]!];
+    for (let i = 0; i < points.length / 3; i++) {
+      carriedPoint(points, i, m, point);
       const inside = insideBody(surface, point);
       if (!inside && !radius) continue;
       const near = inside ? skinOver(surface, point) : skinNearest(surface, point, radius);
@@ -923,8 +932,11 @@ function meetsBody(prep: Prepared, activity: Activity, share: number, resting: R
   const posed = activityBody(prep.input.wearer.posed.body, activity, share, prep.side, prep.shoulderAt).posed;
   const rest = bodySurface(prep.rest, posed), carry = carriersOf(posed, prep.side);
   const on = { fore: carry.fore.clone().multiply(prep.undo.fore), elbow: carry.elbow.clone().multiply(prep.undo.elbow) };
-  const meets = (key: string, point: Vec, by: string): Meeting | null => {
-    if (resting.has(key) || !insideBody(rest, point)) return null;
+  const meets = (owner: string, index: number, point: Vec, by: string): Meeting | null => {
+    // Read whether it is inside first: most points are not, so the key `resting` knows a point by is built only for those that are.
+    if (!insideBody(rest, point)) return null;
+    const key = `${owner} ${index}`;
+    if (resting.has(key)) return null;
     const near = skinOver(rest, point);
     if (-near.distanceMm <= SLACK_MM) return null;
     all?.add(key);
@@ -935,16 +947,17 @@ function meetsBody(prep: Prepared, activity: Activity, share: number, resting: R
     : prep.hand.own.map((i): Vec => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]);
   let first: Meeting | null = null;
   for (let i = 0; i < hand.length; i++) {
-    const met = meets(`hand ${i}`, hand[i]!, 'the hand');
+    const met = meets('hand', i, hand[i]!, 'the hand');
     if (met && !all) return met;
     first ??= met;
   }
+  const point: [number, number, number] = [0, 0, 0];
   for (const part of judged(prep.input.parts)) {
     const carrier = carrierOf(part.id);
     if ((carrier !== 'fore' && carrier !== 'elbow') || LIES_ON_SKIN(part)) continue;
-    const surface = prep.surfaces.get(part.id)!, points = carriedPoints(surface, on[carrier], new Float64Array(surface.length));
-    for (let j = 0; j < points.length / 3; j++) {
-      const met = meets(`${part.id} ${j}`, [points[j * 3]!, points[j * 3 + 1]!, points[j * 3 + 2]!], `the ${part.name.toLowerCase()}`);
+    const surface = prep.surfaces.get(part.id)!, by = `the ${part.name.toLowerCase()}`;
+    for (let j = 0; j < surface.length / 3; j++) {
+      const met = meets(part.id, j, carriedPoint(surface, j, on[carrier], point), by);
       if (met && !all) return met;
       first ??= met;
     }
