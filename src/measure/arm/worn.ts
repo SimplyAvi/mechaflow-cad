@@ -716,11 +716,13 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const outOf = (point: Vec) => out * (point[1] - shoulderAt[1]);
   const stopAlong = stopAt ? alongOf(stopAt) : alongOf(elbowAt), elbowAlong = alongOf(elbowAt);
   const forkMm = WORN.sheaveMm / 2 + 4, sectorMm = ELBOW_END.mm + 5;
-  // A round of the fork's cheeks is drawn as flats between corners every `EYE_STEP_DEG`, the corners this much further out
-  // than the round so each flat's middle is on it: the pin's hole nowhere cuts into the pin, and the wall round it is
-  // nowhere thinner than WORN.forkWallMm.
+  // A round of the fork's cheeks is drawn as flats between corners `EYE_STEP_DEG` apart at most, the corners this much
+  // further out than the round so no flat comes inside it: the pin's hole nowhere cuts into the pin, and the wall round it
+  // is nowhere thinner than WORN.forkWallMm.
   const EYE_STEP_DEG = 10, cornerOut = 1 / Math.cos(EYE_STEP_DEG / 2 * Math.PI / 180);
   const pinMm = HINGE_PIN_MM / 2, holeMm = pinMm * cornerOut, eyeMm = (pinMm + WORN.forkWallMm) * cornerOut;
+  // The fork's rule reads the skin as far as its cheeks' eyes reach past the pin; a machine with no stop has no fork.
+  const forkEndAlong = elbowAlong + (stopAt ? eyeMm : 0);
   const needs: [number, number][] = [];
   if (upper) for (let i = 0; i < upper.mesh.positions.length; i += 3) {
     const point: Vec = [upper.mesh.positions[i]!, upper.mesh.positions[i + 1]!, upper.mesh.positions[i + 2]!];
@@ -730,7 +732,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   for (let i = 0; i < surface.positions.length; i += 3) {
     const point: Vec = [surface.positions[i]!, surface.positions[i + 1]!, surface.positions[i + 2]!], along = alongOf(point), up = acrossOf(point);
     if (along >= 0 && along <= stopAlong && Math.abs(up) <= upperMm / 2) needs.push([along, outOf(point) + upperMm / 2 + WORN.clearMm]);
-    if (along >= stopAlong && along <= elbowAlong + eyeMm && Math.abs(up) <= upperMm / 2) forkNeed = Math.max(forkNeed, outOf(point) + forkMm + WORN.clearMm);
+    if (along >= stopAlong && along <= forkEndAlong && Math.abs(up) <= upperMm / 2) forkNeed = Math.max(forkNeed, outOf(point) + forkMm + WORN.clearMm);
     if (Math.hypot(point[0] - elbowAt[0], point[2] - elbowAt[2]) <= sectorMm) forkNeed = Math.max(forkNeed, outOf(point) + WORN.sheaveMm / 2 + WORN.clearMm);
   }
   if (forkNeed > -Infinity) needs.push([stopAlong, forkNeed]);
@@ -925,10 +927,12 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // along the rail come nearer: 0.9 to 1.0 mm short on the six simulated arms.
   const { hoop: HOOP } = WORN, carriageOutMm = SHOULDER.railTubeMm / 2 - WORN.clearMm;
   const forkAlong = unitOf(minus(elbowUpper, barEnd)), forkUp = unitOf(crossOf(forkAlong, Y));
-  // Each cheek is one piece, 3 mm thick: a strap 0.8 of the bar tall, and no taller than the eye, from 5 mm before the
-  // stop, ending in an eye round the pin's hole. Seen from the pin, its outline is the further of the eye and the strap,
-  // and its corners are in rows from the hole's edge out to it; `deg` turns from past the pin toward `forkUp`, so the
-  // strap lies about 180.
+  // Each cheek is one piece: the fork's strap, no taller than the eye so that it meets the eye's round, ending in an eye
+  // round the pin's hole. Seen from the pin, its outline is the further of the eye and the strap, and its corners are in
+  // rows from the hole's edge out to it. `deg` turns from past the pin toward `forkUp`, so the rows start and end along
+  // the strap's middle line, where the two walls `shell` closes them with lie inside the piece. Besides the corners every
+  // `EYE_STEP_DEG`, one stands at each of the strap's end corners and where the strap meets the eye, so no flat cuts a
+  // corner off or fills the notch between them.
   const cheekMesh = (stop: Vec, end: number): WornMesh => {
     const halfMm = Math.min(upperMm * 0.4, eyeMm), backMm = lengthOf(minus(elbowUpper, stop)) + 5;
     const strapEnd = Math.atan2(halfMm, backMm) * 180 / Math.PI, join = Math.asin(halfMm / eyeMm) * 180 / Math.PI;
