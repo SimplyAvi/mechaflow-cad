@@ -520,9 +520,12 @@ describe('a coat sleeve over the arm', () => {
       const prep = prepared([banded('upper-cuff', 'Upper arm cuff', joints.shoulder, joints.elbow, half - 20, half + 20, upperOut), foreCuff(foreOut)]);
       return finish(prep, [readActivity(prep, activity('coat'))], []).checks.find(check => check.id === 'everyday-sleeve')!;
     };
+    // Which of the two is worse, and so said first, is the bands' own; each clause names its own segment and cuff.
     const neither = said(120, 100);
     expect(neither.pass).toBe(false);
-    expect(neither.text).toMatch(/, round the upper arm at its cuff’s middle, the device adds [\d.]+ mm of girth, [\d.]+ mm past a sleeve’s 58\.6 mm; the upper arm cuff stands furthest out\. Round the forearm [^.]+, it adds [\d.]+ mm, [\d.]+ mm past the sleeve’s ease; the forearm cuff stands furthest out\. Limit: 58\.6 mm\.$/);
+    const past = /, round the (upper arm|forearm) [^.]+, the device adds [\d.]+ mm of girth, [\d.]+ mm past a sleeve’s 58\.6 mm; the (upper arm|forearm) cuff stands furthest out\. Round the (upper arm|forearm) [^.]+, it adds [\d.]+ mm, [\d.]+ mm past the sleeve’s ease; the (upper arm|forearm) cuff stands furthest out\. Limit: 58\.6 mm\.$/.exec(neither.text);
+    expect(past?.slice(1)).toEqual(expect.arrayContaining(['upper arm', 'forearm']));
+    expect([past?.[1], past?.[3]]).toEqual([past?.[2], past?.[4]]);
     const both = said(0, 0);
     expect(both.pass).toBe(true);
     const segments = /, round the (upper arm|forearm) [^.]+, the device adds [\d.]+ mm of girth, within a sleeve’s 58\.6 mm; the [a-z ]+ stands furthest out\. Round the (upper arm|forearm) [^.]+, it adds [\d.]+ mm, within the sleeve’s ease; the [a-z ]+ stands furthest out\. Limit: 58\.6 mm\.$/.exec(both.text);
@@ -697,11 +700,12 @@ describe('noise at the ear', () => {
   });
 });
 
-describe('for a person 1650 mm tall', () => {
-  // Their upper arm is 307 mm long and 30% of it is 92 mm from the elbow, inside the 100 mm the elbow guard's upper plate
-  // reaches: a cuff begun there has the plate over its first 8 mm, and a sleeve read at the cuff's end goes round the plate.
+// 32% of the upper arm is 98 mm from the elbow for a person 1650 mm tall and 95 mm for one 1600 mm tall, inside the 100 mm
+// the elbow guard's upper plate reaches: a cuff begun there has the plate over its first 2 or 5 mm, and a sleeve over the
+// cuff's end goes round the plate. Read 2 mm in from the cuff's end, only the 1600 mm cuff showed it.
+describe.each([1650, 1600])('for a person %i mm tall', (heightMm) => {
   it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('a coat sleeve goes over the upper arm of %s (%s) along its whole cuff, which begins where the elbow guard’s plate ends', (id, side) => {
-    const { drawn, design, wearer, hand, forearm } = designFor(id, side, 1650);
+    const { drawn, design, wearer, hand, forearm } = designFor(id, side, heightMm);
     expect(design.upperCuff.layout.fromMm).toBe(100);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts;
     const prep = prepareEveryday({ skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: carriedBy(design.budget.totalKg).kg });

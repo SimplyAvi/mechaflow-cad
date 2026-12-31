@@ -155,10 +155,10 @@ describe('the arm assist standard', () => {
     expect(() => work(childsArm(800, [15, 45, 75]))).toThrow('The forearm is too short for the forearm bar’s ring bearing. Even at the forearm cuff’s end by the wrist, the bar’s bracket to a race would be 102 mm from the elbow’s hinge, inside the elbow guard’s reach, where it needs 106.5 mm. This forearm is 117 mm from the wrist crease to the elbow.');
   });
 
-  // The upper arm's readings begin at 30% of the upper arm, which on a person under about 1,783 mm tall is inside the
+  // The upper arm's readings begin at 32% of the upper arm, which on a person under about 1,670 mm tall is inside the
   // 100 mm the elbow guard's upper plate reaches from the hinge's pin; a cuff begun there has the plate over its end, and
   // a coat sleeve goes round both.
-  it.each([[1550, 100, 245], [1650, 100, 261], [1750, 100, 277], [1900, 106, 300]])('begins the upper arm cuff of a person %i mm tall %i mm from the elbow, no nearer it than the elbow guard’s plate reaches, and ends it at %i mm', (heightMm, fromMm, toMm) => {
+  it.each([[1550, 100, 245], [1650, 100, 261], [1750, 104, 277], [1900, 113, 300]])('begins the upper arm cuff of a person %i mm tall %i mm from the elbow, no nearer it than the elbow guard’s plate reaches, and ends it at %i mm', (heightMm, fromMm, toMm) => {
     const design = work(withSimulatedArm(withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', heightMm)), arm(MEDIAN)));
     expect([design.upperCuff.layout.fromMm, design.upperCuff.layout.toMm]).toEqual([fromMm, toMm]);
     const cuffs = design.steps.find(step => step.id === 'cuffs')!;
@@ -168,7 +168,7 @@ describe('the arm assist standard', () => {
   });
 
   it('keeps an upper arm cuff that cannot begin past the elbow guard as long as its two straps need', () => {
-    // A 200 mm upper arm's readings run from 60 to 170 mm from the elbow. Begun 100 mm from it the cuff would be 70 mm
+    // A 200 mm upper arm's readings run from 64 to 170 mm from the elbow. Begun 100 mm from it the cuff would be 70 mm
     // long, and two 25 mm straps need 78 mm.
     const reference = upperReference(designOf(MEDIAN).measuredReference!, 200), settings = upperSettings(reference);
     expect(leastCuffLengthMm(settings)).toBe(78);
@@ -177,7 +177,7 @@ describe('the arm assist standard', () => {
   });
 
   it('keeps an upper arm cuff with room for one strap at the cuff tool’s least length', () => {
-    // A 130 mm upper arm's readings run from 39 to 111 mm, 72 mm, where the tool starts with one strap, which needs 43 mm.
+    // A 130 mm upper arm's readings run from 42 to 111 mm, 69 mm, where the tool starts with one strap, which needs 43 mm.
     const reference = upperReference(designOf(MEDIAN).measuredReference!, 130), layout = cuffLayout(reference, upperSettings(reference));
     expect([layout.fromMm, layout.toMm, layout.straps.length]).toEqual([51, 111, 1]);
   });

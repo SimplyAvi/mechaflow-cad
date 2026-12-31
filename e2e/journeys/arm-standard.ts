@@ -832,8 +832,8 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
 }
 
 /**
- * A person 1650 mm tall, on the six simulated arms the standard is held to. Their upper arm is 307 mm long and 30% of it
- * is 92 mm from the elbow, inside the elbow guard's reach, so the cuff begins at the 100 mm the plate reaches and ends at
+ * A person 1650 mm tall, on the six simulated arms the standard is held to. Their upper arm is 307 mm long and 32% of it
+ * is 98 mm from the elbow, inside the elbow guard's reach, so the cuff begins at the 100 mm the plate reaches and ends at
  * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, not between the cuffs over the
  * elbow, where the plate is.
  */
