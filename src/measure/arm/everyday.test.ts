@@ -477,7 +477,7 @@ describe('getting into a car', () => {
 });
 
 describe('putting it on and taking it off with one hand', () => {
-  it('reaches the buckles at the middle of the chest and the belt with the other hand', () => {
+  it('reaches the chest strap’s and the belt’s buckles with the other hand', () => {
     const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
     const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG });
@@ -489,7 +489,8 @@ describe('putting it on and taking it off with one hand', () => {
   });
 
   it('fails a buckle the other hand cannot come to, at the middle of the back', () => {
-    const prep = prepared([pointPart('waist-belt', 'Waist belt', along(vertex(upperBack), normal(upperBack), 4))]);
+    const at = along(vertex(upperBack), normal(upperBack), 4);
+    const prep = prepared([pointPart('waist-belt', 'Waist belt', at, { fastens: { at, facing: normal(upperBack) } })]);
     const [buckle] = fasteningsOf(prep);
     const reached = reachFastening(prep, buckle!);
     expect(reached.fails).toBe(true);
@@ -551,8 +552,22 @@ describe('on the simulated arms', () => {
     expect(everyday.checks.map(check => check.id)).toEqual(ORDER.map(name => `everyday-${name}`));
     // What the design decisions have made pass, on every arm; any of these failing again undoes one of them. The others
     // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
-    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'straps'];
+    const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'fastenings', 'straps'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
+    // Every fastening is read: a strap drawn with nowhere to close it would be left out, and the check pass without it.
+    expect(fasteningsOf(everyday.prep).map(fastening => fastening.partId)).toEqual(['chest-strap', 'waist-belt', 'upper-straps', 'forearm-straps']);
+    // Sitting with the worn forearm level in front, where the other hand comes to them (design decision 14): the forearm
+    // cuff's strap nearest the elbow closes facing the body's middle, and the upper arm cuff's facing forward, turned toward
+    // the body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the piece from the
+    // shell's front edge, turned less than halfway outward.
+    const seated = everydayPose(everyday.prep, everyday.prep.activities.find(item => item.id === 'chair')!, 0);
+    const worn = armJoints(seated.posed, side).shoulder, other = armJoints(seated.posed, side === 'left' ? 'right' : 'left').shoulder;
+    const facing = (part: string) => seated.parts.find(item => item.id === part)!.fastens!.facing;
+    const towardBody = (part: string) => facing(part)[1] * Math.sign(other[1] - worn[1]);
+    expect(towardBody('forearm-straps')).toBeGreaterThan(0.9);
+    expect(facing('upper-straps')[0]).toBeGreaterThan(0.2);
+    if (['arm-12', 'arm-24', 'arm-22'].includes(id)) expect(facing('upper-straps')[0]).toBeGreaterThan(-towardBody('upper-straps'));
+    else expect(towardBody('upper-straps')).toBeGreaterThan(0.2);
     // Nothing presses into the light and buzzer on the free arm's shoulder strap; on the chest strap the worn forearm,
     // washing under the other arm, pressed into it 4.6 to 8.8 mm (docs/arm-assist-standard.md, "Design decisions in use").
     expect(everyday.readings.flatMap(reading => reading.findings).filter(finding => finding.partId === 'alert-light' && finding.fails)).toEqual([]);

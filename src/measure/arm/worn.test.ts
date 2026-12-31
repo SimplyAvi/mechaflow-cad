@@ -24,7 +24,7 @@ import { bodySurface, skinDistance } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
-import { cornersOf, facesEye, partCorners, type WornPart } from '../../body/wornShapes';
+import { cornersOf, facesEye, minus, partCorners, times, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf } from '../../layout/geometry';
@@ -274,6 +274,24 @@ describe('where the arm assist takes hold of the body', () => {
       expect(Math.abs(stop.at![2] - (SHOULDER_Z - 390))).toBeLessThan(25);
     });
 
+    it(`closes ${id}'s buckles toward the worn arm and the upper arm cuff's strap nearest the elbow on the arm's front`, () => {
+      const { part } = wornFor(id, side);
+      // Design decision 14: each buckle ends at the inner edge of the worn arm's shoulder strap, 70 mm from the middle, the
+      // chest strap's 60 mm buckle with its middle 40 mm from the middle and the belt's 90 mm one 25 mm, on the strap's
+      // front. The hand works each at its housing's tabs, a quarter of its length from its end: the chest strap's at the
+      // shoulder strap's end, 55 mm from the middle, and the belt's at the middle's end, 2.5 mm.
+      for (const [strap, mm] of [['chest-strap', 55], ['waist-belt', 2.5]] as const) {
+        const { at, facing } = part(strap).fastens!;
+        expect(Math.abs((at[1] - middleY) * out - mm), strap).toBeLessThan(1);
+        expect(facing[0], strap).toBeGreaterThan(0.9);
+      }
+      // The upper arm cuff's closes on the front of the arm, here level in front of the shoulder, where the front faces up;
+      // on arms 12 and 24, whose strap is left out at the crease of the elbow, at the end of the piece from the shell's
+      // front edge, still on the front. Which way it turns, and the forearm cuff's, is read sitting, where the hand comes
+      // to them (everyday.test.ts).
+      expect(part('upper-straps').fastens!.facing[2]).toBeGreaterThan(0.2);
+    });
+
     for (const pose of POSES) {
       it(`leaves no part inside ${id}'s skin past its padding, arm ${pose.name}`, () => {
         const { parts, surface } = wornFor(id, side, pose);
@@ -305,6 +323,19 @@ describe('where the arm assist takes hold of the body', () => {
       }
     });
   }
+});
+
+it('keeps the belt’s buckle at least 5 mm across the body from the stop button’s head on a person 1600 mm tall', () => {
+  // The harness scales with the height and the buckle and the button do not, so on a shorter person the 90 mm buckle,
+  // ending at the shoulder strap, would come onto the button's 40 mm head (design decision 14).
+  const drawn = drawArm(withSimulatedArm(withPerson(newAssembly('Arm, arm-12, 1600 mm'), personBrief(WHOLE_ARM, 'left', 1600)), SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!), 2);
+  const { part, wearer } = worn(drawn, armDesign(inputsOf(drawn, 2)!));
+  const middleY = (armJoints(wearer.posed, 'left').shoulder[1] + armJoints(wearer.posed, 'right').shoulder[1]) / 2;
+  // The button's panel stands 51 mm out from the belt along the way it faces.
+  const stop = part('stop-button'), onBelt = minus(stop.at!, times(stop.label.facing!, 51));
+  // The hand works the buckle at its housing's tabs, a quarter of its length from the end toward the button.
+  const buckleEnd = part('waist-belt').fastens!.at[1] - middleY - 90 / 4, headEdge = onBelt[1] - middleY + 40 / 2;
+  expect(buckleEnd - headEdge).toBeGreaterThan(5 - 0.5);
 });
 
 describe('the cables from their drums to their anchors', () => {

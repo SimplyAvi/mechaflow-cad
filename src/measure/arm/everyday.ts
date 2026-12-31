@@ -18,7 +18,7 @@ import { BODY, type BodySkin } from '../../body/lifelike/body';
 import { armJoints, poseAtJoints, shoulderTurn, skinOf, trimmedIndices, ZERO_ARM, type ArmPose, type BodySide, type JointPose, type PosedBody, type Turn, type Vec } from '../../body/lifelike/joints';
 import { REGION_BIT, REGION_NAMES, skinRegions, type SkinRegion } from '../../body/skinRegions';
 import { DOOR_CLEAR_MM, intoSlab, SURROUNDING_SOURCES, surroundingsOf, type Slab, type Surroundings } from '../../body/surroundings';
-import { filled, tube, type WornMesh, type WornPart } from '../../body/wornShapes';
+import { filled, minus, plus, times, tube, unitOf, type WornMesh, type WornPart } from '../../body/wornShapes';
 import { ON_IT_MM, REACH_SOURCE, reachFor, type ReachPlace } from '../../body/reach';
 import { HARNESS, trunkOf } from '../../body/harness';
 import { LOAD, LOAD_SOURCES, weightOn } from './dayToDay';
@@ -266,6 +266,7 @@ function poseWith(prep: Prepared, posed: PosedBody): { carry: Record<Carrier, Ma
       ...part, shapes: part.shapes.map(shape => ({ ...shape, mesh: carriedMesh(shape.mesh, m) })),
       label: { at: moved(m, part.label.at), ...(part.label.facing ? { facing: turned(m, part.label.facing) } : {}) },
       ...(part.at ? { at: moved(m, part.at) } : {}), ...(part.path ? { path: part.path.map(point => moved(m, point)) } : {}),
+      ...(part.fastens ? { fastens: { at: moved(m, part.fastens.at), facing: turned(m, part.fastens.facing) } } : {}),
     };
   });
   const armFrame = prep.input.wearer.armFrame ? carry.fore.clone().multiply(prep.input.wearer.armFrame) : null;
@@ -586,29 +587,29 @@ export function aboveHead(prep: Prepared): Finding | null {
   return { check: 'head-height', activity: 'car', share: 0, arm: prep.input.wearer.posed.joints.arms[prep.side], partId: top.part.id, partName: top.part.name, against: 'the top of the head', mm: fails ? over : Math.max(0, -over), fails };
 }
 
-/** What the person opens and closes to put the device on and take it off, and the way the other hand comes at each: the
- * front of the chest strap and the belt, where their buckles are, the front of the upper arm cuff's straps and the top of
- * the forearm cuff's. */
-const FASTENINGS: readonly { id: string; name: string; middle: boolean; from: Vec }[] = [
-  { id: 'chest-strap', name: 'Chest strap buckle', middle: true, from: [1, 0, 0] }, { id: 'waist-belt', name: 'Waist belt buckle', middle: true, from: [1, 0, 0] },
-  { id: 'upper-straps', name: 'Upper arm cuff straps', middle: false, from: [1, 0, 0] }, { id: 'forearm-straps', name: 'Forearm cuff straps', middle: false, from: [0, 0, 1] },
+/** What the person opens and closes to put the device on and take it off, at the place the design closes each (WornPart's
+ * `fastens`): the chest strap's and the belt's buckles, and where the strap nearest the elbow on each cuff closes. Those
+ * on the worn arm the other hand comes to across the body. */
+const FASTENINGS: readonly { id: string; name: string; across: boolean }[] = [
+  { id: 'chest-strap', name: 'Chest strap buckle', across: false }, { id: 'waist-belt', name: 'Waist belt buckle', across: false },
+  { id: 'upper-straps', name: 'Upper arm cuff straps', across: true }, { id: 'forearm-straps', name: 'Forearm cuff straps', across: true },
 ];
 /** Where the fastenings are reached: sitting with the worn forearm level in front, as on an armrest or a table, as a person
  * straps a brace on alone. */
 const DONNING: ActivityId = 'chair';
 export interface Fastening { partId: string; name: string; place: ReachPlace; posed: PosedBody }
-/** Each fastening the design has, and the place on it the other hand's fingertip goes to, the person sitting to put it on. */
+/** Each fastening the design has, and the place on it the other hand's fingertip goes to, the person sitting to put it on.
+ * The hand comes at a buckle from its face, the wrist in front of the strap; at a cuff's strap from its face and from the
+ * other arm's side, halfway between the two, the hand on the side of it the arm reaches from. */
 export function fasteningsOf(prep: Prepared): Fastening[] {
   const pose = everydayPose(prep, prep.activities.find(activity => activity.id === DONNING)!, 0);
-  const middle = (armJoints(pose.posed, 'left').shoulder[1] + armJoints(pose.posed, 'right').shoulder[1]) / 2;
-  const along = (point: Vec, way: Vec) => point[0] * way[0] + point[1] * way[1] + point[2] * way[2];
+  const free: BodySide = prep.side === 'left' ? 'right' : 'left';
+  const across = unitOf(minus(armJoints(pose.posed, free).shoulder, armJoints(pose.posed, prep.side).shoulder));
   return FASTENINGS.flatMap(fastening => {
     const part = pose.parts.find(item => item.id === fastening.id);
-    if (!part) return [];
-    const points = cornersOfPart(part).filter(point => !fastening.middle || Math.abs(point[1] - middle) < 20);
-    if (!points.length) return [];
-    const at = points.reduce((a, b) => (along(b, fastening.from) > along(a, fastening.from) ? b : a)), way = fastening.from;
-    return [{ partId: part.id, name: fastening.name, posed: pose.posed, place: { at, facing: way, base: [at[0] - 5 * way[0], at[1] - 5 * way[1], at[2] - 5 * way[2]] } }];
+    if (!part?.fastens) return [];
+    const { at } = part.fastens, way = fastening.across ? unitOf(plus(part.fastens.facing, across)) : part.fastens.facing;
+    return [{ partId: part.id, name: fastening.name, posed: pose.posed, place: { at, facing: way, base: minus(at, times(way, 5)) } }];
   });
 }
 /** Whether the other hand reaches a fastening. */
@@ -992,7 +993,7 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   fastenings: {
     label: 'Put on and taken off with one hand',
-    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and each cuff’s hook-and-loop straps. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone.`,
+    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where the hook-and-loop strap nearest the elbow on each cuff closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The reach does not yet keep the arm out of the body, so one that comes to a fastening only through the trunk still counts.`,
     limit: `${ON_IT_MM} mm`,
     fix: (worst) => `Move the ${worst.partName.toLowerCase()} where the other hand reaches: today its fingertip misses by ${round(worst.mm)} mm.`,
     matters: 'A wearer often puts the arm assist on alone with the one hand that works; a buckle that hand cannot reach means waiting for someone each morning.',

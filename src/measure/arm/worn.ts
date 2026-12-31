@@ -60,6 +60,16 @@ export const WORN = {
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
+  /** A side-release buckle's length along its strap, mm: one for the chest strap's 25 mm webbing and one for the belt's
+   * 50 mm. Each buckle is on the front and ends at the inner edge of the worn arm's shoulder strap: there the other hand
+   * comes to the chest strap's on every arm of the samples, where nearer the free arm a long arm's hand is too near its
+   * own shoulder to bend back to it. The belt's lies between that shoulder strap's end and the stop button; on a shorter
+   * person, whose harness is narrower, it keeps its gap from the button and runs onto the shoulder strap's end. */
+  chestBuckleLongMm: 60,
+  beltBuckleLongMm: 90,
+  /** The least gap across the body between the belt's buckle and the stop button's head, mm, so a squeeze of the buckle does not
+   * come onto the button. */
+  buckleClearOfStopMm: 5,
   /** The light and buzzer lie on the front of the free arm's shoulder strap this far below the shoulder joints, on the
    * upper chest: the wearer sees the light looking down and a helper in front of them sees it. On the chest strap the worn
    * forearm, washing under the other arm, pressed into it; here no arm does. */
@@ -122,9 +132,9 @@ function itemShapes(itemId: string, origin: Vec, axis: Vec, across: Vec, colors:
 }
 
 /** A bought part's body along its own z, its widest slab, and the whole part's reach along z. */
-function reachOf(itemId: string): { body: { z0: number; z1: number }; z0: number; z1: number } {
+function reachOf(itemId: string): { body: { z0: number; z1: number; widthMm: number }; z0: number; z1: number } {
   const item = itemById(itemId), slabs = item ? outlineOf(item).slabs : [];
-  if (!slabs.length) return { body: { z0: -40, z1: 0 }, z0: -40, z1: 0 };
+  if (!slabs.length) return { body: { z0: -40, z1: 0, widthMm: 40 }, z0: -40, z1: 0 };
   const body = slabs.reduce((best, slab) => slab.widthMm > best.widthMm ? slab : best);
   return { body, z0: Math.min(...slabs.map(slab => slab.z0)), z1: Math.max(...slabs.map(slab => slab.z1)) };
 }
@@ -149,8 +159,8 @@ const bandAngles = (edge: number) => Array.from({ length: AROUND + 1 }, (_, i) =
 /** The forearm's cuff, as the standard lays it out round the measured arm: the shell's inner face the liner's
  * thickness off the skin's oval, its outer face a wall further. A palm-side cuff is turned over about the arm's middle
  * line, as its part is placed (cuffPlacement). */
-function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, side: BodySide): {
-  mesh: WornMesh; straps: WornMesh | null; race: (atMm: number) => { mesh: WornMesh; outer: Vec; axis: Vec };
+function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, side: BodySide, thumb: Vec): {
+  mesh: WornMesh; straps: WornMesh | null; closure: WornPart['fastens'] | null; race: (atMm: number) => { mesh: WornMesh; outer: Vec; axis: Vec };
 } {
   const turned = layout.openOn === 'palm' ? -1 : 1;
   const place = (atMm: number, oval: Oval, direction: number, outMm: number): Vec => {
@@ -177,9 +187,22 @@ function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: M
     const rows = (outMm: number) => [-0.5, 0, 0.5].map(off => strapAngles.map(direction => place(strap.atMm + off * settings.strapWidthMm, here.oval, direction, here.flareMm + outMm)));
     return shell(rows(0), rows(STRAP_MM));
   };
+  // The strap nearest the elbow closes on the forearm's thumb side, which faces the body's middle as the forearm lies palm
+  // down on an armrest or a table: the other hand comes across the body to it there. The cuff turns with the forearm, so
+  // the closure stays on that side of it in every pose.
+  const strapped = layout.straps.length && settings.shellSpanDeg !== undefined;
+  const closure = (): WornPart['fastens'] | null => {
+    if (!strapped) return null;
+    const strap = layout.straps.reduce((a, b) => b.atMm > a.atMm ? b : a);
+    const here = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
+    const middle = vec(new Vector3(strap.atMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame));
+    const around = strapAngles.map(direction => { const at = place(strap.atMm, here.oval, direction, here.flareMm + STRAP_MM); return { at, facing: unitOf(minus(at, middle)) }; });
+    return around.reduce((best, item) => dotOf(item.facing, thumb) > dotOf(best.facing, thumb) ? item : best);
+  };
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
-    straps: layout.straps.length && settings.shellSpanDeg !== undefined ? mergeMeshes(layout.straps.map(strapBand)) : null,
+    straps: strapped ? mergeMeshes(layout.straps.map(strapBand)) : null,
+    closure: closure(),
     race: atMm => ({
       mesh: shell(raceFace(atMm, onShell), raceFace(atMm, onShell + FOREARM_RING.thickMm)),
       outer: place(atMm, middle.oval, raceMiddle, onShell + FOREARM_RING.thickMm),
@@ -245,7 +268,9 @@ const EVERY_GROUP: GroupFilter = [''];
  * opening, its liner's thickness and its wall, and follows the body's skin, so that the picture shows it lying on the
  * arm it is drawn on.
  */
-function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout, settings: CuffSettings): { mesh: WornMesh; straps: WornMesh | null; side: (atMm: number) => Vec; axis: Vec; up: Vec } | null {
+function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout, settings: CuffSettings): {
+  mesh: WornMesh; straps: WornMesh | null; closure: WornPart['fastens'] | null; side: (atMm: number) => Vec; axis: Vec; up: Vec;
+} | null {
   const joints = armJoints(wearer.posed, wearer.side), axis = unitOf(minus(joints.shoulder, joints.elbow));
   if (lengthOf(axis) < 0.5) return null;
   // Up when the arm is level, as the layout draws it; turned with the arm from there.
@@ -297,7 +322,10 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
   const face = (outMm: number) => rings.map(ring => ring.round.map((_, i) => ring.at(i, outMm)));
   // The soft straps go from each edge of the shell round the rest of the arm on the skin of the upper arm, each as far as
   // the arm is clear of the chest: where the arm presses into the body they stop, and the two ends meet on the strap's
-  // own fastening there.
+  // own fastening there. The strap nearest the elbow closes where the other hand comes to it across the body: on the front
+  // of the arm turned halfway to its inner side, or, where the strap is cut back before the front, at the end of the piece
+  // from the shell's front edge. Further in, the hand would have to come between the arm and the body.
+  const closings: { atMm: number; closure: NonNullable<WornPart['fastens']> }[] = [];
   const strapPieces = (): { inner: Vec[][]; outer: Vec[][] }[] => settings.shellSpanDeg === undefined ? [] : layout.straps.flatMap(strap => {
     const station = layout.stations.reduce((best, item) => Math.abs(item.atMm - strap.atMm) < Math.abs(best.atMm - strap.atMm) ? item : best);
     const own = skinRound(surface, [`upperarm.${wearer.side === 'left' ? 'L' : 'R'}`], plus(joints.elbow, times(axis, strap.atMm)), axis, across, up, NEAR_THE_ARM * station.oval.halfWidth);
@@ -313,18 +341,31 @@ function upperCuffMesh(surface: BodySurface, wearer: Wearer, layout: CuffLayout,
     let a = 0, b = AROUND;
     while (a < AROUND && clear[a + 1]) a++;
     while (b > 0 && clear[b - 1]) b--;
-    const runs = a >= b ? [[0, AROUND]] : [[0, a], [b, AROUND]];
-    return runs.filter(([from, to]) => to! - from! >= 1).map(([from, to]) => {
+    const runs = (a >= b ? [[0, AROUND]] : [[0, a], [b, AROUND]]).filter(([from, to]) => to! - from! >= 1);
+    // The shell's front edge is whichever end of the strap faces the arm's front, `up`, more; `wanted` is the direction
+    // halfway round from the front to the inner side. With no piece round the front, the place nearest it on what is left.
+    const frontEnd = Math.sin(direction(0)) > Math.sin(direction(AROUND)) ? 0 : AROUND, inner = outsideDirection + Math.PI;
+    const wanted = Math.atan2(1 + Math.sin(inner), Math.cos(inner));
+    const front = runs.find(([from, to]) => from! <= frontEnd && frontEnd <= to!);
+    const places = (front ? [front] : runs).flatMap(([from, to]) => Array.from({ length: to! - from! + 1 }, (_, k) => from! + k));
+    const fromWanted = (i: number) => Math.abs(Math.atan2(Math.sin(direction(i) - wanted), Math.cos(direction(i) - wanted)));
+    if (places.length) {
+      const i = places.reduce((best, k) => fromWanted(k) < fromWanted(best) ? k : best);
+      closings.push({ atMm: strap.atMm, closure: { at: rowAt(0, STRAP_MM)[i]!, facing: unitOf(plus(times(across, Math.cos(direction(i))), times(up, Math.sin(direction(i))))) } });
+    }
+    return runs.map(([from, to]) => {
       const rows = (outMm: number) => [-0.5, 0, 0.5].map(off => rowAt(off, outMm).slice(from, to! + 1));
       return { inner: rows(0), outer: rows(STRAP_MM) };
     });
   });
   const strapped = strapPieces().map(piece => shell(piece.inner, piece.outer));
+  // A strap the arm leaves nothing of is not drawn, and the next one along closes instead, so drawn straps always do.
+  const closure = closings.length ? closings.reduce((a, b) => b.atMm < a.atMm ? b : a).closure : null;
   const strapMesh: WornMesh | null = strapped.length ? strapped.reduce((all, mesh) => ({ positions: [...all.positions, ...mesh.positions], indices: [...all.indices, ...mesh.indices.map(index => index + all.positions.length / 3)] })) : null;
   const turned = (direction: number) => Math.abs(Math.atan2(Math.sin(direction - outside), Math.cos(direction - outside)));
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
-    straps: strapMesh,
+    straps: strapMesh, closure,
     side: atMm => {
       const ring = rings.reduce((best, item) => Math.abs(item.station.atMm - atMm) < Math.abs(best.station.atMm - atMm) ? item : best);
       return ring.at(ring.round.reduce((best, direction, i) => turned(direction) < turned(ring.round[best]!) ? i : best, 0), settings.gapMm + settings.wallMm);
@@ -408,6 +449,23 @@ function clearOfTurning(points: readonly Vec[], turns: readonly Matrix4[], path:
   return least;
 }
 
+/** Where a strap's buckle is pressed open: on the strap's outer face, on its front at `y` across the body, between the
+ * strap's two places either side of it. Where no part of the front reaches `y`, the place on the front nearest it, or on
+ * a strap with no front the place along it nearest, so a drawn strap always has its buckle. */
+function buckled(part: WornPart, strap: StrapRows, thickMm: number, y: number): WornPart {
+  const middle = strap.rows[1]!, ways = strap.outward[1]!;
+  for (let k = 0; k + 1 < middle.length; k++) {
+    const a = middle[k]!, b = middle[k + 1]!;
+    if (ways[k]![0] > 0 && ways[k + 1]![0] > 0 && a[1] !== b[1] && (a[1] - y) * (b[1] - y) <= 0) {
+      const t = (y - a[1]) / (b[1] - a[1]), way = unitOf(plus(times(ways[k]!, 1 - t), times(ways[k + 1]!, t)));
+      return { ...part, fastens: { at: plus(plus(a, times(minus(b, a), t)), times(way, thickMm)), facing: way } };
+    }
+  }
+  const front = middle.map((_, k) => k).filter(k => ways[k]![0] > 0), places = front.length ? front : middle.map((_, k) => k);
+  const i = places.reduce((best, k) => Math.abs(middle[k]![1] - y) < Math.abs(middle[best]![1] - y) ? k : best);
+  return { ...part, fastens: { at: plus(middle[i]!, times(ways[i]!, thickMm)), facing: ways[i]! } };
+}
+
 /** Where the back frame and the cables take hold of the back plate: `top` is a place along its top edge, `across` of the
  * way from the spine (0) to its edge on the designed side (1), `mm` behind its face. */
 interface PlateHold { top: (across: number, mm: number) => Vec; controllerAt: Vec; batteryAt: Vec }
@@ -455,8 +513,24 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
     if (strap) harness.push(strapPart(`shoulder-strap-${which}`, 'Shoulder strap', strap, HARNESS.strapThickMm, 0.8));
   }
   const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk);
-  if (chest) harness.push(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5));
-  if (belt) harness.push(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5));
+  // The stop button stands at the belt's place nearest its distance from the middle, on the front, toward the free arm.
+  // The belt's rows start and end at the middle of the back.
+  const beltLine = belt?.rows[1] ?? [], beltCentreX = beltLine.reduce((sum, point) => sum + point[0], 0) / Math.max(1, beltLine.length);
+  const stopY = trunk.middle[1] - out * WORN.stopFromMiddleMm * s;
+  const stopAt = beltLine.reduce((best, point, i) => point[0] > beltCentreX && Math.abs(point[1] - stopY) < Math.abs(beltLine[best]![1] - stopY) ? i : best, Math.floor(beltLine.length / 2));
+  // Each buckle's middle, this far from the body's middle toward the worn arm. The buckles and the stop button's head keep
+  // their size as the person's height scales the harness, so on a shorter person the belt's buckle keeps clear of the
+  // button by running onto the end of the worn arm's shoulder strap.
+  const innerEdgeMm = (HARNESS.strapOffMm - HARNESS.strapWidthMm / 2) * s, chestMm = innerEdgeMm - WORN.chestBuckleLongMm / 2;
+  const stopEdgeMm = belt ? (beltLine[stopAt]![1] - trunk.middle[1]) * out + reachOf(STOP_ITEM).body.widthMm / 2 : -Infinity;
+  const beltMm = Math.max(innerEdgeMm - WORN.beltBuckleLongMm / 2, stopEdgeMm + WORN.buckleClearOfStopMm + WORN.beltBuckleLongMm / 2);
+  // A side-release buckle opens to a squeeze of the two tabs on its housing, the half that takes the other half's tongue,
+  // and the hand works it there, a quarter of the buckle's length from its end. Each housing is at the end the other hand
+  // comes to more easily: the chest strap's beside the worn arm's shoulder strap, where a long arm's hand still bends back
+  // to it, and the belt's toward the body's middle, which the hand reaches down to.
+  const chestTabsMm = chestMm + WORN.chestBuckleLongMm / 4, beltTabsMm = beltMm - WORN.beltBuckleLongMm / 4;
+  if (chest) harness.push(buckled(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5), chest, HARNESS.strapThickMm, trunk.middle[1] + out * chestTabsMm));
+  if (belt) harness.push(buckled(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5), belt, HARNESS.beltThickMm, trunk.middle[1] + out * beltTabsMm));
   const freeStrap = straps.find(({ which }) => which !== side)?.strap;
   // The strap goes over the shoulder from the back to the belt, so two of its places are at that height: the one facing forward.
   const line = freeStrap?.rows[1] ?? [], wantZ = trunk.middle[2] - WORN.alertBelowShouldersMm * s;
@@ -481,10 +555,7 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
     });
   }
   if (belt) {
-    // The belt's rows start and end at the middle of the back; the button goes on the front, toward the free arm.
-    const middle = belt.rows[1]!, centreX = middle.reduce((sum, point) => sum + point[0], 0) / middle.length;
-    const wantY = trunk.middle[1] - out * WORN.stopFromMiddleMm * s;
-    const at = middle.reduce((best, point, i) => point[0] > centreX && Math.abs(point[1] - wantY) < Math.abs(middle[best]![1] - wantY) ? i : best, Math.floor(middle.length / 2));
+    const middle = beltLine, at = stopAt;
     // The button's block stands on the belt, so the panel face its head is on is the block's depth out from it.
     const way = belt.outward[1]![at]!, reach = reachOf(STOP_ITEM), panel = plus(middle[at]!, times(way, HARNESS.beltThickMm - reach.z0));
     carried.push({
@@ -547,7 +618,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // The cuffs first: each bar stands just outside its own cuff, the forearm's outside the ring bearing's races too.
   const upper = upperCuffMesh(surface, wearer, design.upperCuff.layout, design.upperCuff.settings);
   const armFrame = wearer.armFrame, cuffLayout = design.forearmCuff.layout;
-  const fore = armFrame ? forearmCuffMesh(cuffLayout, design.forearmCuff.settings, armFrame, side) : null;
+  const fore = armFrame ? forearmCuffMesh(cuffLayout, design.forearmCuff.settings, armFrame, side, forearmFrame(wearer.posed, side).towardThumb) : null;
   // The forearm bar holds each race through a bracket from the race's outside to the bar, and the elbow guard's upper arm
   // plate stands between the two within its reach of the hinge, so a race whose bracket would be within that reach stands
   // just past it instead, toward the wrist: on a short forearm the race nearer the elbow.
@@ -866,8 +937,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
 
   const cuffs: WornPart[] = [];
   const bracket = (from: Vec, a: Vec, b: Vec): WornMesh => tube([from, nearestOn(a, b, from)], BRACKET_MM, 8);
-  const strapPart = (id: string, name: string, on: WornPart['on'], at: Vec, mesh: WornMesh | null): WornPart[] => mesh ? [{
-    id, name, on, paddingMm: WEBBING_GIVE_MM, at, shapes: [{ color: COLORS.webbing, mesh }], label: { at },
+  const strapPart = (id: string, name: string, on: WornPart['on'], at: Vec, mesh: WornMesh | null, fastens: WornPart['fastens'] | null): WornPart[] => mesh ? [{
+    id, name, on, paddingMm: WEBBING_GIVE_MM, at, shapes: [{ color: COLORS.webbing, mesh }], label: { at }, ...(fastens ? { fastens } : {}),
   }] : [];
   if (upper) {
     const { fromMm, toMm, stations } = design.upperCuff.layout, holds = [0.25, 0.75].map(share => upper.side(fromMm + (toMm - fromMm) * share));
@@ -876,7 +947,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       id: 'upper-cuff', name: 'Upper arm cuff', on: 'body', paddingMm: 0, at: middle,
       shapes: [{ color: COLORS.printed, mesh: upper.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, top, barEnd) }))],
       label: { at: plus(middle, times(upper.up, stations[Math.floor(stations.length / 2)]!.oval.halfDepth)) },
-    }, ...strapPart('upper-straps', 'Upper arm cuff straps', 'body', middle, upper.straps));
+    }, ...strapPart('upper-straps', 'Upper arm cuff straps', 'body', middle, upper.straps, upper.closure));
   }
   if (armFrame && fore) {
     const middleMm = (cuffLayout.fromMm + cuffLayout.toMm) / 2, over = cuffLayout.stations[Math.floor(cuffLayout.stations.length / 2)]!.oval.halfDepth;
@@ -885,7 +956,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       id: 'forearm-cuff', name: 'Forearm cuff', on: 'arm', paddingMm: 0, at: foreMiddle,
       shapes: [{ color: COLORS.printed, mesh: fore.mesh }],
       label: { at: vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM + over).applyMatrix4(armFrame)) },
-    }, ...strapPart('forearm-straps', 'Forearm cuff straps', 'arm', foreMiddle, fore.straps));
+    }, ...strapPart('forearm-straps', 'Forearm cuff straps', 'arm', foreMiddle, fore.straps, fore.closure));
     // The bar takes hold of the cuff through the ring bearing's races, which turn round it: the cuff goes with the forearm as
     // the hand turns, the bar stays with the elbow's hinge. Its path is the races' axis, the cuff's own middle line.
     const holds = races.map(race => race.outer);
