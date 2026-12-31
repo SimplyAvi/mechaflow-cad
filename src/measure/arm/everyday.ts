@@ -157,9 +157,10 @@ const cornersOfPart = (part: WornPart): Vec[] => part.shapes.flatMap(shape => co
 /** The points of a part a spread of them is read at: up to PROBES of each of its hard pieces, so a small piece beside a
  * large one, as a finger ring beside the hand piece, is read as well as the large one. Webbing is not asked about. */
 const probesOf = (part: WornPart): Vec[] => part.shapes.filter(shape => !shape.webbing).flatMap(shape => spread(cornersOf(shape.mesh), PROBES));
-/** Every point of a part's hard pieces a check that reads it all over reads, three numbers each: each corner, and each new corner of
- * halving their triangles across the longest edge until none is longer than SURFACE_MM. Two triangles halve the edge they
- * share into the same points, and a corner drawn twice is one place, so each is kept once. Webbing is not read. */
+/** Every point of a part's hard pieces a check that reads it all over reads, three numbers each: each corner, and each
+ * new corner of halving their triangles across the longest edge until none is longer than SURFACE_MM. Two triangles halve
+ * the edge they share into the same points, and a corner drawn twice is one place, so each is kept once. Webbing is not
+ * read. */
 function surfaceOf(part: WornPart): Float64Array {
   const kept = keptOnce();
   const apart = (p: Vec, q: Vec) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
