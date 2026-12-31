@@ -21,8 +21,8 @@
  * wall of the pin's radius or more round it in every direction, wide enough to seat the sleeve. From the goal of letting
  * a helper take it off for CPR in 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame
  * and named from the worn arm's side, where a helper reaches it. The designs are the standard's for the simulated sample
- * arms 01, 12 and 24 (left) and 06 (right), and for the elbow guard and the fork all six, 03 and 22 (right) besides, at
- * the default standing height of 1750 mm. */
+ * arms 01, 12 and 24 (left) and 06 (right), for the elbow guard all six, 03 and 22 (right) besides, and for the wall round
+ * the pin's hole all 24, each on its own side, at the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -820,35 +820,41 @@ describe('the elbow guard over the hinge', () => {
       for (const places of [along.upper, along.fore]) for (const place of places) expect(place).toBeCloseTo(places[0]!, 4);
     });
 
-    // Intent (the task to give the fork's cheeks material all round the hinge pin's hole): the fork holds the pin. Each of
-    // its two cheeks is drawn with the pin's hole in it, no smaller than the pin and no looser than a round drawn as flats
-    // is, the pin goes through both, and from the pin's surface each cheek runs on at least WORN.forkWallMm, the pin's
-    // radius, in every direction in its plane, read every half degree; the cheeks ride with the upper arm, so one bend
-    // shows every bend's.
-    it(`leaves a wall round the hinge pin's hole in each cheek of ${id}'s fork`, () => {
-      const { at, inPlane, out } = bendsFor(id, side)[0]!;
-      const [pin] = at('elbow-hinge').shapes.map(shape => roundOf(shape.mesh, inPlane, out)).sort((a, b) => a.radius - b.radius);
-      expect(Math.hypot(...pin!.middle)).toBeLessThan(0.01);
-      expect(pin!.radius).toBeCloseTo(HINGE_PIN_MM / 2, 6);
-      expect(WORN.forkWallMm).toBeGreaterThanOrEqual(HINGE_PIN_MM / 2);
-      const cheeks = at('upper-bar').shapes.map(shape => shape.mesh).filter(mesh => cornersOf(mesh).some(corner => Math.hypot(...inPlane(corner)) < 20));
-      expect(cheeks).toHaveLength(2);
-      for (const mesh of cheeks) {
-        const corners = cornersOf(mesh), flat = corners.map(inPlane), outs = corners.map(out);
-        expect(pin!.inner).toBeLessThanOrEqual(Math.min(...outs) + 1e-6);
-        expect(pin!.outer).toBeGreaterThanOrEqual(Math.max(...outs) - 1e-6);
-        let wall = Infinity, wallAt = 0, hole: [number, number] = [Infinity, -Infinity];
-        for (let half = 0; half < 720; half++) {
-          const stretch = stretchOf(flat, mesh.indices, half * Math.PI / 360) ?? [0, 0];
-          if (stretch[1] - pin!.radius < wall) [wall, wallAt] = [stretch[1] - pin!.radius, half / 2];
-          hole = [Math.min(hole[0], stretch[0]), Math.max(hole[1], stretch[0])];
-        }
-        expect(wall, `the least wall, at ${wallAt}° from the bar`).toBeGreaterThanOrEqual(WORN.forkWallMm - 1e-6);
-        expect(hole[0], 'the hole at its tightest').toBeGreaterThanOrEqual(pin!.radius - 1e-6);
-        expect(hole[1], 'the hole at its loosest').toBeLessThan(pin!.radius + 0.05);
-      }
-    });
   }
+
+  // Intent (the task to give the fork's cheeks material all round the hinge pin's hole on every simulated arm): the fork
+  // holds the pin on each of the 24, drawn on its own side. Each of its two cheeks is drawn with the pin's hole in it, no
+  // smaller than the pin and no looser than a round drawn as flats is, the pin goes through both, and from the pin's
+  // surface each cheek runs on at least WORN.forkWallMm, the pin's radius, in every direction in its plane, read every
+  // half degree. The arm is read level and straight: the cheeks ride with the upper arm, so one pose shows every pose's.
+  it.each(SAMPLE_ARMS.map(arm => [arm.id, arm.side] as const))('leaves a wall round the hinge pin’s hole in each cheek of %s’s fork', (id, side) => {
+    const { part } = wornFor(id, side), middle = part('elbow-hinge').at!, [top, stop] = part('upper-bar').path!;
+    // The plane the elbow turns in, through the pin's middle, from along the upper bar toward the shoulder; drawn level,
+    // the pin lies across the body.
+    const bar = Math.hypot(top![0] - stop![0], top![2] - stop![2]), e1 = [(top![0] - stop![0]) / bar, (top![2] - stop![2]) / bar] as const;
+    const inPlane = (point: Vec): [number, number] => { const x = point[0] - middle[0], z = point[2] - middle[2]; return [x * e1[0] + z * e1[1], z * e1[0] - x * e1[1]]; };
+    const out = (point: Vec) => outOf(side) * (point[1] - middle[1]);
+    const [pin] = part('elbow-hinge').shapes.map(shape => roundOf(shape.mesh, inPlane, out)).sort((a, b) => a.radius - b.radius);
+    expect(Math.hypot(...pin!.middle)).toBeLessThan(0.01);
+    expect(pin!.radius).toBeCloseTo(HINGE_PIN_MM / 2, 6);
+    expect(WORN.forkWallMm).toBeGreaterThanOrEqual(HINGE_PIN_MM / 2);
+    const cheeks = part('upper-bar').shapes.map(shape => shape.mesh).filter(mesh => cornersOf(mesh).some(corner => Math.hypot(...inPlane(corner)) < 20));
+    expect(cheeks).toHaveLength(2);
+    for (const mesh of cheeks) {
+      const corners = cornersOf(mesh), flat = corners.map(inPlane), outs = corners.map(out);
+      expect(pin!.inner).toBeLessThanOrEqual(Math.min(...outs) + 1e-6);
+      expect(pin!.outer).toBeGreaterThanOrEqual(Math.max(...outs) - 1e-6);
+      let wall = Infinity, wallAt = 0, hole: [number, number] = [Infinity, -Infinity];
+      for (let half = 0; half < 720; half++) {
+        const stretch = stretchOf(flat, mesh.indices, half * Math.PI / 360) ?? [0, 0];
+        if (stretch[1] - pin!.radius < wall) [wall, wallAt] = [stretch[1] - pin!.radius, half / 2];
+        hole = [Math.min(hole[0], stretch[0]), Math.max(hole[1], stretch[0])];
+      }
+      expect(wall, `the least wall, at ${wallAt}° from the bar`).toBeGreaterThanOrEqual(WORN.forkWallMm - 1e-6);
+      expect(hole[0], 'the hole at its tightest').toBeGreaterThanOrEqual(pin!.radius - 1e-6);
+      expect(hole[1], 'the hole at its loosest').toBeLessThan(pin!.radius + 0.05);
+    }
+  });
 
   // Intent (the task to draw what holds each guard plate to its bar): the machine's mass counts the plates and what holds
   // them. Aluminium at 2700 kg/m³: the two 1.5 mm plates, each a quarter of a disc 100 mm out from the pin and a 100 by
