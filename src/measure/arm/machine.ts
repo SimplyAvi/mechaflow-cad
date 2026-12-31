@@ -114,17 +114,27 @@ export const BACK = {
   elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-80, 0, 250], guide: [-90, 0, PULLEYS.shoulderMm / 2],
 } as const;
 export const BACK_FOR_MM = 1750;
+/** The shortest person the frame comes nearer the shoulder for, mm: the shortest its places were read for, on six simulated
+ * arms. Nearer still, the guide pulley would reach the shoulder's sector, at the share of a person about 1030 mm tall. */
+export const BACK_NEAREST_FOR_MM = 1400;
 /** Where the back frame stands from the shoulder for a person this tall, mm. A shorter person's back is less deep behind
- * the shoulder in the share they are shorter, and the mattress they lie back on that much nearer: 108 mm behind it at
+ * the shoulder in the share they are shorter, and the mattress they lie back on that much nearer: 107.9 mm behind it at
  * 1550 mm, where the elbow drum's flange and the guide pulley's rim, 110 mm behind at `BACK`'s places, would be in it. The
  * drums, pulleys and motors are the same for everyone, so for them the frame stands nearer the shoulder in that share, to
  * the whole millimetre, and no further back for a taller person, whose back is deeper than the frame needs. Heights are
- * kept: the cables' lines up the frame and the guide pulley's onto the sector's top are as they were. */
+ * kept: the guide pulley's axle stays as high as the shoulder sector's top, so the shoulder cable still comes off it onto
+ * the sector's top. */
 export function backFor(heightMm: number): Record<keyof typeof BACK, [number, number, number]> {
-  const nearer = Math.min(1, heightMm / BACK_FOR_MM);
+  const nearer = Math.min(1, Math.max(heightMm, BACK_NEAREST_FOR_MM) / BACK_FOR_MM);
   const place = ([behind, across, up]: readonly [number, number, number]): [number, number, number] => [Math.round(behind * nearer), across, up];
   return { elbowDrum: place(BACK.elbowDrum), hinge: place(BACK.hinge), shoulderDrum: place(BACK.shoulderDrum), guide: place(BACK.guide) };
 }
+/** Whether the machine `drawing` drew for a person this tall is the one drawn now. Drawing 8 moved the back frame for a
+ * person shorter than `BACK_FOR_MM` and for nobody else, so drawing 7's machine for anyone else still stands: their design
+ * keeps its layout, moved by hand or not, and its export. Comparing the number with 8 stops the type check at the next
+ * drawing, which changes the machine for more people and has to drop or redraw this exception. */
+export const drawnAsNow = (drawing: number | undefined, heightMm: number): boolean =>
+  drawing === MACHINE_DRAWING || (MACHINE_DRAWING === 8 && drawing === 7 && heightMm >= BACK_FOR_MM);
 /** The forearm bar holds the forearm cuff this far along the forearm, as a share of it: where the study tied the elbow cable,
  * 120 mm of a 248 mm forearm. */
 export const ANCHOR_SHARE = 0.48;
