@@ -178,7 +178,7 @@ export function coreParts(config: SuitConfig, body: CoreBody, strapWidthMm: numb
   const shoulderDocks = docks.filter(d => d.takes === 'arm').length, beltDocks = docks.length - shoulderDocks;
   if (shoulderDocks) parts.push({ id: 'shoulder-docks', name: `${shoulderDocks === 1 ? 'One shoulder dock' : 'Two shoulder docks'}`, grams: 35 * shoulderDocks, on: 'trunk', basis: 'Estimate: 35 g each, a quick-release plate on the arm mount.' });
   if (beltDocks) parts.push({ id: 'belt-docks', name: `${beltDocks === 1 ? 'One belt dock' : 'Two belt docks'}`, grams: 30 * beltDocks, on: 'pelvis', basis: 'Estimate: 30 g each, a quick-release plate on the belt beside the hip.' });
-  if (docks.length) parts.push({ id: 'end-links', name: `${docks.length === 1 ? 'One end link' : `${docks.length} end links`}`, grams: 8 * docks.length, on: 'trunk', basis: 'Estimate: 8 g each, one at each dock, where the rope ends.' });
+  if (docks.length) parts.push({ id: 'end-links', name: `${['', 'One', 'Two', 'Three', 'Four'][docks.length]} end link${docks.length === 1 ? '' : 's'}`, grams: 8 * docks.length, on: 'trunk', basis: 'Estimate: 8 g each, one at each dock, where the rope ends.' });
   if (isPowered(config)) {
     parts.push(
       { id: 'controller', name: 'Controller', on: 'trunk', ...massOf(CONTROLLER_ITEM, 25, 'the controller') },
