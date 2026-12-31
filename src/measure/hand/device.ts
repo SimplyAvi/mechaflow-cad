@@ -154,7 +154,9 @@ export interface HandPiece {
 
 /** One section of the housing along the forearm piece: the band's oval there, how far out from it the housing's floor
  * is, inside the shell's wall so the two are one solid, its top, and the directions its sides face. */
-export interface HousingSection { atMm: number; oval: Oval; floorMm: number; topMm: number; spanDeg: [number, number] }
+/** `wall` is the end wall, solid; the others are a U round the lanes and, past the lanes, the pockets, open at the top
+ * under a lid. `ceilingMm` is where the lid starts, `topMm` the lid's top. */
+export interface HousingSection { atMm: number; oval: Oval; floorMm: number; ceilingMm: number; topMm: number; spanDeg: [number, number]; kind: 'wall' | 'lane' | 'pocket' }
 
 /** A finger's lane: straight along the back of the forearm piece, rising with it toward the elbow. It holds the
  * carrier, a flat plate with the pulley on a peg, which the coil's strip pulls toward the elbow; the coil itself sits
@@ -246,7 +248,7 @@ function directionAt(u: (direction: number) => number, target: number, low: numb
 }
 
 /** The height of an oval's outline pushed `out`, at `u` across it, on its top. */
-function topAt(oval: Oval, u: number, out: number): number {
+export function topAt(oval: Oval, u: number, out: number): number {
   const direction = directionAt(d => ovalPoint(oval, d * DEG, out)[0], u, 1, 179);
   return ovalPoint(oval, direction * DEG, out)[1];
 }
@@ -282,20 +284,23 @@ function housingOn(cuff: WornCuff, coil: DeviceLayout['coil'], cableMm: number, 
    * housing print as one solid. */
   const sections = (pocketsFromMm: number, lengthMm: number): HousingSection[] => {
     const total = PIECE.capMm + lengthMm;
-    const marks: [number, boolean][] = [[0, false], [pocketsFromMm / 3, false], [2 * pocketsFromMm / 3, false], [pocketsFromMm - 3, false], [pocketsFromMm + 3, true], [total, true]];
-    return marks.map(([offsetMm, over]) => {
-      const atMm = fromMm + offsetMm;
+    // The end wall's two sections stand a wall's thickness apart, then the U's, which step out to the pockets' width a
+    // few millimetres before the first pocket: a step over less than 3 mm did not loft.
+    const marks: [number, HousingSection['kind']][] = [[0, 'wall'], [PIECE.capMm, 'wall'], [PIECE.capMm, 'lane'], [pocketsFromMm / 2, 'lane'], [pocketsFromMm - 6, 'lane'], [pocketsFromMm - 0.5, 'pocket'], [total, 'pocket']];
+    return marks.map(([offsetMm, kind]) => {
+      const atMm = fromMm + offsetMm, over = kind === 'pocket';
       const { oval, flareMm } = band(atMm);
       const floorMm = flareMm + settings.gapMm + settings.wallMm / 2;
-      // Its sides face out where the floor is past the outermost lanes, and its top is a roof over every lane, or a lid
-      // over every pocket.
+      // Its sides face out where the floor is past the outermost lanes, and its top is a lid over every lane, or over
+      // every pocket.
       const side = (u: number) => directionAt(d => ovalPoint(oval, d * DEG, floorMm)[0], u, 1, 179);
-      const topMm = Math.max(...FINGERS.flatMap(finger => {
-        const slot = slots[finger], base = slot.floorMm + slot.slope * (atMm - fromMm);
-        const roof = over ? base + pocketHeightMm + PIECE.lidMm : base + slotHeightMm + PIECE.housingWallMm, half = (over ? pocketWidthMm : slotWidthMm) / 2;
-        return [-1, 1].map(edge => outsideOval(oval, slot.u + edge * half, roof));
+      const lidMm = kind === 'lane' || kind === 'wall' ? PIECE.housingWallMm : PIECE.lidMm;
+      const edgeOut = (roofOf: (base: number) => number) => Math.max(...FINGERS.flatMap(finger => {
+        const slot = slots[finger], base = slot.floorMm + slot.slope * (atMm - fromMm), half = (over ? pocketWidthMm : slotWidthMm) / 2;
+        return [-1, 1].map(edge => outsideOval(oval, slot.u + edge * half, roofOf(base)));
       }));
-      return { atMm, oval, floorMm, topMm, spanDeg: [side(reach + 1), side(-reach - 1)] as [number, number] };
+      const ceilingMm = edgeOut(base => base + (over ? pocketHeightMm : slotHeightMm));
+      return { atMm, oval, floorMm, ceilingMm, topMm: ceilingMm + lidMm, spanDeg: [side(reach + 1), side(-reach - 1)] as [number, number], kind };
     });
   };
   return { fromMm, slots, slotWidthMm, slotHeightMm, pocketWidthMm, pocketHeightMm, pitchMm: pitch, sections };

@@ -31,7 +31,7 @@ import { ASSIST_DEFAULTS, ASSIST_LIMITS, assistLayout, CABLE_ALLOWED_N, handAssi
 import {
   CABLE_ITEM_ID, coilMiddle, frameOf, HOUSING_CORNERS, PIECE, poseAt, PULLEY, PULLEY_ITEM_ID, pulleyEndsAt, pulleyMiddle, SHEAVE, SHEAVE_FORK_MM, SHEAVE_ITEM_ID,
   SHEAVE_POCKET_MM, sheaveRimMm,
-  slotDirection, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type FrameName, type RingPlace,
+  slotDirection, TINE, topAt, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type FrameName, type RingPlace,
 } from './device';
 import { FINGERS, fingerNames, handModel, handProblem, poseHand, type Digit, type Finger } from './handShape';
 
@@ -571,39 +571,32 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
   const shell = cuffPart(blank, measurementId, 'shell', cuff.settings, cuff.layout);
   const toPart = toPartOf(layout);
   const features: PartFeature[] = [...shell.features];
-  const sections = housing.sections.map((section, k) => {
-    const plane = `${key}/housing-plane${k + 1}`;
-    const sketch = sketcher(`${key}/housing-section${k + 1}`, `Housing section ${k + 1}`, plane);
-    const corners = (out: number) => Array.from({ length: HOUSING_CORNERS }, (_, i) =>
-      toPart(ovalPoint(section.oval, (section.spanDeg[0] + (section.spanDeg[1] - section.spanDeg[0]) * i / (HOUSING_CORNERS - 1)) * DEG, out)));
-    sketch.polygon([...corners(section.floorMm), ...corners(section.topMm).reverse()]);
-    const done = sketch.done();
-    features.push(offsetPlane(plane, `Housing section ${k + 1} plane`, datum(blank, 'YZ'), section.atMm), done);
-    return done.id;
-  });
-  features.push({ id: `${key}/housing`, kind: 'loft', name: 'Spring housing', sketchIds: sections, metadata: {} });
-  // The four lanes share one floor and open into one tray, and the coils' pockets are one cavity beyond it: three cuts
-  // across the whole width, where a cut for each lane and pocket took the kernel past its time limit in the browser.
-  const slot = housing.slots.index, [y] = toPart([0, 0]);
-  const floor = (x: number) => slot.floorMm + slot.slope * (x - housing.fromMm);
-  const box = (x0: number, x1: number, heightMm: number) =>
-    [[x0, floor(x0)], [x1, floor(x1)], [x1, floor(x1) + heightMm], [x0, floor(x0) + heightMm]].map(([x, v]) => [x!, toPart([0, v!])[1]] as Uv);
-  const trayWidth = 3 * housing.pitchMm + housing.slotWidthMm, cavityWidth = 3 * housing.pitchMm + housing.pocketWidthMm;
-  const pocketsAt = housing.fromMm + housing.pocketsFromMm, end = housing.fromMm + PIECE.capMm + housing.lengthMm - PIECE.housingWallMm;
-  const tray = sketcher(`${key}/tray-outline`, 'Lane tray outline', `${key}/tray-plane`);
-  tray.polygon(box(housing.fromMm + PIECE.capMm, pocketsAt + 0.5, housing.slotHeightMm));
-  const traySketch = tray.done();
-  const cavity = sketcher(`${key}/cavity-outline`, 'Coil cavity outline', `${key}/cavity-plane`);
-  cavity.polygon(box(pocketsAt, end, 4 * housing.pocketHeightMm));
-  const cavitySketch = cavity.done();
-  // On a plane square to y at the cut's side: the XZ plane faces -y, so it is offset by -y, and a cut as deep as it is wide
-  // goes across to its other side.
-  features.push(
-    offsetPlane(`${key}/tray-plane`, 'Lane tray plane', datum(blank, 'XZ'), -(y + trayWidth / 2)), traySketch,
-    { id: `${key}/tray`, kind: 'cut', name: 'Lane tray', sketchId: traySketch.id, depthMm: tidy(trayWidth), metadata: {} },
-    offsetPlane(`${key}/cavity-plane`, 'Coil cavity plane', datum(blank, 'XZ'), -(y + cavityWidth / 2)), cavitySketch,
-    { id: `${key}/cavity`, kind: 'cut', name: 'Coil cavity', sketchId: cavitySketch.id, depthMm: tidy(cavityWidth), metadata: {} },
-  );
+  // The end wall is solid and the rest of the housing a U round the four lanes, open on top for the lid: lofted so, the
+  // kernel has no tray to cut, which took it past its time limit in the browser.
+  const slot = housing.slots.index;
+  const loftOf = (list: typeof housing.sections, prefix: string, id: string, name: string) => {
+    const ids = list.map((section, k) => {
+      const plane = `${key}/${prefix}-plane${k + 1}`;
+      const sketch = sketcher(`${key}/${prefix}-section${k + 1}`, `${name} section ${k + 1}`, plane);
+      const corners = (out: number) => Array.from({ length: HOUSING_CORNERS }, (_, i) =>
+        ovalPoint(section.oval, (section.spanDeg[0] + (section.spanDeg[1] - section.spanDeg[0]) * i / (HOUSING_CORNERS - 1)) * DEG, out));
+      if (section.kind === 'wall') sketch.polygon([...corners(section.floorMm), ...corners(section.topMm).reverse()].map(point => toPart(point)));
+      else {
+        const half = 1.5 * housing.pitchMm + (section.kind === 'pocket' ? housing.pocketWidthMm : housing.slotWidthMm) / 2;
+        const floorAt = slot.floorMm + slot.slope * (section.atMm - housing.fromMm);
+        const bottom = corners(section.floorMm), [first, last] = [bottom[0]!, bottom.at(-1)!];
+        const wallTop = (u: number): [number, number] => [u, topAt(section.oval, u, section.ceilingMm)];
+        const [outerFirst, outerLast] = [section.spanDeg[0], section.spanDeg[1]].map(degrees => ovalPoint(section.oval, degrees * DEG, section.ceilingMm));
+        const sides = [Math.sign(first[0]), Math.sign(last[0])];
+        sketch.polygon([...bottom, outerLast!, wallTop(sides[1]! * half), [sides[1]! * half, floorAt], [sides[0]! * half, floorAt], wallTop(sides[0]! * half), outerFirst!].map(point => toPart([point[0]!, point[1]!])));
+      }
+      const done = sketch.done();
+      features.push(offsetPlane(plane, `${name} section ${k + 1} plane`, datum(blank, 'YZ'), section.atMm), done);
+      return done.id;
+    });
+    features.push({ id: `${key}/${id}`, kind: 'loft', name, sketchIds: ids, metadata: {} });
+  };
+  loftOf(housing.sections.filter(section => section.kind === 'wall'), 'wall', 'end-wall', 'End wall');
   for (const finger of FINGERS) {
     const name = fingerNames[finger], holePlane = `${key}/${finger}-hole-plane`;
     // A sketch's circles inside one another are its holes, so each hole has its own.
@@ -618,6 +611,8 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
       cableBack, { id: `${key}/${finger}-return-hole`, kind: 'cut', name: `${name} return hole`, sketchId: cableBack.id, depthMm: PIECE.capMm + 1, metadata: {} },
     );
   }
+  // After the holes: the kernel's cost for a cut grows with what the part already holds.
+  loftOf(housing.sections.filter(section => section.kind !== 'wall'), 'housing', 'housing', 'Spring housing');
   const part: PartDocument = { ...shell, name: 'Forearm piece', features, metadata: {} };
   part.metadata = {
     ...shellRecordFor(part, shell),
@@ -626,17 +621,17 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
   return part;
 }
 
-/** The lid over the four coils' pockets: a wrap round the back on the housing's last two sections, a lid's thickness
- * deep, that snaps onto the housing's top once the coils are in. It is drawn in the forearm piece's own frame. */
+/** The lid over the lanes and the coils' pockets: a wrap round the back along the housing's U, from where its walls end
+ * up to its top, that snaps onto the housing once the carriers and coils are in. It is drawn in the forearm piece's own frame. */
 function lidShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
   const toPart = toPartOf(layout);
   const features: PartFeature[] = [];
-  const sections = layout.housing.sections.slice(-2).map((section, k) => {
+  const sections = layout.housing.sections.filter(section => section.kind !== 'wall').map((section, k) => {
     const plane = `${key}/lid-plane${k + 1}`;
     const sketch = sketcher(`${key}/lid-section${k + 1}`, `Lid section ${k + 1}`, plane);
     const corners = (out: number) => Array.from({ length: HOUSING_CORNERS }, (_, i) =>
       toPart(ovalPoint(section.oval, (section.spanDeg[0] + (section.spanDeg[1] - section.spanDeg[0]) * i / (HOUSING_CORNERS - 1)) * DEG, out)));
-    sketch.polygon([...corners(section.topMm - PIECE.lidMm), ...corners(section.topMm).reverse()]);
+    sketch.polygon([...corners(section.ceilingMm), ...corners(section.topMm).reverse()]);
     const done = sketch.done();
     features.push(offsetPlane(plane, `Lid section ${k + 1} plane`, datum(part, 'YZ'), section.atMm), done);
     return done.id;
