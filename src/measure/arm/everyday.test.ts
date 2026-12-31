@@ -23,7 +23,7 @@ import { personBrief, withPerson } from '../../body/person';
 import { REGION_BIT, type SkinRegion } from '../../body/skinRegions';
 import { legJoints } from '../../body/lifelike/joints';
 import { trunkOf } from '../../body/harness';
-import type { Slab, Surroundings } from '../../body/surroundings';
+import { intoSlab, type Slab, type Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
 import { startingSettings } from '../cuff';
@@ -326,12 +326,56 @@ describe('the device against what is round the person', () => {
     expect(findings([pointPart('battery', 'Battery', [FAR[0] + 12, FAR[1], FAR[2]])], id, around).find(item => item.check === check)).toMatchObject({ fails: false, mm: expect.closeTo(12, 6) });
   });
 
-  it('holds the person and the device to a doorway 32 in clear', () => {
+  const backrest = slab('backrest', 'Backrest', 'chair');
+  const againstBackrest = (part: WornPart) => findings([part], 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair');
+  /** A piece of four hundred corners, the second at `one` and the rest at `rest`; its one triangle is among the rest. */
+  const fourHundred = (rest: Vec, one: Vec) => pointPart('battery', 'Battery', rest, {
+    shapes: [{ color: '#000000', mesh: { positions: [...rest, ...one, ...Array.from({ length: 398 }, () => rest).flat()], indices: [0, 2, 3] } }],
+  });
+
+  // A bug fixed: these checks read at most 90 of a piece's corners, spread through its mesh, so one the spread passed over
+  // could be in a slab unseen, and the part and gap named were not the nearest. Of four hundred it passed over the second.
+  it('reads every corner of a piece against a slab, not a spread of them', () => {
+    expect(againstBackrest(fourHundred([FAR[0] + 12, FAR[1], FAR[2]], [FAR[0] - 20, FAR[1], FAR[2]]))).toMatchObject({ fails: true, partId: 'battery', against: 'the backrest', mm: expect.closeTo(20, 6) });
+  });
+
+  // A slab's edge can come at a face between the face's corners, which lie up to 75 mm apart on the parts drawn today: a
+  // plate that passes through the middle of the slab's thickness, 20 mm from each of its faces, every corner far outside it.
+  it('reads a face that passes through a slab between its corners', () => {
+    const x = FAR[0] - 20, corners: Vec[] = [[x, FAR[1] - 300, FAR[2] - 50], [x, FAR[1] + 300, FAR[2] - 50], [x, FAR[1], FAR[2] + 400]];
+    for (const corner of corners) expect(intoSlab(backrest, corner)).toBeLessThan(-100);
+    const plate = pointPart('battery', 'Battery', corners[0]!, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] });
+    expect(againstBackrest(plate)).toMatchObject({ fails: true, partId: 'battery', against: 'the backrest', mm: expect.closeTo(20, 6) });
+  });
+
+  // A tight cable is 4 mm across (worn.ts draws it 2 mm round), and was read along its middle line only: 1 mm off the slab
+  // it is 1 mm into it, and 5 mm off it is 3 mm clear.
+  it('reads a tight cable out to its radius against a slab', () => {
+    const cableAt = (mm: number) => { const at: Vec = [FAR[0] + mm, FAR[1], FAR[2]]; return pointPart('elbow-cable', 'Elbow cable', at, { path: [at, at] }); };
+    expect(againstBackrest(cableAt(1))).toMatchObject({ fails: true, partId: 'elbow-cable', mm: expect.closeTo(1, 6) });
+    expect(againstBackrest(cableAt(5))).toMatchObject({ fails: false, partId: 'elbow-cable', mm: expect.closeTo(3, 6) });
+  });
+
+  describe('through a doorway 32 in clear', () => {
     let low = Infinity, high = -Infinity;
     for (let i = 1; i < P.length; i += 3) { low = Math.min(low, P[i]!); high = Math.max(high, P[i]!); }
-    const wide = findings([pointPart('battery', 'Battery', [0, high + 500, 1000])], 'doorway').find(item => item.check === 'doorway-width')!;
-    expect(wide).toMatchObject({ fails: true, partName: 'Battery', mm: expect.closeTo(high + 500 - low - DOOR_MM, 2) });
-    expect(findings([], 'doorway').find(item => item.check === 'doorway-width')).toMatchObject({ fails: false, mm: expect.closeTo(DOOR_MM - (high - low), 2) });
+    const across = (parts: WornPart[]) => findings(parts, 'doorway').find(item => item.check === 'doorway-width')!;
+
+    it('holds the person and the device to its width', () => {
+      expect(across([pointPart('battery', 'Battery', [0, high + 500, 1000])])).toMatchObject({ fails: true, partName: 'Battery', mm: expect.closeTo(high + 500 - low - DOOR_MM, 2) });
+      expect(across([])).toMatchObject({ fails: false, mm: expect.closeTo(DOOR_MM - (high - low), 2) });
+    });
+
+    // A bug fixed: the width was read at the same spread of 90 corners, so the corner standing furthest out could be passed
+    // over, and the person and the device read narrower than they are.
+    it('reads the corner of a piece that stands furthest out, of every corner', () => {
+      expect(across([fourHundred([0, (low + high) / 2, 1000], [0, high + 500, 1000])])).toMatchObject({ fails: true, partName: 'Battery', mm: expect.closeTo(high + 500 - low - DOOR_MM, 2) });
+    });
+
+    it('reads a tight cable out to its radius', () => {
+      const at: Vec = [0, high + 500, 1000];
+      expect(across([pointPart('elbow-cable', 'Elbow cable', at, { path: [at, at] })])).toMatchObject({ fails: true, partName: 'Elbow cable', mm: expect.closeTo(high + 500 + 2 - low - DOOR_MM, 2) });
+    });
   });
 });
 
