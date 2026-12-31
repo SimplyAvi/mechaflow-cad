@@ -453,7 +453,7 @@ const FASTENINGS = [
   'the forearm cuff strap nearest the elbow', 'the forearm cuff strap nearest the wrist',
 ];
 /** The simulated arms whose other hand, kept out of the body, does not reach the cuffs' straps: the two with the shortest
- * forearm and hand (docs/arm-assist-standard.md, decision 15). */
+ * forearm and hand (docs/arm-assist-standard.md, decision 19). */
 const ONE_HAND_FAILS = ['01', '03'];
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
