@@ -452,9 +452,9 @@ const FASTENINGS = [
   'the chest strap buckle', 'the waist belt buckle', 'the upper arm cuff strap nearest the elbow', 'the upper arm cuff strap nearest the shoulder',
   'the forearm cuff strap nearest the elbow', 'the forearm cuff strap nearest the wrist',
 ];
-/** The simulated arms whose other hand, kept out of the body, does not reach the cuffs' straps: the two with the shortest
- * forearm and hand (docs/arm-assist-standard.md, decision 19). */
-const ONE_HAND_FAILS = ['01', '03'];
+/** The simulated arm whose other hand, kept out of the body, does not reach the cuffs' straps: the left arm with the
+ * shortest forearm and hand (docs/arm-assist-standard.md, decision 19). */
+const ONE_HAND_FAILS = ['01'];
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
 /** A check's figure: a depth or a gap in millimetres, for the straps a pressure in kilopascals, or for taking it off, a
@@ -496,8 +496,8 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   expect(read.map(row => row.label)).toEqual(EVERYDAY_CHECKS);
   // What the design decisions have made pass reads Pass; any of these failing again undoes one of them.
   expect(read.filter(row => PASSING_EVERYDAY.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]);
-  // The other hand reaches each fastening with its arm outside the body, or the check says which it misses: on the two
-  // shortest arms the cuffs' straps, never a buckle.
+  // The other hand reaches each fastening with its arm outside the body, or the check says which it misses: on the
+  // shortest left arm both cuffs' straps, never a buckle.
   const oneHand = read.find(row => row.label === 'Put on and taken off with one hand')!;
   expect(oneHand.verdict, oneHand.text).toBe(ONE_HAND_FAILS.includes(sampleArm) ? 'Fail' : 'Pass');
   if (oneHand.verdict === 'Pass') {
@@ -506,8 +506,8 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
     expect(oneHand.text).toMatch(/the other hand reaches each of the chest strap buckle, .+; the furthest, the [a-z ]+, to within [\d.]+ mm\. Limit: 10 mm\.$/);
   }
   else {
-    expect(oneHand.text).toMatch(/the other hand misses the upper arm cuff straps by \d+ mm( and the forearm cuff straps by \d+ mm)?\. Limit: 10 mm\.$/);
-    expect(oneHand.fix).toMatch(/^To pass: Move the (upper arm|forearm) cuff straps where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
+    expect(oneHand.text).toMatch(/the other hand misses the upper arm cuff straps by \d+ mm and the forearm cuff straps by \d+ mm\. Limit: 10 mm\.$/);
+    expect(oneHand.fix).toMatch(/^To pass: Move the upper arm cuff straps where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
   }
   expect(oneHand.basis).toContain('with the arm in the range daily activities take and its forearm and hand no more than 0.5 mm inside the trunk or the worn arm');
   for (const row of read) {

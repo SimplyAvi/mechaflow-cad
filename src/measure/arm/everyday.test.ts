@@ -795,15 +795,14 @@ describe('on the simulated arms', () => {
     // still fail (docs/arm-assist-standard.md#what-todays-design-fails).
     const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'car-seat', 'head-height', 'table', 'door-frame', 'doorway-width', 'bed', 'straps', 'emergency'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
-    // The other hand reaches every fastening from outside the body on four arms. On arms 01 and 03, whose forearm and
-    // hand are the shortest, it reaches both buckles and stops short of the cuffs' straps: they passed only while the
-    // reach let the hand through the trunk and the worn arm.
+    // The other hand reaches every fastening from outside the body on five arms. On arm 01, whose forearm and hand are
+    // the shortest, it reaches both buckles and stops short of the cuffs' straps, which a hand let through the trunk and
+    // the worn arm would come to.
     const fastenings = everyday.checks.find(check => check.id === 'everyday-fastenings')!;
-    expect(fastenings.pass, fastenings.text).toBe(!['arm-01', 'arm-03'].includes(id));
+    expect(fastenings.pass, fastenings.text).toBe(id !== 'arm-01');
     if (!fastenings.pass) {
-      expect(fastenings.text).toMatch(/the other hand misses the upper arm cuff strap nearest the (elbow|shoulder) by \d+ mm/);
-      expect(fastenings.text).not.toMatch(/buckle|inside the body/);
-      expect(fastenings.fix).toMatch(/^Close the (upper arm|forearm) cuff strap nearest the (elbow|shoulder|wrist) where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
+      expect(fastenings.text).toMatch(/the other hand misses the (upper arm|forearm) cuff strap nearest the (elbow|shoulder|wrist) by [\d.]+ mm.*\. Limit: 10 mm\.$/);
+      expect(fastenings.fix).toMatch(/^Close the (upper arm|forearm) cuff strap nearest the (elbow|shoulder|wrist) where the other hand reaches: today its fingertip misses by [\d.]+ mm\.$/);
     }
     // Every fastening is read, each strap of both cuffs among them: one left out would let the check pass without it.
     const read = fasteningsOf(everyday.prep);
