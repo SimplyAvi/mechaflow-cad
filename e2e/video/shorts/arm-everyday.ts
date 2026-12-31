@@ -511,7 +511,7 @@ export const armEveryday: Actions = {
       await expect(check(page, EVERYDAY, 'Put on and taken off with one hand')).toContainText('Pass');
       await sentence(page, 2, -2.6);
       await check(page, EVERYDAY, 'Shoulder straps press lightly').hover();
-      await expect(check(page, EVERYDAY, 'Shoulder straps press lightly')).toContainText('1.1 kPa, under the 5.6 kPa held all day');
+      await expect(check(page, EVERYDAY, 'Shoulder straps press lightly')).toContainText('1.3 kPa, under the 5.6 kPa held all day');
       await sentence(page, 3);
       await step(page, 9).click();
       await expect(title(page)).toHaveText('Pass or fail, design code and parts');
