@@ -99,6 +99,12 @@ async function expectWorn({ page, expect }: StepContext, side: 'left' | 'right',
   return places;
 }
 
+/** A child's forearm typed in from a tape: distance from the wrist crease, around and across, mm. */
+const CHILD_READINGS = [['15', '141', '52'], ['60', '166', '60'], ['105', '199', '70']] as const;
+/** What the arm assist standard says of it: 14.6% of 1050 mm is 153 mm, so a race clear of the elbow guard is at most
+ * 153 − 106.5 = 46.5 mm from the wrist crease, 9 mm from the race at a quarter of the 15 to 105 mm cuff, 37.5 mm. */
+const SHORT_FOREARM = 'The forearm is too short for the forearm bar’s ring bearing. Moved toward the wrist until the bar’s brackets to them are clear of the elbow guard, its two races would be 9 mm apart, middle to middle, and races 12 mm wide need 12 mm not to overlap. This forearm is 153 mm from the wrist crease to the elbow.';
+
 /** Which side of the person the view looks at, and the worn parts it names there: only ones that face the camera. */
 async function expectNamed({ page, expect }: StepContext, seen: 'front' | 'side' | 'back', named: string[], unnamed: string[]): Promise<void> {
   const viewport = page.getByRole('application', { name: '3D viewport' });
@@ -267,10 +273,11 @@ export const armStandardLargeJourney: Journey = {
 
 /** A right arm, mirrored from the left arms above: the person stands with their right arm level forward, then along the
  * drawn arm, wearing the arm assist, and is turned to their back, side and front. The standard's own figures are the same
- * for either side, so it is not taken on to its parts. */
+ * for either side, so it is not taken on to its parts. Last, a child's right forearm measured with a tape, too short for
+ * the forearm bar's ring bearing, which the standard refuses in words. */
 export const armStandardRightJourney: Journey = {
   id: 'arm-standard-right',
-  title: 'The arm assist standard on a right simulated arm: the person it is for standing in the view wearing the arm assist, before and after the arm is drawn, and turned to see their back',
+  title: 'The arm assist standard on a right simulated arm: the person it is for standing in the view wearing the arm assist, before and after the arm is drawn, and turned to see their back; and a child\'s right forearm too short for it, refused in words',
   steps: [{
     id: 'arm-standard-right.arm-06',
     title: 'A right arm (sample arm 06) in a new arm assist design: the simulated person stands in the view at their height with the simulated hand at the right wrist, wearing the arm assist; the drawn arm lies along their right arm, and what they wear goes with the elbow when it is dragged',
@@ -364,6 +371,45 @@ export const armStandardRightJourney: Journey = {
       await expect(viewport).not.toHaveAttribute('data-layout-points');
       await expect(viewport, 'no motor solid at a joint once the layout is closed').not.toHaveAttribute('data-solids');
       await expectNamed(context, 'front', onTheFront, onTheBack);
+    },
+  }, {
+    id: 'arm-standard-right.short-forearm',
+    title: 'A right arm measured with a tape for a child 105 cm tall: its forearm, drawn at 14.6% of that height, 153 mm, is too short for both of the forearm bar\'s ring bearing races, so the arm assist standard works nothing out and says why on the step it opens on, and the child stands in the view wearing nothing',
+    run: async (context) => {
+      const { page, expect } = context;
+      await openWorkspace(context);
+      const dialog = await newDesign(context);
+      await dialog.getByRole('button', { name: 'Design for a person' }).click();
+      for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers']) await dialog.getByRole('button', { name: region, exact: true }).click();
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+      await dialog.getByRole('radio', { name: 'Right' }).check();
+      await dialog.getByRole('button', { name: 'Measure their arm' }).click();
+      const measure = page.getByRole('complementary', { name: 'Measure' });
+      const field = (name: string) => measure.getByRole('textbox', { name, exact: true });
+      // The smallest simulated arm's true sizes (sample arm 01), read at the places a 153 mm forearm has short of its elbow.
+      for (const [index, [from, around, width]] of CHILD_READINGS.entries()) {
+        await field(`Reading ${index + 1}, distance from wrist`).fill(from);
+        await field(`Reading ${index + 1}, around`).fill(around);
+        await field(`Reading ${index + 1}, width`).fill(width);
+      }
+      const viewport = page.getByRole('application', { name: '3D viewport' });
+      await expect(viewport).toHaveAttribute('data-measured-sections', String(CHILD_READINGS.length));
+      await measure.getByRole('button', { name: 'Close measurements' }).click();
+
+      await page.getByRole('button', { name: /^Designing for a person: / }).click();
+      const person = page.getByRole('complementary', { name: 'Designing for a person' });
+      const height = person.getByRole('spinbutton', { name: 'Standing height' });
+      await height.fill('105');
+      await height.press('Enter');
+      await person.getByRole('button', { name: 'Open the arm assist standard' }).click();
+
+      const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+      await expect(panel.getByRole('heading', { level: 3 }), 'the standard opens on its first step').toHaveText('Body and size');
+      await expect(panel.getByRole('alert')).toHaveText(SHORT_FOREARM);
+      await expect(viewport).toHaveAttribute('data-body-shown', 'standing');
+      await expect(viewport).toHaveAttribute('data-body-height', '1050');
+      await expect(viewport, 'nothing is worn on a forearm the standard works nothing out for').not.toHaveAttribute('data-worn-shown');
+      await page.screenshot({ path: context.outputPath('arm-standard-right-short-forearm.png') });
     },
   }],
 };

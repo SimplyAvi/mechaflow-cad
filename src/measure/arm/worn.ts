@@ -26,7 +26,7 @@ import { AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import type { CuffLayout, CuffSettings, Strap } from '../cuff';
 import { cablePath as fingerCable, PIECE, poseAt, pulleyRun, thumbStrap } from '../hand/device';
 import { FINGERS, poseHand } from '../hand/handShape';
-import { FOREARM_RING } from './cuffs';
+import { FOREARM_RING, forearmRaces } from './cuffs';
 import { DRUM_MM, ELBOW_END, guardOf, TUBES, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
 import { BATTERY_ITEM, CONTROLLER_ITEM, STOP_ITEM, ZONES } from '../../suit/core';
@@ -114,6 +114,10 @@ const BRACKET_MM = 5;
 const TIE_MM = 10, PIN_MM = 8;
 /** The axis raising the arm forward turns it about in the layout, which is drawn with x forward and z up for either arm. */
 const RAISING: Vec = [0, -1, 0];
+/** How far from the elbow's hinge the forearm bar's bracket to a ring bearing race starts at the least, mm: past the elbow
+ * guard's reach by the bracket's radius and the drawing's clearance, so the guard's upper arm plate, which turns between
+ * the race and the bar within that reach, misses it. */
+export const raceClearMm = (guard: { reachMm: number }): number => guard.reachMm + BRACKET_MM + WORN.clearMm;
 const vec = (v: Vector3): Vec => [v.x, v.y, v.z];
 /** The place between `a` and `b` nearest to a point, never past either end. Where the two are one place it is that
  * place, so what is fixed on a bar dragged to no length still has somewhere to be. */
@@ -625,21 +629,19 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const fore = armFrame ? forearmCuffMesh(cuffLayout, design.forearmCuff.settings, armFrame, side, forearmFrame(wearer.posed, side).towardThumb) : null;
   // The forearm bar holds each race through a bracket from the race's outside to the bar, and the elbow guard's upper arm
   // plate stands between the two within its reach of the hinge, so a race whose bracket would be within that reach stands
-  // just past it instead, toward the wrist: on a short forearm the race nearer the elbow.
+  // just past it instead, toward the wrist: on a short forearm the race nearer the elbow. On one too short for both races
+  // it throws the problem in words rather than draw the races on one another.
   const guard = guardOf(machine, ids);
-  const raceAt = (share: number): number => {
-    const atMm = cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share;
-    if (!guard || !fore) return atMm;
-    const toHook = unitOf([hookAt[0] - elbowAt[0], 0, hookAt[2] - elbowAt[2]]), needMm = guard.reachMm + BRACKET_MM + WORN.clearMm;
+  const racePlaces = (): number[] => {
+    const placed = FOREARM_RING.at.map(share => cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share);
+    if (!guard || !fore) return placed;
+    const toHook = unitOf([hookAt[0] - elbowAt[0], 0, hookAt[2] - elbowAt[2]]);
     const fromElbow = (mm: number) => { const hold = fore.race(mm).outer; return (hold[0] - elbowAt[0]) * toHook[0] + (hold[2] - elbowAt[2]) * toHook[2]; };
-    if (fromElbow(atMm) >= needMm) return atMm;
-    const end = fromElbow(cuffLayout.fromMm) > fromElbow(cuffLayout.toMm) ? cuffLayout.fromMm : cuffLayout.toMm;
-    if (fromElbow(end) < needMm) return end;
-    let [near, far] = [atMm, end];
-    for (let i = 0; i < 40; i++) { const middle = (near + far) / 2; if (fromElbow(middle) >= needMm) far = middle; else near = middle; }
-    return far;
+    const races = forearmRaces(cuffLayout, fromElbow, raceClearMm(guard));
+    if ('problem' in races) throw Error(races.problem);
+    return races.atMm;
   };
-  const races = fore ? FOREARM_RING.at.map(share => fore.race(raceAt(share))) : [];
+  const races = fore ? racePlaces().map(atMm => fore.race(atMm)) : [];
   const outside = (meshes: readonly WornMesh[], from: Vec) => {
     let most = -Infinity;
     for (const mesh of meshes) for (let i = 1; i < mesh.positions.length; i += 3) most = Math.max(most, out * (mesh.positions[i]! - from[1]));
