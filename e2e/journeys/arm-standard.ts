@@ -1052,8 +1052,9 @@ export const armOversightJourney: Journey = {
       for (const part of ['shoulder release', 'chest strap', 'waist belt', 'shoulder strap', 'back plate']) await expect(off, part).toContainText(part);
       // Off, the person stands free of the trunk's parts, with what is strapped on the arm still on it.
       await expect.poll(async () => names(await viewport.getAttribute('data-worn-parts')).sort(), 'only the arm\'s part is still worn').toEqual([
-        'abduction-bearing', 'abduction-link', 'elbow-hinge', 'elbow-pulley', 'flexion-link', 'forearm-bar', 'forearm-cuff', 'forearm-guard', 'forearm-ring',
-        'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-joint', 'shoulder-pulley', 'upper-bar', 'upper-cuff', 'upper-guard', 'upper-straps',
+        'abduction-bearing', 'abduction-link', 'elbow-hinge', 'elbow-pulley', 'flexion-link', 'forearm-bar', 'forearm-cuff', 'forearm-guard', 'forearm-guard-fixing',
+        'forearm-ring', 'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-joint', 'shoulder-pulley', 'upper-bar', 'upper-cuff', 'upper-guard',
+        'upper-guard-fixing', 'upper-straps',
       ]);
       await off.scrollIntoViewIfNeeded();
       await page.screenshot({ path: context.outputPath('arm-oversight-taking-off.png') });

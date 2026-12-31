@@ -126,11 +126,11 @@ describe('taking the arm assist off', () => {
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: armDesign(inputsOf(drawn, 2)!), wearer, surface: bodySurface(skin, wearer.posed) }).parts;
     const steps = takingOff(parts, withTheArm);
     // The release: both cables, and the arm with everything strapped on it from the shoulder's flexion link down, the elbow
-    // guard's plates on its bars included.
+    // guard's plates and what holds each to its bar included.
     expect([...steps[0]!.frees].sort()).toEqual([
       'abduction-bearing', 'abduction-link', 'elbow-cable', 'elbow-hinge', 'elbow-pulley', 'elbow-sheath', 'flexion-link', 'forearm-bar', 'forearm-cuff', 'forearm-guard',
-      'forearm-ring', 'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-cable', 'shoulder-joint', 'shoulder-pulley', 'upper-bar', 'upper-cuff',
-      'upper-guard', 'upper-straps',
+      'forearm-guard-fixing', 'forearm-ring', 'forearm-straps', 'hand-assist', 'palm-hook', 'sheath-stop', 'shoulder-cable', 'shoulder-joint', 'shoulder-pulley',
+      'upper-bar', 'upper-cuff', 'upper-guard', 'upper-guard-fixing', 'upper-straps',
     ]);
     // Then what holds the rest on the trunk: the chest strap's and the belt's buckles, and last the shoulder straps with the
     // back plate and everything the plate and the frame carry.
