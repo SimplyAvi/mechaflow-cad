@@ -16,11 +16,13 @@
  * plates fill the angle between the bars, out to where they close on a finger, at bends from 10° to 150°, and nothing
  * that moves with the arm but the hinge comes between them. From the ask to draw what holds each guard plate to its bar on
  * the hinge pin: a sleeve and a screw into a pillar, whose stud stops at the fork cheek's inner face, hold the upper arm's
- * plate, a screw and, where needed, a shim the forearm's, each turning with its own bar. From the goal of letting a helper
- * take it off for CPR in 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame and named
- * from the worn arm's side, where a helper reaches it. The designs are the standard's for the simulated sample arms 01, 12
- * and 24 (left) and 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing
- * height of 1750 mm. */
+ * plate, a screw and, where needed, a shim the forearm's, each turning with its own bar. From the ask to leave material
+ * all round the hinge pin's hole in the fork's cheeks: each cheek is drawn with the hole in it, the pin through it, and a
+ * wall of the pin's radius or more round it in every direction, wide enough to seat the sleeve. From the goal of letting
+ * a helper take it off for CPR in 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame
+ * and named from the worn arm's side, where a helper reaches it. The designs are the standard's for the simulated sample
+ * arms 01, 12 and 24 (left) and 06 (right), and for the elbow guard and the fork all six, 03 and 22 (right) besides, at
+ * the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +41,7 @@ import { armShape, AXIS_HEIGHT_MM, ovalPoint } from '../armShape';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { DAY, hingeGap } from './dayToDay';
 import { bentTo, poseOf, prepareEveryday } from './everyday';
-import { ELBOW_GUARD, GUARD_FIXING, TUBES } from './machine';
+import { ELBOW_GUARD, GUARD_FIXING, HINGE_PIN_MM, TUBES } from './machine';
 import { drawArm, inputsOf, savedOf, withHandEnd, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 import { wearerOf } from './wearer';
@@ -671,6 +673,31 @@ describe('the elbow guard over the hinge', () => {
   const rimOf = ({ middle, radius }: { middle: [number, number]; radius: number }) =>
     Array.from({ length: 16 }, (_, k): [number, number] => [middle[0] + radius * Math.cos(k * Math.PI / 8), middle[1] + radius * Math.sin(k * Math.PI / 8)]);
   const FIXINGS = ['upper-guard-fixing', 'forearm-guard-fixing'];
+  /** Going out from the pin's middle along one direction in the elbow's plane, the first stretch of a mesh drawn flat in
+   * it: where its material starts and where it ends, mm from the pin's middle, or null where the mesh is not met. */
+  const stretchOf = (flat: readonly (readonly [number, number])[], indices: readonly number[], turn: number): [number, number] | null => {
+    const way = [Math.cos(turn), Math.sin(turn)] as const, spans: [number, number][] = [];
+    for (let t = 0; t < indices.length; t += 3) {
+      const corners = [flat[indices[t]!]!, flat[indices[t + 1]!]!, flat[indices[t + 2]!]!];
+      let from = 0, to = Infinity;
+      for (let k = 0; k < 3 && to > from; k++) {
+        const [a, b, c] = [corners[k]!, corners[(k + 1) % 3]!, corners[(k + 2) % 3]!], edge = [b[0] - a[0], b[1] - a[1]] as const;
+        const side = edge[0] * (c[1] - a[1]) - edge[1] * (c[0] - a[0]);
+        if (Math.abs(side) < 1e-9) { to = -Infinity; break; }
+        // The ray is inside this edge where `gain` × its length + `start` is not negative.
+        const gain = Math.sign(side) * (edge[0] * way[1] - edge[1] * way[0]), start = Math.sign(side) * (edge[1] * a[0] - edge[0] * a[1]);
+        if (Math.abs(gain) < 1e-12) { if (start < -1e-9) to = -Infinity; }
+        else if (gain > 0) from = Math.max(from, -start / gain);
+        else to = Math.min(to, -start / gain);
+      }
+      if (to - from > 1e-9) spans.push([from, to]);
+    }
+    spans.sort((a, b) => a[0] - b[0]);
+    if (!spans.length) return null;
+    const first: [number, number] = [...spans[0]!];
+    for (const span of spans) { if (span[0] > first[1] + 1e-6) break; first[1] = Math.max(first[1], span[1]); }
+    return first;
+  };
 
   for (const { id, side } of SIX) {
     it(`fills the angle between ${id}'s bars from 10 mm out from the hinge to where they close on a finger, bent 10° to 150°, and nothing but the hinge comes between its plates`, () => {
@@ -742,6 +769,7 @@ describe('the elbow guard over the hinge', () => {
         expect(Math.hypot(stud!.middle[0] - pillar!.middle[0], stud!.middle[1] - pillar!.middle[1]), label).toBeLessThan(1e-4);
         expect(stud!.radius, label).toBeLessThan(pillar!.radius);
         expect(covers(cheek, stud!), label).toBe(true);
+        expect(covers(cheek, sleeve), label).toBe(true);
         if (shim) {
           expect(shim.inner, label).toBeCloseTo(forePlate.outer, 4);
           expect(shim.outer, label).toBeCloseTo(boss!.inner, 4);
@@ -790,6 +818,35 @@ describe('the elbow guard over the hinge', () => {
       }
       // Each screw keeps its place along its own bar as the elbow bends, so each plate turns with its bar.
       for (const places of [along.upper, along.fore]) for (const place of places) expect(place).toBeCloseTo(places[0]!, 4);
+    });
+
+    // Intent (the task to give the fork's cheeks material all round the hinge pin's hole): the fork holds the pin. Each of
+    // its two cheeks is drawn with the pin's hole in it, no smaller than the pin and no looser than a round drawn as flats
+    // is, the pin goes through both, and from the pin's surface each cheek runs on at least WORN.forkWallMm, the pin's
+    // radius, in every direction in its plane, read every half degree; the cheeks ride with the upper arm, so one bend
+    // shows every bend's.
+    it(`leaves a wall round the hinge pin's hole in each cheek of ${id}'s fork`, () => {
+      const { at, inPlane, out } = bendsFor(id, side)[0]!;
+      const [pin] = at('elbow-hinge').shapes.map(shape => roundOf(shape.mesh, inPlane, out)).sort((a, b) => a.radius - b.radius);
+      expect(Math.hypot(...pin!.middle)).toBeLessThan(0.01);
+      expect(pin!.radius).toBeCloseTo(HINGE_PIN_MM / 2, 6);
+      expect(WORN.forkWallMm).toBeGreaterThanOrEqual(HINGE_PIN_MM / 2);
+      const cheeks = at('upper-bar').shapes.map(shape => shape.mesh).filter(mesh => cornersOf(mesh).some(corner => Math.hypot(...inPlane(corner)) < 20));
+      expect(cheeks).toHaveLength(2);
+      for (const mesh of cheeks) {
+        const corners = cornersOf(mesh), flat = corners.map(inPlane), outs = corners.map(out);
+        expect(pin!.inner).toBeLessThanOrEqual(Math.min(...outs) + 1e-6);
+        expect(pin!.outer).toBeGreaterThanOrEqual(Math.max(...outs) - 1e-6);
+        let wall = Infinity, wallAt = 0, hole: [number, number] = [Infinity, -Infinity];
+        for (let half = 0; half < 720; half++) {
+          const stretch = stretchOf(flat, mesh.indices, half * Math.PI / 360) ?? [0, 0];
+          if (stretch[1] - pin!.radius < wall) [wall, wallAt] = [stretch[1] - pin!.radius, half / 2];
+          hole = [Math.min(hole[0], stretch[0]), Math.max(hole[1], stretch[0])];
+        }
+        expect(wall, `the least wall, at ${wallAt}° from the bar`).toBeGreaterThanOrEqual(WORN.forkWallMm - 1e-6);
+        expect(hole[0], 'the hole at its tightest').toBeGreaterThanOrEqual(pin!.radius - 1e-6);
+        expect(hole[1], 'the hole at its loosest').toBeLessThan(pin!.radius + 0.05);
+      }
     });
   }
 

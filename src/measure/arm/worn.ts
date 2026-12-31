@@ -44,6 +44,12 @@ export const WORN = {
    * outside its own cuff, so a coat sleeve goes over as little as it can. */
   clearMm: 1.5,
   sheaveMm: 10,
+  /** What each of the fork's cheeks keeps round the hinge pin's hole, least: the pin's own radius, so a cheek ends in an eye
+   * twice the pin across, 24 mm round the 12 mm pin, inside the bar's 25 mm. That is a knuckle joint's customary eye,
+   * twice its pin across (Bhandari, Design of Machine Elements). A bought steel fork head for a 12 mm pin keeps 8 mm past
+   * its hole at its end (DIN 71752, 12 × 24). Nothing works out the hole's tearing or crushing: the parts library's pin
+   * rules leave both unchecked (docs/standard-parts.md). */
+  forkWallMm: HINGE_PIN_MM / 2,
   frameTubeMm: 16,
   /** The elbow cable's sheath, across: one for a 1/8 in cable, inside the upper bar from its top to the sheath stop. */
   sheathMm: 6,
@@ -703,13 +709,18 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
 
   // The upper bar leans in along the arm as the cuff does, from its top over the shoulder to the sheath's stop, resting on
   // the cuff where the cuff stands furthest out against it, so it stands as near the cuff's middle as it can there, where
-  // a coat sleeve goes over the two. From the stop to the elbow its fork runs straight along the arm in the elbow cable's
-  // plane, either side of the elbow's sector: both stand clear of the skin there as the elbow bends.
+  // a coat sleeve goes over the two. From the stop to the eyes round the elbow's pin its fork runs straight along the arm in
+  // the elbow cable's plane, either side of the elbow's sector: both stand clear of the skin there as the elbow bends.
   const armward = unitOf(minus(elbowAt, shoulderAt)), alongOf = (point: Vec) => dotOf(minus(point, shoulderAt), armward);
   const across = unitOf(crossOf(armward, Y)), acrossOf = (point: Vec) => dotOf(minus(point, shoulderAt), across);
   const outOf = (point: Vec) => out * (point[1] - shoulderAt[1]);
   const stopAlong = stopAt ? alongOf(stopAt) : alongOf(elbowAt), elbowAlong = alongOf(elbowAt);
   const forkMm = WORN.sheaveMm / 2 + 4, sectorMm = ELBOW_END.mm + 5;
+  // A round of the fork's cheeks is drawn as flats between corners every `EYE_STEP_DEG`, the corners this much further out
+  // than the round so each flat's middle is on it: the pin's hole nowhere cuts into the pin, and the wall round it is
+  // nowhere thinner than WORN.forkWallMm.
+  const EYE_STEP_DEG = 10, cornerOut = 1 / Math.cos(EYE_STEP_DEG / 2 * Math.PI / 180);
+  const pinMm = HINGE_PIN_MM / 2, holeMm = pinMm * cornerOut, eyeMm = (pinMm + WORN.forkWallMm) * cornerOut;
   const needs: [number, number][] = [];
   if (upper) for (let i = 0; i < upper.mesh.positions.length; i += 3) {
     const point: Vec = [upper.mesh.positions[i]!, upper.mesh.positions[i + 1]!, upper.mesh.positions[i + 2]!];
@@ -719,7 +730,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   for (let i = 0; i < surface.positions.length; i += 3) {
     const point: Vec = [surface.positions[i]!, surface.positions[i + 1]!, surface.positions[i + 2]!], along = alongOf(point), up = acrossOf(point);
     if (along >= 0 && along <= stopAlong && Math.abs(up) <= upperMm / 2) needs.push([along, outOf(point) + upperMm / 2 + WORN.clearMm]);
-    if (along >= stopAlong && along <= elbowAlong && Math.abs(up) <= upperMm / 2) forkNeed = Math.max(forkNeed, outOf(point) + forkMm + WORN.clearMm);
+    if (along >= stopAlong && along <= elbowAlong + eyeMm && Math.abs(up) <= upperMm / 2) forkNeed = Math.max(forkNeed, outOf(point) + forkMm + WORN.clearMm);
     if (Math.hypot(point[0] - elbowAt[0], point[2] - elbowAt[2]) <= sectorMm) forkNeed = Math.max(forkNeed, outOf(point) + WORN.sheaveMm / 2 + WORN.clearMm);
   }
   if (forkNeed > -Infinity) needs.push([stopAlong, forkNeed]);
@@ -914,7 +925,24 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   // along the rail come nearer: 0.9 to 1.0 mm short on the six simulated arms.
   const { hoop: HOOP } = WORN, carriageOutMm = SHOULDER.railTubeMm / 2 - WORN.clearMm;
   const forkAlong = unitOf(minus(elbowUpper, barEnd)), forkUp = unitOf(crossOf(forkAlong, Y));
-  const cheeks = stop ? [-1, 1].map(end => ({ color: COLORS.bar, mesh: block(plus(between(stop, elbowUpper, 0.5), times(Y, end * (WORN.sheaveMm / 2 + 2.5))), [forkAlong, forkUp, Y], [lengthOf(minus(elbowUpper, stop)) + 10, upperMm * 0.8, 3]) })) : [];
+  // Each cheek is one piece, 3 mm thick: a strap 0.8 of the bar tall, and no taller than the eye, from 5 mm before the
+  // stop, ending in an eye round the pin's hole. Seen from the pin, its outline is the further of the eye and the strap,
+  // and its corners are in rows from the hole's edge out to it; `deg` turns from past the pin toward `forkUp`, so the
+  // strap lies about 180.
+  const cheekMesh = (stop: Vec, end: number): WornMesh => {
+    const halfMm = Math.min(upperMm * 0.4, eyeMm), backMm = lengthOf(minus(elbowUpper, stop)) + 5;
+    const strapEnd = Math.atan2(halfMm, backMm) * 180 / Math.PI, join = Math.asin(halfMm / eyeMm) * 180 / Math.PI;
+    const degrees = [...new Set([...Array.from({ length: 360 / EYE_STEP_DEG + 1 }, (_, i) => -180 + EYE_STEP_DEG * i), ...[strapEnd, join].flatMap(deg => [deg - 180, 180 - deg])])].sort((a, b) => a - b);
+    const rows = (mm: number) => Array.from({ length: 9 }, (_, k) => degrees.map(deg => {
+      const turn = deg * Math.PI / 180, cos = Math.cos(turn), sin = Math.abs(Math.sin(turn));
+      const most = cos < 0 ? Math.max(eyeMm, Math.min(backMm / -cos, sin > 1e-9 ? halfMm / sin : Infinity)) : eyeMm;
+      const r = holeMm + (most - holeMm) * k / 8;
+      return plus(plus(elbowUpper, times(Y, mm)), plus(times(forkAlong, r * cos), times(forkUp, r * Math.sin(turn))));
+    }));
+    const middleMm = end * (WORN.sheaveMm / 2 + 2.5);
+    return shell(rows(middleMm - 1.5), rows(middleMm + 1.5));
+  };
+  const cheeks = stop ? [-1, 1].map(end => ({ color: COLORS.bar, mesh: cheekMesh(stop, end) })) : [];
   const bars: WornPart[] = [{
     id: 'upper-bar', name: 'Upper arm bar', on: 'body', paddingMm: 0, at: top, path: stop ? [top, stop, elbowUpper] : [top, elbowUpper],
     shapes: [
@@ -1005,7 +1033,6 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   }] : [];
 
   const foreElbow = beside(elbowAt, foreBeside);
-  const pinMm = HINGE_PIN_MM / 2;
   const hingePart: WornPart = {
     id: 'elbow-hinge', name: 'Elbow hinge', on: 'body', paddingMm: 0, at: elbowUpper,
     shapes: [
