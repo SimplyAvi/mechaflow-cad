@@ -756,7 +756,12 @@ export const armEverydayRightJourney: Journey = {
       // A forearm this long on an upper arm this short folds up to the shoulder, where anything of the abduction link
       // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 18).
       const { fails, stops } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
-      expect(fails).not.toContain('Presses only where it is worn');
+      // Left out of the checks held at Pass only while it fails: passing, it is held there again with the others.
+      for (const label of SHORTER_FAILING) expect(fails, 'what a person this tall still fails').toContain(label);
+      // The arm is drawn to the shorter person: their upper arm is 298 mm long, where the default height's is 326 mm.
+      const viewport = context.page.getByRole('application', { name: '3D viewport' });
+      const [shoulder, elbow] = await Promise.all(['data-body-shoulder', 'data-body-elbow'].map(async name => (await viewport.getAttribute(name))!.split(',').map(Number)));
+      expect(Math.abs(Math.hypot(...elbow!.map((value, i) => value - shoulder![i]!)) - 298), 'the upper arm drawn, mm').toBeLessThan(1.5);
       const { bend } = await playEveryday(context, 'shorter', false, ACTIVITIES.filter(activity => activity.id === 'bend'), ['bend'], stops);
       expect(bend!.nearest, 'bent fully, the part nearest the skin stands off it').toMatch(/ mm from the skin$/);
       expect(bend!.checks, 'bent fully, nothing presses where it is not worn').not.toContain('Presses only where it is worn');
