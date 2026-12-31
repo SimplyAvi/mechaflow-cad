@@ -561,6 +561,9 @@ function jointsApart(prep: Prepared, pose: EverydayPose): Finding[] {
   return joints.map(joint => ({ check: 'joints', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: joint.partId, partName: joint.partName, against: joint.against, mm: joint.mm, fails: joint.mm > limit + SLACK_MM }));
 }
 
+/** More than rounding adds to where a carried point is read, mm: a bound on how far in a part reaches is held this much
+ * past its sum, so a part level with the furthest found is still read. */
+const ROUNDING_MM = 1e-6;
 const CHECK_OF_KIND = { chair: 'chair', armrests: 'armrests', 'car-seat': 'car-seat', table: 'table', doorway: 'door-frame', bed: 'bed' } as const;
 
 /** How far each part reaches into what is round the person; what lies flat on the skin is what it is placed against.
@@ -577,11 +580,13 @@ function intoSurroundings(prep: Prepared, pose: EverydayPose, around: Surroundin
   for (const part of judged(pose.parts)) {
     if (FLAT.has(part.id)) continue;
     const { points, m } = surfaceIn(prep, pose, part), radius = cableRadiusOf(part), ball = prep.balls.get(part.id);
-    // By the same rule no point of a part is further into a slab than its ball's middle by more than the ball's radius, as
-    // the part is carried: where that is short of the furthest found, the part is not read against that slab. Most parts
-    // are far from each slab, and reading them all against every slab took the checks a twentieth longer.
-    const reachMm = ball ? ball.radiusMm * m.getMaxScaleOnAxis() : Infinity, middle = ball ? carriedPoint(ball.centre, 0, m, point) : point;
-    const near = slabs.filter(({ slab, of }) => !of.worst || intoSlab(slab, middle) + reachMm >= of.worst.mm);
+    // By the same rule no point of a part is further into a slab than its ball's middle by more than the ball's radius,
+    // which the part keeps as it is carried, by a turn and a move alone. Where that is short of the furthest found, the
+    // part is not read against that slab: most parts are far from each slab, and reading them all against every slab took
+    // the checks a twentieth longer. A cable, run again in each pose, has no ball and is read against every slab, as is a
+    // part whose bound is not a number.
+    const middle = ball ? carriedPoint(ball.centre, 0, m, point) : null, reachMm = ball ? ball.radiusMm + ROUNDING_MM : 0;
+    const near = middle ? slabs.filter(({ slab, of }) => !of.worst || !(intoSlab(slab, middle) + reachMm < of.worst.mm)) : slabs;
     if (!near.length) continue;
     for (let i = 0; i < points.length / 3; i++) {
       carriedPoint(points, i, m, point);

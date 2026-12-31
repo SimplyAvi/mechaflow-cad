@@ -369,6 +369,34 @@ describe('the device against what is round the person', () => {
     expect(both(12)).toMatchObject({ fails: true, partId: 'battery', mm: expect.closeTo(5, 6) });
   });
 
+  // Sitting back, the forearm is far from where the design draws it, and a part's ball goes where the part does: both
+  // parts are placed where sitting has them and carried back to the design's pose, where parts are placed.
+  it('judges how far a part is from a slab where it is carried to, not where it is drawn', () => {
+    const sat = everydayPose(prepared([]), activity('chair'), 0);
+    const drawnAt = (m: Matrix4, at: Vec): Vec => { const p = new Vector3(...at).applyMatrix4(m.clone().invert()); return [p.x, p.y, p.z]; };
+    const sitting: Vec[] = [[FAR[0] - 20, FAR[1], FAR[2]], [FAR[0] + 20, FAR[1], FAR[2]], [FAR[0] + 20, FAR[1] + 10, FAR[2]]];
+    const drawn = sitting.map(at => drawnAt(sat.carry.elbow, at));
+    for (const [i, at] of drawn.entries()) expect(Math.hypot(at[0] - sitting[i]![0], at[1] - sitting[i]![1], at[2] - sitting[i]![2])).toBeGreaterThan(200);
+    const parts = [
+      pointPart('battery', 'Battery', drawnAt(sat.carry.trunk, [FAR[0] - 5, FAR[1], FAR[2]])),
+      pointPart('forearm-guard', 'Forearm guard plate', drawn[1]!, { shapes: [{ color: '#000000', mesh: { positions: drawn.flat(), indices: [0, 1, 2] } }] }),
+    ];
+    const prep = prepared(parts), pose = everydayPose(prep, activity('chair'), 0);
+    const found = findingsAt(prep, pose, bodySurface(skin, pose.posed), { slabs: [backrest], doorway: null }).find(item => item.check === 'chair');
+    expect(found).toMatchObject({ fails: true, partId: 'forearm-guard', mm: expect.closeTo(20, 3) });
+  });
+
+  // A part with no hard piece has nothing to read and no ball; the cable read after it still is.
+  it('reads a tight cable in a slab after a part with no hard piece', () => {
+    const at: Vec = [FAR[0] - 20, FAR[1], FAR[2]];
+    const parts = [pointPart('battery', 'Battery', [FAR[0] + 12, FAR[1], FAR[2]]), pointPart('controller', 'Controller', FAR, { shapes: [] }), pointPart('elbow-cable', 'Elbow cable', at, { path: [at, at] })];
+    expect(findings(parts, 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair')).toMatchObject({ fails: true, partId: 'elbow-cable', mm: expect.closeTo(22, 6) });
+  });
+
+  it('reads a padded part that does not lie flat on the skin', () => {
+    expect(againstBackrest(pointPart('battery', 'Battery', [FAR[0] - 20, FAR[1], FAR[2]], { paddingMm: 4 }))).toMatchObject({ fails: true, partId: 'battery', mm: expect.closeTo(20, 6) });
+  });
+
   describe('through a doorway 32 in clear', () => {
     let low = Infinity, high = -Infinity;
     for (let i = 1; i < P.length; i += 3) { low = Math.min(low, P[i]!); high = Math.max(high, P[i]!); }
