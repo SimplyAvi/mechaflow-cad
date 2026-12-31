@@ -196,7 +196,6 @@ export interface SuitDesign {
 const text = (value: string): Value => ({ text: value });
 const kg = (value: number) => `${value.toFixed(2)} kg`;
 const share = (value: number) => `${(value * 100).toFixed(1)}%`;
-const GRAVITY = 9.81;
 const legsOf = (config: SuitConfig): SuitLegs => config.legs.length === 2 ? 'both' : config.legs[0]!;
 const armName = (side: Side) => `${capital(side)} arm module`;
 const legName = (side: Side) => `${capital(side)} leg module`;
@@ -323,7 +322,7 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
       const lighter = room > 0
         ? `about ${room.toFixed(1)} kg or less added to the leg suit; this suit adds ${carriedKg.toFixed(1)} kg, ${armsKg.toFixed(1)} kg of it the arm modules at their lightest and ${(carriedKg - armsKg).toFixed(1)} kg the battery, controller, frame, docks and stop`
         : `the leg suit alone already takes ${share(alone.share)}, so no added mass passes`;
-      fix = `What would pass: ${lighter}; or legs at ${needs}% of a healthy older adult’s strength, not ${Math.round(wearer.strength * 100)}%${trained <= 1 ? `. After the training the hip standard plans (${Math.round(TRAINING_GAIN.knee * 100)}% more at the knee, ${Math.round(TRAINING_GAIN.hip * 100)}% at the hip) the same wearer stands up in this suit within a healthy older adult’s share` : ''}. The arm modules are already at the lightest machines their own checks allow, so this suit is too heavy for this wearer to stand up in today.`;
+      fix = `${lighter}; or legs at ${needs}% of a healthy older adult’s strength, not ${Math.round(wearer.strength * 100)}%${trained <= 1 ? `. After the training the hip standard plans (${Math.round(TRAINING_GAIN.knee * 100)}% more at the knee, ${Math.round(TRAINING_GAIN.hip * 100)}% at the hip) the same wearer stands up in this suit within a healthy older adult’s share` : ''}. The arm modules are already at the lightest machines their own checks allow, so this suit is too heavy for this wearer to stand up in today.`;
     }
     add('standing', 'Standing up and sitting down', 'knees', {
       state: pass ? 'pass' : 'fail', value: `${share(now.share)} of the wearer’s ${now.joint} strength, ${now.doing}`,
@@ -336,7 +335,7 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
       state: pass ? 'pass' : 'fail', value: `${share(bare.knee)} at the knee, ${share(bare.hip)} at the hip, of a healthy older adult’s strength`,
       text: `With no leg module the wearer stands up on their own legs, taken as a healthy older adult’s: carrying the suit’s ${carriedKg.toFixed(1)} kg takes ${share(bare.knee)} of their knee strength and ${share(bare.hip)} of their hip strength, from ${share(RISE_TARGET.knee)} and ${share(RISE_TARGET.hip)} with nothing worn.`,
       basis: `${standingBasis} A healthy older adult uses ${share(RISE_TARGET.knee)} of their knee strength and ${share(RISE_TARGET.hip)} of their hip strength to stand up (Samuel et al. 2013).`,
-      fix: pass ? null : 'What would pass: a leg module on each leg, or a lighter suit.',
+      fix: pass ? null : 'a leg module on each leg, or a lighter suit.',
     });
   }
 
@@ -356,7 +355,7 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
     value: `${totalKg.toFixed(1)} kg${unweighed.length ? `; ${unweighed.length} part${unweighed.length === 1 ? '' : 's'} with no mass yet` : ', every part weighed'}`,
     text: `${kg(totalKg)} in all: the core ${kg(core.massKg)}${config.arms.length ? ` with its back unit, the arm module${arms.length === 1 ? '' : 's'} ${kg(armsKg)}` : ''}${legs ? `, the leg module${config.legs.length === 1 ? '' : 's'} ${kg(legsKg)}` : ''}.${over.length ? ` ${sentence(over.join('; '))}.` : ''}`,
     basis: massBasis,
-    fix: unweighed.length ? `What would pass: a mass for ${unweighed.join(', ')}.` : over.length ? 'What would pass: each module within its own standard’s mass.' : null,
+    fix: unweighed.length ? `a mass for ${unweighed.join(', ')}.` : over.length ? 'each module within its own standard’s mass.' : null,
   });
 
   // 3 to 6. The core's own checks, for every module together.
@@ -365,14 +364,14 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
   const straps = coreCheck('core-straps');
   add('straps', `Straps at or under ${STRAP_KPA} kPa, ${ALL_DAY_KPA} kPa seated`, 'chest', !sized
     ? { state: 'not-run', value: 'Not run yet: an arm is not sized', text: `The belt is checked under the arms’ weight. ${waits}`, basis: straps.basis, fix: null }
-    : { ...fromCore(straps, straps.pass ? `Shoulder straps ${core.strapWidthMm} mm wide; every strap within both limits` : 'A strap presses past its limit'), fix: straps.pass ? null : 'What would pass: a wider strap or belt.' });
+    : { ...fromCore(straps, straps.pass ? `Shoulder straps ${core.strapWidthMm} mm wide; every strap within both limits` : 'A strap presses past its limit'), fix: straps.pass ? null : 'a wider strap or belt.' });
   const pair = config.arms.length + config.legs.length > 1, clear = coreCheck('core-clear');
   add('clear', 'Modules clear of each other', 'between', pair
-    ? { ...fromCore(clear, clear.pass ? 'Clear in the everyday activities and in standing up and sitting down' : 'Two modules meet'), fix: clear.pass ? null : 'What would pass: the module moved off the other’s path, as the reading names them.' }
+    ? { ...fromCore(clear, clear.pass ? 'Clear in the everyday activities and in standing up and sitting down' : 'Two modules meet'), fix: clear.pass ? null : 'the module moved off the other’s path, as the reading names them.' }
     : { state: 'not-part', value: 'One module is worn, so no module meets another', text: clear.text, basis: clear.basis, fix: null });
   const reach = coreCheck('core-reach');
   add('reach', 'Hands reach the slides and pull-tabs', 'handle', config.legs.length
-    ? { ...fromCore(reach, reach.pass ? `${config.legs.length === 2 ? 'Both slides and both pull-tabs' : 'The slide and the pull-tab'} reached standing` : 'A slide or pull-tab is out of reach'), fix: reach.pass ? null : 'What would pass: the slide and pull-tab moved forward on the belt, toward the hand.' }
+    ? { ...fromCore(reach, reach.pass ? `${config.legs.length === 2 ? 'Both slides and both pull-tabs' : 'The slide and the pull-tab'} reached standing` : 'A slide or pull-tab is out of reach'), fix: reach.pass ? null : 'the slide and pull-tab moved forward on the belt, toward the hand.' }
     : { state: 'not-part', value: 'No leg module, so no slide or pull-tab', text: reach.text, basis: reach.basis, fix: null });
 
   // 7. A stop within reach, for what is worn.
@@ -383,14 +382,14 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
     add('stop', 'A stop within reach', 'pull-tab', {
       state: missed.length ? 'fail' : 'pass', value: missed.length ? 'A pull-tab is out of reach' : `The pull-tab${tabs.length === 1 ? '' : 's'}: no motor, so no stop button`,
       text: missed.length ? `Out of reach: ${missed.map(handle => `the ${handle.name}, ${handle.missMm.toFixed(0)} mm short`).join('; ')}.` : `${sentence(tabs.map(handle => `the ${handle.name} is reached by the ${handle.hand} hand`).join('; '))}: pulling a tab lets its cord go. Nothing in this suit is powered.`,
-      basis: stopBasis, fix: missed.length ? 'What would pass: the pull-tab moved forward on the belt, toward the hand.' : null,
+      basis: stopBasis, fix: missed.length ? 'the pull-tab moved forward on the belt, toward the hand.' : null,
     });
   } else if (free) {
     const found = stopButtonReach(skeleton, free);
     add('stop', 'A stop within reach', 'belt', {
       state: found.reaches ? 'pass' : 'fail', value: found.reaches ? `Belt button, by the free ${free} hand` : `The belt button is ${found.missMm.toFixed(0)} mm out of the free hand’s reach`,
       text: `The stop button sits on the front of the belt, half way from the buckle to the ${free} hip. The free ${free} hand ${found.reaches ? 'reaches it standing' : `falls ${found.missMm.toFixed(0)} mm short of it standing`}.`,
-      basis: stopBasis, fix: found.reaches ? null : 'What would pass: the button moved along the belt toward the free hand.',
+      basis: stopBasis, fix: found.reaches ? null : 'the button moved along the belt toward the free hand.',
     });
   } else add('stop', 'A stop within reach', 'chin', {
     state: 'not-run', value: 'Chin pad at the collar: not tried on the simulated body yet',
