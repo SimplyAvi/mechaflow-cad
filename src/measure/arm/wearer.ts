@@ -44,7 +44,7 @@ const SECTION_STEP_MM = 5;
 
 /** How big round and how wide the measured forearm the view draws is, at each reading and every SECTION_STEP_MM between,
  * from the wrist up; none with no reading drawn. */
-export function measuredSections(reference: MeasuredReference): ForearmSection[] {
+function measuredSections(reference: MeasuredReference): ForearmSection[] {
   const shape = armShape(reference.readings);
   if (!shape) return [];
   const at = new Set(shape.readings.map(item => item.distanceMm));
