@@ -36,7 +36,13 @@ export interface Wearer extends BodySize {
   /** Each leg's own strength, the left first, as a share of a healthy older adult's, where the legs differ; `strength` for
    * each where it is left out. A leg with no cord carries its own share with this strength alone. */
   legStrength?: readonly [number, number];
+  /** What the wearer carries beside this suit, where it is worn: the suit standard's other modules and the core parts they
+   * bring (src/suit/standard.ts). It is on the body through every movement, and is no part of this suit's own mass. */
+  carried?: readonly Carried[];
 }
+
+/** A mass the wearer carries that is not this suit's, g, and where: on the belt, on the back of the trunk, or on the arms. */
+export interface Carried { grams: number; on: 'pelvis' | 'trunk' | 'arms' }
 
 /** The legs that wear a cord, the left first. */
 export const fittedLegs = (wearer: Pick<Wearer, 'legs'>): [boolean, boolean] => [wearer.legs !== 'right', wearer.legs !== 'left'];
@@ -356,23 +362,29 @@ export interface HipsDesign {
 }
 
 /** The side view with the suit's parts added to the segments that carry them. */
-function wearing(body: SideBody, parts: readonly Part[], behindHip: number): SideBody {
+function wearing(body: SideBody, parts: readonly Part[], behindHip: number, carried: readonly Carried[] = []): SideBody {
   const segments = { ...body.segments };
+  const put = (name: 'pelvis' | 'trunk' | 'thigh' | 'shank', grams: number, where: { along: number; across: number }) => {
+    const s = segments[name], m = grams / 1000, at = { along: where.along * s.length, across: where.across };
+    const massKg = s.massKg + m, along = (s.along * s.massKg + at.along * m) / massKg, across = (s.across * s.massKg + at.across * m) / massKg;
+    const inertia = s.inertia + s.massKg * ((s.along - along) ** 2 + (s.across - across) ** 2) + m * ((at.along - along) ** 2 + (at.across - across) ** 2);
+    segments[name] = { ...s, massKg, along, across, inertia };
+  };
   // Where each segment's share sits: the belt's parts behind the hip at the belt's height, the trunk's at the back of the
   // chest, the frames along the thigh and the shank cuff high on the shank.
   const place = { pelvis: { along: 0.5, across: -(behindHip + 0.04) }, trunk: { along: 0.6, across: -0.1 }, thigh: { along: 0.5, across: 0 }, shank: { along: 0.85, across: 0 } };
   for (const name of ['pelvis', 'trunk', 'thigh', 'shank'] as const) {
     let grams = parts.filter(p => p.on === name).reduce((sum, p) => sum + p.grams, 0);
     // Half the knee frames ride on the shank.
-    const knee = partOf(parts, 'knee-frames').grams;
+    const knee = parts.find(p => p.id === 'knee-frames')?.grams ?? 0;
     if (name === 'thigh') grams -= knee / 2;
     if (name === 'shank') grams += knee / 2;
-    if (grams <= 0) continue;
-    const s = segments[name], m = grams / 1000, at = { along: place[name].along * s.length, across: place[name].across };
-    const massKg = s.massKg + m, along = (s.along * s.massKg + at.along * m) / massKg, across = (s.across * s.massKg + at.across * m) / massKg;
-    const inertia = s.inertia + s.massKg * ((s.along - along) ** 2 + (s.across - across) ** 2) + m * ((at.along - along) ** 2 + (at.across - across) ** 2);
-    segments[name] = { ...s, massKg, along, across, inertia };
+    if (grams > 0) put(name, grams, place[name]);
   }
+  // What is carried beside the suit: on the belt and the back as the suit's own parts are. What rides on the arms hangs
+  // beside the trunk, taken at the elbows' height, three tenths of the way up from the low back to the shoulders (an
+  // estimate), on the trunk's own line: the side view lumps the arms with the trunk.
+  for (const c of carried) if (c.grams > 0) put(c.on === 'arms' ? 'trunk' : c.on, c.grams, c.on === 'arms' ? { along: 0.3, across: 0 } : place[c.on]);
   return { ...body, segments };
 }
 
@@ -435,6 +447,19 @@ function joined(a: Move, b: Move): Move {
   return { kind: `${a.kind}+${b.kind}`, duration: shift + b.duration, samples: [...a.samples, ...b.samples.map(s => ({ ...s, t: s.t + shift }))] };
 }
 
+/** Standing up the usual way with no leg module, carrying what a suit with no leg module puts on the body: the most of a
+ * healthy older adult's knee and hip strength it takes, beside what it takes with nothing carried, which is `RISE_TARGET`
+ * by how that strength is worked out. A wearer who needs no help with the legs is taken to have that strength. */
+export function standingBare(size: BodySize, carried: readonly Carried[]): { knee: number; hip: number } {
+  if (!fits(size)) throw Error('The lifelike body cannot be fitted to this height and weight.');
+  const skeleton = skeletonOf(size), body = sideBody(skeleton, reachOf(skeleton, 'belowHipMm'));
+  const bare = rise(body, standardPlan(body));
+  const healthy = { knee: peak(bare, 'kneeMoment') / RISE_TARGET.knee, hip: peak(bare, 'hipMoment') / RISE_TARGET.hip };
+  const worn = wearing(body, [], reachOf(skeleton, 'behindHipMm') / 1000, carried);
+  const loaded = rise(worn, standardPlan(worn));
+  return { knee: peak(loaded, 'kneeMoment') / healthy.knee, hip: peak(loaded, 'hipMoment') / healthy.hip };
+}
+
 export function hipsDesign(wearer: Wearer): HipsDesign {
   if (!fits(wearer)) throw Error('The lifelike body cannot be fitted to this height and weight.');
   if (legShares(wearer).some(share => !(share > 0))) throw Error('Each leg needs a strength above nothing.');
@@ -488,7 +513,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   ];
   // A first guess of the bands' lengths for the worn body's mass; they are worked out below and the body worn again.
   let parts = [...coreParts(config, coreBodyOf(skeleton)), ...legParts, ...cordParts({ tubes, restMm: 200, second: null }, 40)];
-  let worn = wearing(body, parts, reachOf(skeleton, 'behindHipMm') / 1000);
+  let worn = wearing(body, parts, reachOf(skeleton, 'behindHipMm') / 1000, wearer.carried);
 
   // The study: each technique on the worn body, the cords fitted to it, and what it asks of the wearer with and without.
   // Seated upright is how the technique's rise starts.
@@ -537,7 +562,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const first = steadyFor(chosen.cords, worn, chosen.plan);
   // Worked again with the bands' and the rope's own mass.
   parts = [...coreParts(config, coreBodyOf(skeleton)), ...legParts, ...cordParts(bandsOf(first), restOf(first.steadyStiffness, first.steadyBreakN, tubesFor(first.steadyBreakN)), tubesFor(first.steadyBreakN))];
-  worn = wearing(body, parts, reachOf(skeleton, 'behindHipMm') / 1000);
+  worn = wearing(body, parts, reachOf(skeleton, 'behindHipMm') / 1000, wearer.carried);
   const best = tryTechnique(chosen.tried.technique, worn);
   const cords = steadyFor(best.cords, worn, best.plan);
   const { plan } = best, technique = best.tried.technique;
