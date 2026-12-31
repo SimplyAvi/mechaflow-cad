@@ -31,7 +31,7 @@ import { ASSIST_DEFAULTS, ASSIST_LIMITS, assistLayout, CABLE_ALLOWED_N, handAssi
 import {
   CABLE_ITEM_ID, coilMiddle, frameOf, HOUSING_CORNERS, PIECE, poseAt, PULLEY, PULLEY_ITEM_ID, pulleyEndsAt, pulleyMiddle, SHEAVE, SHEAVE_FORK_MM, SHEAVE_ITEM_ID,
   SHEAVE_POCKET_MM, sheaveRimMm,
-  slotDirection, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type FrameName, type RingPlace,
+  slotDirection, TINE, topAt, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type FrameName, type RingPlace,
 } from './device';
 import { FINGERS, fingerNames, handModel, handProblem, poseHand, type Digit, type Finger } from './handShape';
 
@@ -40,7 +40,7 @@ export const HAND_RECIPE = 'hand-assist';
 /** Every kind of piece, each its own part. The springs, the pulleys' bearings and the pins the small ones turn on are
  * bought, from the library. */
 export type PieceKind = 'anchor-ring' | 'thumb-ring' | 'ring-lining' | 'hand-shell' | 'cable-cover' | 'hand-lining'
-  | 'forearm-piece' | 'coil-carrier' | BoughtKind;
+  | 'forearm-piece' | 'coil-carrier' | 'coil-lid' | BoughtKind;
 type BoughtKind = 'spring' | 'pulley' | 'sheave' | 'sheave-pin';
 /** Pieces an earlier standard made that this one does not: a housing bonded to the cuff and its end cap, which the
  * forearm piece's housing replaced, the ring on each finger's first bone that the cable ran through, which the cover's
@@ -52,7 +52,7 @@ export type PieceGroup = 'rings' | 'ring-linings' | 'hand-piece' | 'hand-lining'
 const groupOf: Readonly<Record<PieceKind | RetiredKind, PieceGroup>> = {
   'guide-ring': 'rings', 'anchor-ring': 'rings', 'thumb-ring': 'rings', 'ring-lining': 'ring-linings',
   'hand-shell': 'hand-piece', 'cable-cover': 'hand-piece', sheave: 'hand-piece', 'sheave-pin': 'hand-piece', 'hand-lining': 'hand-lining',
-  'forearm-piece': 'springs', 'coil-carrier': 'springs', spring: 'springs', pulley: 'springs', 'spring-housing': 'springs', 'end-cap': 'springs',
+  'forearm-piece': 'springs', 'coil-carrier': 'springs', 'coil-lid': 'springs', spring: 'springs', pulley: 'springs', 'spring-housing': 'springs', 'end-cap': 'springs',
   'coil-axle': 'springs',
 };
 const kindOfKey = (key: string) => key.split(/[:#]/)[0] as PieceKind | RetiredKind;
@@ -93,7 +93,7 @@ export interface HandAssistPlace {
   /** The piece and which one: stable across remakes, so a remade part keeps its component. */
   key: string;
   frame: FrameName;
-  /** The finger whose cable moves it, for a coil, its carrier and its pulley, which roll along their slot as the cable
+  /** The finger whose cable moves it, for its carrier and its pulley, which are drawn along their lane as the cable
    * moves. */
   coil: Finger | null;
 }
@@ -553,42 +553,52 @@ function handLiningShape(part: PartDocument, layout: DeviceLayout, key: string):
 const handPieceAt = (layout: DeviceLayout) =>
   new Matrix4().makeRotationZ(layout.handPiece.turnRad).setPosition(layout.handPiece.originX, 0, AXIS_HEIGHT_MM).multiply(new Matrix4().makeTranslation(0, 0, -layout.handPiece.liftMm));
 
+/** About the arm's middle line, canonical, to a forearm piece's own y and z: a palm-side cuff is drawn turned over. */
+function toPartOf(layout: DeviceLayout) {
+  const { cuff, ulnar } = layout, lift = cuff.layout.liftMm, turned = cuff.layout.openOn === 'palm';
+  return ([u, v]: readonly [number, number]): Uv => turned ? [-ulnar * u, lift - v] : [ulnar * u, lift + v];
+}
+
 /** The forearm piece: the cuff's shell as the cuff draws it, with the spring housing on its back, printed in one. The
- * housing is blended through its sections from inside the shell's wall, so the two are one solid. Each finger's coil
- * has a slot along the back, open at the elbow end, where the coil slides in on its carrier and its strip hooks round
- * the slot's floor; the cable comes in through a hole in the end wall at the wrist end, over the pulley, and goes back
- * out under it through a second hole, where its end is spliced into an eye too wide to pull back through. */
+ * housing is blended through its sections from inside the shell's wall, so the two are one solid. Each finger has a
+ * lane along the back, as wide as its pulley with the cable's two legs either side and as tall as the carrier's plate
+ * and the pulley on it, and a pocket for its coil at the lane's end, open on top for the lid; the carrier slides along
+ * the lane, pulled toward the elbow by the coil's strip. The cable comes in through a hole in the end wall at the
+ * wrist end, round the pulley, and goes back out through a second hole, where its end is spliced into an eye too wide
+ * to pull back through. */
 function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: string, key: string): PartDocument {
-  const { cuff, housing, ulnar } = layout;
+  const { cuff, housing } = layout;
   const shell = cuffPart(blank, measurementId, 'shell', cuff.settings, cuff.layout);
-  const lift = cuff.layout.liftMm, turned = cuff.layout.openOn === 'palm';
-  // About the arm's middle line, canonical, to the part's own y and z: a palm-side cuff is drawn turned over.
-  const toPart = ([u, v]: readonly [number, number]): Uv => turned ? [-ulnar * u, lift - v] : [ulnar * u, lift + v];
+  const toPart = toPartOf(layout);
   const features: PartFeature[] = [...shell.features];
-  const sections = housing.sections.map((section, k) => {
-    const plane = `${key}/housing-plane${k + 1}`;
-    const sketch = sketcher(`${key}/housing-section${k + 1}`, `Housing section ${k + 1}`, plane);
-    const corners = (out: number) => Array.from({ length: HOUSING_CORNERS }, (_, i) =>
-      toPart(ovalPoint(section.oval, (section.spanDeg[0] + (section.spanDeg[1] - section.spanDeg[0]) * i / (HOUSING_CORNERS - 1)) * DEG, out)));
-    sketch.polygon([...corners(section.floorMm), ...corners(section.topMm).reverse()]);
-    const done = sketch.done();
-    features.push(offsetPlane(plane, `Housing section ${k + 1} plane`, datum(blank, 'YZ'), section.atMm), done);
-    return done.id;
-  });
-  features.push({ id: `${key}/housing`, kind: 'loft', name: 'Spring housing', sketchIds: sections, metadata: {} });
-  const along = [housing.fromMm + PIECE.capMm, housing.fromMm + PIECE.capMm + housing.lengthMm + 1];
+  // The end wall is solid and the rest of the housing a U round the four lanes, open on top for the lid: lofted so, the
+  // kernel has no tray to cut, which took it past its time limit in the browser.
+  const slot = housing.slots.index;
+  const loftOf = (list: typeof housing.sections, prefix: string, id: string, name: string) => {
+    const ids = list.map((section, k) => {
+      const plane = `${key}/${prefix}-plane${k + 1}`;
+      const sketch = sketcher(`${key}/${prefix}-section${k + 1}`, `${name} section ${k + 1}`, plane);
+      const corners = (out: number) => Array.from({ length: HOUSING_CORNERS }, (_, i) =>
+        ovalPoint(section.oval, (section.spanDeg[0] + (section.spanDeg[1] - section.spanDeg[0]) * i / (HOUSING_CORNERS - 1)) * DEG, out));
+      if (section.kind === 'wall') sketch.polygon([...corners(section.floorMm), ...corners(section.topMm).reverse()].map(point => toPart(point)));
+      else {
+        const half = 1.5 * housing.pitchMm + (section.kind === 'pocket' ? housing.pocketWidthMm : housing.slotWidthMm) / 2;
+        const floorAt = slot.floorMm + slot.slope * (section.atMm - housing.fromMm);
+        const bottom = corners(section.floorMm), [first, last] = [bottom[0]!, bottom.at(-1)!];
+        const wallTop = (u: number): [number, number] => [u, topAt(section.oval, u, section.ceilingMm)];
+        const [outerFirst, outerLast] = [section.spanDeg[0], section.spanDeg[1]].map(degrees => ovalPoint(section.oval, degrees * DEG, section.ceilingMm));
+        const sides = [Math.sign(first[0]), Math.sign(last[0])];
+        sketch.polygon([...bottom, outerLast!, wallTop(sides[1]! * half), [sides[1]! * half, floorAt], [sides[0]! * half, floorAt], wallTop(sides[0]! * half), outerFirst!].map(point => toPart([point[0]!, point[1]!])));
+      }
+      const done = sketch.done();
+      features.push(offsetPlane(plane, `${name} section ${k + 1} plane`, datum(blank, 'YZ'), section.atMm), done);
+      return done.id;
+    });
+    features.push({ id: `${key}/${id}`, kind: 'loft', name, sketchIds: ids, metadata: {} });
+  };
+  loftOf(housing.sections.filter(section => section.kind === 'wall'), 'wall', 'end-wall', 'End wall');
   for (const finger of FINGERS) {
-    const slot = housing.slots[finger], name = fingerNames[finger];
-    const floor = (x: number) => slot.floorMm + slot.slope * (x - housing.fromMm);
-    const [y] = toPart([slot.u, 0]);
-    // On a plane square to y at the slot's side: the XZ plane faces -y, so it is offset by -y, and a cut as deep as the
-    // slot is wide goes across to its other side. Past the housing's elbow end, so the slot is open there.
-    const plane = `${key}/${finger}-slot-plane`;
-    const outline = sketcher(`${key}/${finger}-slot-outline`, `${name} slot outline`, plane);
-    outline.polygon([[along[0]!, floor(along[0]!)], [along[1]!, floor(along[1]!)], [along[1]!, floor(along[1]!) + housing.slotHeightMm], [along[0]!, floor(along[0]!) + housing.slotHeightMm]]
-      .map(([x, v]) => [x!, toPart([slot.u, v!])[1]] as Uv));
-    const slotSketch = outline.done();
-    const holePlane = `${key}/${finger}-hole-plane`;
+    const name = fingerNames[finger], holePlane = `${key}/${finger}-hole-plane`;
     // A sketch's circles inside one another are its holes, so each hole has its own.
     const [cableIn, cableBack] = pulleyEndsAt(layout, finger).map((end, i) => {
       const hole = sketcher(`${key}/${finger}-${i ? 'return-' : ''}hole-outline`, `${name} ${i ? 'return' : 'cable'} hole outline`, holePlane);
@@ -596,13 +606,13 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
       return hole.done();
     }) as [SketchFeature, SketchFeature];
     features.push(
-      offsetPlane(plane, `${name} slot plane`, datum(blank, 'XZ'), -(y + housing.slotWidthMm / 2)), slotSketch,
-      { id: `${key}/${finger}-slot`, kind: 'cut', name: `${name} slot`, sketchId: slotSketch.id, depthMm: tidy(housing.slotWidthMm), metadata: {} },
       offsetPlane(holePlane, `${name} cable hole plane`, datum(blank, 'YZ'), housing.fromMm - 0.5),
       cableIn, { id: `${key}/${finger}-hole`, kind: 'cut', name: `${name} cable hole`, sketchId: cableIn.id, depthMm: PIECE.capMm + 1, metadata: {} },
       cableBack, { id: `${key}/${finger}-return-hole`, kind: 'cut', name: `${name} return hole`, sketchId: cableBack.id, depthMm: PIECE.capMm + 1, metadata: {} },
     );
   }
+  // After the holes: the kernel's cost for a cut grows with what the part already holds.
+  loftOf(housing.sections.filter(section => section.kind !== 'wall'), 'housing', 'housing', 'Spring housing');
   const part: PartDocument = { ...shell, name: 'Forearm piece', features, metadata: {} };
   part.metadata = {
     ...shellRecordFor(part, shell),
@@ -611,39 +621,61 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
   return part;
 }
 
-/** What a coil and its pulley ride on along their slot: a side plate from the pulley's middle to the coil's, along
- * one wall of the slot, with a peg the bearing presses onto and a pin the coil turns on. Drawn with x along the slot
- * from the pulley toward the coil and z across it from the plate's outer face. */
+/** The lid over the lanes and the coils' pockets: a wrap round the back along the housing's U, from where its walls end
+ * up to its top, that snaps onto the housing once the carriers and coils are in. It is drawn in the forearm piece's own frame. */
+function lidShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
+  const toPart = toPartOf(layout);
+  const features: PartFeature[] = [];
+  const sections = layout.housing.sections.filter(section => section.kind !== 'wall').map((section, k) => {
+    const plane = `${key}/lid-plane${k + 1}`;
+    const sketch = sketcher(`${key}/lid-section${k + 1}`, `Lid section ${k + 1}`, plane);
+    const corners = (out: number) => Array.from({ length: HOUSING_CORNERS }, (_, i) =>
+      toPart(ovalPoint(section.oval, (section.spanDeg[0] + (section.spanDeg[1] - section.spanDeg[0]) * i / (HOUSING_CORNERS - 1)) * DEG, out)));
+    sketch.polygon([...corners(section.ceilingMm), ...corners(section.topMm).reverse()]);
+    const done = sketch.done();
+    features.push(offsetPlane(plane, `Lid section ${k + 1} plane`, datum(part, 'YZ'), section.atMm), done);
+    return done.id;
+  });
+  features.push({ id: `${key}/lid`, kind: 'loft', name: 'Coil lid', sketchIds: sections, metadata: {} });
+  return { name: 'Coil lid', body: `${key}/lid`, color: COLORS.rigid, material: RIGID, manufacturing: flat, features };
+}
+
+/** What a pulley rides on along its lane: a flat plate from the pulley's middle toward the coil, whose end the coil's
+ * strip clips onto, with a peg the bearing presses onto. Drawn with x along the lane toward the elbow, y across it and z
+ * up from the plate's underside. */
 function carrierShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
-  const apart = coilMiddle(layout, 'index', 0).distanceTo(pulleyMiddle(layout, 'index', 0));
-  const plate = sketcher(`${key}/plate-outline`, 'Side plate outline', datum(part, 'XY'));
-  plate.slot([0, 0], [apart, 0], PULLEY.outerMm);
+  const plate = sketcher(`${key}/plate-outline`, 'Plate outline', datum(part, 'XY'));
+  plate.slot([0, 0], [PIECE.carrierLeadMm, 0], layout.housing.slotWidthMm - 2 * PIECE.laneClearMm);
   const plateSketch = plate.done();
   const pegPlane = `${key}/peg-plane`;
   const peg = sketcher(`${key}/peg-outline`, 'Bearing peg outline', pegPlane);
   peg.circle([0, 0], PULLEY.boreMm - PIECE.pegClearMm);
   const pegSketch = peg.done();
-  const pin = sketcher(`${key}/pin-outline`, 'Coil pin outline', pegPlane);
-  pin.circle([apart, 0], layout.coil.insideMm - PIECE.axleClearMm);
-  const pinSketch = pin.done();
   return {
-    name: 'Coil carrier', body: `${key}/plate`, color: COLORS.rigid, material: RIGID, manufacturing: flat,
+    name: 'Pulley carrier', body: `${key}/plate`, color: COLORS.rigid, material: RIGID, manufacturing: flat,
     features: [
-      plateSketch, extrude(`${key}/plate`, 'Side plate', plateSketch.id, PIECE.cheekMm),
+      plateSketch, extrude(`${key}/plate`, 'Plate', plateSketch.id, PIECE.cheekMm),
       offsetPlane(pegPlane, 'Peg plane', datum(part, 'XY'), PIECE.cheekMm),
       pegSketch, extrude(`${key}/peg`, 'Bearing peg', pegSketch.id, PULLEY.widthMm + 0.5),
-      pinSketch, extrude(`${key}/pin`, 'Coil pin', pinSketch.id, layout.coil.widthMm + 0.5),
     ],
   };
 }
-/** Where a carrier, its pulley or its coil goes at rest, rolled back from the end wall by its rest slide, in arm
- * coordinates: x along the slot toward the elbow, y up from the slot's floor, z across it from `besideMm` inside the
- * slot's wall where the carrier's plate lies, on the little finger's side for either hand. */
-function inCarrier(layout: DeviceLayout, finger: Finger, middle: Vector3, besideMm: number): Matrix4 {
-  const along = slotDirection(layout, finger), up = new Vector3(-along.z, 0, along.x), across = new Vector3(0, -layout.ulnar, 0);
-  const wall = layout.housing.slotWidthMm / 2 - PIECE.coilClearMm / 2 - besideMm;
-  return new Matrix4().makeBasis(along, up.multiplyScalar(layout.ulnar), across).setPosition(middle.clone().addScaledVector(across, -wall));
+/** Where a carrier, its pulley or its coil goes, in arm coordinates: x along the lane toward the elbow, z up from the
+ * lane's floor, with `base` the point on the underside of what is placed, on the lane's middle. */
+function onLane(layout: DeviceLayout, finger: Finger, base: Vector3): Matrix4 {
+  const along = slotDirection(layout, finger), up = new Vector3(-along.z, 0, along.x);
+  return new Matrix4().makeBasis(along, up.clone().cross(along), up).setPosition(base);
 }
+/** A carrier's underside at the middle of its pulley, which rides at the cable's height, on the plate. */
+const underPulley = (layout: DeviceLayout, finger: Finger, slideMm: number): Vector3 => {
+  const middle = pulleyMiddle(layout, finger, slideMm), along = slotDirection(layout, finger), up = new Vector3(-along.z, 0, along.x);
+  return middle.addScaledVector(up, -(PIECE.cheekMm + PULLEY.widthMm / 2));
+};
+/** A coil's underside, on the floor of its pocket, with the clearance under it. */
+const underCoil = (layout: DeviceLayout, finger: Finger): Vector3 => {
+  const middle = coilMiddle(layout, finger), along = slotDirection(layout, finger), up = new Vector3(-along.z, 0, along.x);
+  return middle.addScaledVector(up, -layout.housing.pocketHeightMm / 2 + PIECE.sheaveClearMm);
+};
 const atRest = (layout: DeviceLayout, finger: Finger) => layout.housing.restSlideMm[finger];
 
 /* ---- Building them ---- */
@@ -701,15 +733,18 @@ function pieces(layout: DeviceLayout, measurementId: string, spring: string, bla
     places: [{ frame: 'forearm', local: poseMatrix(cuffPlacement(layout.cuff.layout)), coil: null, name: forearm.name }],
   });
   add('coil-carrier', 'coil-carrier', null, null, (part, key) => carrierShape(part, layout, key),
-    FINGERS.map(finger => ({ frame: 'forearm' as const, local: inCarrier(layout, finger, pulleyMiddle(layout, finger, atRest(layout, finger)), 0), coil: finger, name: `Coil carrier, ${fingerNames[finger].toLowerCase()}` })));
+    FINGERS.map(finger => ({ frame: 'forearm' as const, local: onLane(layout, finger, underPulley(layout, finger, atRest(layout, finger))), coil: finger, name: `Pulley carrier, ${fingerNames[finger].toLowerCase()}` })));
+  add('coil-lid', 'coil-lid', null, null, (part, key) => lidShape(part, layout, key),
+    [{ frame: 'forearm', local: poseMatrix(cuffPlacement(layout.cuff.layout)), coil: null, name: 'Coil lid' }]);
   const bought = (kind: BoughtKind, itemId: string, places: (name: string) => Piece['places']) => {
     const part = libraryPartDocument(itemId);
     list.push({ key: kind, kind, group: groupOf[kind], digit: null, lines: null, part, places: places(part.name) });
   };
-  const inSlots = (middle: (finger: Finger) => Vector3) => (name: string) =>
-    FINGERS.map(finger => ({ frame: 'forearm' as const, local: inCarrier(layout, finger, middle(finger), PIECE.cheekMm), coil: finger, name: `${name}, ${fingerNames[finger].toLowerCase()}` }));
-  bought('pulley', PULLEY_ITEM_ID, inSlots(finger => pulleyMiddle(layout, finger, atRest(layout, finger))));
-  bought('spring', spring, inSlots(finger => coilMiddle(layout, finger, atRest(layout, finger))));
+  const inLanes = (base: (finger: Finger) => Vector3, slides: boolean) => (name: string) =>
+    FINGERS.map(finger => ({ frame: 'forearm' as const, local: onLane(layout, finger, base(finger)), coil: slides ? finger : null, name: `${name}, ${fingerNames[finger].toLowerCase()}` }));
+  const plateTop = (finger: Finger) => { const along = slotDirection(layout, finger); return underPulley(layout, finger, atRest(layout, finger)).addScaledVector(new Vector3(-along.z, 0, along.x), PIECE.cheekMm); };
+  bought('pulley', PULLEY_ITEM_ID, inLanes(plateTop, true));
+  bought('spring', spring, inLanes(finger => underCoil(layout, finger), false));
   // Each finger's two small pulleys on the hand, the tine's and the bridge's, and the pins they turn on: a library
   // bearing or pin stands on its axis, which runs along each pulley's axle, the bearing from one face and the pin from
   // its far end.
@@ -902,10 +937,10 @@ export function rationale(group: PieceGroup, layout: DeviceLayout, figures: Assi
       ...LINING_CARE, ...common,
     ];
     case 'springs': return [
-      `The forearm piece is the cuff’s shell with the spring housing on its back, printed as one part: it takes the shell’s place, and the cuff’s soft liner stays separate so it comes out to wash. The housing has a slot along the back for each finger’s coil, and two holes in the slot’s end wall at the wrist end for the cable.`,
-      `Each ${figures.spring.forceN} N constant-force spring turns on the pin of a printed carrier, with a ${PULLEY.designation} ball bearing pressed onto the carrier’s peg in front of it as a pulley. The cable comes in through the upper hole, goes round the pulley and back out through the lower hole, where its end is spliced into an eye too wide to pull back through, so the coil travels half as far as the cable and pulls it with about half its force. The carrier slides into its slot from the open elbow end, and the coil’s strip hooks round the slot’s floor there. The springs pull the cables back, holding the fingers open; the wearer grips to close the hand against them.`,
+      `The forearm piece is the cuff’s shell with the spring housing on its back, printed as one part: it takes the shell’s place, and the cuff’s soft liner stays separate so it comes out to wash. The housing has a flat lane along the back for each finger, only as wide as a small pulley with the cable either side of it and as tall as the bearing is thick, and two holes in the lane’s end wall at the wrist end for the cable.`,
+      `Each ${figures.spring.forceN} N constant-force spring sits fixed in a pocket at the end of its lane, its coil lying flat, and its strip is clipped to a printed carrier that slides along the lane, with a ${PULLEY.designation} ball bearing pressed onto the carrier’s peg as a pulley. The cable comes in through one hole, goes round the pulley and back out through the other, where its end is spliced into an eye too wide to pull back through, so the carrier travels half as far as the cable and pulls it with about half the strip’s force. The pockets are in two rows, a finger’s at the end of its lane and the next finger’s one pocket short of it, so the lanes stay narrow; a printed lid snaps over the four coils once they are in. The carrier slides into its lane through the pocket end before the coil is set in. The springs pull the cables back, holding the fingers open; the wearer grips to close the hand against them.`,
       `${figures.chosen ? 'Chosen by the design: the lightest spring in the library that opens the hand, so it is the easiest to close and the gentlest at rest.' : 'Chosen by you.'} At rest it pulls a finger with up to ${figures.restN.toFixed(2)} N, against ${SKIN.fingerN.toFixed(2)} N (200 g) for a steady pull.`,
-      `Each carrier can travel ${mm(layout.housing.travelMm)}. A spring lasts ${figures.spring.cycles.toLocaleString('en-US')} cycles: about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day. A worn one slides out of its slot and a new one slides in.`,
+      `Each carrier can travel ${mm(layout.housing.travelMm)}. A spring lasts ${figures.spring.cycles.toLocaleString('en-US')} cycles: about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day. A worn spring is lifted out of its pocket under the lid and a new one set in.`,
       'The forearm piece prints lying down with the opening up, as the cuff shell does; the housing on its back then needs support, and the printing check says so.', ...common,
     ];
   }

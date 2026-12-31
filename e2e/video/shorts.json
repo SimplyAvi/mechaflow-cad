@@ -278,13 +278,13 @@
         "id": "everyday-places",
         "title": "A chair, a doorway and a bed",
         "narration": "Some activities bring their surroundings with them. Sitting back in a chair, nothing on the back touches the backrest. The nearest part is the battery, four and a half millimetres clear. Walking through the narrowest accessible doorway, the person and the device are a hundred and fifteen millimetres narrower than the door. And lying in bed, the nearest part to the mattress is the power cable, seven point six millimetres clear.",
-        "expected": "Sitting back, the doorway and lying in bed play with their chair, door frame and bed, and their checks read 4.5 mm, 115 mm and 7.6 mm."
+        "expected": "Sitting back, the doorway and lying in bed play with their chair, door frame and bed, and their checks read 4.5 mm, 117 mm and 7.6 mm."
       },
       {
         "id": "everyday-fails",
         "title": "What still fails",
         "narration": "Four checks still fail, and the step shows each one. In a car seat, the power cable on the back reaches thirteen millimetres into the seat back. Standing, the shoulder's drum is twelve millimetres higher than the top of the head. Putting on a coat, the device adds a hundred and ninety six millimetres round the lower forearm, far more than a sleeve allows. The forearm bar stands furthest out there, because it clears the elbow guard's plates and the hand assist as the forearm turns. And a helper needs about eighteen seconds to take it all off for CPR, against a limit of ten. Each failed check says what would make it pass.",
-        "expected": "The car seat and the coat play, and the four failing checks read 13 mm, 12 mm, 196 mm round the forearm and 18 s against 10 s, each with what would make it pass."
+        "expected": "The car seat and the coat play, and the four failing checks read 13 mm, 12 mm, 178 mm round the forearm and 18 s against 10 s, each with what would make it pass."
       },
       {
         "id": "everyday-changes",

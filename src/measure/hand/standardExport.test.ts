@@ -14,11 +14,12 @@ describe('the export of a hand assist made to the standard', () => {
     // The forearm piece is one print, in the cuff shell's place: the captain asked for one piece round the forearm.
     expect(made.filter(item => item.part.name === 'Forearm piece').map(item => item.count)).toEqual([1]);
     expect(made.map(item => item.part.name)).not.toContain('Forearm cuff shell');
-    expect(made.find(item => item.part.name === 'Coil carrier')?.count).toBe(4);
+    expect(made.find(item => item.part.name === 'Pulley carrier')?.count).toBe(4);
+    expect(made.find(item => item.part.name === 'Coil lid')?.count).toBe(1);
     expect(made.some(item => /spring|bearing/i.test(item.part.name))).toBe(false);
     // Five rings, a middle ring on each finger and a thumb ring, and their five linings, the back-of-hand shell, its cover
-    // and its lining, the forearm piece, a carrier for each finger's coil and pulley, and the cuff's liner.
-    expect(made.reduce((sum, item) => sum + item.count, 0)).toBe(5 + 5 + 3 + 1 + 4 + 1);
+    // and its lining, the forearm piece, a carrier for each finger's pulley, the lid over the coils, and the cuff's liner.
+    expect(made.reduce((sum, item) => sum + item.count, 0)).toBe(5 + 5 + 3 + 1 + 4 + 1 + 1);
     expect(madeParts(assemblyFor(arm('arm-12')), [])).toEqual([]);
   });
 
@@ -33,7 +34,8 @@ describe('the export of a hand assist made to the standard', () => {
     for (const [index, step] of STEPS.entries()) expect(first).toContain(`## ${index + 1}. ${step.title}`);
     expect(first).toContain('Nothing is powered: no motor, no battery, no sensor.');
     expect(first).toContain('| Springs open the hand | Pass |');
-    expect(first).toContain('| print/Coil carrier.stl | Coil carrier | 4 |');
+    expect(first).toContain('| print/Pulley carrier.stl | Pulley carrier | 4 |');
+    expect(first).toContain('| print/Coil lid.stl | Coil lid | 1 |');
     expect(first).toContain('| print/Forearm piece.stl | Forearm piece | 1 |');
     expect(first).toContain('## Linings: washing and replacing');
     // Millimetres whatever the units on screen, so two sheets of one design are the same text.

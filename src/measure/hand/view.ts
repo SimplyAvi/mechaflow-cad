@@ -3,7 +3,7 @@ import { Box3, Matrix4, Vector3 } from 'three';
 import type { Vec3 } from '../../precision/model';
 import type { MeasuredReference } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint, ovalSized, type Oval } from '../armShape';
-import { cablePath, coilMiddle, PIECE, poseAt, pulleyRun, thumbStrap, type CablePath, type DeviceLayout } from './device';
+import { cablePath, coilMiddle, PIECE, poseAt, pulleyMiddle, pulleyRun, thumbStrap, type CablePath, type DeviceLayout } from './device';
 import { at, FINGERS, fingertip, poseHand, type HandModel, type PosedHand } from './handShape';
 import type { HandView } from './HandLayer';
 import { cablesAt, simAt, type HandScene, type SimState, type SimStep } from './sim';
@@ -30,14 +30,14 @@ const armPoint = (layout: DeviceLayout, oval: Oval, xMm: number, degrees: number
   return new Vector3(xMm, layout.ulnar * u, AXIS_HEIGHT_MM + v);
 };
 
-/** What carries the device beyond the parts: each coil's strip along its slot's floor to where it hooks round the
- * floor at the elbow end, and the thumb's strap. */
+/** What carries the device beyond the parts: each coil's strip along its lane's floor from the coil to its carrier, and
+ * the thumb's strap. */
 function extras(layout: DeviceLayout, posed: PosedHand, slideMm: (finger: typeof FINGERS[number]) => number) {
-  const { housing } = layout, hook = housing.fromMm + PIECE.capMm + housing.lengthMm;
+  const { housing } = layout;
   const strips = FINGERS.map(finger => {
     const slot = housing.slots[finger];
     const onFloor = (xMm: number) => new Vector3(xMm, layout.ulnar * slot.u, AXIS_HEIGHT_MM + slot.floorMm + slot.slope * (xMm - housing.fromMm) + 0.5);
-    return [onFloor(coilMiddle(layout, finger, slideMm(finger)).x), onFloor(hook)].map(point => point.applyMatrix4(posed.forearm)) as [Vector3, Vector3];
+    return [onFloor(coilMiddle(layout, finger).x), onFloor(pulleyMiddle(layout, finger, slideMm(finger)).x + PIECE.carrierLeadMm)].map(point => point.applyMatrix4(posed.forearm)) as [Vector3, Vector3];
   });
   return { strips, strap: thumbStrap(layout, posed) };
 }

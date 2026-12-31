@@ -709,6 +709,7 @@ describe('the forearm cuff short of the elbow', () => {
   // though its end was in the upper arm: arm 01's 15 mm short of the elbow at a corner it passed over, and arm 03's 23 mm
   // short across a face, with no corner of the shell inside the upper arm.
   it.each([['arm-01', 'left'], ['arm-03', 'right']] as const)('fails %s (%s) with its cuff at the forearm\'s last reading, pressing into the upper arm', (id, side) => {
-    expect(pressing(id, side, true)).toEqual([expect.objectContaining({ partId: 'forearm-cuff', against: 'the upper arm', fails: true, mm: expect.any(Number) })]);
+    // The hand assist's housing runs to the cuff's elbow end, so on this long cuff it presses into the upper arm too; the bug was about the cuff.
+    expect(pressing(id, side, true).filter(finding => finding.partId === 'forearm-cuff')).toEqual([expect.objectContaining({ partId: 'forearm-cuff', against: 'the upper arm', fails: true, mm: expect.any(Number) })]);
   });
 });

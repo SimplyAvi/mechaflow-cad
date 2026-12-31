@@ -342,7 +342,7 @@ function springsStep(layout: DeviceLayout, figures: AssistFigures, settings: Han
       { label: 'Grip to close the hand', value: words(`up to ${n(figures.closeN)} N at a middle ring`) },
       { label: 'Pull on a finger at rest', value: words(`up to ${n(figures.restN)} N`) },
       { label: 'Spring housing starts, from the wrist crease', value: length(layout.housing.fromMm) },
-      { label: 'Pulley on each coil', value: words(`${PULLEY.designation} ball bearing: the coil travels half the cable, at about half its pull`) },
+      { label: 'Pulley on each coil', value: words(`${PULLEY.designation} ball bearing: the pulley travels half the cable, at about half its pull`) },
       { label: 'Coil travel', value: length(layout.housing.travelMm, 0) },
       { label: 'Lasts', value: words(`${spring.cycles.toLocaleString('en-US')} cycles, about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day`) },
     ],

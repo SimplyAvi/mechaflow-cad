@@ -30,8 +30,8 @@ interface Hand {
 /** Every check the standard holds a design to. */
 const CHECKS = 13;
 /** The printed parts: five rings, a middle ring on each finger and a thumb ring, and their linings, the back-of-hand
- * shell, its cover and its lining, the forearm piece, the coil carrier and the cuff's liner. */
-const PRINTS = 16;
+ * shell, its cover and its lining, the forearm piece, the pulley carrier, the coil lid and the cuff's liner. */
+const PRINTS = 17;
 
 const HANDS: readonly [Hand, Hand, Hand] = [
   // The small hand passes at the starting figures: pulleys where its cables turn and long middle rings keep its skin

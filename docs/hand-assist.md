@@ -39,7 +39,7 @@ From the middle ring the cable runs back, all of it on the back of the hand and 
 - back under the tine into a channel under the cover;
 - up through a **bridge** at the wrist end of the back-of-hand piece, under a second small pulley;
 - over the back of the wrist;
-- through the end wall of its own slot in the spring housing on the back of the forearm piece, over a **pulley** that its spring's coil pulls toward the elbow, round it, and back out through a second hole in the end wall, where its end is spliced into an eye too wide to pull back through.
+- through the end wall of its own slot in the spring housing on the back of the forearm piece, over a **pulley** that its spring's strip pulls toward the elbow, round it, and back out through a second hole in the end wall, where its end is spliced into an eye too wide to pull back through.
 
 The tine gives the cable its leverage. Held up at the tine's tip, the cable pulls the middle ring nearly square to the finger, so it turns the knuckle with a lever of about 50 to 60 mm with the finger straight and 37 mm or more as it closes, on the median sample hand. A cable lying over the knuckle had 18 to 26 mm, and 12 to 16 mm where it wrapped the bent knuckle. The longer the lever, the lighter the spring that holds a stiff finger straight. As the finger closes, the cable lies over the middle knuckle on the middle ring lining's tongue.
 
@@ -51,7 +51,7 @@ The wrist moves the cables too. Bending it down lengthens the path over its back
 
 The bridge holds the cables off the back of the wrist. The cables cross it at the lowest height, up to 24 mm, that keeps every cable at least 2 mm above the back of the wrist as it bends down 30°, and no lower than the walls round their holes need, 6.6 mm. For a median hand they cross at 7.5 mm. Over each cable a fork on the bridge stands about 5.6 mm taller than that, to hold a small pulley: 13.1 mm on a median hand, the figure the standard's step and the wrist check give. The forks stand too close together for an 8 mm pin to go in from the side, so each pin goes in with its pulley from the wrist end, set over to one side along a slot in that cheek, and is then pressed across into the other cheek. The slot is closed toward the hand, the way the cable pulls the pulley.
 
-The spring housing starts up to 30 mm into the forearm piece from its wrist end and runs toward the elbow, so each coil's travel stays on the piece. Each slot is as wide as the widest coil and the carrier's side plate, and as tall as the pulley with the cable over and under it.
+The spring housing starts up to 30 mm into the forearm piece from its wrist end and runs toward the elbow, so each coil's travel stays on the piece. Each finger has a flat lane, as wide as its pulley with the cable over both sides and as tall as the pulley on its plate. A lane's floor follows the shell, raised by the least number of millimetres, from 3 to 9, that keeps every cable above the middle of the back of the wrist with the wrist bent down 60°; raising it costs height under a coat sleeve. The coils do not move: they sit fixed in pockets at the lanes' ends, two staggered rows, and a printed lid wraps over the lanes and the four pockets, the whole length of the housing.
 
 Each cable is the library's HMPE cable (`cable-amsteel-blue-7-64`). The **Back-of-hand piece** proposal gives each finger's cut length, including 40 mm at each end for the splices.
 
@@ -64,12 +64,13 @@ Each cable is the library's HMPE cable (`cable-amsteel-blue-7-64`). The **Back-o
 | Back-of-hand piece | A shell over the back of the hand and round its little-finger edge, ending at the knuckles and stopping short of the palm. It carries the cable channel and, at its wrist end, the bridge, with a fork over each cable's hole for a small pulley and a pin hole through both cheeks, slotted in one so the pin goes in from the wrist end. Like the forearm piece, it needs support where the printing check marks overhangs. | The cuff shell's |
 | Cable cover | Snaps over the channel after the cables are laid in, so a cable can be replaced. A tine stands out over each finger from its knuckle end, its tip a fork round a small pulley, with a hole through both cheeks for the pulley's pin. It prints standing on its wrist end with no support: no face that looks down leans more than 40° from upright, and over each pin hole a roof comes to a point up the build. | The cuff shell's |
 | Back-of-hand lining | A soft lining under the shell, held by hook-and-loop dots. It prints with no support. | TPU |
-| Forearm piece | The cuff's shell and the spring housing on its back, printed as one part. The housing has a slot along the back for each finger's coil, and two holes in the slot's end wall at the wrist end: the cable comes in through the upper one and goes out through the lower one, where its spliced eye holds it. It prints lying down with the opening up; the housing then needs support where the printing check marks overhangs. The cuff's soft liner stays separate so it comes out to wash. | The cuff shell's |
-| Coil carriers | One per finger: a side plate along the slot's wall with a peg the pulley's bearing presses onto and, behind it, a pin the spring's coil turns on. It prints lying flat. | The cuff shell's |
-| Pulley bearings | One per finger, a 625ZZ ball bearing from the library (5 mm bore, 16 mm outside), whose outer ring the cable runs round. | Bought |
+| Forearm piece | The cuff's shell and the spring housing on its back, printed as one part. The housing has a flat lane along the back for each finger's pulley, a pocket for its coil at the lane's elbow end, and two holes in the lane's end wall at the wrist end: the cable comes in through the upper one and goes out through the lower one, where its spliced eye holds it. It prints lying down with the opening up; the housing then needs support where the printing check marks overhangs. The cuff's soft liner stays separate so it comes out to wash. | The cuff shell's |
+| Pulley carriers | One per finger: a flat plate that slides along the lane, with a peg the pulley's bearing presses onto; the spring's strip clips to its elbow end. It prints lying flat. | The cuff shell's |
+| Coil lid | One part that wraps over the four lanes and the coil pockets and snaps onto the housing once the coils are in. | The cuff shell's |
+| Pulley bearings | One per finger, a 683ZZ ball bearing from the library (3 mm bore, 7 mm outside), whose outer ring the cable runs round. | Bought |
 | Small pulleys | Two per finger, at its tine's tip and in the bridge: a 683ZZ ball bearing from the library (3 mm bore, 7 mm outside, 3 mm wide), whose outer ring the cable runs round. | Bought |
 | Small pulleys' pins | One per small pulley, a 3 by 8 mm hardened dowel pin from the library, pressed through the printed cheeks either side. | Bought |
-| Constant-force springs | One per finger, from the library (McMaster-Carr 1845N1, N2 or N4: 0.89, 1.78 or 3.56 N). Each coil slides into its slot on its carrier from the open elbow end, and its strip hooks round the slot's floor there. A worn one slides out and a new one slides in. | Bought |
+| Constant-force springs | One per finger, from the library (McMaster-Carr 1845N1, N2 or N4: 0.89, 1.78 or 3.56 N). Each coil sits fixed in its pocket, its strip running along the lane's floor to the pulley's carrier. A worn one is changed with the lid off. | Bought |
 
 Every lining is its own part, and its thickness is in the fit: a ring is made round its lining, with 0.3 mm of ease so the lining slides in.
 
@@ -155,12 +156,12 @@ A severely spastic finger, 0.55 N·m at the knuckle, fails **Springs open the ha
 
 1. **Worn:** the person wearing it, its pieces named (the forearm piece, the constant-force springs, the cables, the finger rings and their linings, and the thumb strap). The names are on the back of the arm, where the pieces are: turned to the palm side, the view leaves out the names it would show through the arm.
 2. **Reach:** the springs hold the fingers open as the wrist rises and the arm moves past the cup and onto it.
-3. **Grip:** the wearer pushes the fingers closed against the springs until they meet the cup; the cables pay out and the coils roll toward the wrist on their carriers.
+3. **Grip:** the wearer pushes the fingers closed against the springs until they meet the cup; the cables pay out and the carriers move toward the elbow, drawing strip off the coils.
 4. **Lift:** the wearer keeps gripping, and the fingers hold the cup as the arm lifts it.
 5. **Let go:** the cup goes back down, the wearer relaxes the grip, and the springs pull the cables back and open the fingers.
 6. **Linings:** off the hand, the ring linings and the back-of-hand lining come out and go back in.
 
-Each coil rolls along its slot by half the cable its finger and the wrist pay out. The cup is placed so that nothing passes through it on the way. As the wearer grips, each finger closes until a bone would meet the cup and stays there, so no bone passes through the cup or the table at any moment.
+Each pulley's carrier moves along its lane by half the cable its finger and the wrist pay out, drawing the strip off its fixed coil. The cup is placed so that nothing passes through it on the way. As the wearer grips, each finger closes until a bone would meet the cup and stays there, so no bone passes through the cup or the table at any moment.
 
 The play moves pieces only. It draws no forces on the skin and saves nothing.
 

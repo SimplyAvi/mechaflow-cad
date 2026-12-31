@@ -25,7 +25,8 @@ describe('the design sheet of an arm made to the standard', () => {
     expect(sheet).toContain('every check passes, so the design is to the standard.');
     expect(sheet).toContain('| Lift, elbow bent | Pass |');
     expect(sheet).toContain('| print/Upper arm cuff shell.stl | Upper arm cuff shell | 1 |');
-    expect(sheet).toContain('| print/Coil carrier.stl | Coil carrier | 4 |');
+    expect(sheet).toContain('| print/Pulley carrier.stl | Pulley carrier | 4 |');
+    expect(sheet).toContain('| print/Coil lid.stl | Coil lid | 1 |');
     expect(sheet).toContain('## Bought, not printed');
     expect(sheet).toContain('A clinician must check fit, skin and joint movement before anyone wears this.');
   });

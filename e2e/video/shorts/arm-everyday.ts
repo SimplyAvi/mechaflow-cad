@@ -264,7 +264,7 @@ export const armEveryday: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(check(page, EVERYDAY, 'Clear of the chair')).toContainText('The nearest part to the backrest is the battery, 4.5 mm clear');
-      await expect(check(page, EVERYDAY, 'Narrower than an accessible doorway')).toContainText('the person and the device are 115 mm narrower than the 813 mm doorway');
+      await expect(check(page, EVERYDAY, 'Narrower than an accessible doorway')).toContainText('the person and the device are 117 mm narrower than the 813 mm doorway');
       await expect(check(page, EVERYDAY, 'Clear of the bed')).toContainText('The nearest part to the mattress is the power cable, 7.6 mm clear');
       for (const label of ['Clear of the chair', 'Narrower than an accessible doorway', 'Clear of the bed']) await expect(check(page, EVERYDAY, label)).toContainText('Pass');
       await expect(viewport(page)).toHaveAttribute('data-surroundings', 'bed');
@@ -287,7 +287,7 @@ export const armEveryday: Actions = {
       await check(page, EVERYDAY, 'Fits under a coat sleeve').hover();
       await sentence(page, 4);
       await failsHere(page, 'Fits under a coat sleeve').hover();
-      await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 137 mm past a sleeve’s ease; the forearm bar stands furthest out.');
+      await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 120 mm past a sleeve’s ease; the forearm bar stands furthest out.');
       await sentence(page, 5);
       await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
       await sentence(page, 6);
@@ -297,7 +297,7 @@ export const armEveryday: Actions = {
       const failing: Record<string, string> = {
         'Clear of a car seat': 'the power cable reaches 13 mm into the seat back',
         'No higher than the head': 'the shoulder drum stands 12 mm above the top of the head',
-        'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 196 mm of girth, 137 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
+        'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 178 mm of girth, 120 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
         'Off for CPR within 10 s': 'A helper takes it off in about 18 s, in 8 steps, 8 s past the 10 s before compressions start. Limit: 10 s.',
       };
       for (const [label, words] of Object.entries(failing)) {
