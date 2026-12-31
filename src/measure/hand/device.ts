@@ -10,7 +10,7 @@
  * spring pulls toward the elbow, and back to the end wall, where it is tied. The pulley halves the cable's travel, so
  * the coil fits the forearm piece, and halves the spring's pull on the cable. At rest the springs hold the fingers open;
  * the wearer closes the hand by gripping against them, and letting go lets them open it again. The wrist moves freely:
- * bending it only rolls the coils along their slots.
+ * bending it only slides the carriers along their lanes.
  *
  * Directions round a section are "canonical": 0 toward the little finger, 90° up to the back of the hand, -90° down
  * to the palm, 180° to the thumb. `y = ulnar * u` turns one into the arm's y for either hand. */
@@ -47,10 +47,9 @@ export const PIECE = {
   // every millimetre is a millimetre of sleeve girth and of angle the cable bends over the bridge, so the least is used.
   laneLiftMm: [3, 4, 5, 6, 7, 8, 9],
   /** The pin a coil turns on, inside it. */
-  axleClearMm: 0.4,
   /** The room round a small pulley in its pocket, and the cheek either side of it that its pin goes through. */
   sheaveClearMm: 0.5, sheaveCheekMm: 2,
-  /** The carrier the coil and the pulley ride on: its side plate along one wall of the slot, the room the cable has
+  /** The carrier the pulley rides on: a flat plate along its lane, the room the cable has
    * round the pulley before the coil, and the clearance of the peg in the bearing's bore. */
   cheekMm: 1.6, wrapGapMm: 1, pegClearMm: 0.2,
 } as const;
