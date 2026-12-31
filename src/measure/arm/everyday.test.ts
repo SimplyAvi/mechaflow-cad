@@ -872,7 +872,7 @@ describe('the back frame clear of a bed for a shorter person', () => {
     const top = reading.surroundings.slabs.find(slab => slab.id === 'mattress')!.high[2];
     // What lies flat on the back is what the mattress is placed against, so it is not asked about.
     const carried = everydayPose(prep, lying, 0).parts.filter(part => carrierOf(part.id) === 'trunk' && !FLAT.has(part.id));
-    expect(carried.map(part => part.id)).toEqual(expect.arrayContaining(['elbow-drum', 'shoulder-drum', 'guide-pulley', 'elbow-motor', 'shoulder-motor', 'shoulder-cable', 'elbow-cable', 'sheath-end', 'back-frame', 'power-cable', 'battery', 'controller']));
+    expect(carried.map(part => part.id)).toEqual(expect.arrayContaining(['elbow-drum', 'shoulder-drum', 'guide-pulley', 'elbow-motor', 'shoulder-motor', 'shoulder-cable', 'elbow-cable', 'sheath-end', 'back-frame', 'shoulder-release', 'power-cable', 'battery', 'controller']));
     const into = carried.flatMap(part => {
       const lowest = Math.min(...part.shapes.flatMap(shape => Array.from(shape.mesh.positions).filter((_, i) => i % 3 === 2)));
       return lowest < top ? [`${part.id} ${(top - lowest).toFixed(1)} mm`] : [];
