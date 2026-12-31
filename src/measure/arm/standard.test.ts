@@ -102,6 +102,17 @@ describe('the arm assist standard', () => {
     expect(taller.code).not.toBe(short.code);
   });
 
+  it.each([[1550, 288, 240], [1650, 307, 259], [1750, 326, 277]])('starts the upper arm’s cuff 48 mm or more down from the shoulder of a person %d mm tall', (heightMm, upperMm, toMm) => {
+    for (const id of [SMALL, MEDIAN, LARGE]) {
+      const design = work(withPerson(designOf(id), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', heightMm)));
+      expect(design.sizes.upperMm).toBe(upperMm);
+      // The cuff's ends are read from the elbow: at 85% of the upper arm a 1,550 mm person's would end 245 mm up, 43 mm
+      // short of the shoulder's middle, and a 1,650 mm person's 261 mm up, 46 mm short.
+      expect(Math.max(design.upperCuff.layout.fromMm, design.upperCuff.layout.toMm), id).toBe(toMm);
+      expect(Math.min(design.upperCuff.layout.fromMm, design.upperCuff.layout.toMm), id).toBe(Math.round(0.32 * upperMm));
+    }
+  });
+
   it('draws the forearm and the hand at the simulated arm’s own lengths, and the upper arm at the person’s height', () => {
     const small = work(designOf(SMALL)).sizes, large = work(designOf(LARGE)).sizes;
     expect(small.foreMm).toBe(Math.round(arm(SMALL).forearmLengthMm));

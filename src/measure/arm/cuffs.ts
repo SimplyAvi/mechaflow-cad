@@ -17,13 +17,20 @@ export const UPPER_ARM_RATIO = 1.1;
  * keeps the cuff's end off the forearm at the elbow. From 30%, bending fully, arm 24's forearm, as big round and as wide as
  * it was measured, reached 1.7 mm into the shell's end. */
 export const UPPER_READINGS_AT = [0.32, 0.45, 0.6, 0.75, 0.85] as const;
+/** How far down the upper arm from the shoulder's middle its cuff starts at the least, mm. The shoulder's parts end 46 mm
+ * down the arm whatever its length (worn.ts: the ring bearing's rail 38 mm down, the bar's carriage on it and the shoulder
+ * sector's tie), and a coat sleeve is read round the arm from 2 mm inside the cuff's end (everyday.ts). At 85% of the upper
+ * arm the cuff starts this far down or further from 1,720 mm tall; a shorter arm's would start under those parts, 43 mm
+ * down for a person 1,550 mm tall, and the sleeve would have to go round the sector's tie too, 68 to 78 mm past its ease. */
+export const SHOULDER_CLEAR_MM = 48;
 
 /** The upper arm as the cuff tool reads an arm: five readings of one section, the forearm's largest scaled up, along the middle of
- * the upper arm from the elbow. */
+ * the upper arm from the elbow, the last no nearer the shoulder than SHOULDER_CLEAR_MM. */
 export function upperReference(forearm: MeasuredReference, upperMm: number): MeasuredReference {
   const widest = drawableReadings(forearm.readings).reduce((best, item) => item.circumferenceMm > best.circumferenceMm ? item : best);
+  const last = UPPER_READINGS_AT.length - 1;
   const readings: BodyReading[] = UPPER_READINGS_AT.map((share, i) => ({
-    id: `upper-${i}`, distanceMm: Math.round(share * upperMm), method: 'estimate',
+    id: `upper-${i}`, distanceMm: i === last ? Math.min(Math.round(share * upperMm), Math.floor(upperMm - SHOULDER_CLEAR_MM)) : Math.round(share * upperMm), method: 'estimate',
     circumferenceMm: Math.round(widest.circumferenceMm * UPPER_ARM_RATIO), widthMm: Math.round(widest.widthMm * UPPER_ARM_RATIO),
   }));
   return { ...newReference(forearm.takenOn), id: `upper-${forearm.id}`, arm: forearm.arm, readings, posture: forearm.posture, takenOn: forearm.takenOn, notes: 'The upper arm, stood in for by the forearm’s widest section scaled by an average adult’s ratio.' };
