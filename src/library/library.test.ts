@@ -29,7 +29,7 @@ describe('loading the library', () => {
       'screw', 'nut', 'washer', 'pin', 'bearing', 'cable', 'motor',
       'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor',
       'insert', 'rivet', 'spring', 'coupling',
-      'extrusion', 'plunger', 'phone', 'tube', 'constant-force',
+      'extrusion', 'plunger', 'phone', 'tube', 'constant-force', 'buckle',
       'cell', 'battery',
     ]));
     expect(new Set(items.map(entry => entry.itemId)).size).toBe(items.length);
@@ -71,6 +71,19 @@ describe('loading the library', () => {
       'extrusion-2020-610', 'extrusion-2020-300', 'extrusion-2020-270', 'plunger-ball-m5x12',
       'constant-force-1845n1', 'constant-force-1845n2', 'constant-force-1845n4',
     ]);
+  });
+
+  it('holds a side-release buckle for 25 mm webbing and one for 50 mm, each with the size and mass its seller lists', () => {
+    const chest = item('buckle-z-25-one-side'), belt = item('buckle-cobra-pro-style-50');
+    expect(chest.mass).toMatchObject({ g: 8.1, sourceId: 'extremtextil-z-buckle-25-one-side' });
+    expect(belt.mass).toMatchObject({ g: 79, sourceId: 'extremtextil-cobra-pro-style-50' });
+    // Along the strap, across it and off it, lying on its back.
+    expect(chest.geometry).toEqual({ kind: 'box', size: [49, 38, 9] });
+    expect(belt.geometry).toEqual({ kind: 'box', size: [64, 64, 10] });
+    // The listings are priced in euros, which the library does not record.
+    expect(billOfMaterials(insertItem(insertItem(newAssembly('Harness'), 'buckle-z-25-one-side'), 'buckle-cobra-pro-style-50'))).toMatchObject({ quantity: 2, unpricedQuantity: 2 });
+    expect(searchItems('side release').map(entry => entry.itemId)).toEqual(['buckle-z-25-one-side', 'buckle-cobra-pro-style-50']);
+    expect(searchItems('buckle 50').map(entry => entry.itemId)).toEqual(['buckle-cobra-pro-style-50']);
   });
 
   it('charges the two cut extrusion pieces the price of the one length they come from', () => {
