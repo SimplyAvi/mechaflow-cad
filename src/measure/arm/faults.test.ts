@@ -80,6 +80,8 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
     expect(spare('motor-stall:elbow')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'motor-nema23-23hs22-2804s' })]);
     expect(spare('battery-empty').map(item => item.kind === 'bought' && item.itemId)).toEqual(['pack~cell-molicel-inr21700-p45b~8s1p', 'fuse-eaton-atc-10']);
     expect(spare('signal-lost')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'controller-arduino-uno-r3' })]);
+    // An open harness: the switch, and the two buckles the drawing has, the chest strap's and the belt's.
+    expect(spare('loose:harness').map(item => item.kind === 'bought' && item.itemId)).toEqual(['limit-switch-omron-ss-5gl-f', 'buckle-z-25-one-side', 'buckle-cobra-pro-style-50']);
   });
 
   it('gives a loose cuff’s liner as the export’s own print file', () => {

@@ -13,7 +13,7 @@ import { printPaths } from '../hand/standardExport';
 import { ARM_CABLE_ITEM, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
 import { AT_THE_SIDE, STOP } from './stopping';
-import { BATTERY_ITEM, CONTROLLER_ITEM } from './worn';
+import { BATTERY_ITEM, BELT_BUCKLE_ITEM, CHEST_BUCKLE_ITEM, CONTROLLER_ITEM } from './worn';
 
 /* ---- How serious ---- */
 
@@ -376,7 +376,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     repair: {
       howToTell: 'The buckle opens by itself, or its switch reads open with the buckle closed.',
       part: 'The buckle and its switch',
-      spares: [bought('limit-switch-omron-ss-5gl-f'), buckle(HARNESS.chestWidthMm, 'chest strap'), buckle(HARNESS.beltWidthMm, 'waist belt')],
+      spares: [bought('limit-switch-omron-ss-5gl-f'), bought(CHEST_BUCKLE_ITEM), bought(BELT_BUCKLE_ITEM)],
       tools: ['Small screwdriver', 'Needle and strong thread'],
       steps: ['Take the harness off.', 'Change a buckle that will not latch, sewing the new one on the strap’s loop.', 'Change the switch if it reads open with the buckle closed.'],
       checkAfter: 'Both buckles closed: the switches read 2 of 2 and the light on the shoulder strap is green.',
