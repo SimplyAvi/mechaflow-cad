@@ -96,9 +96,10 @@ const NEAR_PROBES = 24;
 export const SLEEVE_EASE_MM = 58.6;
 const SLEEVE_SOURCE = 'Kim IH, Nam YJ, Han H. A quantification of the preferred ease allowance for the men’s formal jacket patterns. Fashion and Textiles 6, 5, 2019: a preferred ease round the upper arm of 1.58 to 5.86 cm. https://doi.org/10.1186/s40691-018-0165-x';
 /** Why the upper arm's ease is not too strict over the elbow: the one published figure found for the elbow, a dressmakers'
- * chart of least ease, on another scale than the study's preferred ease, gives a sleeve less there than round the upper
- * arm in each garment it lists. */
-const SLEEVE_ELBOW_SOURCE = 'At the elbow that is the lenient choice: a dressmakers’ chart gives a lined jacket’s sleeve 1.75 to 3 in of ease at the elbow against 3.5 to 5 in round the upper arm (Association of Sewing and Design Professionals. Minimum ease comparison chart, 2008, reproduced at https://knititnow.com/reference/minimum-ease-chart).';
+ * chart of least ease, gives a sleeve less there than round the upper arm: 1.75 to 3 in against 3.5 to 5 in for a lined
+ * jacket, 2.5 to 4 in against 4.5 to 6 in for a lined coat. Its inches are larger than the study's preferred ease, so
+ * only their share is said beside the study's figure. */
+const SLEEVE_ELBOW_SOURCE = 'At the elbow that is the lenient choice: a dressmakers’ chart of the least ease a garment needs, on another scale than the study’s preferred ease, gives a lined jacket’s or coat’s sleeve half to two thirds as much at the elbow as round the upper arm (Association of Sewing and Design Professionals. Minimum ease comparison chart, 2008, reproduced at https://knititnow.com/reference/minimum-ease-chart).';
 
 export interface EverydayInput {
   skin: BodySkin;
@@ -1240,7 +1241,7 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   sleeve: {
     label: 'Fits under a coat sleeve',
-    basis: `Round the upper arm and the forearm every ${SLEEVE_STEP_MM} mm along each cuff, and round the arm between the cuffs, over the elbow, every ${SLEEVE_STEP_MM} mm from the elbow, what the device adds to the arm’s own girth, against the most a jacket sleeve leaves round the upper arm, ${SLEEVE_EASE_MM / 10} cm: ${SLEEVE_SOURCE}. The study gives none for the elbow or the forearm, so the upper arm’s is held there too. ${SLEEVE_ELBOW_SOURCE}`,
+    basis: `Round the upper arm and the forearm every ${SLEEVE_STEP_MM} mm along each cuff, and round the arm between the cuffs, over the elbow, every ${SLEEVE_STEP_MM} mm from the elbow, what the device adds to the arm’s own girth, against the most a jacket sleeve leaves round the upper arm, ${SLEEVE_EASE_MM / 10} cm: ${SLEEVE_SOURCE}. The study gives no ease for the elbow or the forearm, so the upper arm’s is held there too. ${SLEEVE_ELBOW_SOURCE}`,
     limit: `${SLEEVE_EASE_MM} mm`,
     fix: (worst) => `Bring the parts on the arm ${round(worst.mm)} mm in round it: the ${worst.partName.toLowerCase()} stands furthest out.`,
   },
