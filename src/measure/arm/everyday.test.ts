@@ -849,14 +849,14 @@ describe('on the simulated arms', () => {
     const passing = ['presses', 'cuffs', 'joints', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'warm', 'chair', 'armrests', 'car-seat', 'head-height', 'table', 'door-frame', 'doorway-width', 'bed', 'straps', 'emergency'];
     expect(everyday.checks.filter(check => passing.includes(check.id.replace('everyday-', '')) && !check.pass).map(check => check.text)).toEqual([]);
     // The other hand reaches every fastening from outside the body on four arms. On arms 01 and 24 it reaches both
-    // buckles and each cuff's strap furthest from the elbow, and stops short of the upper arm cuff's strap nearest the
-    // elbow, and on arm 01 of the forearm cuff's too: a hand let through the trunk and the worn arm would come to them.
+    // buckles and every strap but the upper arm cuff's nearest the elbow, and stops short of that: a hand let through
+    // the trunk and the worn arm would come to it.
     const fastenings = everyday.checks.find(check => check.id === 'everyday-fastenings')!;
-    const missed: Partial<Record<typeof id, string[]>> = { 'arm-01': ['upper arm cuff strap nearest the elbow', 'forearm cuff strap nearest the elbow'], 'arm-24': ['upper arm cuff strap nearest the elbow'] };
+    const missed: Partial<Record<typeof id, string[]>> = { 'arm-01': ['upper arm cuff strap nearest the elbow'], 'arm-24': ['upper arm cuff strap nearest the elbow'] };
     expect(fastenings.pass, fastenings.text).toBe(!missed[id]);
     if (missed[id]) {
       expect(fastenings.text).toMatch(new RegExp(`the other hand misses ${missed[id].map(name => `the ${name} by [\\d.]+ mm`).join(' and ')}\\. Limit: 10 mm\\.$`));
-      expect(fastenings.fix).toMatch(/^Close the (upper arm|forearm) cuff strap nearest the elbow where the other hand reaches: today its fingertip misses by [\d.]+ mm\.$/);
+      expect(fastenings.fix).toMatch(/^Close the upper arm cuff strap nearest the elbow where the other hand reaches: today its fingertip misses by [\d.]+ mm\.$/);
     }
     // Every fastening is read, each strap of both cuffs among them: one left out would let the check pass without it.
     const read = fasteningsOf(everyday.prep);
