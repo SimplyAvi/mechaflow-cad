@@ -934,7 +934,7 @@ export function surroundingsFor(prep: Prepared, activity: Activity): Surrounding
 }
 
 /** The part nearest the skin, of those that are not worn against it. */
-function nearestPart(prep: Prepared, pose: EverydayPose, surface: BodySurface): ActivityReading['nearest'][number] | null {
+export function nearestPart(prep: Prepared, pose: EverydayPose, surface: BodySurface): ActivityReading['nearest'][number] | null {
   let best: ActivityReading['nearest'][number] | null = null;
   for (const part of judged(pose.parts)) {
     if (FLAT.has(part.id) || part.id === 'stop-button') continue;
@@ -1054,19 +1054,23 @@ export function reachStop(prep: Prepared, activity: Activity): ReachStop | null 
 
 /** Reads one activity at each share it is looked at, as the person does it: a reach stopped where the hand, or what is
  * worn on the forearm or the hand, first meets the body. */
+/** One look of an activity: what the checks read in the pose, and the part nearest the skin there. Where nothing presses,
+ * how near that part comes says how far from pressing the device is, so it is the presses check's passing reading. */
+export function lookAt(prep: Prepared, pose: EverydayPose, surface: BodySurface, around: Surroundings): { findings: Finding[]; nearest: ActivityReading['nearest'][number] | null } {
+  const findings = findingsAt(prep, pose, surface, around), nearest = nearestPart(prep, pose, surface);
+  if (nearest && nearest.gapMm >= 0 && !findings.some(finding => finding.check === 'presses')) {
+    findings.push({ check: 'presses', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: nearest.partId, partName: nearest.partName, against: 'the skin', mm: nearest.gapMm, fails: false });
+  }
+  return { findings, nearest };
+}
+
 export function readActivity(prep: Prepared, study: Activity): ActivityReading {
   const stop = reachStop(prep, study), activity = stop ? stoppedAt(study, stop.share) : study;
   const surroundings = surroundingsFor(prep, activity), findings: Finding[] = [], nearest: ActivityReading['nearest'] = [];
   for (const share of activity.looks) {
-    const pose = everydayPose(prep, activity, share), surface = bodySurface(prep.input.skin, pose.posed);
-    const found = findingsAt(prep, pose, surface, surroundings);
-    findings.push(...found);
-    const near = nearestPart(prep, pose, surface);
-    if (near) nearest.push(near);
-    // Where nothing presses, how near the nearest part comes says how far from pressing the device is.
-    if (near && near.gapMm >= 0 && !found.some(finding => finding.check === 'presses')) {
-      findings.push({ check: 'presses', activity: activity.id, share, arm: pose.arm, partId: near.partId, partName: near.partName, against: 'the skin', mm: near.gapMm, fails: false });
-    }
+    const pose = everydayPose(prep, activity, share), look = lookAt(prep, pose, bodySurface(prep.input.skin, pose.posed), surroundings);
+    findings.push(...look.findings);
+    if (look.nearest) nearest.push(look.nearest);
   }
   // A sleeve goes over the device as it is on the arm, whatever the arm's pose: it is read on the design's own pose, where
   // every part is where the layout puts it.
