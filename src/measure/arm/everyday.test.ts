@@ -544,8 +544,8 @@ describe('a coat sleeve over the arm', () => {
   });
 
   // From the goal of reading the sleeve between the two cuffs: a sleeve that goes over a cuff has first to pass the elbow,
-  // where nothing lies on the arm and the hinge and its guard stand off it. Both cuffs here are 80 mm out, the upper
-  // arm's ending 100 mm from the elbow and the forearm's beginning a quarter of the way down the forearm.
+  // where nothing lies on the arm and the hinge and its guard stand off it. The upper arm's cuff here is 80 mm out and
+  // ends 100 mm from the elbow, and the forearm's begins a quarter of the way down the forearm.
   const upperLength = half * 2;
   const cuffed = (foreOut: number, ...more: WornPart[]) => [banded('upper-cuff', 'Upper arm cuff', joints.shoulder, joints.elbow, half, upperLength - 100, 80), foreCuff(foreOut), ...more];
   const between = (parts: WornPart[], at = posed) => { const prep = prepared(parts); return sleeveAt(prep, poseOf(prep, activity('coat'), 0, at)).filter(finding => finding.against.startsWith('between the cuffs')); };
@@ -556,11 +556,11 @@ describe('a coat sleeve over the arm', () => {
     const near = ring(100), far = ring(120);
     expect(far).toEqual([expect.objectContaining({ check: 'sleeve', activity: 'coat', fails: true, partId: 'elbow-hinge', partName: 'Elbow hinge', against: 'between the cuffs, 30 mm from the elbow toward the shoulder' })]);
     expect(far[0]!.mm - near[0]!.mm).toBeCloseTo(WIDER_MM, 1);
-    // Lying close round the arm, it is within the ease, by the ease less what it adds.
+    // 50 mm out the ring lies partly inside the arm, which is not round about its line: it adds something, within the ease.
     const close = ring(50);
     expect(close).toEqual([expect.objectContaining({ fails: false, partId: 'elbow-hinge' })]);
     expect(close[0]!.mm).toBeGreaterThan(0);
-    expect(close[0]!.mm).toBeLessThanOrEqual(SLEEVE_EASE_MM);
+    expect(close[0]!.mm).toBeLessThan(SLEEVE_EASE_MM);
     // Round the forearm short of its cuff, and round the elbow itself.
     expect(between(cuffed(80, banded('forearm-guard', 'Forearm guard plate', joints.elbow, joints.wrist, 16, 24, 120)))).toEqual([expect.objectContaining({ fails: true, partId: 'forearm-guard', against: 'between the cuffs, 20 mm from the elbow toward the wrist' })]);
     expect(between(cuffed(80, banded('elbow-hinge', 'Elbow hinge', joints.elbow, joints.wrist, -4, 4, 120)))).toEqual([expect.objectContaining({ fails: true, partId: 'elbow-hinge', against: 'between the cuffs, at the elbow' })]);
@@ -583,8 +583,10 @@ describe('a coat sleeve over the arm', () => {
   });
 
   // The design's pose may have the elbow bent. A cut square to the upper arm near the elbow then runs on along the
-  // forearm, and would read the forearm's cuff, 67 to 200 mm down the forearm, as standing that far out from the upper arm.
-  it('reads each side of a bent elbow on its own, so the forearm’s cuff is not read round the upper arm', () => {
+  // forearm, and would read the forearm's cuff, 67 to 200 mm down the forearm, as standing that far out from the upper
+  // arm. The cuff here is 60 mm out, nearer the forearm's line than it is to the elbow, so none of it reaches across the
+  // plane that halves the bend.
+  it('reads each side of a bent elbow on its own, so a cut round the upper arm does not run on along the forearm’s cuff', () => {
     const parts = cuffed(60), bent = bentTo(prepared(parts), 90);
     const arm = armJoints(bent, 'left'), toElbow = new Vector3(...arm.elbow).sub(new Vector3(...arm.shoulder)).normalize(), toWrist = new Vector3(...arm.wrist).sub(new Vector3(...arm.elbow)).normalize();
     expect(toElbow.angleTo(toWrist) * 180 / Math.PI).toBeCloseTo(90, 0);
@@ -592,6 +594,27 @@ describe('a coat sleeve over the arm', () => {
     // What stands out round the upper arm there is still read.
     const ringed = between([...parts, banded('upper-bar', 'Upper arm bar', joints.shoulder, joints.elbow, upperLength - 64, upperLength - 56, 120)], bent);
     expect(ringed).toEqual([expect.objectContaining({ fails: true, partId: 'upper-bar', against: 'between the cuffs, 60 mm from the elbow toward the shoulder' })]);
+    // So is what stands out round the forearm short of its cuff.
+    expect(between([...parts, banded('forearm-guard', 'Forearm guard plate', joints.elbow, joints.wrist, 16, 24, 120)], bent)).toEqual([expect.objectContaining({ fails: true, partId: 'forearm-guard', against: 'between the cuffs, 20 mm from the elbow toward the wrist' })]);
+    // And what stands off the point of the bent elbow, which only the cut through the elbow meets: a peg 20 mm across,
+    // 90 to 110 mm out along the line that halves the bend's outside, placed in the bent pose and carried back to the
+    // design's, where the parts are placed.
+    const carry = poseOf(prepared(parts), activity('coat'), 0, bent).carry.upper.clone().invert();
+    const out = toElbow.clone().sub(toWrist).normalize(), elbow = new Vector3(...arm.elbow), beyond = elbow.clone().add(out);
+    const back = (x: number, y: number, z: number): Vec => { const q = new Vector3(x, y, z).applyMatrix4(carry); return [q.x, q.y, q.z]; };
+    const peg = band(arm.elbow, [beyond.x, beyond.y, beyond.z], 90, 110, 10), placed: number[] = [];
+    for (let i = 0; i < peg.positions.length; i += 3) placed.push(...back(peg.positions[i]!, peg.positions[i + 1]!, peg.positions[i + 2]!));
+    const tip = elbow.clone().addScaledVector(out, 100);
+    const hinge: WornPart = { ...pointPart('elbow-hinge', 'Elbow hinge', back(tip.x, tip.y, tip.z)), shapes: [{ color: '#000000', mesh: { positions: placed, indices: peg.indices } }] };
+    expect(between([...parts, hinge], bent)).toEqual([expect.objectContaining({ fails: true, partId: 'elbow-hinge', against: 'between the cuffs, at the elbow' })]);
+  });
+
+  // Cuffs that all but meet leave no place 5 mm from the elbow between them: the upper arm's ends 7 mm short of the
+  // elbow and the forearm's begins 2 mm past it, and 2 mm in from each the arm is read from 5 to 0 mm, neither included.
+  it('reads the middle of a gap between the cuffs too short to hold a reading 5 mm from the elbow', () => {
+    const close = (...more: WornPart[]) => between([banded('upper-cuff', 'Upper arm cuff', joints.shoulder, joints.elbow, half, upperLength - 7, 80), banded('forearm-cuff', 'Forearm cuff', joints.elbow, joints.wrist, 2, toMm, 80), ...more]);
+    expect(close()).toEqual([]);
+    expect(close(banded('elbow-hinge', 'Elbow hinge', joints.shoulder, joints.elbow, upperLength - 4, upperLength - 1, 120))).toEqual([expect.objectContaining({ fails: true, partId: 'elbow-hinge', against: 'between the cuffs, 2.5 mm from the elbow toward the shoulder' })]);
   });
 
   // The sentence gives the elbow its own reading beside the two cuffs', the worst of the three first.

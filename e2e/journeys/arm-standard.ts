@@ -467,13 +467,12 @@ const OVER_ELBOW = /[Bb]etween the cuffs, (at the elbow|\d+ mm from the elbow to
 
 /** A coat sleeve does not go over the elbow of today's design on any simulated arm: between the cuffs the check reads what
  * the hinge and the elbow guard add round the arm, past the sleeve's ease, and names the plate that stands furthest out
- * (docs/arm-assist-standard.md, decision 22). Answers what the device adds there, mm. */
-function overElbowAddsMm(expect: StepContext['expect'], sentence: string): number {
+ * (docs/arm-assist-standard.md, decision 22). */
+function failsOverElbow(expect: StepContext['expect'], sentence: string): void {
   expect(sentence, 'the coat sleeve is read between the cuffs, over the elbow').toMatch(OVER_ELBOW);
   const [, , added, past] = OVER_ELBOW.exec(sentence)!;
   // Each figure is rounded to the millimetre on its own, so the two may differ from the ease by one.
   expect(Math.abs(Number(added) - Number(past) - 58.6), 'what it adds is the ease and what it is past it by').toBeLessThanOrEqual(1);
-  return Number(added);
 }
 
 /**
@@ -524,7 +523,7 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   }
   const sleeve = read.find(row => row.label === 'Fits under a coat sleeve')!;
   expect(sleeve.verdict, 'a coat sleeve does not go over the elbow').toBe('Fail');
-  overElbowAddsMm(expect, sleeve.text);
+  failsOverElbow(expect, sleeve.text);
   expect(sleeve.basis).toContain('round the arm between the cuffs, over the elbow, every 5 mm from the elbow');
   const fails = read.filter(row => row.verdict === 'Fail').map(row => row.label);
   await expect(status).toHaveText(fails.length ? `${fails.length} of 20 checks of this step fail. They are not yet part of the result in step 9.` : 'All 20 checks of this step pass.');
@@ -921,7 +920,7 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
   await expect(sleeve).toContainText(UPPER_SLEEVE);
   const addedMm = Number(UPPER_SLEEVE.exec((await sleeve.textContent())!)![2]);
   // The cuff's end is clear of the plate; the sleeve that goes over it still has the plate and the hinge to pass.
-  overElbowAddsMm(expect, (await sleeve.textContent())!);
+  failsOverElbow(expect, (await sleeve.textContent())!);
   // The cuff's elbow end and its strap nearest the elbow move with where the cuff begins, and these two checks read them.
   await expect(check('Cuffs clear of each other at full bend')).toContainText(/^PassCuffs clear of each other at full bend.*at 150° the cuffs are [\d.]+ mm apart/);
   await expect(check('Put on and taken off with one hand')).toContainText(/, the other hand (reaches each of |misses (?!.*the upper arm cuff straps by ))/);
