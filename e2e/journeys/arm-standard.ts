@@ -453,9 +453,9 @@ const FASTENINGS = [
   'the forearm cuff strap nearest the elbow', 'the forearm cuff strap nearest the wrist',
 ];
 /** What a design for a person 1600 mm tall fails besides the checks failing at the default height: the other hand misses
- * the chest strap's buckle, bending fully the upper arm's cuff presses into the folded forearm, and lying in bed the
- * shoulder's cable, tied above the arm's line, reaches 0.6 mm into the mattress. */
-const SHORTER_FAILING = ['Put on and taken off with one hand', 'Presses only where it is worn', 'Clear of the bed'];
+ * the chest strap's buckle, and lying in bed the shoulder's cable, tied above the arm's line, reaches 0.6 mm into the
+ * mattress. */
+const SHORTER_FAILING = ['Put on and taken off with one hand', 'Clear of the bed'];
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
 /** A check's figure: a depth or a gap in millimetres, for the straps a pressure in kilopascals, or for taking it off, a
@@ -756,12 +756,9 @@ export const armEverydayRightJourney: Journey = {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       // A forearm this long on an upper arm this short folds up to the shoulder, where anything of the abduction link
       // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 22).
-      const { fails, stops, texts } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
+      const { fails, stops } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
       // Left out of the checks held at Pass only while it fails: passing, it is held there again with the others.
       for (const label of SHORTER_FAILING) expect(fails, 'what a person this tall still fails').toContain(label);
-      // The sentence gives the pose in words of its own, the shoulder's angles among them, before the part that presses.
-      const pressing = /\), the ([a-z ]+) presses [\d.]+ mm into /.exec(texts['Presses only where it is worn']!)?.[1];
-      expect(pressing, 'what presses is no part of the shoulder').toMatch(/^(?!shoulder )[a-z ]+$/);
       // The arm is drawn to the shorter person: their upper arm is 298 mm long, where the default height's is 326 mm.
       const viewport = context.page.getByRole('application', { name: '3D viewport' });
       const [shoulder, elbow] = await Promise.all(['data-body-shoulder', 'data-body-elbow'].map(async name => (await viewport.getAttribute(name))!.split(',').map(Number)));
