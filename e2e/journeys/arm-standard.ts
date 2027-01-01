@@ -788,14 +788,15 @@ async function openInUse(context: StepContext, sampleArm: string): Promise<void>
 /** A change of the bar: the arm's angle and phase, when the change reached the page (`s`) and the time of the frame begun
  * last then (`frameS`), both on the page's clock. */
 type Moment = { s: number; frameS: number; deg: number; phase: string };
-/** What the bar showed from a moment on: each change, and each press in the bar, with the page's clock. */
-type Watched = { seen: Moment[]; pressedS: number[] };
+/** What the bar showed from a moment on: each change, and each press in the bar, with the page's clock; and each phase
+ * the 3D view showed, in turn. */
+type Watched = { seen: Moment[]; pressedS: number[]; viewed: string[] };
 
-/** Starts reading the bar; what it gives stops reading and returns what was read. */
+/** Starts reading the bar and the 3D view; what it gives stops reading and returns what was read. */
 async function watchArm(context: StepContext): Promise<() => Promise<Watched>> {
   await context.page.evaluate(() => {
-    const bar = document.querySelector('[aria-label="Arm assist in use"]')!;
-    const watched: Watched = { seen: [], pressedS: [] };
+    const bar = document.querySelector('[aria-label="Arm assist in use"]')!, view = document.querySelector('[aria-label="3D viewport"]')!;
+    const watched: Watched = { seen: [], pressedS: [], viewed: [] };
     // A moving arm's figures are worked out for a frame's time and reach the page after that frame is drawn, a tenth of a
     // second and more later on a busy computer, and not always equally late: so each change keeps the frame's time too.
     let frameS = performance.now() / 1000, watching = true;
@@ -810,7 +811,17 @@ async function watchArm(context: StepContext): Promise<() => Promise<Watched>> {
     const watch = new MutationObserver(read);
     watch.observe(bar, { attributes: true, attributeFilter: ['data-shoulder-deg', 'data-phase'] });
     bar.addEventListener('click', press, true);
-    Object.assign(window, { armWatched: { watched, stop: () => { watching = false; watch.disconnect(); bar.removeEventListener('click', press, true); } } });
+    // The view takes its phase after the bar does, so it has a watcher of its own: a moment kept for the bar at the view's
+    // change would carry a later frame's time than its figures were worked out for. The view's phase is written again
+    // with every pose of a moving arm, so only a new one is kept.
+    const readView = () => {
+      const phase = view.getAttribute('data-in-use-phase')!;
+      if (phase !== watched.viewed.at(-1)) watched.viewed.push(phase);
+    };
+    readView();
+    const watchView = new MutationObserver(readView);
+    watchView.observe(view, { attributes: true, attributeFilter: ['data-in-use-phase'] });
+    Object.assign(window, { armWatched: { watched, stop: () => { watching = false; watch.disconnect(); watchView.disconnect(); bar.removeEventListener('click', press, true); } } });
   });
   return () => context.page.evaluate(() => {
     const { watched, stop } = (window as unknown as { armWatched: { watched: Watched; stop: () => void } }).armWatched;
@@ -821,8 +832,9 @@ async function watchArm(context: StepContext): Promise<() => Promise<Watched>> {
 
 /** After a stop: held where it was for 2 s, then the shoulder coming down from level to the side at no more than 10° a
  * second over any second of the way, and still at the side. Read from the bar's figures at each change, timed by the frame
- * they were worked out for. */
-function expectLowered(context: StepContext, { seen, pressedS }: Watched, what: string): void {
+ * they were worked out for, and from each phase the 3D view showed. The lowering is over in seconds, so a step that asked
+ * the page for it would fail whenever the checks before it took longer. */
+function expectLowered(context: StepContext, { seen, pressedS, viewed }: Watched, what: string): void {
   const { expect } = context;
   const holding = seen.filter(moment => moment.phase === 'holding'), lowering = seen.filter(moment => moment.phase === 'lowering');
   expect(holding.length, `${what}: the arm is held first`).toBeGreaterThan(0);
@@ -845,6 +857,13 @@ function expectLowered(context: StepContext, { seen, pressedS }: Watched, what: 
   }
   expect(fastest, `${what}: at the set speed`).toBeLessThanOrEqual(10);
   expect(seen.at(-1), `${what}: down at the side`).toMatchObject({ phase: 'down', deg: 0 });
+  expect(viewed.slice(-3), `${what}: the view shows it held, then lowering, then down`).toEqual(['holding', 'lowering', 'down']);
+}
+
+/** Waits for the hold after a stop to be over, so that a picture taken next is of the arm coming down when the run is on
+ * time. Late, it finds the arm already down and goes on: that the arm lowered is `expectLowered`'s to say. */
+async function pastTheHold(context: StepContext): Promise<void> {
+  await context.expect(context.page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-in-use-phase', /^(lowering|down)$/, { timeout: 5_000 });
 }
 
 /**
@@ -901,7 +920,7 @@ export const armOversightJourney: Journey = {
       await expect(fault).toContainText('What to do. Hold the wearer’s arm under the elbow while it lowers.');
       await fault.getByText('Where the limit comes from').click();
       await expect(fault.locator('details p')).toHaveText(/^The standard’s own: further apart than 5° the cable cannot be carrying the arm/);
-      await expect(viewport).toHaveAttribute('data-in-use-phase', 'lowering', { timeout: 5_000 });
+      await pastTheHold(context);
       await fault.scrollIntoViewIfNeeded();
       await page.screenshot({ path: context.outputPath('arm-oversight-helper.png') });
       await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
@@ -999,7 +1018,7 @@ export const armOversightJourney: Journey = {
       const watched = await watchArm(context);
       await arm.getByRole('button', { name: 'Press the stop' }).click();
       await expect(said).toHaveText('Stop button pressed: the arm holds, then lowers to the side.');
-      await expect(viewport).toHaveAttribute('data-in-use-phase', 'lowering', { timeout: 5_000 });
+      await pastTheHold(context);
       await expect(bar.getByRole('term').filter({ hasText: 'Since the stop' })).toHaveCount(1);
       await page.screenshot({ path: context.outputPath('arm-oversight-stopped.png') });
       await expect(viewport).toHaveAttribute('data-in-use-phase', 'down', { timeout: 15_000 });
