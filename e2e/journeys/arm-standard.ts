@@ -942,7 +942,7 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
 /**
  * A person 1650 mm tall, on the six simulated arms the standard is held to. Their upper arm is 307 mm long and 32% of it
  * is 98 mm from the elbow, inside the elbow guard's reach, so the cuff begins at the 100 mm the plate reaches and ends at
- * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, not
+ * 85% of the upper arm, or 48 mm short of the shoulder where that is nearer, 259 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, not
  * between the cuffs over the elbow, where the plate is.
  */
 export const armEverydayShorterJourney: Journey = {
@@ -950,11 +950,11 @@ export const armEverydayShorterJourney: Journey = {
   title: 'The arm assist on a person 1650 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the six simulated arms',
   steps: [{
     id: 'arm-everyday-shorter.left',
-    title: 'The small, median and large left simulated arms (sample arms 01, 12 and 24) for a person 1650 mm tall: the height typed on the person panel, the upper arm’s cuff 100 to 261 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease',
+    title: 'The small, median and large left simulated arms (sample arms 01, 12 and 24) for a person 1650 mm tall: the height typed on the person panel, the upper arm’s cuff 100 to 259 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       const added: Record<string, number> = {};
-      for (const arm of ['01', '12', '24']) added[arm] = await readSleeveAtHeight(context, 'Left', arm, 165, [100, 261]);
+      for (const arm of ['01', '12', '24']) added[arm] = await readSleeveAtHeight(context, 'Left', arm, 165, [100, 259]);
       writeFileSync(context.outputPath('arm-everyday-shorter-left.json'), JSON.stringify({ heightMm: 1650, upperArmSleeveAddsMm: added }, null, 2));
     },
   }, {
@@ -963,7 +963,7 @@ export const armEverydayShorterJourney: Journey = {
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       const added: Record<string, number> = {};
-      for (const arm of ['03', '06', '22']) added[arm] = await readSleeveAtHeight(context, 'Right', arm, 165, [100, 261]);
+      for (const arm of ['03', '06', '22']) added[arm] = await readSleeveAtHeight(context, 'Right', arm, 165, [100, 259]);
       writeFileSync(context.outputPath('arm-everyday-shorter-right.json'), JSON.stringify({ heightMm: 1650, upperArmSleeveAddsMm: added }, null, 2));
     },
   }],
