@@ -755,7 +755,7 @@ const SHORT_CM = 155;
 /** What that person's two large arms are held to. At this height the shoulder's abduction link still presses into the
  * forearm bent fully and the other hand does not reach the chest strap's buckle. Its yoke, a ring round the upper arm
  * that the back does not carry, also meets the mattress, so the bed check fails by it on both
- * (docs/arm-assist-standard.md, design decision 22). */
+ * (docs/arm-assist-standard.md, design decision 23). */
 const SHORT_LARGE_PASSING = PASSING_EVERYDAY.filter(label => !['Presses only where it is worn', 'Put on and taken off with one hand', 'Clear of the bed'].includes(label));
 /** A simulated arm on that person: the sample arm, the name its pictures take, and `large` for the two large arms, held
  * to `SHORT_LARGE_PASSING`, whose bed check may fail naming the shoulder abduction link and no other part. */
