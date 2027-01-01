@@ -259,37 +259,37 @@
       {
         "id": "everyday-step",
         "title": "Step eight, out of the wearer's way",
-        "narration": "The standard's eighth step asks whether the arm assist is out of the wearer's way. It takes this person through sixteen everyday activities, from eating to lying in bed. On their body it reads twenty checks, for parts that press, cables that cross the skin and things that catch. On this design seventeen pass and three fail, and the step says so plainly. The palm hook stays where it was, and isn't judged.",
-        "expected": "Step 8 of the standard is open and reads that 3 of its 20 checks fail, with 16 activities and the palm hook listed as not judged."
+        "narration": "The standard's eighth step asks whether the arm assist is out of the wearer's way. It takes this person through sixteen everyday activities, from eating to lying in bed. On their body it reads twenty checks, for parts that press, cables that cross the skin and things that catch. On this design nineteen pass and one fails, and the step says so plainly. The palm hook stays where it was, and isn't judged.",
+        "expected": "Step 8 of the standard is open and reads that 1 of its 20 checks fail, with 16 activities and the palm hook listed as not judged."
       },
       {
         "id": "everyday-eat",
         "title": "An activity played on the body",
-        "narration": "Let's play the activities. Here the person sits at a table and brings the hand to the mouth, the way you'd eat or drink. The arm's angles come from a published study of daily living. The part nearest the skin is marked in orange and named in the view. At the furthest moment, that's the end of the elbow cable's sheath, five point two millimetres from the skin.",
-        "expected": "The activity bar opens, hand to mouth plays on the seated person at a table, and at its furthest moment the sheath stop is marked 5.2 mm from the skin."
+        "narration": "Let's play the activities. Here the person sits at a table and brings the hand to the mouth, the way you'd eat or drink. The arm's angles come from a published study of daily living. The part nearest the skin is marked in orange and named in the view. At the furthest moment, that's the end of the elbow cable's sheath, four point seven millimetres from the skin.",
+        "expected": "The activity bar opens, hand to mouth plays on the seated person at a table, and at its furthest moment the sheath stop is marked 4.7 mm from the skin."
       },
       {
         "id": "everyday-reaches",
         "title": "Reaches that stop at the body",
-        "narration": "Combing the hair takes the hand to the back of the head. The end of the elbow cable's sheath comes nearest the skin there, five point three millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
-        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the sheath stop is marked 5.3 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
+        "narration": "Combing the hair takes the hand to the back of the head. The end of the elbow cable's sheath comes nearest the skin there, four point eight millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
+        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the sheath stop is marked 4.8 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
       },
       {
         "id": "everyday-places",
-        "title": "A chair, a doorway and a bed",
-        "narration": "Some activities bring their surroundings with them. Sitting back in a chair, nothing on the back touches the backrest. The nearest part is the power cable, four point four millimetres clear. Walking through the narrowest accessible doorway, the person and the device are a hundred and fourteen millimetres narrower than the door. And lying in bed, the nearest part to the mattress is the power cable, seven point one millimetres clear.",
-        "expected": "Sitting back, the doorway and lying in bed play with their chair, door frame and bed, and their checks read 4.4 mm, 114 mm and 7.1 mm."
+        "title": "A chair, a doorway, a bed and a car seat",
+        "narration": "Some activities bring their surroundings with them. Sitting back in a chair, nothing on the back touches the backrest. The nearest part is the battery, four and a half millimetres clear. Walking through the narrowest accessible doorway, the person and the device are a hundred and fourteen millimetres narrower than the door. Lying in bed, the nearest part to the mattress is the shoulder cable, nine point eight millimetres clear. In a car seat, the nearest part to the seat back is the back frame, four and a half millimetres clear. And standing, the highest part is the shoulder's drum, thirty eight millimetres below the top of the head.",
+        "expected": "Sitting back, the doorway, lying in bed and the car seat play with their chair, door frame, bed and seat, and their checks read 4.5 mm, 114 mm, 9.8 mm and 4.5 mm; standing, the shoulder drum reads 38 mm below the top of the head."
       },
       {
         "id": "everyday-fails",
         "title": "What still fails",
-        "narration": "Three checks still fail, and the step shows each one. In a car seat, the power cable on the back reaches thirteen millimetres into the seat back. Standing, the shoulder's drum is twelve millimetres higher than the top of the head. Putting on a coat, the device adds a hundred and ninety six millimetres round the lower forearm, far more than a sleeve allows. The forearm bar stands furthest out there, because it clears the elbow guard's plates and the hand assist as the forearm turns. Each failed check says what would make it pass.",
-        "expected": "The car seat and the coat play, and the three failing checks read 13 mm, 12 mm and 196 mm round the forearm, each with what would make it pass."
+        "narration": "One check still fails, and the step shows it. Putting on a coat, the device adds a hundred and ninety six millimetres round the lower forearm, far more than a sleeve allows. The forearm bar stands furthest out there, because it clears the elbow guard's plates and the hand assist as the forearm turns. The failed check says what would make it pass.",
+        "expected": "The coat plays, and the failing check reads 196 mm round the forearm, with what would make it pass."
       },
       {
         "id": "everyday-changes",
         "title": "Changes that took parts out of the way",
-        "narration": "Getting this far took design changes, and a failed check drove each one. The stop button moved from the shoulder strap down to the belt, because the arm pressed into it reaching across the body. The hard cuff shells now cover only the outer side of the arm, with soft straps round the rest. So the cuffs clear each other when the elbow bends all the way, by twelve millimetres. On the back, the frame now holds the plate by its top edge, above a chair's backrest. The elbow's motor moved up beside the shoulder's, clear of a hand reaching behind the back. And the whole back unit sits closer in behind the shoulder, so the person can lie flat in bed. The shoulder now turns on three bearings that meet at the person's own shoulder. With a ring bearing at the forearm too, the device's joints stay together within one millimetre in every activity. And the elbow's cable runs in a sheath inside the upper bar, so no bare cable runs along the upper arm. Last, one pull of a red release behind the shoulder parts the arm from the back frame, cuffs and all. So by the standard's estimate, a helper gets the rest off the trunk for CPR in about seven seconds, inside the ten allowed.",
+        "narration": "Getting this far took design changes, and a failed check drove each one. The stop button moved from the shoulder strap down to the belt, because the arm pressed into it reaching across the body. The hard cuff shells now cover only the outer side of the arm, with soft straps round the rest. So the cuffs clear each other when the elbow bends all the way, by twelve millimetres. On the back, the frame now stands on two flat feet, clear of a chair's backrest and a car's seat back. The power cable runs under the plate and inside the frame, where a seat back can't press on it. The elbow's motor moved up beside the shoulder's, clear of a hand reaching behind the back. And the whole back unit sits closer in behind the shoulder, so the person can lie flat in bed. The shoulder's drum now sits below the top of the head, so a car's roof doesn't catch it. The shoulder now turns on three bearings that meet at the person's own shoulder. With a ring bearing at the forearm too, the device's joints stay together within one millimetre in every activity. And the elbow's cable runs in a sheath inside the upper bar, so no bare cable runs along the upper arm. Last, one pull of a red release behind the shoulder parts the arm from the back frame, cuffs and all. So by the standard's estimate, a helper gets the rest off the trunk for CPR in about seven seconds, inside the ten allowed.",
         "expected": "The person is turned to their front, back and side while the changed parts are pointed at, the view zooming in on the shoulder to point at the red release, the cuffs check reads 12 mm apart at the full bend, the joints check reads at most 1 mm apart, and taking it off for CPR reads 7 s in 4 steps, a pass."
       },
       {
@@ -325,13 +325,13 @@
       {
         "id": "everyday-added",
         "title": "What a day of wearing it asks",
-        "narration": "A day of wearing it asks more than the activities do, so more was added. A motor's winding can reach seventy degrees Celsius, so the motors stay off the skin, the nearest sixty four millimetres away. The free hand alone reaches every buckle and strap, and the shoulder straps press lightly. The last step lists the rest. The liners come out to wash, the pack charges overnight, and the weight on the shoulders and hips is light. But the battery lasts three point two hours of an active arm, not a whole day. The pack's too big to fly without asking the airline. And two plates on the elbow's hinge now keep a finger from being caught between the bars. Splashed water and noise at the ear are stated as limits, because the makers give no figures yet.",
-        "expected": "Step 8 reads the motors 64 mm off the skin and the buckles and straps passing, and step 9 lists the day to day checks, 2 of 6 failing, with two limits stated."
+        "narration": "A day of wearing it asks more than the activities do, so more was added. A motor's winding can reach seventy degrees Celsius, so the motors stay off the skin, the nearest fifty six millimetres away. The free hand alone reaches every buckle and strap, and the shoulder straps press lightly. The last step lists the rest. The liners come out to wash, the pack charges overnight, and the weight on the shoulders and hips is light. But the battery lasts three point two hours of an active arm, not a whole day. The pack's too big to fly without asking the airline. And two plates on the elbow's hinge now keep a finger from being caught between the bars. Splashed water and noise at the ear are stated as limits, because the makers give no figures yet.",
+        "expected": "Step 8 reads the motors 56 mm off the skin and the buckles and straps passing, and step 9 lists the day to day checks, 2 of 6 failing, with two limits stated."
       },
       {
         "id": "everyday-outro",
         "title": "A close",
-        "narration": "So that's the arm assist through a day, with a person in the loop when something fails. Sixteen of its twenty everyday checks pass on this body, and the four that fail each say what would fix them. Everything you've seen is simulated, the person, the arm assist and the faults. And a clinician must check any design before anyone wears it.",
+        "narration": "So that's the arm assist through a day, with a person in the loop when something fails. Nineteen of its twenty everyday checks pass on this body, and the one that fails says what would fix it. Everything you've seen is simulated, the person, the arm assist and the faults. And a clinician must check any design before anyone wears it.",
         "expected": "The person stands wearing the arm assist with the standard closed, under the note that a clinician must check the design before anyone wears it."
       }
     ]
