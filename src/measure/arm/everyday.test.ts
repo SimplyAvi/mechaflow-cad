@@ -30,7 +30,7 @@ import { startingSettings } from '../cuff';
 import { parseHandAssets } from '../hand/lifelike';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { carriedBy } from './dayToDay';
-import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
+import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, lookAt, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
 import { forearmShelled } from './cuffs';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
@@ -167,6 +167,33 @@ describe('a part pressing into the body', () => {
   it('leaves the palm hook where it is, unjudged', () => {
     const hook = pointPart('palm-hook', 'Palm hook', along(vertex(back), normal(back), -15), { leftAsIs: 'It stays exactly where the study put it.' });
     expect(findings([hook]).filter(item => item.partId === 'palm-hook')).toEqual([]);
+  });
+});
+
+describe('the part nearest the skin', () => {
+  const back = upperBack, off = (mm: number) => along(vertex(back), normal(back), mm);
+  describe('as the presses check’s passing reading', () => {
+    /** The presses check with `parts` on the person in the design's pose, read as resting. */
+    const presses = (parts: WornPart[]) => {
+      const prep = prepared(parts), rest = activity('rest'), look = lookAt(prep, poseOf(prep, rest, 0, posed), surface, NOTHING);
+      const check = finish(prep, [{ activity: rest, stop: null, findings: look.findings, nearest: look.nearest ? [look.nearest] : [], surroundings: NOTHING }], []).checks.find(item => item.id === 'everyday-presses')!;
+      return { check, readings: look.findings.filter(item => item.check === 'presses') };
+    };
+
+    // A bug fixed: a part in the skin by less than the 0.5 mm that is the reading's rounding does not press, and its look
+    // gave the check no reading, so the check named the nearest part of another look, as far off as it was there.
+    it('says a part touches the skin where it is in it by less than the rounding', () => {
+      const { check, readings } = presses([pointPart('battery', 'Battery', off(-0.3))]);
+      expect(readings).toEqual([expect.objectContaining({ partId: 'battery', fails: false, mm: expect.closeTo(-0.3, 1) })]);
+      expect(check.pass).toBe(true);
+      expect(check.text).toMatch(/^No part presses into the skin where it is not worn: the nearest, the battery, touches it in arm at rest \(.+\), 0\.3 mm into it, within the 0\.5 mm that is the reading’s rounding\. Limit: /);
+    });
+
+    it('fails, with no passing reading, where a part is in the skin past the rounding', () => {
+      const { check, readings } = presses([pointPart('battery', 'Battery', off(-0.8))]);
+      expect(readings).toEqual([expect.objectContaining({ partId: 'battery', fails: true, mm: expect.closeTo(0.8, 1) })]);
+      expect(check.pass).toBe(false);
+    });
   });
 });
 

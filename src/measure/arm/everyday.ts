@@ -410,7 +410,8 @@ export type EverydayCheckId =
   | 'presses' | 'cable-elbow' | 'cable-armpit' | 'cable-neck' | 'cable-face' | 'cuffs' | 'chair' | 'armrests' | 'car-seat' | 'table'
   | 'door-frame' | 'doorway-width' | 'bed' | 'joints' | 'sleeve' | 'warm' | 'head-height' | 'fastenings' | 'straps' | 'emergency';
 
-/** One reading of a check in one pose. `mm` is a depth where it fails and a gap or margin where it passes. */
+/** One reading of a check in one pose. `mm` is a depth where it fails and a gap or margin where it passes: the presses
+ * check's passing gap is under 0 by how far in a part is that touches the skin, within SLACK_MM. */
 export interface Finding {
   check: EverydayCheckId;
   activity: ActivityId;
@@ -1055,10 +1056,11 @@ export function reachStop(prep: Prepared, activity: Activity): ReachStop | null 
 /** Reads one activity at each share it is looked at, as the person does it: a reach stopped where the hand, or what is
  * worn on the forearm or the hand, first meets the body. */
 /** One look of an activity: what the checks read in the pose, and the part nearest the skin there. Where nothing presses,
- * how near that part comes says how far from pressing the device is, so it is the presses check's passing reading. */
+ * how near that part comes says how far from pressing the device is, so it is the presses check's passing reading: also
+ * where it is in the skin by SLACK_MM or less, which touches and does not press. */
 export function lookAt(prep: Prepared, pose: EverydayPose, surface: BodySurface, around: Surroundings): { findings: Finding[]; nearest: ActivityReading['nearest'][number] | null } {
   const findings = findingsAt(prep, pose, surface, around), nearest = nearestPart(prep, pose, surface);
-  if (nearest && nearest.gapMm >= 0 && !findings.some(finding => finding.check === 'presses')) {
+  if (nearest && nearest.gapMm >= -SLACK_MM && !findings.some(finding => finding.check === 'presses')) {
     findings.push({ check: 'presses', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: nearest.partId, partName: nearest.partName, against: 'the skin', mm: nearest.gapMm, fails: false });
   }
   return { findings, nearest };
@@ -1261,7 +1263,8 @@ function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepar
   }
   else if (id === 'emergency') text = `A helper takes it off the trunk in about ${round(worst.seconds!)} s, in ${worst.partName}, ${pass ? 'within' : `${round(worst.seconds! - CPR_S)} s past`} the ${CPR_S} s before compressions start.`;
   else if (id === 'cuffs') text = pass ? `Bending fully, at ${FULL_BEND_DEG}° the cuffs are ${round(worst.mm)} mm apart.` : `Bending fully, at ${FULL_BEND_DEG}° the forearm cuff reaches ${round(worst.mm)} mm into the upper arm cuff${cuffsMeetDeg !== null ? `; they meet at ${cuffsMeetDeg}°` : ''}.`;
-  else if (id === 'presses') text = pass ? `No part presses into the skin where it is not worn: the nearest, the ${what}, is ${round(worst.mm)} mm from it in ${where}.` : `In ${where}, the ${what} presses ${round(worst.mm)} mm into ${worst.against}.`;
+  else if (id === 'presses') text = !pass ? `In ${where}, the ${what} presses ${round(worst.mm)} mm into ${worst.against}.`
+    : `No part presses into the skin where it is not worn: the nearest, the ${what}, ${round(worst.mm) > 0 ? `is ${round(worst.mm)} mm from it in ${where}.` : `touches it in ${where}, ${round(-worst.mm) > 0 ? `${round(-worst.mm)} mm into it, ` : ''}within the ${SLACK_MM} mm that is the reading’s rounding.`}`;
   else if (id.startsWith('cable-')) text = !pass ? `In ${where}, the ${what} presses ${round(worst.mm)} mm into ${worst.against}.`
     : worst.mm >= CABLE_REACH_MM ? `No tight cable comes within ${CABLE_REACH_MM} mm of ${worst.against} in any activity.`
     : `The nearest a tight cable comes to ${worst.against} is ${round(worst.mm)} mm, the ${what} in ${where}.`;
