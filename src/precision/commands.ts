@@ -152,6 +152,9 @@ export interface CommandContext {
   /** The hip assist standard, for a design for a person's hips and legs; absent for any other design. */
   hipsStandardOpen: boolean;
   onToggleHipsStandard: (() => void) | null;
+  /** The suit standard, for a design for a person with an arm or a leg a module is made for; absent for any other design. */
+  suitStandardOpen: boolean;
+  onToggleSuitStandard: (() => void) | null;
   onNewDesign: () => void;
   onInsert: () => void;
   /** Opens the part behind the selected component or tree node, when one is selected. */
@@ -173,7 +176,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, motorsWorn, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, carLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, hipsStandardOpen, onToggleHipsStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, motorsWorn, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, carLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, hipsStandardOpen, onToggleHipsStandard, suitStandardOpen, onToggleSuitStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -291,6 +294,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     hipsStandard: {
       icon: ListOrdered, label: 'Hip standard', hint: 'The hip assist standard: ten steps from a simulated wearer to an elastic suit that helps them stand, with its controls and drills', expanded: hipsStandardOpen,
       reason: noDocument || (!hipsStandardOpen && locked), run: onToggleHipsStandard ?? (() => undefined), absent: !onToggleHipsStandard,
+    },
+    suitStandard: {
+      icon: ListOrdered, label: 'Suit standard', hint: 'The suit standard: one suit for the limbs picked, each module by its own standard, then the suit checked as one thing', expanded: suitStandardOpen,
+      reason: noDocument || (!suitStandardOpen && locked), run: onToggleSuitStandard ?? (() => undefined), absent: !onToggleSuitStandard,
     },
 
     undo: {

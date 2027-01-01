@@ -23,7 +23,9 @@ export interface HipsView {
 
 const STRAP = '#3b4350', PANEL = '#56606c', FRAME = '#8a96a3', PART = '#2b323c', CHAIR = '#b98d62', STAIR = '#a59d92', SKIN = '#c9916e';
 const CORD: Readonly<Record<CordState, string>> = { loose: '#9aa7b4', pulling: '#f0a800', steady: '#2f8fd8', released: '#9aa7b4', open: '#e5484d', snapped: '#e5484d' };
-const WIDTH: Readonly<Record<WornKind, number>> = { strap: 6, panel: 11, frame: 5, cord: 3 };
+const WIDTH: Readonly<Record<WornKind, number>> = { strap: 6, panel: 11, frame: 5, cord: 3, cable: 3 };
+/** An arm module's cables, and a stop the wearer or a helper presses. */
+const CABLE = '#1c6dd0', STOP = '#d62828';
 /** A cord pulling this hard, N, is drawn at its widest. */
 const FULL_PULL_N = 160;
 
@@ -43,7 +45,7 @@ export class HipsLayer {
   private reported: HipsBody | null = null;
   private body: { key: string; fitted: FittedBody; positions: Float32Array; mesh: Mesh; feet: [number[], number[]] } | null = null;
   private skinMaterial = new MeshStandardMaterial({ color: SKIN, roughness: 0.75 });
-  private boxMaterials = { part: new MeshStandardMaterial({ color: PART, roughness: 0.5 }), chair: new MeshStandardMaterial({ color: CHAIR, roughness: 0.8 }), stair: new MeshStandardMaterial({ color: STAIR, roughness: 0.9 }) };
+  private boxMaterials = { part: new MeshStandardMaterial({ color: PART, roughness: 0.5 }), chair: new MeshStandardMaterial({ color: CHAIR, roughness: 0.8 }), stair: new MeshStandardMaterial({ color: STAIR, roughness: 0.9 }), stop: new MeshStandardMaterial({ color: STOP, roughness: 0.5 }) };
   private lines: Line2[] = [];
   private boxes = new Map<string, Mesh>();
   private disposed = false;
@@ -153,6 +155,7 @@ export class HipsLayer {
       this.root.replaceChildren();
       delete this.canvas.dataset.hipsShown;
       delete this.canvas.dataset.hipsSoles;
+      delete this.canvas.dataset.hipsMarks;
       this.seated(null);
       this.failedFor = null;
       return;
@@ -191,7 +194,7 @@ export class HipsLayer {
     this.bounds.union(geometry.boundingBox!);
 
     view.suit.lines.forEach((item, i) => {
-      const color = item.kind === 'cord' ? CORD[item.state ?? 'loose'] : item.kind === 'strap' ? STRAP : item.kind === 'panel' ? PANEL : FRAME;
+      const color = item.kind === 'cord' ? CORD[item.state ?? 'loose'] : item.kind === 'cable' ? CABLE : item.kind === 'strap' ? STRAP : item.kind === 'panel' ? PANEL : FRAME;
       const pixels = item.kind === 'cord' ? WIDTH.cord + 3 * Math.min(1, (item.pullN ?? 0) / FULL_PULL_N) : WIDTH[item.kind];
       this.line(i, item.points.map(point => new Vector3(...point)), color, pixels, item.state === 'released');
     });
@@ -221,17 +224,27 @@ export class HipsLayer {
     this.canvas.dataset.hipsSoles = body.feet.map(foot => (Math.round(soleAbove(body.positions, foot, view.suit.boxes) * 10) / 10).toFixed(1)).join(' ');
 
     // The same elements are kept from view to view, so a label stays where it was placed until the next draw moves it.
-    const labels = view.suit.labels;
-    while (this.root.children.length > labels.length) this.root.lastElementChild!.remove();
-    while (this.root.children.length < labels.length) {
-      const element = document.createElement('div');
-      element.className = 'measure-label is-hand';
-      this.root.append(element);
-    }
+    // The labels come first, then each numbered mark.
+    const labels = view.suit.labels, marks = view.suit.marks ?? [], count = labels.length + marks.length;
+    while (this.root.children.length > count) this.root.lastElementChild!.remove();
+    while (this.root.children.length < count) this.root.append(document.createElement('div'));
     labels.forEach((label, i) => {
-      const element = this.root.children[i]!;
+      const element = this.root.children[i] as HTMLElement;
+      element.className = 'measure-label is-hand';
+      delete element.dataset.state;
+      delete element.dataset.selected;
       if (element.textContent !== label.text) element.textContent = label.text;
     });
+    marks.forEach((mark, i) => {
+      const element = this.root.children[labels.length + i] as HTMLElement;
+      element.className = 'suit-mark';
+      element.dataset.state = mark.state;
+      if (mark.selected) element.dataset.selected = 'true';
+      else delete element.dataset.selected;
+      element.hidden = false;
+      if (element.textContent !== String(mark.number)) element.textContent = String(mark.number);
+    });
+    this.canvas.dataset.hipsMarks = marks.map(mark => `${mark.number}:${mark.state}`).join(' ');
   }
 
   resize(width: number, height: number): void {
@@ -257,6 +270,15 @@ export class HipsLayer {
       element.style.left = `${x}px`;
       element.style.top = `${y - 6}px`;
     });
+    // A mark sits on its place, whatever is beside it: its number is how the list is read against the body.
+    const labelled = this.view.suit.labels.length;
+    (this.view.suit.marks ?? []).forEach((mark, i) => {
+      const element = this.root.children[labelled + i] as HTMLElement;
+      const at = new Vector3(...mark.at).project(camera);
+      element.hidden = at.z > 1;
+      element.style.left = `${(at.x + 1) * this.width / 2}px`;
+      element.style.top = `${(1 - at.y) * this.height / 2}px`;
+    });
   }
 
   dispose(): void {
@@ -266,6 +288,7 @@ export class HipsLayer {
     this.boxMaterials.part.dispose();
     this.boxMaterials.chair.dispose();
     this.boxMaterials.stair.dispose();
+    this.boxMaterials.stop.dispose();
     this.root.remove();
   }
 }

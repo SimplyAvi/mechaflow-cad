@@ -169,6 +169,12 @@ import { armDesignOf, drawArm, savedOf, simulatedReference, withClinicianCheck, 
 import type { HipsBody } from '../measure/hips/HipsLayer';
 import { HipsSimBar } from '../measure/hips/HipsSimBar';
 import { HipsStandardPanel } from '../measure/hips/HipsStandardPanel';
+import { SuitStandardPanel } from '../suit/SuitStandardPanel';
+import { configOf, newSuit, suitInputsOf, withSuitConfig, withSuitWearer } from '../suit/progress';
+import { suitFileName, suitFiles } from '../suit/export';
+import { suitName, type StepId as SuitStepId, type SuitDesign, type TogetherId } from '../suit/standard';
+import { useSuitStandard } from '../suit/useSuit';
+import { bodyFor, suitWorn } from '../suit/worn';
 import { nearestWearer, savedOf as hipsSavedOf, wearerOf as hipsWearerOf, withCleared, withWearer } from '../measure/hips/progress';
 import { scenariosOf } from '../measure/hips/scenarios';
 import { useHipsRun, useHipsStandard } from '../measure/hips/useHipsRun';
@@ -357,7 +363,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | 'person' | 'standard' | 'arm-standard' | 'hips-standard' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | 'person' | 'standard' | 'arm-standard' | 'hips-standard' | 'suit-standard' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -525,26 +531,30 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const armDoc = activeDocument?.kind === 'assembly' && workArm ? armView(activeDocument, workArm) : activeDocument;
   const forHips = !!person && leadsToHipsStandard(person.regions);
   const hipsOpen = side === 'hips-standard' && forHips && activeDocument?.kind === 'assembly' && !sketching;
+  const forSuit = activeDocument?.kind === 'assembly' && configOf(activeDocument) !== null;
+  const suitOpen = side === 'suit-standard' && forSuit && !sketching;
+  /** A standard's simulated wearer is in the view, alone: the hip assist's, or the suit's. */
+  const bodyShown = hipsOpen || suitOpen;
   // The hip assist standard's wearer sits at the floor's origin, where a design for an arm and the hips also draws the
   // measured arm and the arm's layout. While the standard is open its wearer is alone in the view: the design's parts
   // and their labels, its layout, the measured arm and the hand beside it give way, with their names, until it closes.
   // A part in hand is still drawn, so it can be put down.
-  const staged = hipsOpen ? shown.filter(part => part.carried) : shown;
+  const staged = bodyShown ? shown.filter(part => part.carried) : shown;
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only,
   // and moving a joint only moves them. A kernel solid is told apart by its revision, not
   // by its megabytes of mesh.
   const solidKey = JSON.stringify({ document: activeDocument?.id, parts: staged.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost, carried: part.carried, rebuilding: part.rebuilding })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
   const poseKey = JSON.stringify(staged.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
-  const jointKey = JSON.stringify(hipsOpen ? null : assembling.marker(modeling.selection));
+  const jointKey = JSON.stringify(bodyShown ? null : assembling.marker(modeling.selection));
   const wiringKey = JSON.stringify(wiringOverlay);
-  const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass && !hipsOpen ? massRollUp(assembling.shown, assembling.rebuilt, assembling.library).centerMm : null);
-  const graspKey = JSON.stringify(assembling.shown && !hipsOpen ? graspWorld(assembling.shown) : null);
-  const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching && !hipsOpen ? assembling.shown : undefined));
+  const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass && !bodyShown ? massRollUp(assembling.shown, assembling.rebuilt, assembling.library).centerMm : null);
+  const graspKey = JSON.stringify(assembling.shown && !bodyShown ? graspWorld(assembling.shown) : null);
+  const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching && !bodyShown ? assembling.shown : undefined));
   const sketchKey = JSON.stringify(presentation);
   // How the part or mate looked at relates to the rest. Not while the parts are off their joints, show a
   // result, or clicks are choosing something else.
-  const relation = assembling.shown && assembling.related && !sketching && !exploded && !resultView && !assembling.mating && !carried && !hipsOpen
+  const relation = assembling.shown && assembling.related && !sketching && !exploded && !resultView && !assembling.mating && !carried && !bodyShown
     ? relationOf(assembling.shown, assembling.related, modeling.units) : null;
   const relationKey = JSON.stringify(relation && { moves: relation.moves, freedom: relation.freedom, links: relation.links } satisfies RelationView);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
@@ -558,17 +568,17 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const drawnLayout = activeDocument?.kind === 'assembly' && Boolean(activeDocument.layout);
   const measure = useMeasure(documents, workArm);
   const measuredFocus = side === 'measure' ? measure.focused : null;
-  const measuredView = useMemo(() => measure.reference && !measure.hidden && !sketching && !hipsOpen ? measureView(measure.reference, measuredFocus, unitsFor(system)) : null,
-    [measure.reference, measure.hidden, sketching, hipsOpen, measuredFocus, system]);
+  const measuredView = useMemo(() => measure.reference && !measure.hidden && !sketching && !bodyShown ? measureView(measure.reference, measuredFocus, unitsFor(system)) : null,
+    [measure.reference, measure.hidden, sketching, bodyShown, measuredFocus, system]);
   const measuredArm = Boolean(measuredView?.bounds);
   // The person a whole-arm design is for, standing in the view, sized from the measured arm: with the hand drawn, it is
   // joined at the designed arm's wrist. A design can be for an arm and the hips together. With the hip assist standard
   // open its own wearer is in the view, sat and stood through each scenario, so this person gives way until it closes,
   // and with them what they wear and the bar that turns them: two bodies would stand through each other.
   const wearer = useMemo(() => {
-    if (armDoc?.kind !== 'assembly' || measure.hidden || sketching || hipsOpen) return null;
+    if (armDoc?.kind !== 'assembly' || measure.hidden || sketching || bodyShown) return null;
     return wearerOf(armDoc, measure.reference);
-  }, [armDoc, measure.reference, measure.hidden, sketching, hipsOpen]);
+  }, [armDoc, measure.reference, measure.hidden, sketching, bodyShown]);
   const hasContent = extruding || settled.length > 0 || drawnLayout || measuredArm || Boolean(wearer) || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
@@ -858,7 +868,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // is placed; and in the cup grab the whole person, solid.
   const restHand = useMemo(() => {
     const reference = measure.reference, sizes = handSizesOf(reference ?? undefined);
-    if (!reference || !sizes || measure.hidden || sketching || hipsOpen) return null;
+    if (!reference || !sizes || measure.hidden || sketching || bodyShown) return null;
     const assembly = activeDocument?.kind === 'assembly' ? activeDocument : null;
     let layout = null;
     try {
@@ -869,7 +879,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     const model = layout?.model ?? handModel(sizes, reference), toMm = wearer?.forearmToMm;
     return restView(model, layout, measure.showBones, toMm ? forearmSections(model, reference, toMm) : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the design; the project's other files do not move the hand.
-  }, [measure.reference, measure.hidden, measure.showBones, sketching, hipsOpen, activeDocument, wearer?.forearmToMm]);
+  }, [measure.reference, measure.hidden, measure.showBones, sketching, bodyShown, activeDocument, wearer?.forearmToMm]);
   const handSceneNow = handRun?.scene;
   const forearm = useMemo(() => handSceneNow && measure.reference ? forearmSections(handSceneNow.model, measure.reference) : null, [handSceneNow, measure.reference]);
   const handView = handRun && forearm ? simView(handRun.scene, handRun.state, forearm, measure.showBones) : restHand;
@@ -972,7 +982,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (assembling.motion) { stopMotion(); return; }
     if (wristOpen) closeWrist();
     // The preview moves the design's parts, which the hip assist standard's view leaves out.
-    if (hipsOpen) setSide(null);
+    if (bodyShown) setSide(null);
     // An exploded view puts the parts off their joints.
     scene.current?.setExploded(false);
     setExploded(false);
@@ -1033,6 +1043,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onLayout={() => { designDialog.current?.close(); setLayoutId(documents.create('assembly')); focusViewport(); }}
     onMeasure={() => { designDialog.current?.close(); startMeasuring(); }}
     onPerson={(person, how) => startPerson(person, how)}
+    onSuit={(config, wearer) => {
+      designDialog.current?.close();
+      const name = documents.freeName(suitName(config));
+      setSuitStartId(documents.startAssembly(blank => newSuit(blank, config, wearer, name), 'Start a suit on a simulated wearer', `Designing the ${suitName(config).toLowerCase()} for the simulated ${wearer} wearer.`));
+    }}
     onStarter={starter => {
       const brief = starterBrief(starter.domain.id, starter.kind.id, intentDefaults(charter));
       const documentId = startDesign(brief, { drawn: true });
@@ -1801,6 +1816,70 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       return null;
     }
   }, [armDocument, safetyFactor.value]);
+
+  /* The suit standard: one suit for the limbs the design names, each module by its own standard and the suit checked as
+   * one thing, drawn worn on the standing simulated wearer. See docs/suit-standard.md. */
+  const [suitStep, setSuitStep] = useState<SuitStepId>('limbs');
+  const [suitCheck, setSuitCheck] = useState<TogetherId | null>(null);
+  const [suitFacing, setSuitFacing] = useState<'front' | 'back'>('front');
+  const [suitExported, setSuitExported] = useState<{ code: string; said: string } | null>(null);
+  const suitDocument = suitOpen ? activeDocument as AssemblyDocument : null;
+  const suitInputs = useMemo(() => suitDocument ? suitInputsOf(suitDocument, safetyFactor.value) : null, [suitDocument, safetyFactor.value]);
+  const suit = useSuitStandard(suitInputs);
+  const suitMarks = suitStep === 'together';
+  // A check picked in one suit is not picked in another that has no such check: after the limbs change, or in another design.
+  const suitPicked = suitCheck && suit.design?.checks.some(check => check.id === suitCheck && check.state !== 'not-part') ? suitCheck : null;
+  const suitView = useMemo(() => suit.design ? {
+    size: (({ heightMm, massKg }) => ({ heightMm, massKg }))(bodyFor(suit.design).wearer),
+    suit: suitWorn(suit.design, unitsFor(system), suitMarks, suitPicked),
+    opacity: 1,
+  } : null, [suit.design, suitMarks, suitPicked, system]);
+  // The hip assist's own effect clears the wearer when its standard closes; the suit's is drawn after it, and leaves the
+  // view alone when it is the hip standard that has just opened.
+  const showSuit = useEffectEvent(() => { if (suitOpen || !hipsOpen) scene.current?.setHips(suitView ?? (hipsOpen ? hipsView : null)); });
+  useEffect(() => {
+    showSuit();
+  }, [suitView]);
+  // The wearer is looked at from in front and a little to their left, or from behind: the box holds them standing.
+  const suitFramed = suit.design && `${suit.design.inputs.wearer} ${suitFacing}`;
+  const frameSuit = useEffectEvent(() => {
+    if (!suit.design) return;
+    const { heightMm } = bodyFor(suit.design).wearer, k = heightMm / 1700;
+    scene.current?.frameBox({ min: [-200 * k, -300 * k, 0], max: [200 * k, 300 * k, heightMm] }, suitFacing === 'front' ? [1, 0.25, 0.12] : [-1, 0.25, 0.12]);
+  });
+  useEffect(() => {
+    if (suitFramed) frameSuit();
+  }, [suitFramed]);
+  const openSuitStandard = () => {
+    assembling.stopMotion();
+    setSide('suit-standard');
+    setSuitFacing('front');
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const closeSuitStandard = () => { setSide(null); focusViewport(); };
+  const suitChange = (label: string, said: string, work: (assembly: AssemblyDocument) => AssemblyDocument) => {
+    if (activeDocument?.kind !== 'assembly') return;
+    try {
+      documents.apply(work(activeDocument), label, said);
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+  const exportSuit = async (design: SuitDesign) => {
+    if (activeDocument?.kind !== 'assembly') return;
+    try {
+      const said = await saveFile(suitFileName(design), zip(suitFiles(design)), 'application/zip');
+      setSuitExported({ code: design.code, said: said ? `${said}: the suit sheet, the parts list and the suit as data.` : 'Export cancelled.' });
+      if (said) documents.announce(said);
+    } catch (cause) {
+      setSuitExported({ code: design.code, said: cause instanceof Error ? cause.message : String(cause) });
+    }
+  };
+  const [suitStartId, setSuitStartId] = useState<string | null>(null);
+  const beginSuitStandard = useEffectEvent(() => { setSuitStartId(null); setSuitStep('limbs'); setSuitCheck(null); openSuitStandard(); });
+  useEffect(() => {
+    if (suitStartId && activeDocument?.id === suitStartId) beginSuitStandard();
+  }, [suitStartId, activeDocument?.id]);
   const wornInput = useMemo((): (EverydayInput & { drawn: boolean }) | null => {
     if (!wornDesign || !wearer?.armFrame || armDoc?.kind !== 'assembly' || simulating) return null;
     const ids = savedOf(armDoc).made?.ids;
@@ -1931,13 +2010,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through, drawing.carried?.via ?? null]);
   const showLayout = useEffectEvent(() => {
     // Where the arm assist is drawn worn, the layout's lines and names are over it only while the layout is open.
-    const view = sketching || exploded || layoutHidden || hipsOpen || (worn && !layoutOpen) ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
+    const view = sketching || exploded || layoutHidden || bodyShown || (worn && !layoutOpen) ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
     scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
     scene.current?.setFloorPlacing(drawing.carried?.via === 'add' && !sketching && !yielding && !exploded);
   });
   useEffect(() => {
     showLayout();
-  }, [layoutKey, sketching, exploded, yielding, layoutHidden, hipsOpen, worn]);
+  }, [layoutKey, sketching, exploded, yielding, layoutHidden, bodyShown, worn]);
   // Picking a part or a mate lets go of what was selected in the layout, so Delete takes the newer pick.
   const releaseLayout = useEffectEvent(() => drawing.select(null));
   useEffect(() => {
@@ -2239,6 +2318,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onDownload: download, wristOpen, onToggleWrist: () => wristOpen ? closeWrist() : openWrist(), measureOpen, onToggleMeasure: () => measureOpen ? closeMeasure() : openMeasure(),
     standardOpen, onToggleStandard: forHand && activeDocument?.kind === 'assembly' ? () => standardOpen ? closeStandard() : openStandard() : null,
     armStandardOpen: armOpen, onToggleArmStandard: forArm && activeDocument?.kind === 'assembly' ? () => armOpen ? closeArmStandard() : openArmStandard() : null,
+    suitStandardOpen: suitOpen, onToggleSuitStandard: forSuit ? () => suitOpen ? closeSuitStandard() : openSuitStandard() : null,
     hipsStandardOpen: hipsOpen, onToggleHipsStandard: forHips && activeDocument?.kind === 'assembly' ? () => hipsOpen ? closeHipsStandard() : openHipsStandard() : null,
     onInsert: () => insertDialog.current?.showModal(),
     onOpenPart: openable && (() => void documents.openPart(openable)), openPartReason: bought ? nothingToModel : undefined,
@@ -2365,7 +2445,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
               : assembling.ranging && assembling.ranging.stops.length < 2 ? `Drag ${assembling.ranging.partName} to an end stop · Escape cancels · Drag the background to orbit`
               : worn && layoutOpen ? 'Drag a point of the layout to move it: what the person wears follows when you let go · Drag the background to orbit'
               : worn ? 'The arm assist as the person wears it: names mark the parts facing you · Turn the person to see their back · Drag to orbit · Scroll to zoom'
-              : assembling.shown?.instances.length && !hipsOpen ? 'Drag a part to move it, or drop it onto another to join them · Alt-drag moves without joining · Right-click a part to anchor it · Drag the background to orbit'
+              : assembling.shown?.instances.length && !bodyShown ? 'Drag a part to move it, or drop it onto another to join them · Alt-drag moves without joining · Right-click a part to anchor it · Drag the background to orbit'
                 : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
   return <UnitsProvider system={system}><div className={toolLabels ? 'precision-app shows-tool-labels' : 'precision-app'} data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>
@@ -2404,7 +2484,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {activeDocument && isWorn(activeDocument) && <p className="worn-strip" role="note" aria-label="Before anyone wears this">{WORN_NOTE}</p>}
     </div>
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${personOpen ? ' has-queue has-person' : ''}${measureOpen ? ' has-queue has-measure' : ''}${standardOpen || armOpen || hipsOpen ? ' has-queue has-standard' : ''}${labShown ? ' is-behind-lab' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${personOpen ? ' has-queue has-person' : ''}${measureOpen ? ' has-queue has-measure' : ''}${standardOpen || armOpen || hipsOpen || suitOpen ? ' has-queue has-standard' : ''}${labShown ? ' is-behind-lab' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -2481,7 +2561,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onClose={() => { setMenu(null); focusViewport(); }} />;
         })()}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
-        {person && !personOpen && !error && !overBar && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
+        {person && !personOpen && !error && !overBar && !suitOpen && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
           <span>{personTitle(person)}</span><small>for a person</small>
         </button>}
         {measuredArm && !error && !relation && !simulating && !overBar && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
@@ -2511,7 +2591,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !activeDocument.layout && !activeDocument.measuredReference && !measureOpen && !layoutOpen && !hipsOpen && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !activeDocument.layout && !activeDocument.measuredReference && !measureOpen && !layoutOpen && !bodyShown && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           {briefed?.nodes.length ? <>
             <h2 id="empty-title">Nothing is placed yet</h2>
             <p>Model a custom part from the system tree, or choose a standard one, then place it here. Mates make placed parts move.</p>
@@ -2564,6 +2644,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {!error && hipsOpen && hipsTablet && hipsDesign && hipsRun.played && hipsShown && hipsRun.run && <HipsSimBar fitted={hipsDesign.fitted} scenarios={scenariosOf(hipsDesign)} played={hipsRun.played} shown={hipsShown}
           seconds={hipsRun.run.seconds} playing={hipsRun.run.playing} open={hipsRun.open} body={hipsBody} units={quantities} reducedMotion={prefersReducedMotion()} seeThrough={hipsSeeThrough} onSeeThrough={setHipsSeeThrough}
           onChoose={id => hipsRun.choose(id)} onPlay={hipsRun.setPlaying} onSeek={hipsRun.seek} onPress={hipsRun.press} onClose={() => { setHipsTablet(false); focusViewport(); }} />}
+        {!error && suitOpen && suit.design && <div className="suit-bar" data-workspace-overlay="true" role="group" aria-label="The suit on the wearer">
+          <span className="suit-bar-chip">{suitMarks ? 'Whole-suit checks · numbers match the list' : `${suit.design.name} · simulated ${suit.design.inputs.wearer} wearer`}</span>
+          <span className="suit-bar-turn">Turn the person
+            <button type="button" aria-pressed={suitFacing === 'front'} onClick={() => setSuitFacing('front')}>Front</button>
+            <button type="button" aria-pressed={suitFacing === 'back'} onClick={() => setSuitFacing('back')}>Back</button>
+          </span>
+        </div>}
         {!error && <CanvasEditors modeling={modeling} scene={scene} onDone={focusViewport} />}
         {!error && <SafetyFactorContext.Provider value={safetyFactor.value}><TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onResize={changeHole} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} /></SafetyFactorContext.Provider>}
         {node && !modeling.panel && !carried && design && <NodeInspector documents={documents} document={design} entry={node}
@@ -2666,6 +2753,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onExport={design => void exportArm(design)} onClose={closeArmStandard}
         everyday={everyday} activitiesOpen={Boolean(acting)} onActivities={() => { setInUseAt(null); setActivitiesOpen(true); }}
         inUseOpen={Boolean(inUsePose)} onInUse={() => { setActivitiesOpen(false); setInUseAt(performance.now()); }} />}
+      {suitOpen && suitInputs && <SuitStandardPanel key={activeDocument!.id} units={quantities} locked={sketching} config={suitInputs.config} wearer={suitInputs.wearer}
+        design={suit.design} working={suit.working} problem={suit.problem} viewing={suitStep} onView={step => { setSuitStep(step); if (step !== 'together') setSuitCheck(null); }}
+        selected={suitPicked} onSelect={setSuitCheck}
+        onWearer={wearer => suitChange('Choose the simulated wearer', `The suit is for the simulated ${wearer} wearer.`, assembly => withSuitWearer(assembly, wearer))}
+        onLimbs={config => suitChange('Change the suit’s limbs', `The suit is now the ${suitName(config).toLowerCase()}.`, assembly => withSuitConfig(assembly, config))}
+        onArmStandard={forArm ? openArmStandard : undefined} onHipsStandard={forHips ? openHipsStandard : undefined}
+        onExport={design => void exportSuit(design)} exported={suitExported && suitExported.code === suit.design?.code ? suitExported.said : ''}
+        onClose={closeSuitStandard} />}
       {hipsOpen && <HipsStandardPanel key={activeDocument!.id} units={quantities} locked={sketching} title={person ? personTitle(person) : activeDocument!.name}
         wearer={hipsWearer} standard={hips.standard} working={hips.working} problem={hips.problem}
         cleared={hipsSavedOf(activeDocument as AssemblyDocument).cleared ?? null}

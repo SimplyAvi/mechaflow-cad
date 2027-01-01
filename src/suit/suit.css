@@ -1,0 +1,100 @@
+/* The suit: its limb picker in the New design dialog, and the suit standard's panel. Arm modules are blue, leg modules
+ * amber and the core graphite; sides get no colour of their own, because red means stop. */
+
+.precision-dialog:has(.suit-start) { width: min(980px, calc(100vw - 32px)); }
+.precision-empty.is-front-door:has(.suit-start) { width: min(980px, calc(100% - 32px)); }
+/* While the limbs or the wearer are being picked, the shortcuts that belong to other ways to start stay out of the way. */
+.precision-empty.is-front-door:has(.suit-start) .empty-actions { display: none; }
+.precision-dialog:has(.suit-start) .dialog-actions button:not(.dialog-cancel) { display: none; }
+.suit-start .suit-wearers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.suit-start { --suit-arm: #1c6dd0; --suit-leg: #e3a21a; --suit-core: #2c3946; }
+.precision-app .start-way .suit-hint { margin: 0; color: var(--pw-muted); font-size: 12px; }
+.suit-pick { display: grid; grid-template-columns: minmax(240px, 350px) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 8px; }
+.suit-pick-body { display: grid; gap: 8px; justify-items: stretch; }
+.suit-figure { display: block; width: 100%; height: auto; max-height: 300px; }
+/* In the start card the body shares a short window with the limbs, the sets and the footer. */
+.is-front-door .suit-start .suit-figure { max-height: 232px; }
+.suit-figure-side { fill: #596a7c; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
+.suit-limb-lit { opacity: 0; }
+.suit-figure[data-pick] .suit-limb { cursor: pointer; }
+.suit-figure[data-pick] .suit-limb:hover .suit-limb-lit { opacity: 0.3; }
+.suit-limb[data-picked] .suit-limb-lit, .suit-figure[data-pick] .suit-limb[data-picked]:hover .suit-limb-lit { opacity: 0.85; }
+@media (prefers-reduced-motion: no-preference) { .suit-limb-lit { transition: opacity 120ms ease-out; } }
+
+.suit-limbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+.suit-limbs label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px 0 8px; border: 1px solid var(--pw-line); border-radius: 999px; background: white; font-size: 12px; cursor: pointer; }
+.suit-limbs label:has(input:checked) { border-color: var(--pw-blue); background: #e8f1fb; }
+.suit-limbs label:has(input:focus-visible) { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
+.suit-limbs label:has(input:disabled) { cursor: default; }
+.suit-sets { display: flex; flex-wrap: wrap; gap: 4px; }
+.precision-app .suit-sets button { flex: 1 0 auto; min-height: 30px; padding: 3px 6px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; font-size: 12px; white-space: nowrap; }
+.precision-app .suit-sets button[aria-pressed="true"] { border-color: var(--pw-blue); background: #dce8f4; color: #174f8a; font-weight: 600; }
+
+.precision-app .suit-pick-worn h4 { margin: 0 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; }
+.suit-worn { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
+.suit-worn li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 0 8px; align-items: start; padding: 4px 8px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; }
+/* The weight sits beside the name, and the sentence runs under both, so a row is two lines and six fit a short window. */
+.suit-worn li > div { display: contents; }
+.suit-worn strong { grid-column: 2; grid-row: 1; color: var(--pw-graphite); font-size: 12.5px; }
+.suit-worn .suit-kg { grid-column: 3; grid-row: 1; }
+.suit-worn p { grid-column: 2 / 4; grid-row: 2; }
+.precision-app .suit-worn p { margin: 1px 0 0; color: var(--pw-muted); font-size: 11.5px; }
+.suit-code { color: var(--pw-muted); font-weight: 500; }
+.suit-kg { color: var(--pw-graphite); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.suit-swatch { width: 10px; height: 10px; margin-top: 4px; border-radius: 2px; background: #2c3946; }
+.suit-swatch[data-swatch="arm"] { background: #1c6dd0; }
+.suit-swatch[data-swatch="leg"] { background: #e3a21a; }
+.suit-swatch[data-swatch="battery"] { background: #455669; }
+.suit-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.suit-tiles > div { padding: 6px 8px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; }
+.suit-tiles dt { color: var(--pw-muted); font-size: 11px; }
+.suit-tiles dd { margin: 0; color: var(--pw-graphite); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.precision-app .suit-note, .precision-app .suit-none { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: #eef1f5; color: var(--pw-graphite); font-size: 12px; }
+.precision-app button.suit-link, .precision-app .start button.suit-link { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--pw-blue); font: inherit; text-decoration: underline; cursor: pointer; }
+/* Continue stays in reach however many parts are listed above it. */
+.suit-pick-foot { position: sticky; bottom: -22px; display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 12px 0; border-top: 1px solid var(--pw-line); background: var(--pw-surface); }
+.precision-app .start .suit-pick-foot button.suit-continue { min-height: 34px; padding: 4px 18px; border: 1px solid var(--pw-blue); border-radius: 8px; background: var(--pw-blue); color: white; font-weight: 600; }
+.precision-app .start .suit-pick-foot button.suit-continue:disabled { border-color: var(--pw-line); background: #e7edf3; color: var(--pw-muted); }
+.precision-app .start .suit-pick-foot .start-note { margin: 0; }
+.precision-app .start .suit-wearers button.start-choice { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+@container start (max-width: 620px) { .suit-pick { grid-template-columns: minmax(0, 1fr); } .suit-figure { max-height: 300px; } }
+
+/* The panel. */
+.suit-standard .standard-rail ol { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.suit-standard .standard-rail ol::before { right: 6%; left: 6%; }
+.suit-standard .standard-fields select { width: 100%; }
+.suit-change { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; align-items: start; margin: 8px 0; }
+.suit-change .suit-figure { max-height: 210px; }
+.suit-change .suit-sets { margin: 6px 0; }
+.precision-app .suit-next { margin-top: 12px; }
+.suit-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; font-size: 12px; }
+.suit-counts span { display: inline-flex; align-items: center; gap: 5px; color: var(--pw-graphite); }
+.suit-counts i { width: 9px; height: 9px; border-radius: 50%; background: var(--suit-state); }
+.suit-counts [data-state="pass"], .suit-checks [data-state="pass"], .suit-mark[data-state="pass"] { --suit-state: #2e9e44; }
+.suit-counts [data-state="fail"], .suit-checks [data-state="fail"], .suit-mark[data-state="fail"] { --suit-state: #d62828; }
+.suit-counts [data-state="not-run"], .suit-checks [data-state="not-run"], .suit-mark[data-state="not-run"] { --suit-state: #8a98a8; }
+.suit-counts [data-state="not-part"], .suit-checks [data-state="not-part"] { --suit-state: #b8c4d0; }
+.suit-checks { display: grid; gap: 5px; margin: 0 0 8px; padding: 0; list-style: none; }
+.suit-checks > li { border: 1px solid var(--pw-line); border-left: 4px solid var(--suit-state); border-radius: 6px; background: white; }
+.suit-checks > li[data-state="not-part"] { opacity: 0.6; }
+.suit-checks > li[data-selected] { border-color: var(--pw-blue); border-left-color: var(--suit-state); box-shadow: 0 0 0 1px var(--pw-blue); }
+.precision-app .suit-checks button.suit-check { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; width: 100%; min-height: 0; padding: 6px 8px; border: 0; background: none; text-align: left; white-space: normal; }
+.suit-badge { grid-row: span 2; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--suit-state); color: white; font-size: 12px; font-weight: 700; }
+.suit-check-name { color: var(--pw-graphite); font-size: 12.5px; font-weight: 600; }
+.suit-check-state { color: var(--pw-muted); font-size: 11px; }
+.suit-check-value { grid-column: 2 / -1; color: var(--pw-muted); font-size: 12px; }
+.suit-check-more { padding: 0 8px 8px 40px; font-size: 12px; }
+.precision-app .suit-check-more p { margin: 0 0 6px; color: var(--pw-graphite); }
+.suit-fix { margin: 0 0 6px; padding: 8px; border: 1px solid #d62828; border-radius: 6px; background: white; }
+.suit-parts td:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The view's bar over the wearer: what is shown, and the two ways to turn them. */
+.suit-bar { position: absolute; top: 12px; left: 12px; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: #ffffffee; font-size: 12px; }
+.suit-bar-chip { color: var(--pw-graphite); font-weight: 600; }
+.suit-bar-turn { display: inline-flex; align-items: center; gap: 4px; color: var(--pw-muted); }
+.precision-app .suit-bar button { min-height: 26px; padding: 2px 10px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; }
+.precision-app .suit-bar button[aria-pressed="true"] { border-color: var(--pw-blue); background: #dce8f4; color: #174f8a; font-weight: 600; }
+
+/* A whole-suit check's number on the body, where the check acts. */
+.hips-labels .suit-mark { position: absolute; display: grid; place-items: center; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid white; border-radius: 50%; background: var(--suit-state, #263444); color: white; font-size: 11.5px; font-weight: 700; }
+.hips-labels .suit-mark[data-selected] { box-shadow: 0 0 0 3px #225f9f; }

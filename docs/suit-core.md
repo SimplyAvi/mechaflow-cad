@@ -27,7 +27,7 @@ HMPE rope rated at ten times its working pull (`ropeFor`, `CORD_FACTOR`), one en
 | Hands reach the slides and pull-tabs | each by a fingertip within 10 mm, the same side's hand first |
 | One cord family | each module's rope at least ten times its working pull |
 
-A design with arm modules only or leg modules only runs the same checks for the modules it has; with one module worn there is nothing to clear, and with no leg there is no slide to reach.
+The [suit standard](suit-standard.md) runs these for any mix of modules, beside each module's own standard and its checks of the whole suit. A design with arm modules only or leg modules only runs the same checks for the modules it has; with one module worn there is nothing to clear, and with no leg there is no slide to reach.
 
 ## Limits of the model
 

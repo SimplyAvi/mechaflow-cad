@@ -13,9 +13,12 @@ import { poseAt, toeBendsAt, type MoveSample } from './rise';
 import { STAIR, heightOf, type Way } from './stairs';
 import type { CordState, Pair } from './suit';
 
-export type WornKind = 'strap' | 'panel' | 'frame' | 'cord';
+/** `cable` is an arm module's motor cable, drawn in its own colour whatever it pulls. */
+export type WornKind = 'strap' | 'panel' | 'frame' | 'cord' | 'cable';
 export interface WornLine { id: string; kind: WornKind; points: Vec3[]; /** A cord's state and pull, N. */ state?: CordState; pullN?: number }
-export interface WornBox { id: string; at: Vec3; sizeMm: Vec3; kind: 'part' | 'chair' | 'stair' }
+export interface WornBox { id: string; at: Vec3; sizeMm: Vec3; kind: 'part' | 'chair' | 'stair' | 'stop' }
+/** A numbered mark on the body: a whole-suit check where it acts (src/suit/worn.ts). */
+export interface WornMark { number: number; state: string; at: Vec3; selected: boolean }
 export interface WornSuit {
   pose: BodyPose;
   /** How each foot's skin is bent at the ball, which the pose's frames do not carry. */
@@ -23,6 +26,7 @@ export interface WornSuit {
   lines: WornLine[];
   boxes: WornBox[];
   labels: { text: string; at: Vec3 }[];
+  marks?: WornMark[];
   /** The top of the chair's seat, where there is a chair: the wearer's flesh is pressed onto it (seat.ts). */
   seat?: Seat;
 }

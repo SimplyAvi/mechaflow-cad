@@ -403,6 +403,10 @@ jobs:
             name: hip assist standard on simulated wearers
             limit_minutes: 3
             step_minutes: 5
+          - journey: suit-standard
+            name: suit standard on a whole-body suit and other mixes of limbs
+            limit_minutes: 3
+            step_minutes: 5
           - journey: ratchet
             name: ratchet, workspace scroll and reference features
             limit_minutes: 3
