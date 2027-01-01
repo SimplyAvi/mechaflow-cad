@@ -980,10 +980,10 @@ export const armEverydayShorter1600Journey: Journey = {
   title: 'The arm assist on a person 1600 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the two small simulated arms',
   steps: [{
     id: 'arm-everyday-shorter-1600.small',
-    title: 'The small left and right simulated arms (sample arms 01 and 03) for a person 1600 mm tall: the upper arm’s cuff 100 to 253 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease, the upper arm bar and not the elbow guard’s plate standing furthest out',
+    title: 'The small left and right simulated arms (sample arms 01 and 03) for a person 1600 mm tall: the upper arm’s cuff 100 to 250 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease, the upper arm bar and not the elbow guard’s plate standing furthest out',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
-      const added = { '01': await readSleeveAtHeight(context, 'Left', '01', 160, [100, 253]), '03': await readSleeveAtHeight(context, 'Right', '03', 160, [100, 253]) };
+      const added = { '01': await readSleeveAtHeight(context, 'Left', '01', 160, [100, 250]), '03': await readSleeveAtHeight(context, 'Right', '03', 160, [100, 250]) };
       writeFileSync(context.outputPath('arm-everyday-shorter-1600.json'), JSON.stringify({ heightMm: 1600, upperArmSleeveAddsMm: added }, null, 2));
     },
   }],
