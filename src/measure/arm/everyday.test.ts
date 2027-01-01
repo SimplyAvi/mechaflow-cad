@@ -896,6 +896,11 @@ describe('the shoulder on a shorter person', () => {
     for (const cableId of ['elbow-sheath', 'elbow-cable']) for (const held of [crossing!, entry!]) {
       expect(prep.cables.get(cableId)!.some(point => point.carrier === 'upper' && Math.hypot(point.at[0] - held[0], point.at[1] - held[1], point.at[2] - held[2]) < 1e-6), cableId).toBe(true);
     }
+    // Lying on the back, the shoulder's links and bearings stay out of the mattress on their own; the bed check names only
+    // the deepest part, which at these heights is the shoulder's cable.
+    const links = prepareEveryday({ ...input, parts: parts.filter(part => ['flexion', 'abduction'].includes(carrierOf(part.id)) || ['flexion-bearing', 'abduction-bearing', 'shoulder-joint'].includes(part.id)) });
+    const lying = readActivity(links, links.activities.find(item => item.id === 'bed')!).findings.find(finding => finding.check === 'bed')!;
+    expect(lying.fails, `${lying.partName} ${lying.against} ${lying.mm}`).toBe(false);
     // The sleeve as the coat check reads it, along the whole upper arm cuff, without the elbow guard's plate.
     const shouldered = prepareEveryday({ ...input, parts: parts.filter(part => part.id !== GUARD_PLATE) });
     const sleeve = sleeveAt(shouldered, poseOf(shouldered, shouldered.activities.find(item => item.id === 'coat')!, 0, armWearer.posed)).find(finding => finding.against.startsWith('round the upper arm'))!;
