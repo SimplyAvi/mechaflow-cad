@@ -511,9 +511,9 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   expect(read.map(row => row.label)).toEqual(EVERYDAY_CHECKS);
   // What the design decisions have made pass reads Pass; any of these failing again undoes one of them.
   expect(read.filter(row => passing.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]);
-  // A strap left out of the reading would let the check pass without it.
+  // A strap left out of the reading would let the check pass without it. A check that fails names only the fastening missed.
   const oneHand = read.find(row => row.label === 'Put on and taken off with one hand')!;
-  for (const fastening of FASTENINGS) expect(oneHand.text, `the one-hand check reads ${fastening}`).toContain(fastening);
+  if (oneHand.verdict === 'Pass') for (const fastening of FASTENINGS) expect(oneHand.text, `the one-hand check reads ${fastening}`).toContain(fastening);
   for (const row of read) {
     expect(row.verdict, row.label).toMatch(/^(Pass|Fail)$/);
     // The figure, the activity it is read in, and the limit it is held to.
