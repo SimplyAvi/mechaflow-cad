@@ -31,7 +31,8 @@ async function clickLimb({ page }: StepContext, scope: Locator, limb: Limb): Pro
 async function start({ page, expect }: StepContext, dialog: Locator, wearer: 'small' | 'middling' | 'large', name: string): Promise<Locator> {
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(dialog.getByRole('heading', { name: `Who is the ${name.toLowerCase()} sized on?` })).toBeVisible();
-  await dialog.locator(`[data-wearer="${wearer}"]`).click();
+  // Working a suit out holds the page for several seconds, ten and more on a slow runner, and a click waits for the page to answer; the code below is what says it is worked.
+  await dialog.locator(`[data-wearer="${wearer}"]`).click({ noWaitAfter: true });
   const panel = page.getByRole('complementary', { name: 'Suit standard' });
   await expect(panel.locator('[data-code]')).toHaveText(CODE, { timeout: 60_000 });
   await expect(panel.locator('.standard-for')).toHaveText(name);
@@ -155,7 +156,7 @@ const mixes: Step = {
 
     // Two legs: no motor, no battery to stop, every check part of the suit.
     await step(panel, 2).click();
-    await sets.getByRole('button', { name: 'Two legs' }).click();
+    await sets.getByRole('button', { name: 'Two legs' }).click({ noWaitAfter: true });
     await expect(panel.locator('.standard-for')).toHaveText('Both legs suit');
     await expect(panel.locator('[data-code]')).not.toHaveText(oneArm, { timeout: 60_000 });
     await expect(panel.locator('[data-code]')).toHaveText(CODE);
@@ -170,7 +171,8 @@ const mixes: Step = {
 
     // An arm with both legs: a mix no set names.
     await step(panel, 2).click();
-    await limbs.getByRole('checkbox', { name: 'Left arm' }).check();
+    await limbs.getByRole('checkbox', { name: 'Left arm' }).click({ noWaitAfter: true });
+    await expect(limbs.getByRole('checkbox', { name: 'Left arm' })).toBeChecked({ timeout: 60_000 });
     await expect(panel.locator('.standard-for')).toHaveText('Left arm and both legs suit');
     await expect(panel.locator('[data-code]')).not.toHaveText(twoLegs, { timeout: 60_000 });
     const mix = await code(panel);
@@ -179,8 +181,10 @@ const mixes: Step = {
     await expect(tile(panel, 'Wearer’s stop')).toHaveText('Belt button');
 
     // Back to the arm alone: the same limbs, wearer and arm give the same suit.
-    await limbs.getByRole('checkbox', { name: 'Left leg' }).uncheck();
-    await limbs.getByRole('checkbox', { name: 'Right leg' }).uncheck();
+    await limbs.getByRole('checkbox', { name: 'Left leg' }).click({ noWaitAfter: true });
+    await expect(limbs.getByRole('checkbox', { name: 'Left leg' })).not.toBeChecked({ timeout: 60_000 });
+    await limbs.getByRole('checkbox', { name: 'Right leg' }).click({ noWaitAfter: true });
+    await expect(limbs.getByRole('checkbox', { name: 'Right leg' })).not.toBeChecked({ timeout: 60_000 });
     await expect(panel.locator('.standard-for')).toHaveText('Left arm suit');
     await expect(panel.locator('[data-code]')).toHaveText(oneArm, { timeout: 60_000 });
     expect(new Set([oneArm, twoLegs, mix, memory['suit-standard-whole-body']]).size, 'four suits, four codes').toBe(4);
