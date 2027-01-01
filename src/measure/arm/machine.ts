@@ -137,13 +137,13 @@ const standsAtBack = (heightMm: number): boolean => {
   const now = backFor(heightMm);
   return (Object.keys(BACK) as (keyof typeof BACK)[]).every(place => now[place][0] === BACK[place][0]);
 };
-/** Whether the machine `drawing` drew for a person this tall is the one drawn now. Drawing 8 moved the back frame where
- * `backFor` stands it nearer the shoulder than `BACK` and changed nothing else, so drawing 7's machine for a person whose
+/** Whether the machine `drawing` drew for a person this tall is the one drawn now. Drawing 9 moved the back frame where
+ * `backFor` stands it nearer the shoulder than `BACK` and changed nothing else, so drawing 8's machine for a person whose
  * frame stands at `BACK`'s places still stands: their design keeps its layout, moved by hand or not, and its export.
- * Comparing the number with 8 stops the type check at the next drawing, which changes the machine for more people and has
+ * Comparing the number with 9 stops the type check at the next drawing, which changes the machine for more people and has
  * to drop or redraw this exception. */
 export const drawnAsNow = (drawing: number | undefined, heightMm: number): boolean =>
-  drawing === MACHINE_DRAWING || (MACHINE_DRAWING === 8 && drawing === 7 && standsAtBack(heightMm));
+  drawing === MACHINE_DRAWING || (MACHINE_DRAWING === 9 && drawing === 8 && standsAtBack(heightMm));
 /** The forearm bar holds the forearm cuff this far along the forearm, as a share of it: where the study tied the elbow cable,
  * 120 mm of a 248 mm forearm. */
 export const ANCHOR_SHARE = 0.48;
