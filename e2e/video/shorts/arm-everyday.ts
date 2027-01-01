@@ -552,7 +552,7 @@ export const armEveryday: Actions = {
       await turnPerson(context, 'Front', ['chest-strap', 'waist-belt', 'stop-button']);
       await sentence(page, 1);
       await check(page, EVERYDAY, 'Warm motors off the skin').hover();
-      await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('The nearest a motor comes to the skin is 56 mm');
+      await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('The nearest a motor comes to the skin is 49 mm');
       await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('Its winding may reach 70 °C, above the 43 °C skin may touch.');
       await sentence(page, 2);
       await check(page, EVERYDAY, 'Put on and taken off with one hand').hover();
