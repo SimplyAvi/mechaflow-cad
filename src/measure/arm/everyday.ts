@@ -77,9 +77,6 @@ function restsOn(id: string, side: BodySide): Set<number> {
 
 /** Rounding in the skin's distance and the carried meshes, mm: a part this far in is touching, not pressing. */
 const SLACK_MM = 0.5;
-/** At most this many of a piece's points are asked about, spread through its mesh, where a check reads a spread of them:
- * how near the motors come to the skin and the part nearest it. */
-const PROBES = 90;
 /** The longest edge, mm, between the points of a hard piece the presses check, a reach's stop and what is round the
  * person read: every corner of its mesh, and the new corners of its triangles halved across their longest edge until none
  * is longer. Every place on its faces is then within SURFACE_MM / √3 of a point read, and skin of radius R mm can come
@@ -89,8 +86,6 @@ const SURFACE_MM = 5;
 /** The most of the drawn hand's skin points asked about in finding where a reach stops: about as many as the body's own
  * hand has, some 6 mm apart. */
 const HAND_POINTS = 1600;
-/** For the part nearest the skin, at most this many. */
-const NEAR_PROBES = 24;
 /** The most a coat sleeve has round the upper arm beyond the arm itself, mm: the largest preferred ease Kim, Nam and Han
  * found for men's jackets, 5.86 cm. */
 export const SLEEVE_EASE_MM = 58.6;
@@ -123,11 +118,12 @@ interface Prepared {
   shoulderAt: Vec;
   design: Record<Piece, Matrix4>;
   undo: Record<Piece, Matrix4>;
-  probes: Map<string, Vec[]>;
   /** Each hard part's surface read all over (surfaceOf), but the cables', which are run again in each pose. */
   surfaces: Map<string, Float64Array>;
   /** A ball round each of those surfaces (ballRound). */
   balls: Map<string, Ball>;
+  /** A ball round each BLOCK points of each of those surfaces, in their order (blocksOf). */
+  blocks: Map<string, Blocks>;
   cables: Map<string, { at: Vec; carrier: Carrier }[]>;
   regions: Uint8Array;
   activities: Activity[];
@@ -154,9 +150,6 @@ const spread = (points: readonly Vec[], most: number): Vec[] => {
 };
 const cornersOf = (mesh: WornMesh): Vec[] => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [mesh.positions[i * 3]!, mesh.positions[i * 3 + 1]!, mesh.positions[i * 3 + 2]!] as const);
 const cornersOfPart = (part: WornPart): Vec[] => part.shapes.flatMap(shape => cornersOf(shape.mesh));
-/** The points of a part a spread of them is read at: up to PROBES of each of its hard pieces, so a small piece beside a
- * large one, as a finger ring beside the hand piece, is read as well as the large one. Webbing is not asked about. */
-const probesOf = (part: WornPart): Vec[] => part.shapes.filter(shape => !shape.webbing).flatMap(shape => spread(cornersOf(shape.mesh), PROBES));
 /** Every point of a part's hard pieces a check that reads it all over reads, three numbers each: each corner, and each
  * new corner of halving their triangles across the longest edge until none is longer than SURFACE_MM. Two triangles halve
  * the edge they share into the same points, and a corner drawn twice is one place, so each is kept once. Webbing is not
@@ -197,6 +190,24 @@ function ballRound(points: Float64Array): Ball {
   let radiusMm = 0;
   for (let i = 0; i < points.length; i += 3) radiusMm = Math.max(radiusMm, Math.hypot(points[i]! - centre[0], points[i + 1]! - centre[1], points[i + 2]! - centre[2]));
   return { centre, radiusMm };
+}
+
+/** How many points of a surface, in the order surfaceOf lists them, one ball is put round: the corners of a piece follow
+ * each other through its mesh and the places across a face follow each other through its halves, so a run of them lies
+ * together. */
+const BLOCK = 8;
+/** Naming the part nearest the skin, one point in this many of each part is read before the rest. */
+const FIRST_IN = 16;
+/** A ball round each BLOCK points of a surface: the balls' middles, three numbers each, and their radii, mm. */
+interface Blocks { centres: Float64Array; radiiMm: Float64Array }
+function blocksOf(points: Float64Array): Blocks {
+  const count = Math.ceil(points.length / 3 / BLOCK), centres = new Float64Array(count * 3), radiiMm = new Float64Array(count);
+  for (let b = 0; b < count; b++) {
+    const ball = ballRound(points.subarray(b * BLOCK * 3, (b + 1) * BLOCK * 3));
+    centres.set(ball.centre, b * 3);
+    radiiMm[b] = ball.radiusMm;
+  }
+  return { centres, radiiMm };
 }
 
 const BITS = new Float64Array(1), WORDS = new Uint32Array(BITS.buffer);
@@ -259,15 +270,14 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const { wearer, parts, skin } = input, side = wearer.side;
   const design = carriersOf(wearer.posed, side);
   const undo = { trunk: design.trunk.clone().invert(), upper: design.upper.clone().invert(), elbow: design.elbow.clone().invert(), fore: design.fore.clone().invert() };
-  const probes = new Map<string, Vec[]>();
-  const surfaces = new Map<string, Float64Array>(), balls = new Map<string, Ball>();
+  const surfaces = new Map<string, Float64Array>(), balls = new Map<string, Ball>(), blocks = new Map<string, Blocks>();
   for (const part of parts) {
     const cable = CABLES.includes(part.id as typeof CABLES[number]);
-    probes.set(part.id, part.path && cable ? spread(filled(part.path, 8), PROBES) : probesOf(part));
     if (cable || part.leftAsIs || (LIES_ON_SKIN(part) && FLAT.has(part.id))) continue;
     const surface = surfaceOf(part);
     surfaces.set(part.id, surface);
     balls.set(part.id, ballRound(surface));
+    blocks.set(part.id, blocksOf(surface));
   }
   // A fitting is what a cable's design line comes within its reach of, across the layout's plane (the cable runs in a
   // plane to one side of it): its first shape's reach.
@@ -297,7 +307,7 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const hand = BODY.groups.findIndex(group => group.name === `hand.${SUFFIX[side]}`);
   const drawn = input.hand?.length ? spread(input.hand, HAND_POINTS) : null;
   return {
-    input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, probes, surfaces, balls, cables,
+    input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, surfaces, balls, blocks, cables,
     regions: skinRegions(skin, wearer.posed.body, side), activities: activitiesFor(side),
     rest: { ...skin, indices: closeHoles(trimmedIndices(skin, wearer.posed.body, side, 0)) },
     hand: drawn ? { drawn } : { own: Array.from({ length: skin.positions.length / 3 }, (_, i) => i).filter(i => skin.groups[i * 4] === hand) },
@@ -719,23 +729,56 @@ const WARM_REACH_MM = 80;
 export const SKIN_C = 43;
 export const SKIN_SOURCE = 'IEC 60601-1:2005+A1:2012, Medical electrical equipment, general requirements for basic safety and essential performance, Table 24: a part touching the skin for 10 minutes or more may be 43 °C at most, 48 °C for 1 to 10 minutes and 51 °C under a minute for metal. https://webstore.iec.ch/en/publication/2612';
 
-/** How near the motors come to the skin in a pose: one reading, of the motor nearest it. */
-function warmOffSkin(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
-  let best: { part: WornPart; gap: number; group: number } | null = null;
-  for (const part of judged(pose.parts)) {
-    if (!WARM.has(part.id)) continue;
-    const m = pose.carry[carrierOf(part.id)];
-    for (const point of prep.probes.get(part.id)!) {
-      // With no skin within reach the distance is the reach, signed: outside the body that is clear; inside, the point is
-      // deeper than the reach, so its depth is looked for further, as a part pressing in is.
-      const at = moved(m, point), close = skinNearest(surface, at, WARM_REACH_MM);
-      const near = close.group >= 0 || close.distanceMm > 0 ? close : skinNearest(surface, at, DEEP_MM), gap = near.distanceMm;
-      if (!best || gap < best.gap) best = { part, gap, group: near.group };
+/** The part of `parts` nearest the skin in a pose, how far from it, mm, negative by how far inside the body it is, and the
+ * piece of the body there (-1 where no skin is within `reachMm`, which the gap then reads). Each part is read all over,
+ * where the presses check reads it (surfaceIn), and a tight cable out to its radius.
+ *
+ * From each place only skin nearer than the nearest found so far is looked for, since a search reads every triangle in
+ * the grid's boxes it reaches. So one point in FIRST_IN of every part is read first, which finds a gap near the least
+ * before the rest are read, and a run of BLOCK points is passed over when the ball round it stands outside the body with
+ * no skin that near: none of its points can then be nearer, or inside the body. */
+function nearestSkin(prep: Prepared, pose: EverydayPose, surface: BodySurface, parts: readonly WornPart[], reachMm: number): { part: WornPart; gapMm: number; group: number } | null {
+  let best: { part: WornPart; gapMm: number; group: number } | null = null;
+  const point: [number, number, number] = [0, 0, 0];
+  const read = (part: WornPart, points: ArrayLike<number>, i: number, m: Matrix4, radius: number): void => {
+    // What a point's distance must be under to be the nearest: with none found yet, the reach.
+    const under = (best ? best.gapMm : reachMm) + radius;
+    carriedPoint(points, i, m, point);
+    let near: ReturnType<typeof skinNearest>;
+    if (under > 0) {
+      // With no skin that near the distance reads as `under`, signed: outside the body that is no nearer; inside, the
+      // point is deeper than that, and its depth is looked for further, as a part pressing in is.
+      near = skinNearest(surface, point, under);
+      if (near.distanceMm < 0 && near.group < 0) near = skinOver(surface, point);
+    } else if (insideBody(surface, point)) near = skinOver(surface, point);
+    // The nearest found is already inside the body, so a point outside it is no nearer.
+    else return;
+    const gapMm = near.distanceMm - radius;
+    if (!best || gapMm < best.gapMm) best = { part, gapMm, group: near.group };
+  };
+  const all = parts.map(part => ({ part, ...surfaceIn(prep, pose, part), radius: cableRadiusOf(part) }));
+  for (const { part, points, m, radius } of all) for (let i = 0; i < points.length / 3; i += FIRST_IN) read(part, points, i, m, radius);
+  for (const { part, points, m, radius } of all) {
+    // A cable, run again in each pose, has no balls and is read at every place.
+    const blocks = m === AS_IS ? undefined : prep.blocks.get(part.id);
+    for (let i = 0; i < points.length / 3; i++) {
+      const under = (best ? best.gapMm : reachMm) + radius;
+      if (blocks && i % BLOCK === 0 && under > 0) {
+        const b = i / BLOCK, within = skinNearest(surface, carriedPoint(blocks.centres, b, m, point), under + blocks.radiiMm[b]! + ROUNDING_MM);
+        if (within.group < 0 && within.distanceMm > 0) { i += BLOCK - 1; continue; }
+      }
+      read(part, points, i, m, radius);
     }
   }
+  return best;
+}
+
+/** How near the motors come to the skin in a pose: one reading, of the motor nearest it, each read all over. */
+function warmOffSkin(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
+  const best = nearestSkin(prep, pose, surface, judged(pose.parts).filter(part => WARM.has(part.id)), WARM_REACH_MM);
   if (!best) return [];
-  const fails = best.gap < SLACK_MM;
-  return [{ check: 'warm', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: best.part.id, partName: best.part.name, against: best.group >= 0 ? groupWords(best.group, prep.side) : 'the skin', mm: fails ? Math.max(0, -best.gap) : best.gap, fails }];
+  const fails = best.gapMm < SLACK_MM;
+  return [{ check: 'warm', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: best.part.id, partName: best.part.name, against: best.group >= 0 ? groupWords(best.group, prep.side) : 'the skin', mm: fails ? Math.max(0, -best.gapMm) : best.gapMm, fails }];
 }
 
 /** How far the device stands above the top of the head, or below it, standing as the design draws the person: getting into
@@ -934,19 +977,13 @@ export function surroundingsFor(prep: Prepared, activity: Activity): Surrounding
   return surroundingsOf(activity, { posed: pose.posed, side: prep.side, positions, groups, flat });
 }
 
-/** The part nearest the skin, of those that are not worn against it. */
+/** How far skin is looked for from a part in naming the one nearest it, mm. */
+const NEAR_REACH_MM = 80;
+
+/** The part nearest the skin, of those that are not worn against it, each read all over (nearestSkin). */
 export function nearestPart(prep: Prepared, pose: EverydayPose, surface: BodySurface): ActivityReading['nearest'][number] | null {
-  let best: ActivityReading['nearest'][number] | null = null;
-  for (const part of judged(pose.parts)) {
-    if (FLAT.has(part.id) || part.id === 'stop-button') continue;
-    const m = pose.carry[carrierOf(part.id)];
-    const points = CABLES.includes(part.id as typeof CABLES[number]) ? spread(filled(part.path ?? [], 8), NEAR_PROBES) : spread(prep.probes.get(part.id)!, NEAR_PROBES).map(point => moved(m, point));
-    for (const point of points) {
-      const gap = skinNearest(surface, point, 80).distanceMm;
-      if (!best || gap < best.gapMm) best = { share: pose.share, partId: part.id, partName: part.name, gapMm: gap };
-    }
-  }
-  return best;
+  const best = nearestSkin(prep, pose, surface, judged(pose.parts).filter(part => !FLAT.has(part.id) && part.id !== 'stop-button'), NEAR_REACH_MM);
+  return best && { share: pose.share, partId: best.part.id, partName: best.part.name, gapMm: best.gapMm };
 }
 
 /** The space the person and what is round them take up through an activity, for framing the view: the skin at its start,

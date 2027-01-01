@@ -30,7 +30,7 @@ import { startingSettings } from '../cuff';
 import { parseHandAssets } from '../hand/lifelike';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { carriedBy } from './dayToDay';
-import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, lookAt, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
+import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, lookAt, nearestPart, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
 import { forearmShelled } from './cuffs';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
@@ -172,6 +172,45 @@ describe('a part pressing into the body', () => {
 
 describe('the part nearest the skin', () => {
   const back = upperBack, off = (mm: number) => along(vertex(back), normal(back), mm);
+  const nearest = (parts: WornPart[]) => { const prep = prepared(parts); return nearestPart(prep, poseOf(prep, activity('rest'), 0, posed), surface)!; };
+  /** A part of one piece with these corners. */
+  const cornered = (id: string, name: string, corners: Vec[]) => pointPart(id, name, corners[0]!, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] });
+
+  // A bug fixed: the figure read at most 24 of a part's points, picked from 90 spread through each piece's corners, so it
+  // named a part further from the skin than the nearest, or the nearest part further off than it was.
+  it('reads every corner of a piece, not a spread of them', () => {
+    const corners = [off(30), off(2), ...Array.from({ length: 398 }, () => off(30))];
+    expect(nearest([cornered('battery', 'Battery', corners)])).toMatchObject({ partId: 'battery', gapMm: expect.closeTo(2, 0) });
+  });
+
+  it('reads a face between its corners', () => {
+    // One flat triangle level over the top of the head, 3 mm above the crown: its corners are out where the head has
+    // curved away below them (a part pressing into the body, above).
+    const crown = crownOf(posed), z = crown[2] + 3;
+    const plate = cornered('battery', 'Battery', [[crown[0] - 80, crown[1] - 70, z], [crown[0] - 80, crown[1] + 70, z], [crown[0] + 50, crown[1], z]]);
+    const gapMm = nearest([plate]).gapMm;
+    expect(gapMm).toBeGreaterThanOrEqual(3);
+    expect(gapMm).toBeLessThan(3.5);
+  });
+
+  it('reads a tight cable out to its radius', () => {
+    const cable = pointPart('elbow-cable', 'Elbow cable', off(5), { path: [off(5), off(5)] });
+    expect(nearest([cable])).toMatchObject({ partId: 'elbow-cable', gapMm: expect.closeTo(3, 0) });
+  });
+
+  // Skin is looked for only as far as the nearest found so far, and a run of a part's points is passed over when the
+  // ball round it has no skin that near. The ball round this run is 31 mm out at its middle, further than the 10 mm the
+  // part read first is off the skin, and one point of the run is nearer than that.
+  it('finds a point near the skin in a run of far ones, after a part nearer than the run’s middle', () => {
+    const run = Array.from({ length: 64 }, (_, i) => off(i === 21 ? 2 : 60 + i * 0.01));
+    const found = nearest([pointPart('battery', 'Battery', off(10)), cornered('back-frame', 'Back frame', [run[0]!, run[0]!, run[0]!, ...run])]);
+    expect(found).toMatchObject({ partId: 'back-frame', gapMm: expect.closeTo(2, 0) });
+  });
+
+  it('names the first part read where no skin is within the 80 mm it looks', () => {
+    expect(nearest([pointPart('battery', 'Battery', off(200)), pointPart('back-frame', 'Back frame', off(300))])).toMatchObject({ partId: 'battery', gapMm: 80 });
+  });
+
   describe('as the presses check’s passing reading', () => {
     /** The presses check with `parts` on the person in the design's pose, read as resting. */
     const presses = (parts: WornPart[]) => {
@@ -179,6 +218,13 @@ describe('the part nearest the skin', () => {
       const check = finish(prep, [{ activity: rest, stop: null, findings: look.findings, nearest: look.nearest ? [look.nearest] : [], surroundings: NOTHING }], []).checks.find(item => item.id === 'everyday-presses')!;
       return { check, readings: look.findings.filter(item => item.check === 'presses') };
     };
+
+    it('is the part nearest the skin, read all over', () => {
+      const { check, readings } = presses([cornered('battery', 'Battery', [off(30), off(2), ...Array.from({ length: 398 }, () => off(30))])]);
+      expect(readings).toEqual([expect.objectContaining({ partId: 'battery', fails: false, mm: expect.closeTo(2, 0) })]);
+      expect(check.pass).toBe(true);
+      expect(check.text).toMatch(/^No part presses into the skin where it is not worn: the nearest, the battery, is (1\.9|2|2\.1) mm from it in arm at rest \(/);
+    });
 
     // A bug fixed: a part in the skin by less than the 0.5 mm that is the reading's rounding does not press, and its look
     // gave the check no reading, so the check named the nearest part of another look, as far off as it was there.
@@ -644,6 +690,22 @@ describe('the motors’ heat against the skin', () => {
     expect(warm(20)).toMatchObject({ fails: false, mm: expect.closeTo(20, 0) });
     // A bug fixed: a motor deeper in the body than the 80 mm the check looks for skin read as clear of it.
     expect(warm(-90)).toMatchObject({ fails: true, mm: expect.toSatisfy((mm: number) => mm > 80 && mm <= 90) });
+    expect(warm(200)).toMatchObject({ fails: false, mm: 80, against: 'the skin' });
+  });
+
+  // A bug fixed: the check read at most 90 of a piece's corners, spread through its mesh, and no place between them.
+  it('reads every corner of a motor, not a spread of them', () => {
+    const clear = along(vertex(upperBack), normal(upperBack), 30), inside = along(vertex(upperBack), normal(upperBack), -5);
+    const motor = pointPart('elbow-motor', 'Elbow motor', clear, { shapes: [{ color: '#000000', mesh: { positions: [...clear, ...inside, ...Array.from({ length: 398 }, () => clear).flat()], indices: [0, 1, 2] } }] });
+    expect(findings([motor]).find(item => item.check === 'warm')).toMatchObject({ fails: true, partId: 'elbow-motor', against: 'the chest', mm: expect.closeTo(5, 0) });
+  });
+
+  it('reads a motor’s face in the skin between its corners', () => {
+    // The flat triangle across the top of the head that presses between its corners (a part pressing into the body, above).
+    const crown = crownOf(posed), z = crown[2] - 2;
+    const corners: Vec[] = [[crown[0] - 80, crown[1] - 70, z], [crown[0] - 80, crown[1] + 70, z], [crown[0] + 50, crown[1], z]];
+    const motor = pointPart('elbow-motor', 'Elbow motor', crown, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] });
+    expect(findings([motor]).find(item => item.check === 'warm')).toMatchObject({ fails: true, against: 'the head', mm: expect.closeTo(2, 0) });
   });
 });
 
