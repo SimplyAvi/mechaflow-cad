@@ -265,14 +265,14 @@
       {
         "id": "everyday-eat",
         "title": "An activity played on the body",
-        "narration": "Let's play the activities. Here the person sits at a table and brings the hand to the mouth, the way you'd eat or drink. The arm's angles come from a published study of daily living. The part nearest the skin is marked in orange and named in the view. At the furthest moment, that's the end of the elbow cable's sheath, four point seven millimetres from the skin.",
-        "expected": "The activity bar opens, hand to mouth plays on the seated person at a table, and at its furthest moment the sheath stop is marked 4.7 mm from the skin."
+        "narration": "Let's play the activities. Here the person sits at a table and brings the hand to the mouth, the way you'd eat or drink. The arm's angles come from a published study of daily living. The part nearest the skin is marked in orange and named in the view. At the furthest moment, that's the bar along the upper arm, three point one millimetres from the skin.",
+        "expected": "The activity bar opens, hand to mouth plays on the seated person at a table, and at its furthest moment the upper arm bar is marked 3.1 mm from the skin."
       },
       {
         "id": "everyday-reaches",
         "title": "Reaches that stop at the body",
-        "narration": "Combing the hair takes the hand to the back of the head. The end of the elbow cable's sheath comes nearest the skin there, four point eight millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
-        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the sheath stop is marked 4.8 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
+        "narration": "Combing the hair takes the hand to the back of the head. The bar along the upper arm comes nearest the skin there too, three point two millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
+        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the upper arm bar is marked 3.2 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
       },
       {
         "id": "everyday-places",
