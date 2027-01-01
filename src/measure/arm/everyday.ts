@@ -77,11 +77,12 @@ function restsOn(id: string, side: BodySide): Set<number> {
 
 /** Rounding in the skin's distance and the carried meshes, mm: a part this far in is touching, not pressing. */
 const SLACK_MM = 0.5;
-/** The longest edge, mm, between the points of a hard piece the presses check, a reach's stop and what is round the
- * person read: every corner of its mesh, and the new corners of its triangles halved across their longest edge until none
- * is longer. Every place on its faces is then within SURFACE_MM / √3 of a point read, and skin of radius R mm can come
- * into a face between those points by at most (SURFACE_MM / √3)² / 2R: under SLACK_MM for skin of 8.3 mm radius or more,
- * about a finger's. The corners alone are up to 75 mm apart on the parts drawn today. */
+/** The longest edge, mm, between the points of a hard piece the presses check, a reach's stop, what is round the
+ * person, the part nearest the skin and the motors read: every corner of its mesh, and the new corners of its triangles
+ * halved across their longest edge until none is longer. Every place on its faces is then within SURFACE_MM / √3 of a
+ * point read, and skin of radius R mm can come into a face between those points by at most (SURFACE_MM / √3)² / 2R:
+ * under SLACK_MM for skin of 8.3 mm radius or more, about a finger's. The corners alone are up to 75 mm apart on the
+ * parts drawn today. */
 const SURFACE_MM = 5;
 /** The most of the drawn hand's skin points asked about in finding where a reach stops: about as many as the body's own
  * hand has, some 6 mm apart. */
@@ -736,7 +737,8 @@ export const SKIN_SOURCE = 'IEC 60601-1:2005+A1:2012, Medical electrical equipme
  * From each place only skin nearer than the nearest found so far is looked for, since a search reads every triangle in
  * the grid's boxes it reaches. So one point in FIRST_IN of every part is read first, which finds a gap near the least
  * before the rest are read, and a run of BLOCK points is passed over when the ball round it stands outside the body with
- * no skin that near: none of its points can then be nearer, or inside the body. */
+ * no skin that near: none of its points can then be nearer, or inside the body. What carries a part turns and moves it
+ * and does not stretch it, so a ball round its points where it is drawn is one round them where it is carried. */
 function nearestSkin(prep: Prepared, pose: EverydayPose, surface: BodySurface, parts: readonly WornPart[], reachMm: number): { part: WornPart; gapMm: number; group: number } | null {
   // Set inside `read`, which the compiler does not follow: declared this way it is not taken to stay null.
   let best = null as { part: WornPart; gapMm: number; group: number } | null;
@@ -747,10 +749,15 @@ function nearestSkin(prep: Prepared, pose: EverydayPose, surface: BodySurface, p
     carriedPoint(points, i, m, point);
     let near: ReturnType<typeof skinNearest>;
     if (under > 0) {
-      // With no skin that near the distance reads as `under`, signed: outside the body that is no nearer; inside, the
-      // point is deeper than that, and its depth is looked for further, as a part pressing in is.
       near = skinNearest(surface, point, under);
-      if (near.distanceMm < 0 && near.group < 0) near = skinOver(surface, point);
+      if (near.group < 0) {
+        // No skin that near, and outside the body: no nearer than the nearest found. Its gap is not worked out from
+        // `under`, as the radius added and taken off again can come out a hair under the nearest found, and a cable
+        // far from the skin would be named. With none found yet, it is the reach off.
+        if (near.distanceMm > 0) { best ??= { part, gapMm: reachMm, group: -1 }; return; }
+        // Inside the body it is deeper than that, and its depth is looked for further, as a part pressing in is.
+        near = skinOver(surface, point);
+      }
     } else if (insideBody(surface, point)) near = skinOver(surface, point);
     // The nearest found is already inside the body, so a point outside it is no nearer.
     else return;
@@ -1091,8 +1098,6 @@ export function reachStop(prep: Prepared, activity: Activity): ReachStop | null 
   return { share, arm: frameAt(activity, share).arm, peak, by: met.by, against: met.against };
 }
 
-/** Reads one activity at each share it is looked at, as the person does it: a reach stopped where the hand, or what is
- * worn on the forearm or the hand, first meets the body. */
 /** One look of an activity: what the checks read in the pose, and the part nearest the skin there. Where nothing presses,
  * how near that part comes says how far from pressing the device is, so it is the presses check's passing reading: also
  * where it is in the skin by SLACK_MM or less, which touches and does not press. */
@@ -1104,6 +1109,8 @@ export function lookAt(prep: Prepared, pose: EverydayPose, surface: BodySurface,
   return { findings, nearest };
 }
 
+/** Reads one activity at each share it is looked at, as the person does it: a reach stopped where the hand, or what is
+ * worn on the forearm or the hand, first meets the body. */
 export function readActivity(prep: Prepared, study: Activity): ActivityReading {
   const stop = reachStop(prep, study), activity = stop ? stoppedAt(study, stop.share) : study;
   const surroundings = surroundingsFor(prep, activity), findings: Finding[] = [], nearest: ActivityReading['nearest'] = [];
