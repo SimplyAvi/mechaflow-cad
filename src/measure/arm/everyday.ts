@@ -78,13 +78,13 @@ function restsOn(id: string, side: BodySide): Set<number> {
 /** Rounding in the skin's distance and the carried meshes, mm: a part this far in is touching, not pressing. */
 const SLACK_MM = 0.5;
 /** At most this many of a piece's points are asked about, spread through its mesh, where a check reads a spread of them:
- * what is round the person, the doorway's width, how near the motors come to the skin and the part nearest it. */
+ * how near the motors come to the skin and the part nearest it. */
 const PROBES = 90;
-/** The longest edge, mm, between the points of a hard piece the presses check and a reach's stop read: every corner of
- * its mesh, and the new corners of its triangles halved across their longest edge until none is longer. Every place on
- * its faces is then within SURFACE_MM / √3 of a point read, and skin of radius R mm can come into a face between those
- * points by at most (SURFACE_MM / √3)² / 2R: under SLACK_MM for skin of 8.3 mm radius or more, about a finger's. The
- * corners alone are up to 75 mm apart on the parts drawn today. */
+/** The longest edge, mm, between the points of a hard piece the presses check, a reach's stop and what is round the
+ * person read: every corner of its mesh, and the new corners of its triangles halved across their longest edge until none
+ * is longer. Every place on its faces is then within SURFACE_MM / √3 of a point read, and skin of radius R mm can come
+ * into a face between those points by at most (SURFACE_MM / √3)² / 2R: under SLACK_MM for skin of 8.3 mm radius or more,
+ * about a finger's. The corners alone are up to 75 mm apart on the parts drawn today. */
 const SURFACE_MM = 5;
 /** The most of the drawn hand's skin points asked about in finding where a reach stops: about as many as the body's own
  * hand has, some 6 mm apart. */
@@ -124,8 +124,10 @@ interface Prepared {
   design: Record<Piece, Matrix4>;
   undo: Record<Piece, Matrix4>;
   probes: Map<string, Vec[]>;
-  /** Each hard part's surface as the presses check reads it (surfaceOf), but the cables', which are run again in each pose. */
+  /** Each hard part's surface read all over (surfaceOf), but the cables', which are run again in each pose. */
   surfaces: Map<string, Float64Array>;
+  /** A ball round each of those surfaces (ballRound). */
+  balls: Map<string, Ball>;
   cables: Map<string, { at: Vec; carrier: Carrier }[]>;
   regions: Uint8Array;
   activities: Activity[];
@@ -155,9 +157,10 @@ const cornersOfPart = (part: WornPart): Vec[] => part.shapes.flatMap(shape => co
 /** The points of a part a spread of them is read at: up to PROBES of each of its hard pieces, so a small piece beside a
  * large one, as a finger ring beside the hand piece, is read as well as the large one. Webbing is not asked about. */
 const probesOf = (part: WornPart): Vec[] => part.shapes.filter(shape => !shape.webbing).flatMap(shape => spread(cornersOf(shape.mesh), PROBES));
-/** Every point of a part's hard pieces the presses check reads, three numbers each: each corner, and each new corner of
- * halving their triangles across the longest edge until none is longer than SURFACE_MM. Two triangles halve the edge they
- * share into the same points, and a corner drawn twice is one place, so each is kept once. Webbing is not read. */
+/** Every point of a part's hard pieces a check that reads it all over reads, three numbers each: each corner, and each
+ * new corner of halving their triangles across the longest edge until none is longer than SURFACE_MM. Two triangles halve
+ * the edge they share into the same points, and a corner drawn twice is one place, so each is kept once. Webbing is not
+ * read. */
 function surfaceOf(part: WornPart): Float64Array {
   const kept = keptOnce();
   const apart = (p: Vec, q: Vec) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
@@ -182,6 +185,18 @@ function surfaceOf(part: WornPart): Float64Array {
     for (let t = 0; t < indices.length; t += 3) halve(corners[indices[t]!]!, corners[indices[t + 1]!]!, corners[indices[t + 2]!]!);
   }
   return Float64Array.from(kept.points);
+}
+
+/** A ball that holds every point of a part's surface, in the pose the design is drawn in. */
+interface Ball { centre: Vec; radiusMm: number }
+/** The ball round points, three numbers each, about the middle of the box they fill. */
+function ballRound(points: Float64Array): Ball {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < points.length; i++) { low[i % 3] = Math.min(low[i % 3]!, points[i]!); high[i % 3] = Math.max(high[i % 3]!, points[i]!); }
+  const centre: Vec = [(low[0]! + high[0]!) / 2, (low[1]! + high[1]!) / 2, (low[2]! + high[2]!) / 2];
+  let radiusMm = 0;
+  for (let i = 0; i < points.length; i += 3) radiusMm = Math.max(radiusMm, Math.hypot(points[i]! - centre[0], points[i + 1]! - centre[1], points[i + 2]! - centre[2]));
+  return { centre, radiusMm };
 }
 
 const BITS = new Float64Array(1), WORDS = new Uint32Array(BITS.buffer);
@@ -245,11 +260,14 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const design = carriersOf(wearer.posed, side);
   const undo = { trunk: design.trunk.clone().invert(), upper: design.upper.clone().invert(), elbow: design.elbow.clone().invert(), fore: design.fore.clone().invert() };
   const probes = new Map<string, Vec[]>();
-  const surfaces = new Map<string, Float64Array>();
+  const surfaces = new Map<string, Float64Array>(), balls = new Map<string, Ball>();
   for (const part of parts) {
     const cable = CABLES.includes(part.id as typeof CABLES[number]);
     probes.set(part.id, part.path && cable ? spread(filled(part.path, 8), PROBES) : probesOf(part));
-    if (!cable && !part.leftAsIs && !LIES_ON_SKIN(part)) surfaces.set(part.id, surfaceOf(part));
+    if (cable || part.leftAsIs || (LIES_ON_SKIN(part) && FLAT.has(part.id))) continue;
+    const surface = surfaceOf(part);
+    surfaces.set(part.id, surface);
+    balls.set(part.id, ballRound(surface));
   }
   // A fitting is what a cable's design line comes within its reach of, across the layout's plane (the cable runs in a
   // plane to one side of it): its first shape's reach.
@@ -279,7 +297,7 @@ export function prepareEveryday(input: EverydayInput): Prepared {
   const hand = BODY.groups.findIndex(group => group.name === `hand.${SUFFIX[side]}`);
   const drawn = input.hand?.length ? spread(input.hand, HAND_POINTS) : null;
   return {
-    input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, probes, surfaces, cables,
+    input, side, shoulderAt: armJoints(wearer.posed, side).shoulder, design, undo, probes, surfaces, balls, cables,
     regions: skinRegions(skin, wearer.posed.body, side), activities: activitiesFor(side),
     rest: { ...skin, indices: closeHoles(trimmedIndices(skin, wearer.posed.body, side, 0)) },
     hand: drawn ? { drawn } : { own: Array.from({ length: skin.positions.length / 3 }, (_, i) => i).filter(i => skin.groups[i * 4] === hand) },
@@ -450,8 +468,11 @@ function skinOver(surface: BodySurface, point: Vec): ReturnType<typeof skinNeare
   return near;
 }
 
+/** A tight cable's radius, mm, and 0 for any other part: its points are read on its own surface. */
+const cableRadiusOf = (part: WornPart): number => (CABLES.includes(part.id as typeof CABLES[number]) ? CABLE_RADIUS_MM[part.id as typeof CABLES[number]] : 0);
+
 const AS_IS = new Matrix4();
-/** The points of a part the presses check reads in a pose, three numbers each, and what carries them there: a cable's
+/** The points of a part read all over in a pose, three numbers each, and what carries them there: a cable's
  * middle line, run again between its fittings, every SURFACE_MM along it, where it is; any other part's surface
  * (surfaceOf), with what it is strapped to. */
 function surfaceIn(prep: Prepared, pose: EverydayPose, part: WornPart): { points: ArrayLike<number>; m: Matrix4 } {
@@ -467,7 +488,7 @@ function pressesIn(prep: Prepared, pose: EverydayPose, surface: BodySurface): Fi
   for (const part of judged(pose.parts)) {
     if (LIES_ON_SKIN(part)) continue;
     const rests = restsOn(part.id, prep.side), { points, m } = surfaceIn(prep, pose, part);
-    const radius = CABLES.includes(part.id as typeof CABLES[number]) ? CABLE_RADIUS_MM[part.id as typeof CABLES[number]] : 0;
+    const radius = cableRadiusOf(part);
     let worst = SLACK_MM, against = '';
     for (let i = 0; i < points.length / 3; i++) {
       carriedPoint(points, i, m, point);
@@ -541,44 +562,72 @@ function jointsApart(prep: Prepared, pose: EverydayPose): Finding[] {
   return joints.map(joint => ({ check: 'joints', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: joint.partId, partName: joint.partName, against: joint.against, mm: joint.mm, fails: joint.mm > limit + SLACK_MM }));
 }
 
+/** More than rounding adds to where a carried point is read, mm: a bound on how far in a part reaches is held this much
+ * past its sum, so a part level with the furthest found is still read. */
+const ROUNDING_MM = 1e-6;
 const CHECK_OF_KIND = { chair: 'chair', armrests: 'armrests', 'car-seat': 'car-seat', table: 'table', doorway: 'door-frame', bed: 'bed' } as const;
 
-/** How far each part reaches into what is round the person; what lies flat on the skin is what it is placed against. */
+/** How far each part reaches into what is round the person; what lies flat on the skin is what it is placed against.
+ * Each part is read where the presses check reads it (surfaceIn). A piece's faces are flat, so against a slab's own flat
+ * face a corner is the furthest any of it reaches; a slab's edge can come at a face between its corners, and the places
+ * across the face find it there. How far a point is into a slab changes by no more than the point moves (intoSlab), so
+ * nowhere on a piece is more than SURFACE_MM / √3 further in than the reading. A tight cable reaches its radius further
+ * than its middle line. */
 function intoSurroundings(prep: Prepared, pose: EverydayPose, around: Surroundings): Finding[] {
-  const out: Finding[] = [];
-  for (const kind of pose.activity.surroundings) {
-    const slabs = around.slabs.filter(slab => slab.kind === kind);
-    let worst: { part: WornPart; slab: Slab; mm: number } | null = null;
-    for (const part of judged(pose.parts)) {
-      if (FLAT.has(part.id)) continue;
-      const m = pose.carry[carrierOf(part.id)];
-      const points = CABLES.includes(part.id as typeof CABLES[number]) ? filled(part.path ?? [], 8) : prep.probes.get(part.id)!.map(point => moved(m, point));
-      for (const slab of slabs) for (const point of points) {
-        const into = intoSlab(slab, point);
-        if (!worst || into > worst.mm) worst = { part, slab, mm: into };
+  const kinds = pose.activity.surroundings.map(kind => ({ kind, worst: null as { part: WornPart; slab: Slab; mm: number } | null }));
+  const slabs = kinds.flatMap(of => around.slabs.filter(slab => slab.kind === of.kind).map(slab => ({ slab, of })));
+  if (!slabs.length) return [];
+  const point: [number, number, number] = [0, 0, 0];
+  for (const part of judged(pose.parts)) {
+    if (FLAT.has(part.id)) continue;
+    const { points, m } = surfaceIn(prep, pose, part), radius = cableRadiusOf(part), ball = prep.balls.get(part.id);
+    // By the same rule no point of a part is further into a slab than its ball's middle by more than the ball's radius,
+    // which the part keeps as it is carried, by a turn and a move alone. Where that is short of the furthest found, the
+    // part is not read against that slab: most parts are far from each slab, and reading them all against every slab took
+    // the checks a twentieth longer. A cable, run again in each pose, has no ball and is read against every slab, as is a
+    // part whose bound is not a number.
+    const middle = ball ? carriedPoint(ball.centre, 0, m, point) : null, reachMm = ball ? ball.radiusMm + ROUNDING_MM : 0;
+    const near = middle ? slabs.filter(({ slab, of }) => !of.worst || !(intoSlab(slab, middle) + reachMm < of.worst.mm)) : slabs;
+    if (!near.length) continue;
+    for (let i = 0; i < points.length / 3; i++) {
+      carriedPoint(points, i, m, point);
+      for (let k = 0; k < near.length; k++) {
+        const { slab, of } = near[k]!, into = intoSlab(slab, point) + radius;
+        if (!of.worst || into > of.worst.mm) of.worst = { part, slab, mm: into };
       }
     }
-    if (!worst) continue;
+  }
+  return kinds.flatMap(({ kind, worst }): Finding[] => {
+    if (!worst) return [];
     const fails = worst.mm > SLACK_MM;
-    out.push({
+    return [{
       check: CHECK_OF_KIND[kind], activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: worst.part.id, partName: worst.part.name,
       against: `the ${worst.slab.name.toLowerCase()}`, mm: fails ? worst.mm : Math.max(0, -worst.mm), fails,
-    });
-  }
-  return out;
+    }];
+  });
 }
 
-/** The person and the device's width across, against the narrowest accessible door. */
+/** The person and the device's width across, against the narrowest accessible door: every point of the skin, every
+ * corner of each part's hard pieces, which is as far across as a piece with flat faces reaches, and each tight cable out
+ * to its radius. */
 function widthAcross(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
   let low = Infinity, high = -Infinity, lowBy = 'Body', highBy = 'Body';
   const { positions } = surface;
   for (let i = 1; i < positions.length; i += 3) { low = Math.min(low, positions[i]!); high = Math.max(high, positions[i]!); }
+  const reaches = (part: WornPart, from: number, to: number) => {
+    if (from < low) { low = from; lowBy = part.name; }
+    if (to > high) { high = to; highBy = part.name; }
+  };
   for (const part of judged(pose.parts)) {
-    const m = pose.carry[carrierOf(part.id)];
-    const points = CABLES.includes(part.id as typeof CABLES[number]) ? part.path ?? [] : prep.probes.get(part.id)!.map(point => moved(m, point));
-    for (const point of points) {
-      if (point[1] < low) { low = point[1]; lowBy = part.name; }
-      if (point[1] > high) { high = point[1]; highBy = part.name; }
+    if (CABLES.includes(part.id as typeof CABLES[number])) {
+      const radius = cableRadiusOf(part);
+      for (const at of part.path ?? []) reaches(part, at[1] - radius, at[1] + radius);
+      continue;
+    }
+    for (const shape of part.shapes) {
+      if (shape.webbing) continue;
+      const { positions: corners } = shape.mesh;
+      for (let i = 1; i < corners.length; i += 3) reaches(part, corners[i]!, corners[i]!);
     }
   }
   const width = high - low, out = prep.side === 'left' ? highBy : lowBy, fails = width > DOOR_CLEAR_MM;

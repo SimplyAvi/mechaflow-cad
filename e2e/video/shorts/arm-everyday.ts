@@ -304,9 +304,9 @@ export const armEveryday: Actions = {
       await check(page, EVERYDAY, 'Clear of the bed').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(check(page, EVERYDAY, 'Clear of the chair')).toContainText('The nearest part to the backrest is the battery, 4.5 mm clear');
-      await expect(check(page, EVERYDAY, 'Narrower than an accessible doorway')).toContainText('the person and the device are 115 mm narrower than the 813 mm doorway');
-      await expect(check(page, EVERYDAY, 'Clear of the bed')).toContainText('The nearest part to the mattress is the power cable, 7.6 mm clear');
+      await expect(check(page, EVERYDAY, 'Clear of the chair')).toContainText('The nearest part to the backrest is the power cable, 4.4 mm clear');
+      await expect(check(page, EVERYDAY, 'Narrower than an accessible doorway')).toContainText('the person and the device are 114 mm narrower than the 813 mm doorway');
+      await expect(check(page, EVERYDAY, 'Clear of the bed')).toContainText('The nearest part to the mattress is the power cable, 7.1 mm clear');
       for (const label of ['Clear of the chair', 'Narrower than an accessible doorway', 'Clear of the bed']) await expect(check(page, EVERYDAY, label)).toContainText('Pass');
       await expect(viewport(page)).toHaveAttribute('data-surroundings', 'bed');
     },

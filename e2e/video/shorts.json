@@ -277,8 +277,8 @@
       {
         "id": "everyday-places",
         "title": "A chair, a doorway and a bed",
-        "narration": "Some activities bring their surroundings with them. Sitting back in a chair, nothing on the back touches the backrest. The nearest part is the battery, four and a half millimetres clear. Walking through the narrowest accessible doorway, the person and the device are a hundred and fifteen millimetres narrower than the door. And lying in bed, the nearest part to the mattress is the power cable, seven point six millimetres clear.",
-        "expected": "Sitting back, the doorway and lying in bed play with their chair, door frame and bed, and their checks read 4.5 mm, 115 mm and 7.6 mm."
+        "narration": "Some activities bring their surroundings with them. Sitting back in a chair, nothing on the back touches the backrest. The nearest part is the power cable, four point four millimetres clear. Walking through the narrowest accessible doorway, the person and the device are a hundred and fourteen millimetres narrower than the door. And lying in bed, the nearest part to the mattress is the power cable, seven point one millimetres clear.",
+        "expected": "Sitting back, the doorway and lying in bed play with their chair, door frame and bed, and their checks read 4.4 mm, 114 mm and 7.1 mm."
       },
       {
         "id": "everyday-fails",

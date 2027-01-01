@@ -23,7 +23,7 @@ import { personBrief, withPerson } from '../../body/person';
 import { REGION_BIT, type SkinRegion } from '../../body/skinRegions';
 import { legJoints } from '../../body/lifelike/joints';
 import { trunkOf } from '../../body/harness';
-import type { Slab, Surroundings } from '../../body/surroundings';
+import { intoSlab, type Slab, type Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
 import { startingSettings } from '../cuff';
@@ -326,12 +326,105 @@ describe('the device against what is round the person', () => {
     expect(findings([pointPart('battery', 'Battery', [FAR[0] + 12, FAR[1], FAR[2]])], id, around).find(item => item.check === check)).toMatchObject({ fails: false, mm: expect.closeTo(12, 6) });
   });
 
-  it('holds the person and the device to a doorway 32 in clear', () => {
+  const backrest = slab('backrest', 'Backrest', 'chair');
+  const againstBackrest = (part: WornPart) => findings([part], 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair');
+  /** A piece of four hundred corners, the second at `one` and the rest at `rest`; its one triangle is among the rest. */
+  const fourHundred = (rest: Vec, one: Vec) => pointPart('battery', 'Battery', rest, {
+    shapes: [{ color: '#000000', mesh: { positions: [...rest, ...one, ...Array.from({ length: 398 }, () => rest).flat()], indices: [0, 2, 3] } }],
+  });
+
+  // A bug fixed: these checks read at most 90 of a piece's corners, spread through its mesh, so one the spread passed over
+  // could be in a slab unseen, and the part and gap named were not the nearest. Of four hundred it passed over the second.
+  it('reads every corner of a piece against a slab, not a spread of them', () => {
+    expect(againstBackrest(fourHundred([FAR[0] + 12, FAR[1], FAR[2]], [FAR[0] - 20, FAR[1], FAR[2]]))).toMatchObject({ fails: true, partId: 'battery', against: 'the backrest', mm: expect.closeTo(20, 6) });
+  });
+
+  // A slab's edge can come at a face between the face's corners, which lie up to 75 mm apart on the parts drawn today: a
+  // plate that passes through the middle of the slab's thickness, 20 mm from each of its faces, every corner far outside it.
+  it('reads a face that passes through a slab between its corners', () => {
+    const x = FAR[0] - 20, corners: Vec[] = [[x, FAR[1] - 300, FAR[2] - 50], [x, FAR[1] + 300, FAR[2] - 50], [x, FAR[1], FAR[2] + 400]];
+    for (const corner of corners) expect(intoSlab(backrest, corner)).toBeLessThan(-100);
+    const plate = pointPart('battery', 'Battery', corners[0]!, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] });
+    expect(againstBackrest(plate)).toMatchObject({ fails: true, partId: 'battery', against: 'the backrest', mm: expect.closeTo(20, 6) });
+  });
+
+  // A tight cable is 4 mm across (worn.ts draws it 2 mm round), and was read along its middle line only: 1 mm off the slab
+  // it is 1 mm into it, and 5 mm off it is 3 mm clear.
+  it('reads a tight cable out to its radius against a slab', () => {
+    const cableAt = (mm: number) => { const at: Vec = [FAR[0] + mm, FAR[1], FAR[2]]; return pointPart('elbow-cable', 'Elbow cable', at, { path: [at, at] }); };
+    expect(againstBackrest(cableAt(1))).toMatchObject({ fails: true, partId: 'elbow-cable', mm: expect.closeTo(1, 6) });
+    expect(againstBackrest(cableAt(5))).toMatchObject({ fails: false, partId: 'elbow-cable', mm: expect.closeTo(3, 6) });
+  });
+
+  // A part whose every place is too far from a slab to be the furthest in is not read against it, judged by a ball round
+  // the part. A long bar, its middle 300 mm off the slab, is read after a small part 5 mm in; the bar's end decides.
+  it('names a long part by the end of it in a slab, read after a small part nearer the slab than its middle', () => {
+    const small = pointPart('battery', 'Battery', [FAR[0] - 5, FAR[1], FAR[2]]);
+    const bar = (endMm: number) => {
+      const corners: Vec[] = [[FAR[0] + endMm, FAR[1], FAR[2]], [FAR[0] + 620, FAR[1], FAR[2]], [FAR[0] + 620, FAR[1] + 10, FAR[2]]];
+      return pointPart('elbow-motor', 'Elbow motor', corners[1]!, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] });
+    };
+    const both = (endMm: number) => findings([small, bar(endMm)], 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair');
+    expect(both(-20)).toMatchObject({ fails: true, partId: 'elbow-motor', mm: expect.closeTo(20, 6) });
+    expect(both(12)).toMatchObject({ fails: true, partId: 'battery', mm: expect.closeTo(5, 6) });
+  });
+
+  // Sitting back, the forearm is far from where the design draws it, and a part's ball goes where the part does: both
+  // parts are placed where sitting has them and carried back to the design's pose, where parts are placed.
+  it('judges how far a part is from a slab where it is carried to, not where it is drawn', () => {
+    const sat = everydayPose(prepared([]), activity('chair'), 0);
+    const drawnAt = (m: Matrix4, at: Vec): Vec => { const p = new Vector3(...at).applyMatrix4(m.clone().invert()); return [p.x, p.y, p.z]; };
+    const sitting: Vec[] = [[FAR[0] - 20, FAR[1], FAR[2]], [FAR[0] + 20, FAR[1], FAR[2]], [FAR[0] + 20, FAR[1] + 10, FAR[2]]];
+    const drawn = sitting.map(at => drawnAt(sat.carry.elbow, at));
+    for (const at of drawn) expect(intoSlab(backrest, at)).toBeLessThan(-100);
+    const parts = [
+      pointPart('battery', 'Battery', drawnAt(sat.carry.trunk, [FAR[0] - 5, FAR[1], FAR[2]])),
+      pointPart('forearm-guard', 'Forearm guard plate', drawn[1]!, { shapes: [{ color: '#000000', mesh: { positions: drawn.flat(), indices: [0, 1, 2] } }] }),
+    ];
+    const prep = prepared(parts), pose = everydayPose(prep, activity('chair'), 0);
+    const found = findingsAt(prep, pose, bodySurface(skin, pose.posed), { slabs: [backrest], doorway: null }).find(item => item.check === 'chair');
+    expect(found).toMatchObject({ fails: true, partId: 'forearm-guard', mm: expect.closeTo(20, 3) });
+  });
+
+  // A part with no hard piece has nothing to read, and the ball round nothing has no middle; the cable read after it
+  // still is.
+  it('reads a tight cable in a slab after a part with no hard piece', () => {
+    const at: Vec = [FAR[0] - 20, FAR[1], FAR[2]];
+    const parts = [pointPart('battery', 'Battery', [FAR[0] + 12, FAR[1], FAR[2]]), pointPart('controller', 'Controller', FAR, { shapes: [] }), pointPart('elbow-cable', 'Elbow cable', at, { path: [at, at] })];
+    expect(findings(parts, 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair')).toMatchObject({ fails: true, partId: 'elbow-cable', mm: expect.closeTo(22, 6) });
+  });
+
+  // A corner that is not a number leaves a part's ball without a middle too: its other corners are still read.
+  it('reads the corners that are numbers of a part with one that is not, after another part', () => {
+    const corners: Vec[] = [[FAR[0] - 20, FAR[1], FAR[2]], [NaN, FAR[1], FAR[2]], [FAR[0] - 20, FAR[1], FAR[2]]];
+    const parts = [pointPart('battery', 'Battery', [FAR[0] + 12, FAR[1], FAR[2]]), pointPart('controller', 'Controller', corners[0]!, { shapes: [{ color: '#000000', mesh: { positions: corners.flat(), indices: [0, 1, 2] } }] })];
+    expect(findings(parts, 'chair', { slabs: [backrest], doorway: null }).find(item => item.check === 'chair')).toMatchObject({ fails: true, partId: 'controller', mm: expect.closeTo(20, 6) });
+  });
+
+  it('reads a padded part that does not lie flat on the skin', () => {
+    expect(againstBackrest(pointPart('battery', 'Battery', [FAR[0] - 20, FAR[1], FAR[2]], { paddingMm: 4 }))).toMatchObject({ fails: true, partId: 'battery', mm: expect.closeTo(20, 6) });
+  });
+
+  describe('through a doorway 32 in clear', () => {
     let low = Infinity, high = -Infinity;
     for (let i = 1; i < P.length; i += 3) { low = Math.min(low, P[i]!); high = Math.max(high, P[i]!); }
-    const wide = findings([pointPart('battery', 'Battery', [0, high + 500, 1000])], 'doorway').find(item => item.check === 'doorway-width')!;
-    expect(wide).toMatchObject({ fails: true, partName: 'Battery', mm: expect.closeTo(high + 500 - low - DOOR_MM, 2) });
-    expect(findings([], 'doorway').find(item => item.check === 'doorway-width')).toMatchObject({ fails: false, mm: expect.closeTo(DOOR_MM - (high - low), 2) });
+    const across = (parts: WornPart[]) => findings(parts, 'doorway').find(item => item.check === 'doorway-width')!;
+
+    it('holds the person and the device to its width', () => {
+      expect(across([pointPart('battery', 'Battery', [0, high + 500, 1000])])).toMatchObject({ fails: true, partName: 'Battery', mm: expect.closeTo(high + 500 - low - DOOR_MM, 2) });
+      expect(across([])).toMatchObject({ fails: false, mm: expect.closeTo(DOOR_MM - (high - low), 2) });
+    });
+
+    // A bug fixed: the width was read at the same spread of 90 corners, so the corner standing furthest out could be passed
+    // over, and the person and the device read narrower than they are.
+    it('reads the corner of a piece that stands furthest out, of every corner', () => {
+      expect(across([fourHundred([0, (low + high) / 2, 1000], [0, high + 500, 1000])])).toMatchObject({ fails: true, partName: 'Battery', mm: expect.closeTo(high + 500 - low - DOOR_MM, 2) });
+    });
+
+    it('reads a tight cable out to its radius', () => {
+      const at: Vec = [0, high + 500, 1000];
+      expect(across([pointPart('elbow-cable', 'Elbow cable', at, { path: [at, at] })])).toMatchObject({ fails: true, partName: 'Elbow cable', mm: expect.closeTo(high + 500 + 2 - low - DOOR_MM, 2) });
+    });
   });
 });
 
