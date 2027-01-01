@@ -98,17 +98,20 @@ export const guardOf = (machine: AssemblyDocument, ids: MachineIds): typeof ELBO
 /** Which drawing of the standard's machine this is, kept with each drawn design: raise it whenever the same sizes would
  * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing,
  * bringing the back unit forward, ending the forearm cuff short of the elbow, guarding the elbow's hinge, tying the
- * shoulder cable above the arm's line and weighing what holds the guard's plates did, so a design drawn by an earlier one
- * reads as needing to be drawn again instead of keeping the old machine. */
-export const MACHINE_DRAWING = 9;
-/** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder beside the
+ * shoulder cable above the arm's line, weighing what holds the guard's plates, beginning the upper arm cuff where the
+ * guard's plate ends and bringing the shoulder's drum below the head did, so a design drawn by an earlier one reads as
+ * needing to be drawn again instead of keeping the old machine. */
+export const MACHINE_DRAWING = 10;
+/** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder under the
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
- * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
- * which is 121 mm behind it; the shoulder's drum furthest forward, since on the small arms its motor is a joint module
- * 106 mm across. `hinge` is where the elbow cable's sheath starts. The guide pulley's axle is as high as the shoulder
- * sector's top, so the shoulder cable comes off it onto the sector's top. */
+ * stands 80 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
+ * which is 121 mm behind it. The shoulder's drum is 250 mm above the shoulder: with its flange and its motor it reaches
+ * 280 mm, under the top of the head, which is 318 mm above the shoulder of a person 1750 mm tall: anything above the
+ * head meets a car's roof first as the person gets in. It is no lower because its motor is then nearer the forearm
+ * brought up to comb the hair. `hinge` is where the elbow cable's sheath starts. The guide pulley's axle is as high as
+ * the shoulder sector's top, so the shoulder cable comes off it onto the sector's top. */
 export const BACK = {
-  elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-60, 0, 300], guide: [-90, 0, PULLEYS.shoulderMm / 2],
+  elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-80, 0, 250], guide: [-90, 0, PULLEYS.shoulderMm / 2],
 } as const;
 /** The forearm bar holds the forearm cuff this far along the forearm, as a share of it: where the study tied the elbow cable,
  * 120 mm of a 248 mm forearm. */

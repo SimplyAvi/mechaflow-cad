@@ -221,7 +221,7 @@ export const armEveryday: Actions = {
       await panel(page).getByText('Left where it is and not judged: palm hook.').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(status(page)).toHaveText('3 of 20 checks of this step fail. They are not yet part of the result in step 9.');
+      await expect(status(page)).toHaveText('1 of 20 checks of this step fail. They are not yet part of the result in step 9.');
       await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).getByRole('listitem')).toHaveCount(20);
       await expect(panel(page)).toContainText('16, from the arm at rest to the assisted lift');
       await expect(panel(page).getByText('Left where it is and not judged: palm hook.')).toBeVisible();
@@ -302,13 +302,21 @@ export const armEveryday: Actions = {
       await sentence(page, 4);
       await play(context, 'Lie in bed', 'bed', 'bed');
       await check(page, EVERYDAY, 'Clear of the bed').hover();
+      await sentence(page, 5);
+      await play(context, 'Car seat', 'car', 'car-seat');
+      await check(page, EVERYDAY, 'Clear of a car seat').hover();
+      await sentence(page, 6);
+      await play(context, 'Arm at rest', 'rest');
+      await check(page, EVERYDAY, 'No higher than the head').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(check(page, EVERYDAY, 'Clear of the chair')).toContainText('The nearest part to the backrest is the power cable, 4.4 mm clear');
+      await expect(check(page, EVERYDAY, 'Clear of the chair')).toContainText('The nearest part to the backrest is the battery, 4.5 mm clear');
       await expect(check(page, EVERYDAY, 'Narrower than an accessible doorway')).toContainText('the person and the device are 114 mm narrower than the 813 mm doorway');
-      await expect(check(page, EVERYDAY, 'Clear of the bed')).toContainText('The nearest part to the mattress is the power cable, 7.1 mm clear');
-      for (const label of ['Clear of the chair', 'Narrower than an accessible doorway', 'Clear of the bed']) await expect(check(page, EVERYDAY, label)).toContainText('Pass');
-      await expect(viewport(page)).toHaveAttribute('data-surroundings', 'bed');
+      await expect(check(page, EVERYDAY, 'Clear of the bed')).toContainText('The nearest part to the mattress is the shoulder cable, 9.8 mm clear');
+      await expect(check(page, EVERYDAY, 'Clear of a car seat')).toContainText('The nearest part to the seat back is the back frame, 4.5 mm clear');
+      await expect(check(page, EVERYDAY, 'No higher than the head')).toContainText('the highest part, the shoulder drum, is 38 mm below the top of the head');
+      for (const label of ['Clear of the chair', 'Narrower than an accessible doorway', 'Clear of the bed', 'Clear of a car seat', 'No higher than the head']) await expect(check(page, EVERYDAY, label)).toContainText('Pass');
+      await expect(viewport(page)).toHaveAttribute('data-activity-shown', 'rest');
     },
   },
 
@@ -317,25 +325,16 @@ export const armEveryday: Actions = {
       const { page, expect } = context;
       await status(page).hover();
       await sentence(page, 1);
-      await play(context, 'Car seat', 'car', 'car-seat');
-      await failsHere(page, 'Clear of a car seat').hover();
-      await expect(failsHere(page, 'Clear of a car seat')).toContainText('The power cable, 13 mm into the seat back.');
-      await sentence(page, 2);
-      await play(context, 'Arm at rest', 'rest');
-      await check(page, EVERYDAY, 'No higher than the head').hover();
-      await sentence(page, 3);
       await play(context, 'Put on a coat', 'coat');
       await check(page, EVERYDAY, 'Fits under a coat sleeve').hover();
-      await sentence(page, 4);
+      await sentence(page, 2);
       await failsHere(page, 'Fits under a coat sleeve').hover();
       await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 137 mm past a sleeve’s ease; the forearm bar stands furthest out.');
-      await sentence(page, 5);
+      await sentence(page, 3);
       await check(page, EVERYDAY, 'Fits under a coat sleeve').locator('.standard-remedy').hover();
     },
     check: async ({ page, expect }) => {
       const failing: Record<string, string> = {
-        'Clear of a car seat': 'the power cable reaches 13 mm into the seat back',
-        'No higher than the head': 'the shoulder drum stands 12 mm above the top of the head',
         'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 196 mm of girth, 137 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
       };
       for (const [label, words] of Object.entries(failing)) {
@@ -343,7 +342,7 @@ export const armEveryday: Actions = {
         await expect(check(page, EVERYDAY, label)).toContainText(words);
         await expect(check(page, EVERYDAY, label).locator('.standard-remedy')).toContainText('To pass:');
       }
-      await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).locator('li[data-pass="false"]')).toHaveCount(3);
+      await expect(panel(page).getByRole('list', { name: `Checks of ${EVERYDAY}` }).locator('li[data-pass="false"]')).toHaveCount(1);
     },
   },
 
@@ -365,20 +364,22 @@ export const armEveryday: Actions = {
       await turnPerson(context, 'Back', ['back-plate']);
       await pointAt(page, 'Back plate');
       await sentence(page, 5);
-      await pointAt(page, 'Elbow motor');
       await sentence(page, 6);
+      await pointAt(page, 'Elbow motor');
+      await sentence(page, 7);
       await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop']);
       await pointAt(page, 'Shoulder drum');
-      await sentence(page, 7);
-      await pointAt(page, 'Shoulder ring bearing');
       await sentence(page, 8);
-      await check(page, EVERYDAY, 'The device’s joints follow the arm’s').hover();
       await sentence(page, 9);
-      await pointAt(page, 'Sheath stop');
+      await pointAt(page, 'Shoulder ring bearing');
       await sentence(page, 10);
+      await check(page, EVERYDAY, 'The device’s joints follow the arm’s').hover();
+      await sentence(page, 11);
+      await pointAt(page, 'Sheath stop');
+      await sentence(page, 12);
       await zoomInOn(context, 'Elbow drum', 'shoulder-release');
       await pointAt(page, 'Shoulder release');
-      await sentence(page, 11);
+      await sentence(page, 13);
       await check(page, EVERYDAY, 'Off for CPR within 10 s').hover();
       // Turned to their side again, framed as the next step starts from.
       await turnPerson(context, 'Side', ['shoulder-drum', 'shoulder-joint', 'sheath-stop']);
@@ -388,7 +389,7 @@ export const armEveryday: Actions = {
       expect(drawn, 'every changed part the words name is drawn on the person').toEqual(expect.arrayContaining(CHANGED));
       await expect(check(page, EVERYDAY, 'Cuffs clear of each other at full bend')).toContainText('Bending fully, at 150° the cuffs are 12 mm apart.');
       await expect(check(page, EVERYDAY, 'The device’s joints follow the arm’s')).toContainText('The device’s joints stay together within the 3 mm liner in every activity: at most 1 mm apart');
-      for (const label of ['Presses only where it is worn', 'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Clear of the chair', 'Clear of the bed']) {
+      for (const label of ['Presses only where it is worn', 'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Clear of the chair', 'Clear of a car seat', 'No higher than the head', 'Clear of the bed']) {
         await expect(check(page, EVERYDAY, label)).toContainText('Pass');
       }
       await expect(check(page, EVERYDAY, 'Presses only where it is worn')).toContainText('No part presses into the skin where it is not worn');
@@ -551,7 +552,7 @@ export const armEveryday: Actions = {
       await turnPerson(context, 'Front', ['chest-strap', 'waist-belt', 'stop-button']);
       await sentence(page, 1);
       await check(page, EVERYDAY, 'Warm motors off the skin').hover();
-      await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('The nearest a motor comes to the skin is 64 mm');
+      await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('The nearest a motor comes to the skin is 49 mm');
       await expect(check(page, EVERYDAY, 'Warm motors off the skin')).toContainText('Its winding may reach 70 °C, above the 43 °C skin may touch.');
       await sentence(page, 2);
       await check(page, EVERYDAY, 'Put on and taken off with one hand').hover();

@@ -58,6 +58,16 @@ export const WORN = {
    * putting on a coat, the upper arm swells toward the abduction link as the arm goes back, into it from 8 mm off; washing
    * under the other arm, the skin of the arm's inside bunches up toward the rail. */
   shoulder: { laneMm: 12, linkTubeMm: 10, railTubeMm: 10, bearingMm: 24, bearingWidthMm: 5, bearingOutMm: 2, railAlongMm: 38, railClearMm: 10 },
+  /** The abduction link's hoop, a strip lying flat round the ring bearing's rail, which is fixed along its inner side, thick
+   * and wide, and the bar's carriage on the rail, along it, out from the arm and along the arm. The carriage holds the rail
+   * from the arm's side, as a curved guide's block holds a rail bolted to its base, so behind the arm nothing stands further
+   * from it than the strip: a link going round outside the rail, clear of the bar, would stand in a car's seat back there. */
+  hoop: { thickMm: 4, wideMm: 16, carriageMm: [20, 10.5, 16] },
+  /** The back frame's two feet, flat bars that carry the back plate's sheet on up past its top edge, across and thick, each
+   * this far either side of the spine as a share of the plate's half width, between the shoulder straps. A strut's tube
+   * begins on its foot `tubeAboveShouldersMm` above the shoulder joints, where a car's seat back ends: below that only the
+   * flat feet stand behind the back, within the pad's and the plate's depth. `lapMm` of each foot is on the plate. */
+  foot: { acrossMm: 30, thickMm: 8, share: 0.5, tubeAboveShouldersMm: 20, lapMm: 20 },
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
@@ -152,6 +162,8 @@ function reachOf(itemId: string): { body: { z0: number; z1: number; widthMm: num
   return { body, z0: Math.min(...slabs.map(slab => slab.z0)), z1: Math.max(...slabs.map(slab => slab.z1)) };
 }
 
+/** The power cable, across, and how far above the controller it goes through the back plate to run under it, mm. */
+const POWER_MM = 5, POWER_HOLE_MM = 15;
 /** A soft cuff strap's webbing, mm thick. */
 const STRAP_MM = 1.5;
 /** How far webbing pulled snug presses into the skin under it, mm. */
@@ -498,9 +510,12 @@ function buckled(part: WornPart, name: string, strap: StrapRows, thickMm: number
   return { ...part, fastens: [{ name, at: plus(middle[i]!, times(ways[i]!, thickMm)), facing: ways[i]! }] };
 }
 
-/** Where the back frame and the cables take hold of the back plate: `top` is a place along its top edge, `across` of the
- * way from the spine (0) to its edge on the designed side (1), `mm` behind its face. */
-interface PlateHold { top: (across: number, mm: number) => Vec; controllerAt: Vec; batteryAt: Vec }
+/** Where the back frame and the cables take hold of the back plate: `above` is a place in the plate's own plane carried on
+ * past its top edge, `across` of the way from the spine (0) to its edge on the designed side (1), `upMm` above the top
+ * edge and `behindMm` behind its face; `axes` are the ways across it, up it and out behind it, `toShouldersMm` how far up
+ * the plate's plane the shoulder joints are above its top edge and `controllerTopMm` how far up it the controller's top
+ * is, which is below the edge. */
+interface PlateHold { above: (across: number, upMm: number, behindMm: number) => Vec; axes: readonly [Vec, Vec, Vec]; halfWidthMm: number; toShouldersMm: number; controllerTopMm: number; controllerAt: Vec; batteryAt: Vec }
 
 /** The core's harness and back panel with what rides on it. They hang on the trunk alone, so they are there whatever the
  * layout holds. `carried` is what the plate carries and the stop button; `harness` the straps. */
@@ -536,7 +551,12 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
       shapes: [{ color: COLORS.controller, mesh: block(controllerAt, axes, [controllerSize[0], controllerSize[1], controllerSize[2]]) }],
       label: { at: plus(controllerAt, times(rest.back, controllerSize[2] / 2)), facing: rest.back },
     });
-    plate = { top: (across, mm) => behind(face + mm, rest.heightMm / 2 - WORN.frameTubeMm / 2, rest.halfWidthMm * across), controllerAt, batteryAt };
+    const topEdge = behind(face, rest.heightMm / 2);
+    plate = {
+      above: (across, upMm, behindMm) => behind(face + behindMm, rest.heightMm / 2 + upMm, rest.halfWidthMm * across),
+      axes, halfWidthMm: rest.halfWidthMm, toShouldersMm: (trunk.middle[2] - topEdge[2]) / rest.up[2],
+      controllerTopMm: controllerUp + controllerSize[1] / 2 - rest.heightMm / 2, controllerAt, batteryAt,
+    };
   }
   const straps = (['left', 'right'] as const).map(which => ({ which, strap: shoulderStrap(surface, trunk, which, plateTopZ, strapEndZ) }));
   // The designed side's strap first: its label is the one kept when the two would overlap. Each is named on the
@@ -762,14 +782,23 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   });
 
   // The back frame: a mast between the two drums, an arm from it to each place it holds and two struts to the back plate,
-  // which carries it. Both struts leave the plate along its top edge, from its corner and from over the spine: lower down,
-  // a chair's backrest (body/surroundings.ts) would meet them.
+  // which carries it. Each strut stands on a flat foot that carries the plate's sheet on up from its top edge, either side
+  // of the spine, the designed side's first. A car's seat back (body/surroundings.ts) reaches up to the shoulder joints,
+  // higher than a chair's backrest: up to there only the feet stand behind the back, no further back than the plate's
+  // face, and the tubes begin above, each slotted over its foot.
   const mast = [beside(elbowDrumAt, mastMm), beside(shoulderDrumAt, mastMm)] as const;
   const flexionBearingAt = beside(shoulderAt, flexionMm), sheathEndAt = beside(hingeAt, planes.elbow), guide = beside(guideAt, planes.shoulder);
   const frame: WornMesh[] = [tube(filled([...mast], 20), WORN.frameTubeMm / 2)];
   for (const point of [sheathEndAt, guide, flexionBearingAt]) frame.push(tube(filled([nearestOn(mast[0], mast[1], point), point], 20), WORN.frameTubeMm / 2));
-  const struts = plate ? [1, 0].map(across => { const from = plate.top(across, WORN.frameTubeMm / 2); return [from, nearestOn(mast[0], mast[1], [mast[0][0], mast[0][1], from[2]])] as const; }) : [];
+  const { foot: FOOT } = WORN;
+  const tubeUpMm = plate ? plate.toShouldersMm + FOOT.tubeAboveShouldersMm : 0;
+  const struts = plate ? [FOOT.share, -FOOT.share].map(across => { const from = plate.above(across, tubeUpMm, -FOOT.thickMm / 2); return [from, nearestOn(mast[0], mast[1], [mast[0][0], mast[0][1], from[2]])] as const; }) : [];
   for (const strut of struts) frame.push(tube(filled([...strut], 20), WORN.frameTubeMm / 2));
+  if (plate) for (const across of [FOOT.share, -FOOT.share]) {
+    const topMm = tubeUpMm + WORN.frameTubeMm / 2;
+    frame.push(block(plate.above(across, (topMm - FOOT.lapMm) / 2, -FOOT.thickMm / 2), plate.axes, [FOOT.acrossMm, topMm + FOOT.lapMm, FOOT.thickMm]));
+  }
+
   const motorParts: WornPart[] = [], drumParts: WornPart[] = [], cableParts: WornPart[] = [], powerRuns: Vec[][] = [];
   for (const { name, cable, drum, drumAt, motorId, planeMm } of cables) {
     const title = name === 'elbow' ? 'Elbow' : 'Shoulder', drumMm = cable.drive?.drumDiameterMm ?? DRUM_MM;
@@ -868,8 +897,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     label: { at: plus(releaseAt, times(Y, RELEASE.mm[2] / 2)), facing: Y },
   };
 
-  // The ring bearing's rail is as far out as the bar where it crosses it, or further, on a post from the bar, to clear the
-  // skin and the cuff as the arm turns under it: the arm is deeper from its bone toward the back than at its outside.
+  // The ring bearing's rail is on a post from the bar, far enough out to clear the skin and the cuff as the arm turns under
+  // it: the arm is deeper from its bone toward the back than at its outside.
   const railAlong = Math.min(SHOULDER.railAlongMm, stopAlong / 2), railAt = plus(shoulderAt, times(armward, railAlong));
   let underMm = 0;
   const underRail = (point: Vec) => {
@@ -878,8 +907,12 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   };
   for (const shift of [-1, 0, 1]) for (const point of cutPoints(surface, plus(railAt, times(armward, shift * SHOULDER.railTubeMm / 2)), armward, [`upperarm.${side === 'left' ? 'L' : 'R'}`])) underRail(point);
   if (upper) for (let i = 0; i < upper.mesh.positions.length; i += 3) underRail([upper.mesh.positions[i]!, upper.mesh.positions[i + 1]!, upper.mesh.positions[i + 2]!]);
-  const railMm = Math.max(bar(railAlong), underMm + SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm);
+  // And far enough out that the bar's own outside passes inside the rail's, clear of the hoop the rail is fixed along.
+  const railMm = Math.max(bar(railAlong) + upperMm / 2 - SHOULDER.railTubeMm / 2 + WORN.clearMm, underMm + SHOULDER.railTubeMm / 2 + SHOULDER.railClearMm);
   const onBar = beside(railAt, bar(railAlong)), carriage = beside(railAt, railMm);
+  // The carriage's flat block stops `clearMm` short of the hoop at its middle. The hoop curves round it, so its two ends
+  // along the rail come nearer: 0.9 to 1.0 mm short on the six simulated arms.
+  const { hoop: HOOP } = WORN, carriageOutMm = SHOULDER.railTubeMm / 2 - WORN.clearMm;
   const forkAlong = unitOf(minus(elbowUpper, barEnd)), forkUp = unitOf(crossOf(forkAlong, Y));
   const cheeks = stop ? [-1, 1].map(end => ({ color: COLORS.bar, mesh: block(plus(between(stop, elbowUpper, 0.5), times(Y, end * (WORN.sheaveMm / 2 + 2.5))), [forkAlong, forkUp, Y], [lengthOf(minus(elbowUpper, stop)) + 10, upperMm * 0.8, 3]) })) : [];
   const bars: WornPart[] = [{
@@ -888,8 +921,8 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       // The bar's top first, where the sheath goes in: a cable's fitting reaches as far as a part's first shape.
       { color: COLORS.hinge, mesh: wheel(top, along, upperMm / 2 + 1, 8) },
       { color: COLORS.bar, mesh: tube(filled([top, barEnd], 20), upperMm / 2, 12) },
-      { color: COLORS.hinge, mesh: block(carriage, [barUp, Y, along], [20, 14, 16]) },
-      ...(railMm > bar(railAlong) + 1e-6 ? [{ color: COLORS.hinge, mesh: tube([onBar, carriage], 4, 8) }] : []),
+      { color: COLORS.hinge, mesh: block(beside(railAt, railMm + carriageOutMm - HOOP.carriageMm[1] / 2), [barUp, Y, along], HOOP.carriageMm) },
+      { color: COLORS.hinge, mesh: tube([onBar, carriage], 4, 8) },
       ...cheeks,
     ],
     label: { at: plus(between(top, barEnd, 0.5), times(Y, upperMm / 2)), facing: Y },
@@ -915,16 +948,20 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     return Array.from({ length: steps + 1 }, (_, i) => round(radiusMm, fromDeg + (toDeg - fromDeg) * i / steps, downMm));
   };
   // The rail covers the upper arm's turn in the everyday activities (body/activities.ts), from the design's own, and past
-  // each end the room the bar takes beside the link's strut there; the abduction link's yoke goes round outside it, clear
-  // of the bar as it passes under.
-  const passMm = upperMm / 2 + SHOULDER.linkTubeMm / 2 + WORN.clearMm, yokeMm = railMm + passMm;
+  // each end half the carriage's length and `clearMm`; the abduction link's hoop lies along the rail's outer side, the
+  // bar's outside passing inside it.
+  const hoopMm = railMm + SHOULDER.railTubeMm / 2 + HOOP.thickMm / 2;
   const designTurn = wearer.posed.joints.arms[side].rotationDeg, turnsDeg = activitiesFor(side).flatMap(activity => activity.frames.map(frame => frame.arm.rotationDeg - designTurn));
-  const spareDeg = passMm / railMm * 180 / Math.PI;
+  const spareDeg = (HOOP.carriageMm[0] / 2 + WORN.clearMm) / railMm * 180 / Math.PI;
   const [railFrom, railTo] = [Math.min(0, ...turnsDeg) - spareDeg, Math.max(0, ...turnsDeg) + spareDeg];
   const abductionAt = round(flexionMm, 90), abductionAxis = unitOf(minus(abductionAt, shoulderAt));
   const linkMm = SHOULDER.linkTubeMm / 2, bearing = (at: Vec, axis: Vec) => ({ color: COLORS.hinge, mesh: wheel(at, axis, SHOULDER.bearingMm / 2, SHOULDER.bearingWidthMm) });
-  // The yoke reaches round as far as the strut up to the abduction bearing, wherever the rail ends.
-  const rail = arc(railMm, railFrom, railTo, railAlong), yoke = arc(yokeMm, Math.min(railFrom, 90), Math.max(railTo, 90), railAlong);
+  // The hoop reaches round as far as the strut up to the abduction bearing, wherever the rail ends. The strut's tube is
+  // slotted over the strip, its inner side level with the strip's: any further in, the bar and its carriage would meet
+  // it turning under it.
+  const hoopFrom = Math.min(railFrom, 90), hoopTo = Math.max(railTo, 90), strutMm = railMm + SHOULDER.railTubeMm / 2 + linkMm;
+  const rail = arc(railMm, railFrom, railTo, railAlong), hoop = arc(hoopMm, hoopFrom, hoopTo, railAlong);
+  const hoopFace = (outMm: number) => [-0.5, 0.5].map(off => arc(hoopMm + outMm, hoopFrom, hoopTo, railAlong + off * HOOP.wideMm));
   const shoulderParts: WornPart[] = [{
     id: 'flexion-bearing', name: 'Shoulder flexion bearing', on: 'body', paddingMm: 0, at: flexionBearingAt,
     shapes: [bearing(flexionBearingAt, Y)],
@@ -938,13 +975,12 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     shapes: [bearing(abductionAt, abductionAxis)],
     label: { at: plus(abductionAt, times(abductionAxis, SHOULDER.bearingWidthMm / 2)), facing: abductionAxis },
   }, {
-    id: 'abduction-link', name: 'Shoulder abduction link', on: 'body', paddingMm: 0, path: yoke,
+    id: 'abduction-link', name: 'Shoulder abduction link', on: 'body', paddingMm: 0, path: hoop,
     shapes: [
-      { color: COLORS.frame, mesh: tube(yoke, linkMm, 8) },
-      ...[railFrom, railTo].map(deg => ({ color: COLORS.frame, mesh: tube([round(railMm, deg, railAlong), round(yokeMm, deg, railAlong)], linkMm, 8) })),
-      { color: COLORS.frame, mesh: tube(filled([round(yokeMm, 90, railAlong), round(flexionMm - SHOULDER.bearingWidthMm / 2, 90)], 12), linkMm, 8) },
+      { color: COLORS.frame, mesh: shell(hoopFace(-HOOP.thickMm / 2), hoopFace(HOOP.thickMm / 2)) },
+      { color: COLORS.frame, mesh: tube(filled([round(strutMm, 90, railAlong), round(flexionMm - SHOULDER.bearingWidthMm / 2, 90)], 12), linkMm, 8) },
     ],
-    label: { at: yoke[yoke.length - 1]!, facing: unitOf(minus(yoke[yoke.length - 1]!, round(0, 0, railAlong))) },
+    label: { at: hoop[hoop.length - 1]!, facing: unitOf(minus(hoop[hoop.length - 1]!, round(0, 0, railAlong))) },
   }, {
     // `at` is where the bar's carriage is on the rail as the layout draws the arm.
     id: 'shoulder-joint', name: 'Shoulder ring bearing', on: 'body', paddingMm: 0, at: carriage, path: rail,
@@ -1094,15 +1130,26 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
 
   const power: WornPart[] = [];
   if (plate && powerRuns.length) {
-    // From the battery to the controller, up the plate's face to its top corner, out along the strut from there to the
-    // mast, and along the mast to each motor.
-    const strut = struts[0]!, behind = (point: Vec): Vec => plus(point, [-(WORN.frameTubeMm / 2 + 3), 0, 0]);
-    const trunkRun = [plate.batteryAt, plate.controllerAt, plate.top(1, 3), behind(strut[0]), behind(strut[1])];
-    const lines = [trunkRun, ...powerRuns.map(([onMast, motor]) => [behind(strut[1]), behind(onMast!), motor!])];
+    // From the battery to the controller on the plate's face, through the plate just above the controller and up under
+    // it in a groove of its pad to the top edge, on up between the two feet beside the designed side's, clear of the
+    // shoulder strap, and into the other foot's strut from below where that passes over: inside it and the mast from
+    // there, out at each motor. So below the shoulders, where a car's seat back is, nothing of it stands further back
+    // than the battery and the controller it runs between. Only the stretches in the open are drawn; `path` follows it
+    // under the plate and inside the frame to the first motor. Its name is on the stretch from the battery to the
+    // controller, which has room for it when the person is seen from the side.
+    const cableAt = FOOT.share - (FOOT.acrossMm / 2 + POWER_MM / 2 + WORN.clearMm) / plate.halfWidthMm;
+    const grooveMm = -(HARNESS.plateMm + POWER_MM / 2 + 0.5), holeUpMm = plate.controllerTopMm + POWER_HOLE_MM;
+    const over = struts[1]!, alongPlate = (point: Vec) => dotOf(minus(point, over[0]), plate.axes[0]);
+    const into = between(over[0], over[1], alongPlate(plate.above(cableAt, 0, 0)) / alongPlate(over[1]));
+    const intoUpMm = dotOf(minus(into, plate.above(cableAt, 0, 0)), plate.axes[1]);
+    const onFace = [plate.batteryAt, plate.controllerAt, plate.above(cableAt, holeUpMm, POWER_MM / 2)];
+    const underPlate = [plate.above(cableAt, holeUpMm, grooveMm), plate.above(cableAt, 0, grooveMm)];
+    const besideFoot = [underPlate[1]!, plate.above(cableAt, intoUpMm - WORN.frameTubeMm / 2, grooveMm), into];
+    const toMotors = powerRuns.map(([onMast, motor]) => [onMast!, motor!]);
     power.push({
-      id: 'power-cable', name: 'Power cable', on: 'body', paddingMm: 0, path: [...trunkRun, ...lines[1]!.slice(1)],
-      shapes: lines.map(line => ({ color: COLORS.power, mesh: tube(filled(line, 12), 2.5, 6) })),
-      label: { at: between(trunkRun[3]!, trunkRun[4]!, 0.5), facing: backward },
+      id: 'power-cable', name: 'Power cable', on: 'body', paddingMm: 0, path: [...onFace, ...underPlate, ...besideFoot.slice(1), over[1], ...toMotors[0]!],
+      shapes: [onFace, besideFoot, ...toMotors].map(line => ({ color: COLORS.power, mesh: tube(filled(line, 12), POWER_MM / 2, 6) })),
+      label: { at: between(plate.batteryAt, plate.controllerAt, 0.5), facing: backward },
     });
   }
   const framePart: WornPart = {
