@@ -122,7 +122,7 @@ export function ArmStandardPanel(props: Props) {
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1}>{info.title}</h3>
         <p className="standard-aim">{units.prose(info.aim)}</p>
-        <Status state={state} step={viewing} design={design} progress={progress} everyday={props.everyday} units={units} />
+        <Status state={state} step={viewing} design={design} progress={progress} everyday={props.everyday} units={units} refusedMeasured={refusedMeasured} />
         <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} refused={inputs ? worked.problem : ''} act={act} />
         {step && <StepDecisions step={step} units={units} />}
         {design && viewing !== 'summary' && <CheckList checks={viewing === 'everyday' ? daily : design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
@@ -137,7 +137,7 @@ export function ArmStandardPanel(props: Props) {
   </aside>;
 }
 
-function Status({ state, step, design, progress, everyday, units }: { units: Units; state: StepState; step: StepId; design: ArmDesign | null; progress: ArmProgress; everyday: EverydayState | null }) {
+function Status({ state, step, design, progress, everyday, units, refusedMeasured }: { units: Units; state: StepState; step: StepId; design: ArmDesign | null; progress: ArmProgress; everyday: EverydayState | null; refusedMeasured: boolean }) {
   let text: string | null = null;
   const failed = design?.failures.length ?? 0;
   if (step === 'everyday' && design) {
@@ -158,7 +158,7 @@ function Status({ state, step, design, progress, everyday, units }: { units: Uni
   }
   else if (state === 'fail') text = `${design!.checks.filter(check => check.step === step && !check.pass).length} of ${design!.checks.filter(check => check.step === step).length} checks of this step fail.`;
   else if (state === 'pass') text = `All ${design!.checks.filter(check => check.step === step).length} checks of this step pass.`;
-  else if (state === 'later') text = 'Pick a simulated arm or measure the forearm first.';
+  else if (state === 'later') text = refusedMeasured ? 'Nothing is worked out: this arm is refused. Step 1 says why.' : 'Pick a simulated arm or measure the forearm first.';
   else if (state === 'next' && step === 'motors') text = 'Not drawn yet. The figures below are for the machine the standard would draw.';
   else if (state === 'done' && step === 'motors' && progress.edited) text = 'The layout was moved by hand and is kept as it is. Every check follows where it now stands.';
   if (!text) return null;
