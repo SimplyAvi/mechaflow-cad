@@ -17,7 +17,7 @@ import { standingPose, withTheArm, type Everyday } from './everyday';
 import { ALERT_SOURCES, faultsOf, HOLD_UP_SOURCE, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, type Fault, type JointLimits } from './faults';
 import { act, alertOf, openFaults, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
 import type { ArmDesign } from './standard';
-import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, STOP, STOP_SOURCES, stopReach, takingOff, type Phase } from './stopping';
+import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, reachWords, STOP, STOP_SOURCES, stopReach, takingOff, type Phase } from './stopping';
 
 const ROLE_ICONS: Readonly<Record<Role, LucideIcon>> = { wearer: PersonStanding, helper: HandHelping, clinician: Stethoscope, technician: Wrench };
 
@@ -163,7 +163,7 @@ export function InUseBar({ inUse, everyday, design, reducedMotion, onClose }: {
       <p>{alert.severity ? `${SEVERITY[alert.severity].name}: the light on your shoulder strap is ${lightWords.toLowerCase()}, and it buzzes ${alert.pulses} time${alert.pulses > 1 ? 's' : ''}. ${SEVERITY[alert.severity].feel}`
         : session.stopped ? 'The light on your shoulder strap is red and steady: the arm is stopped. It holds, lowers slowly to your side and lets go.'
           : 'The light on your shoulder strap is green: the arm helps as you lift.'}</p>
-      {reach && <p>Your stop is the red button on the front of your belt, toward your {free} hand. Checked on the body, your {free} hand reaches it with the shoulder {Math.round(reach.arm.flexionDeg)}° forward and {Math.round(reach.arm.abductionDeg)}° out, the elbow bent {Math.round(reach.arm.elbowDeg)}°.</p>}
+      {reach && <p>Your stop is the red button on the front of your belt, toward your {free} hand. Checked on the body, your {free} hand reaches it with {reachWords(reach.arm)}.</p>}
       {reach && <button type="button" aria-pressed={state.reaching} onClick={() => inUse.showReach(!state.reaching)}><Hand aria-hidden="true" />{state.reaching ? 'Put the hand down' : 'Show my hand on the stop'}</button>}
       <PushBack design={design} />
     </section>}

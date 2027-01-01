@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bodySurface } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
-import { ON_IT_MM, REACH_RANGE } from '../../body/reach';
+import { leastAbductionDeg, ON_IT_MM, REACH_RANGE } from '../../body/reach';
 import { personBrief, withPerson } from '../../body/person';
 import { armJoints, poseAtJoints, RELAXED_ARM, STRAIGHT_LEG, type ArmPose, type BodySide } from '../../body/lifelike/joints';
 import { newAssembly } from '../../precision/documents';
@@ -23,7 +23,7 @@ import { SAMPLE_ARMS } from '../sample/arms';
 import { armDesign } from './standard';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { withTheArm } from './everyday';
-import { armAt, HELD_OUT, lifting, lowering, STOP, stopReach, takingOff, type Motion } from './stopping';
+import { armAt, HELD_OUT, lifting, lowering, reachWords, STOP, stopReach, takingOff, type Motion } from './stopping';
 import { wearerOf } from './wearer';
 import { wornArm } from './worn';
 
@@ -113,8 +113,15 @@ describe('the other hand reaching the stop button, on the simulated arms', () =>
       expect(angle, key).toBeGreaterThanOrEqual(low);
       expect(angle, key).toBeLessThanOrEqual(high);
     }
+    expect(reach.arm.abductionDeg).toBeGreaterThanOrEqual(leastAbductionDeg(reach.arm.flexionDeg));
     // The worn arm is not moved to do it.
     expect(reach.posed.joints.arms[side]).toEqual(wearer.posed.joints.arms[side]);
+  });
+
+  it('tells the wearer a reach across the body, or back, in words and not as an angle below zero', () => {
+    expect(reachWords({ ...RELAXED_ARM, flexionDeg: 26.25, abductionDeg: 40.45, elbowDeg: 99 })).toBe('the shoulder 26° forward and 40° out, the elbow bent 99°');
+    expect(reachWords({ ...RELAXED_ARM, flexionDeg: 61.6, abductionDeg: -12.4, elbowDeg: 80.2 })).toBe('the shoulder 62° forward and 12° across, the elbow bent 80°');
+    expect(reachWords({ ...RELAXED_ARM, flexionDeg: -8, abductionDeg: -0.3, elbowDeg: 80 })).toBe('the shoulder 8° back and 0° out, the elbow bent 80°');
   });
 });
 
