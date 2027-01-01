@@ -507,7 +507,7 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   })));
   expect(read.map(row => row.label)).toEqual(EVERYDAY_CHECKS);
   // What the design decisions have made pass reads Pass; any of these failing again undoes one of them.
-  expect(read.filter(row => PASSING_EVERYDAY.includes(row.label) && !person?.failing.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]),
+  expect(read.filter(row => PASSING_EVERYDAY.includes(row.label) && !person?.failing.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]);
   // A strap left out of the reading would let the check pass without it.
   const oneHand = read.find(row => row.label === 'Put on and taken off with one hand')!;
   for (const fastening of FASTENINGS) expect(oneHand.text, `the one-hand check reads ${fastening}`).toContain(fastening);
@@ -755,7 +755,7 @@ export const armEverydayRightJourney: Journey = {
       const { expect } = context;
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       // A forearm this long on an upper arm this short folds up to the shoulder, where anything of the abduction link
-      // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 22).
+      // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 23).
       const { fails, stops } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
       // Left out of the checks held at Pass only while it fails: passing, it is held there again with the others.
       for (const label of SHORTER_FAILING) expect(fails, 'what a person this tall still fails').toContain(label);
