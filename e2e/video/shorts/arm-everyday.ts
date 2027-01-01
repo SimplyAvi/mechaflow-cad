@@ -335,7 +335,7 @@ export const armEveryday: Actions = {
     },
     check: async ({ page, expect }) => {
       const failing: Record<string, string> = {
-        'Fits under a coat sleeve': 'between the cuffs, at the elbow, the device adds 197 mm of girth, 139 mm past a sleeve’s 58.6 mm; the forearm guard plate stands furthest out',
+        'Fits under a coat sleeve': 'between the cuffs, at the elbow, the device adds 198 mm of girth, 139 mm past a sleeve’s 58.6 mm; the forearm guard plate stands furthest out',
       };
       for (const [label, words] of Object.entries(failing)) {
         await expect(check(page, EVERYDAY, label)).toContainText('Fail');
