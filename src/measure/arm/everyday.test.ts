@@ -770,7 +770,7 @@ describe('on the simulated arms', () => {
     // facing the body's middle (design decision 14). The upper arm cuff's strap nearest the elbow closes facing forward,
     // turned toward the body; on arms 12, 24 and 22, whose strap is left out at the crease of the elbow, at the end of the
     // piece from the shell's front edge, turned less than halfway outward. Its strap by the armpit closes on the shell at
-    // its front edge, facing forward and outward (design decision 21).
+    // its front edge, facing forward and outward (design decision 22).
     const seated = everydayPose(everyday.prep, everyday.prep.activities.find(item => item.id === 'chair')!, 0);
     const worn = armJoints(seated.posed, side).shoulder, other = armJoints(seated.posed, side === 'left' ? 'right' : 'left').shoulder;
     const closures = (part: string) => seated.parts.find(item => item.id === part)!.fastens!;
