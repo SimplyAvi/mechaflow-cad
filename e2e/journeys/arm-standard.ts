@@ -460,6 +460,22 @@ const FIGURE: Readonly<Record<string, RegExp>> = { 'Shoulder straps press lightl
 /** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
 const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
 
+/** The sleeve check's sentence for the arm between the two cuffs, over the elbow: where from the elbow it is read, what
+ * the device adds there, mm, how far that is past the sleeve's ease, mm, and which of the elbow guard's plates stands
+ * furthest out. It leads the sentence where it is the worst of the three readings, and follows the worst otherwise. */
+const OVER_ELBOW = /[Bb]etween the cuffs, (at the elbow|\d+ mm from the elbow toward the (?:shoulder|wrist)), (?:it|the device) adds (\d+) mm(?: of girth)?, (\d+) mm past (?:the sleeve’s ease|a sleeve’s 58\.6 mm); the (upper arm|forearm) guard plate stands furthest out\./;
+
+/** A coat sleeve does not go over the elbow of today's design on any simulated arm: between the cuffs the check reads what
+ * the hinge and the elbow guard add round the arm, past the sleeve's ease, and names the plate that stands furthest out
+ * (docs/arm-assist-standard.md, decision 22). Answers what the device adds there, mm. */
+function overElbowAddsMm(expect: StepContext['expect'], sentence: string): number {
+  expect(sentence, 'the coat sleeve is read between the cuffs, over the elbow').toMatch(OVER_ELBOW);
+  const [, , added, past] = OVER_ELBOW.exec(sentence)!;
+  // Each figure is rounded to the millimetre on its own, so the two may differ from the ease by one.
+  expect(Math.abs(Number(added) - Number(past) - 58.6), 'what it adds is the ease and what it is past it by').toBeLessThanOrEqual(1);
+  return Number(added);
+}
+
 /**
  * The standard's step "Out of the wearer's way" for a new design with a simulated arm: the arm drawn, the step opened and
  * worked out in the app on the person wearing the arm assist, and each check read Pass or Fail in millimetres, in an
@@ -506,6 +522,10 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
     if (row.verdict === 'Fail') expect(row.fix, row.label).toMatch(/^To pass: .*\d (mm|s)\b/);
     else expect(row.fix, row.label).toBeNull();
   }
+  const sleeve = read.find(row => row.label === 'Fits under a coat sleeve')!;
+  expect(sleeve.verdict, 'a coat sleeve does not go over the elbow').toBe('Fail');
+  overElbowAddsMm(expect, sleeve.text);
+  expect(sleeve.basis).toContain('round the arm between the cuffs, over the elbow, every 5 mm from the elbow');
   const fails = read.filter(row => row.verdict === 'Fail').map(row => row.label);
   await expect(status).toHaveText(fails.length ? `${fails.length} of 20 checks of this step fail. They are not yet part of the result in step 9.` : 'All 20 checks of this step pass.');
   await expect(step(8)).toHaveAccessibleName(`Step 8: Out of the wearer’s way, ${fails.length ? 'fails' : 'passes'}`);
@@ -646,6 +666,8 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
     await expect(page.locator('.measure-label.is-marked')).toHaveText((await nearest.textContent())!.replace(/, (\S+ mm (from|into) the skin)$/, ' · nearest, $1'));
     await expect.poll(() => markedNameUnseen(page), `${activity.label}: the name of the part nearest the skin shows in the view`).toEqual([]);
     await expect(bar.getByRole('region', { name: 'Checks in this activity' })).toContainText(/^(Every out-of-the-way check passes in this activity\.|Fails here: .+)$/);
+    // Putting on a coat, the bar says where the sleeve is furthest from going on: between the cuffs or round the forearm.
+    if (activity.id === 'coat') await expect(bar.getByRole('region', { name: 'Checks in this activity' })).toHaveText(/^Fails here: Fits under a coat sleeve\. (Between the cuffs, (at the elbow|\d+ mm from the elbow toward the (shoulder|wrist))|Round the forearm [^,]+), \d+ mm past a sleeve’s ease; the [a-z ]+ stands furthest out\.$/);
     if (pictures.includes(activity.id)) await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-${activity.id}.png`) });
   }
   if (motion) {
@@ -776,6 +798,15 @@ export const armEverydayUsJourney: Journey = {
       // A failing check on the bar, where an activity has one, gives how far in inches.
       const fails = bar.getByRole('region', { name: 'Checks in this activity' }).locator('li');
       for (const text of await fails.allTextContents()) expect(text).not.toMatch(/\bmm\b/);
+      // Putting on a coat has one: the sleeve, past its ease in inches, and the check's own sentence gives the elbow, read
+      // between the cuffs, in inches too.
+      await bar.getByRole('group', { name: 'Activity' }).getByRole('button', { name: 'Put on a coat', exact: true }).click();
+      const coat = bar.getByRole('region', { name: 'Checks in this activity' });
+      await expect(coat).toHaveText(/^Fails here: Fits under a coat sleeve\. .+, \d+(\.\d+)? in past a sleeve’s ease; the [a-z ]+ stands furthest out\.$/);
+      await expect(coat).not.toContainText(/\bmm\b/);
+      const sleeve = checks.filter({ hasText: 'Fits under a coat sleeve' }).locator('p').first();
+      await expect(sleeve).toContainText(/[Bb]etween the cuffs, (at the elbow|\d+(\.\d+)? in from the elbow toward the (shoulder|wrist)), (it|the device) adds \d+(\.\d+)? in/);
+      await expect(sleeve).not.toContainText(/\bmm\b/);
       await page.screenshot({ path: context.outputPath('arm-everyday-us-bar.png') });
     },
   }, {
@@ -843,8 +874,9 @@ export const armEverydayUsJourney: Journey = {
 
 /** The elbow guard's plate on the upper bar reaches this far from the hinge along the arm, mm (docs/arm-assist-standard.md, decision 13). */
 const GUARD_REACH_MM = 100;
-/** The sleeve check's sentence for the upper arm: the worse of the upper arm and the forearm leads the sentence with the
- * girth it adds, and the other follows it. Its first group is where along the cuff it is read, its last what it adds, mm. */
+/** The sleeve check's sentence for the upper arm: the worst of the upper arm, the elbow between the cuffs and the forearm
+ * leads the sentence with the girth it adds, and the others follow it. Its first group is where along the cuff it is read,
+ * its last what it adds, mm. */
 const UPPER_SLEEVE = /[Rr]ound the upper arm (near its cuff’s (?:elbow|shoulder) end|at its cuff’s middle), (?:it|the device) adds (\d+(?:\.\d)?) mm(?: of girth)?, within (?:the sleeve’s ease|a sleeve’s 58\.6 mm); the upper arm bar stands furthest out\./;
 
 /**
@@ -888,6 +920,8 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
   const sleeve = check('Fits under a coat sleeve');
   await expect(sleeve).toContainText(UPPER_SLEEVE);
   const addedMm = Number(UPPER_SLEEVE.exec((await sleeve.textContent())!)![2]);
+  // The cuff's end is clear of the plate; the sleeve that goes over it still has the plate and the hinge to pass.
+  overElbowAddsMm(expect, (await sleeve.textContent())!);
   // The cuff's elbow end and its strap nearest the elbow move with where the cuff begins, and these two checks read them.
   await expect(check('Cuffs clear of each other at full bend')).toContainText(/^PassCuffs clear of each other at full bend.*at 150° the cuffs are [\d.]+ mm apart/);
   await expect(check('Put on and taken off with one hand')).toContainText(/, the other hand (reaches each of |misses (?!.*the upper arm cuff straps by ))/);
@@ -902,8 +936,8 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
 /**
  * A person 1650 mm tall, on the six simulated arms the standard is held to. Their upper arm is 307 mm long and 32% of it
  * is 98 mm from the elbow, inside the elbow guard's reach, so the cuff begins at the 100 mm the plate reaches and ends at
- * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, not
- * between the cuffs over the elbow, where the plate is.
+ * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, where it
+ * goes on, and between the cuffs over the elbow, where the plate is and it does not.
  */
 export const armEverydayShorterJourney: Journey = {
   id: 'arm-everyday-shorter',
