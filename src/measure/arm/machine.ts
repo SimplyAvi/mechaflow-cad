@@ -100,7 +100,7 @@ export const guardOf = (machine: AssemblyDocument, ids: MachineIds): typeof ELBO
  * bringing the back unit forward, ending the forearm cuff short of the elbow, guarding the elbow's hinge, tying the
  * shoulder cable above the arm's line and weighing what holds the guard's plates did, so a design drawn by an earlier one
  * reads as needing to be drawn again instead of keeping the old machine. */
-export const MACHINE_DRAWING = 8;
+export const MACHINE_DRAWING = 9;
 /** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder beside the
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
  * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,

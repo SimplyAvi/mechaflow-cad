@@ -47,8 +47,8 @@ const LINER_MM = 3;
 /** 32 in, the narrowest clear width an accessible door may have (2010 ADA Standards, 404.2.3). */
 const DOOR_MM = 32 * 25.4;
 
-function designFor(id: string, side: 'left' | 'right') {
-  const drawn = drawArm(withSimulatedArm(withPerson(newAssembly(`Arm ${id}`), personBrief(WHOLE_ARM, side)), SAMPLE_ARMS.find(arm => arm.id === id)!), SAFETY);
+function designFor(id: string, side: 'left' | 'right', heightMm?: number) {
+  const drawn = drawArm(withSimulatedArm(withPerson(newAssembly(`Arm ${id}`), personBrief(WHOLE_ARM, side, heightMm)), SAMPLE_ARMS.find(arm => arm.id === id)!), SAFETY);
   const design = armDesign(inputsOf(drawn, SAFETY)!), wearer = wearerOf(drawn, drawn.measuredReference!)!;
   // The lifelike hand and forearm the view draws in place of the body's own, as the app works the checks out with them.
   return { drawn, design, wearer, hand: drawnHand(wearer, drawn.measuredReference!, handAssets), forearm: drawnForearm(wearer, drawn.measuredReference!, handAssets) };
@@ -513,6 +513,36 @@ describe('a coat sleeve over the arm', () => {
     expect(far.mm - near.mm).toBeCloseTo(WIDER_MM, 1);
   });
 
+  // One sleeve goes over the upper arm and the forearm, so the check's sentence gives each its own reading against the
+  // ease, the worse first: the worse alone would hide whether the sleeve goes over the other.
+  it('says what the device adds round the upper arm and round the forearm, each against the sleeve’s ease', () => {
+    const said = (upperOut: number, foreOut: number) => {
+      const prep = prepared([banded('upper-cuff', 'Upper arm cuff', joints.shoulder, joints.elbow, half - 20, half + 20, upperOut), foreCuff(foreOut)]);
+      return finish(prep, [readActivity(prep, activity('coat'))], []).checks.find(check => check.id === 'everyday-sleeve')!;
+    };
+    // Which of the two is worse, and so said first, is the bands' own; each clause names its own segment and cuff, and
+    // what it adds is the ease and what it is past it by, each said to the millimetre.
+    const neither = said(120, 100);
+    expect(neither.pass).toBe(false);
+    const past = /, round the (upper arm|forearm) [^.]+, the device adds ([\d.]+) mm of girth, ([\d.]+) mm past a sleeve’s 58\.6 mm; the (upper arm|forearm) cuff stands furthest out\. Round the (upper arm|forearm) [^.]+, it adds ([\d.]+) mm, ([\d.]+) mm past the sleeve’s ease; the (upper arm|forearm) cuff stands furthest out\. Limit: 58\.6 mm\.$/.exec(neither.text)!;
+    expect([past[1], past[5]].sort()).toEqual(['forearm', 'upper arm']);
+    expect([past[4], past[8]]).toEqual([past[1], past[5]]);
+    const [firstAdds, firstPast, otherAdds, otherPast] = [past[2], past[3], past[6], past[7]].map(Number) as [number, number, number, number];
+    expect(Math.abs(firstAdds - firstPast - SLEEVE_EASE_MM)).toBeLessThanOrEqual(1);
+    expect(Math.abs(otherAdds - otherPast - SLEEVE_EASE_MM)).toBeLessThanOrEqual(1);
+    expect(firstPast).toBeGreaterThanOrEqual(otherPast);
+    // Within the ease on both, the one that adds more is said first: the upper arm's band in the first, the forearm's in
+    // the second.
+    for (const [upperOut, foreOut, first, other] of [[60, 0, 'upper arm', 'forearm'], [55, 40, 'forearm', 'upper arm']] as const) {
+      const both = said(upperOut, foreOut);
+      expect(both.pass).toBe(true);
+      const within = /, round the (upper arm|forearm) [^.]+, the device adds ([\d.]+) mm of girth, within a sleeve’s 58\.6 mm; the [a-z ]+ stands furthest out\. Round the (upper arm|forearm) [^.]+, it adds ([\d.]+) mm, within the sleeve’s ease; the [a-z ]+ stands furthest out\. Limit: 58\.6 mm\.$/.exec(both.text)!;
+      expect([within[1], within[3]]).toEqual([first, other]);
+      expect(Number(within[2])).toBeLessThanOrEqual(SLEEVE_EASE_MM);
+      expect(Number(within[2])).toBeGreaterThan(Number(within[4]));
+    }
+  });
+
   // From correcting the coat sleeve's reading: the sleeve goes over the forearm the view draws, the lifelike one fitted to
   // the measured forearm, not the body's own forearm hidden inside it: fitted to the same girths and widths, that is still
   // another mesh, and a part made on the forearm the view draws lies on that one's skin.
@@ -681,6 +711,22 @@ describe('noise at the ear', () => {
   });
 });
 
+// 32% of the upper arm is 98 mm from the elbow for a person 1650 mm tall and 95 mm for one 1600 mm tall, inside the 100 mm
+// the elbow guard's upper plate reaches: a cuff begun there has the plate over its first 2 or 5 mm, and a sleeve over the
+// cuff's end goes round the plate. The check reads 2 mm in from a cuff's end, where the plate is only on the 1600 mm cuff,
+// so each cuff's beginning is held as well as its reading.
+describe.each([1650, 1600])('for a person %i mm tall', (heightMm) => {
+  it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('a coat sleeve goes over the upper arm of %s (%s) along its whole cuff, which begins where the elbow guard’s plate ends', (id, side) => {
+    const { drawn, design, wearer, hand, forearm } = designFor(id, side, heightMm);
+    expect(design.upperCuff.layout.fromMm).toBe(100);
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: carriedBy(design.budget.totalKg).kg });
+    const coat = activitiesFor(side).find(item => item.id === 'coat')!;
+    const upper = sleeveAt(prep, poseOf(prep, coat, 0, wearer.posed)).filter(finding => finding.against.startsWith('round the upper arm'));
+    expect(upper.map(finding => `${finding.partId} ${finding.fails}`)).toEqual(['upper-bar false']);
+  });
+});
+
 describe('on the simulated arms', () => {
   const ORDER = ['presses', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'cuffs', 'joints', 'warm', 'chair', 'armrests', 'car-seat', 'head-height', 'table', 'door-frame', 'doorway-width', 'bed', 'sleeve', 'fastenings', 'straps', 'emergency'];
   /** Read standing as the design draws the person, in no activity, so with no angle; the emergency's figure is a time. */
@@ -763,6 +809,8 @@ describe('on the simulated arms', () => {
     const bed = all.filter(finding => finding.check === 'bed' && finding.fails);
     expect(bed.map(finding => `${finding.partId} ${finding.mm}`)).toEqual([]);
     expect(everyday.checks.find(check => check.id === 'everyday-bed')!.pass).toBe(true);
+    // The sleeve check's sentence reads the upper arm out beside the forearm, which is the worse of the two on every arm.
+    expect(everyday.checks.find(check => check.id === 'everyday-sleeve')!.text).toMatch(/, round the forearm .+ mm past a sleeve’s 58\.6 mm; .+ Round the upper arm (near its cuff’s (elbow|shoulder) end|at its cuff’s middle), it adds \d+ mm, within the sleeve’s ease; the upper arm bar stands furthest out\. Limit: 58\.6 mm\.$/);
     // Sitting at a table, the table top is under the forearm, within the 28 to 34 in an accessible one may be (ADA 902.3).
     const table = everyday.readings.find(reading => reading.activity.id === 'mouth')!.surroundings.slabs.find(item => item.id === 'table')!;
     expect(table.high[2]).toBeGreaterThanOrEqual(28 * 25.4);

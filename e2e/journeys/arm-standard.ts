@@ -771,6 +771,114 @@ export const armEverydayUsJourney: Journey = {
   }],
 };
 
+/** The elbow guard's plate on the upper bar reaches this far from the hinge along the arm, mm (docs/arm-assist-standard.md, decision 13). */
+const GUARD_REACH_MM = 100;
+/** The sleeve check's sentence for the upper arm: the worse of the upper arm and the forearm leads the sentence with the
+ * girth it adds, and the other follows it. Its first group is where along the cuff it is read, its last what it adds, mm. */
+const UPPER_SLEEVE = /[Rr]ound the upper arm (near its cuff’s (?:elbow|shoulder) end|at its cuff’s middle), (?:it|the device) adds (\d+(?:\.\d)?) mm(?: of girth)?, within (?:the sleeve’s ease|a sleeve’s 58\.6 mm); the upper arm bar stands furthest out\./;
+
+/**
+ * A simulated arm's design for a person `heightCm` tall. The arm's start asks for no height, so it is typed on the person
+ * panel and the arm assist standard is opened again from there. Answers what the device adds round the upper arm, mm.
+ */
+async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', sampleArm: string, heightCm: number, cuff: readonly [number, number]): Promise<number> {
+  const { page, expect } = context;
+  await startDesign(context, side, sampleArm);
+  await page.getByRole('button', { name: /^Designing for a person: / }).click();
+  const person = page.getByRole('complementary', { name: 'Designing for a person' });
+  const height = person.getByRole('spinbutton', { name: /^Standing height/ });
+  await height.fill(String(heightCm));
+  await height.press('Enter');
+  const viewport = page.getByRole('application', { name: '3D viewport' });
+  await expect(viewport).toHaveAttribute('data-body-height', String(heightCm * 10));
+  await person.getByRole('button', { name: 'Open the arm assist standard' }).click();
+
+  const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+  const title = panel.getByRole('heading', { level: 3 });
+  const step = (number: number) => panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: new RegExp(`^Step ${number}:`) });
+  const decided = (label: string) => panel.getByText(label, { exact: true }).locator('xpath=following-sibling::dd');
+  await step(1).click();
+  await expect(title).toHaveText('Body and size');
+  await expect(decided('Standing height')).toHaveText(`${heightCm / 100} m`);
+  await step(4).click();
+  await panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+  await expect(title).toHaveText('What the arm can lift');
+
+  // The upper arm's cuff begins where the elbow guard's plate ends, so the plate is not over it.
+  await step(2).click();
+  await expect(title).toHaveText('Forearm and upper-arm cuffs');
+  await expect(decided('Upper arm’s cuff covers, from the elbow')).toHaveText(`${cuff[0]} to ${cuff[1]} mm`);
+  await expect(panel.getByRole('table', { name: 'The two cuffs, from the forearm cuff tool' }).getByRole('row', { name: /^Upper arm/ }).getByRole('cell').first()).toHaveText(`${cuff[1] - cuff[0]} mm`);
+  await expect(panel).toContainText(`begins no nearer the elbow than the ${GUARD_REACH_MM} mm the elbow guard’s plate reaches along the upper bar`);
+
+  await step(8).click();
+  await expect(title).toHaveText('Out of the wearer’s way');
+  await expect(panel.getByRole('region', { name: 'Out of the wearer’s way' }).getByRole('status')).toHaveText(/checks? of this step/, { timeout: 90_000 });
+  const check = (label: string) => panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem').filter({ hasText: label });
+  const sleeve = check('Fits under a coat sleeve');
+  await expect(sleeve).toContainText(UPPER_SLEEVE);
+  const addedMm = Number(UPPER_SLEEVE.exec((await sleeve.textContent())!)![2]);
+  // The cuff's elbow end and its strap nearest the elbow move with where the cuff begins, and these two checks read them.
+  await expect(check('Cuffs clear of each other at full bend')).toContainText(/^PassCuffs clear of each other at full bend.*at 150° the cuffs are [\d.]+ mm apart/);
+  await expect(check('Put on and taken off with one hand')).toContainText(/, the other hand (reaches each of |misses (?!.*the upper arm cuff straps by ))/);
+  // The plate's reach is the bars' gap's, whatever the person's height, so the guard covers the hinge to the same 100 mm.
+  await expect(panel.getByRole('list', { name: 'Day to day checks' }).getByRole('listitem').filter({ hasText: 'No finger caught at the elbow hinge' }))
+    .toContainText(new RegExp(`^Pass.*The elbow guard covers it: a plate on each bar reaching ${GUARD_REACH_MM} mm from the hinge`));
+  await sleeve.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: context.outputPath(`arm-everyday-shorter-${sampleArm}-${heightCm}cm-sleeve.png`) });
+  return addedMm;
+}
+
+/**
+ * A person 1650 mm tall, on the six simulated arms the standard is held to. Their upper arm is 307 mm long and 32% of it
+ * is 98 mm from the elbow, inside the elbow guard's reach, so the cuff begins at the 100 mm the plate reaches and ends at
+ * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, not
+ * between the cuffs over the elbow, where the plate is.
+ */
+export const armEverydayShorterJourney: Journey = {
+  id: 'arm-everyday-shorter',
+  title: 'The arm assist on a person 1650 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the six simulated arms',
+  steps: [{
+    id: 'arm-everyday-shorter.left',
+    title: 'The small, median and large left simulated arms (sample arms 01, 12 and 24) for a person 1650 mm tall: the height typed on the person panel, the upper arm’s cuff 100 to 261 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease',
+    run: async (context) => {
+      await context.page.emulateMedia({ reducedMotion: 'reduce' });
+      const added: Record<string, number> = {};
+      for (const arm of ['01', '12', '24']) added[arm] = await readSleeveAtHeight(context, 'Left', arm, 165, [100, 261]);
+      writeFileSync(context.outputPath('arm-everyday-shorter-left.json'), JSON.stringify({ heightMm: 1650, upperArmSleeveAddsMm: added }, null, 2));
+    },
+  }, {
+    id: 'arm-everyday-shorter.right',
+    title: 'The small, median and large right simulated arms (sample arms 03, 06 and 22) for a person 1650 mm tall: the same cuff, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease',
+    run: async (context) => {
+      await context.page.emulateMedia({ reducedMotion: 'reduce' });
+      const added: Record<string, number> = {};
+      for (const arm of ['03', '06', '22']) added[arm] = await readSleeveAtHeight(context, 'Right', arm, 165, [100, 261]);
+      writeFileSync(context.outputPath('arm-everyday-shorter-right.json'), JSON.stringify({ heightMm: 1650, upperArmSleeveAddsMm: added }, null, 2));
+    },
+  }],
+};
+
+/**
+ * A person 1600 mm tall, on the two small simulated arms. For a person 1650 mm tall a cuff begun at 32% of the upper arm,
+ * 98 mm from the elbow, is read where the plate ends and passes the sleeve check as the ruled cuff does. For one 1600 mm
+ * tall it would begin 95 mm from the elbow and be read under the plate, 19 and 17 mm past the sleeve's ease on arms 01
+ * and 03, so this is where the check itself tells the two cuffs apart.
+ */
+export const armEverydayShorter1600Journey: Journey = {
+  id: 'arm-everyday-shorter-1600',
+  title: 'The arm assist on a person 1600 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the two small simulated arms',
+  steps: [{
+    id: 'arm-everyday-shorter-1600.small',
+    title: 'The small left and right simulated arms (sample arms 01 and 03) for a person 1600 mm tall: the upper arm’s cuff 100 to 253 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease, the upper arm bar and not the elbow guard’s plate standing furthest out',
+    run: async (context) => {
+      await context.page.emulateMedia({ reducedMotion: 'reduce' });
+      const added = { '01': await readSleeveAtHeight(context, 'Left', '01', 160, [100, 253]), '03': await readSleeveAtHeight(context, 'Right', '03', 160, [100, 253]) };
+      writeFileSync(context.outputPath('arm-everyday-shorter-1600.json'), JSON.stringify({ heightMm: 1600, upperArmSleeveAddsMm: added }, null, 2));
+    },
+  }],
+};
+
 /** The arm assist in use, opened from the everyday step on the design for a simulated arm: its bar and the person's view. */
 async function openInUse(context: StepContext, sampleArm: string): Promise<void> {
   const { page, expect } = context;

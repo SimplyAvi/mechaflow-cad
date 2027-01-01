@@ -25,7 +25,7 @@ import { drawableReadings } from '../armShape';
 import { CUFF_SHELL_MATERIALS, CUFF_MATERIALS, cuffPart, cuffRecord, linerChoiceNames, type CuffLayout, type CuffSettings } from '../cuff';
 import type { HandAssistSettings } from '../hand/assist';
 import { standardDesign as handDesign, type StandardDesign as HandDesign, type Value, type Decided, type Table } from '../hand/standard';
-import { cuffKg, forearmRaces, forearmRingKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
+import { cuffKg, forearmRaces, forearmRingKg, upperReference, upperSettings, UPPER_ARM_RATIO, UPPER_READINGS_AT } from './cuffs';
 import { PULLEYS, DRUM_MM, ELBOW_GUARD, SHEATH, guardOf, sizesOf, type MachineIds, type Sizes } from './machine';
 import { LEAST_WALL_MM, lightestMotor, linksOf, proposeMachine } from './machineChoice';
 import { activitiesFor, frameAt, FULL_BEND_DEG } from '../../body/activities';
@@ -395,6 +395,7 @@ function cuffsStep(inputs: ArmInputs, forearm: ReturnType<typeof cuffKg>, upper:
       { label: 'Liner', value: words(linerChoiceNames[inputs.cuff.liner]) },
       { label: 'Upper arm, round its section', value: mm(upperRef.readings[0]!.circumferenceMm!, 0) },
       { label: 'Upper arm’s section against the forearm’s widest', value: words(`${UPPER_ARM_RATIO} times, an average adult’s`) },
+      { label: 'Upper arm’s cuff covers, from the elbow', value: { mmRange: [upper.layout.fromMm, upper.layout.toMm], digits: 0 } },
     ],
     tables: [{
       caption: 'The two cuffs, from the forearm cuff tool',
@@ -404,6 +405,9 @@ function cuffsStep(inputs: ArmInputs, forearm: ReturnType<typeof cuffKg>, upper:
     why: [
       'Each cuff is the forearm cuff tool’s own: a hard shell over the outer side of the arm with a soft liner against the skin and soft straps round the rest, so a cable can pull without rubbing. The forearm’s is made to the measured forearm.',
       'The upper arm is not measured. Its cuff is made to the forearm’s widest section scaled by an average adult’s ratio and held at that section along its length. A clinician replaces it with the real upper arm before anyone wears it.',
+      upper.layout.fromMm >= ELBOW_GUARD.reachMm
+        ? `The upper arm’s stand-in readings lie from ${round(UPPER_READINGS_AT[0] * 100)}% to ${round(UPPER_READINGS_AT.at(-1)! * 100)}% of the upper arm from the elbow, and its cuff begins no nearer the elbow than the ${ELBOW_GUARD.reachMm} mm the elbow guard’s plate reaches along the upper bar: the plate stands outside the bar, and a coat sleeve over a cuff under it would have to go round both.`
+        : `The upper arm’s stand-in readings lie from ${round(UPPER_READINGS_AT[0] * 100)}% to ${round(UPPER_READINGS_AT.at(-1)! * 100)}% of the upper arm from the elbow, and its cuff begins ${round(upper.layout.fromMm)} mm from the elbow: this upper arm is too short for a cuff that can be made beyond the ${ELBOW_GUARD.reachMm} mm the elbow guard’s plate reaches along the upper bar. The plate stands outside the bar and lies over ${upper.layout.toMm <= ELBOW_GUARD.reachMm ? 'the whole cuff' : `the cuff’s first ${round(ELBOW_GUARD.reachMm - upper.layout.fromMm)} mm`}, so a coat sleeve over the cuff there has to go round both.`,
       'Each cuff’s weight is its shell and liner as solid bands with the opening taken out and the vents left in, and its soft straps: a ceiling, held as an allowance in the machine’s mass.',
     ],
   };

@@ -108,6 +108,14 @@ const CHECKS = 16;
 const PASSES = 10;
 /** Wall left between a vent or slot and the ends of the cuff, the opening or each other. */
 const END_WEB_MM = 8;
+/** A strap's slot is this much longer along the cuff than the strap is wide, mm, so the strap threads through it. */
+const SLOT_EASE_MM = 2;
+/** The length of cuff its strap slots take, with the wall between them and to each end, mm. */
+const strapsNeedMm = (settings: Pick<CuffSettings, 'straps' | 'strapWidthMm'>): number => (
+  settings.straps ? settings.straps * (settings.strapWidthMm + SLOT_EASE_MM) + (settings.straps + 1) * END_WEB_MM : 0
+);
+/** The shortest cuff that can be made with these settings: the tool's least, or what its straps need. */
+export const leastCuffLengthMm = (settings: Pick<CuffSettings, 'straps' | 'strapWidthMm'>): number => Math.max(CUFF_MIN_LENGTH_MM, strapsNeedMm(settings));
 export const SLOT_HEIGHT_MM = 4;
 export const EDGE_WEB_MM = 5;
 /** The material left between a relief opening and a vent or another relief, so two never meet in a sharp point. */
@@ -501,8 +509,8 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
       return [[atMm, u, v], [atMm, -u, v]] as Vec3[];
     });
   };
-  const slot = settings.strapWidthMm + 2;
-  if (strapCount && strapCount * slot + (strapCount + 1) * END_WEB_MM > length) {
+  const slot = settings.strapWidthMm + SLOT_EASE_MM;
+  if (strapsNeedMm(settings) > length) {
     throw Error(strapCount === 1
       ? `A strap ${mm(settings.strapWidthMm)} wide does not fit on a ${mm(length)} cuff. Use a narrower one.`
       : `${strapCount} straps ${mm(settings.strapWidthMm)} wide do not fit on a ${mm(length)} cuff. Use fewer or narrower straps.`);
@@ -780,13 +788,13 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
   layout.bottom.forEach((vents, i) => row(`bottom-vent${i ? i + 1 : ''}`, `Underside vents${numbered(i)}`, plane('XY'), vents, first => [first, 0]));
   if (role === 'shell') {
     layout.straps.forEach((strap, i) => {
-      const left = tidy(strap.atMm - (strapWidthMm + 2) / 2);
+      const left = tidy(strap.atMm - (strapWidthMm + SLOT_EASE_MM) / 2);
       (strap.slots ?? [undefined]).forEach((slotAt, k) => {
         const key = slotAt ? `-${k + 1}` : '';
         // A level slot of a turned shell goes through one wall only, cut from the arm's middle plane towards its own side.
         const sketch = slotAt?.kind === 'under'
-          ? rectangleSketch(id(`strap${i + 1}${key}-sketch`), `Strap ${i + 1} outline`, plane('XY'), [left, slotAt.acrossMm - SLOT_HEIGHT_MM / 2], strapWidthMm + 2, SLOT_HEIGHT_MM)
-          : rectangleSketch(id(`strap${i + 1}${key}-sketch`), `Strap ${i + 1} outline`, plane('XZ'), [left, tidy(layout.liftMm + (slotAt?.bottomMm ?? strap.bottomMm))], strapWidthMm + 2, SLOT_HEIGHT_MM);
+          ? rectangleSketch(id(`strap${i + 1}${key}-sketch`), `Strap ${i + 1} outline`, plane('XY'), [left, slotAt.acrossMm - SLOT_HEIGHT_MM / 2], strapWidthMm + SLOT_EASE_MM, SLOT_HEIGHT_MM)
+          : rectangleSketch(id(`strap${i + 1}${key}-sketch`), `Strap ${i + 1} outline`, plane('XZ'), [left, tidy(layout.liftMm + (slotAt?.bottomMm ?? strap.bottomMm))], strapWidthMm + SLOT_EASE_MM, SLOT_HEIGHT_MM);
         const oneWall = slotAt?.kind === 'level' ? { depthMm: 2 * layout.liftMm, reversed: slotAt.side === 'near' } : { depthMm: null };
         features.push(sketch, { id: id(`strap${i + 1}${key}`), kind: 'cut', name: `Strap ${i + 1} slot${key ? ` ${k + 1}` : 's'}`, sketchId: sketch.id, ...oneWall, metadata: {} });
       });
