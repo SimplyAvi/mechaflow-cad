@@ -467,7 +467,7 @@ const OVER_ELBOW = /[Bb]etween the cuffs, (at the elbow|\d+ mm from the elbow to
 
 /** A coat sleeve does not go over the elbow of today's design on any simulated arm: between the cuffs the check reads what
  * the hinge and the elbow guard add round the arm, past the sleeve's ease, and names the plate that stands furthest out
- * (docs/arm-assist-standard.md, decision 22). */
+ * (docs/arm-assist-standard.md, decision 23). */
 function failsOverElbow(expect: StepContext['expect'], sentence: string): void {
   expect(sentence, 'the coat sleeve is read between the cuffs, over the elbow').toMatch(OVER_ELBOW);
   const [, , added, past] = OVER_ELBOW.exec(sentence)!;
