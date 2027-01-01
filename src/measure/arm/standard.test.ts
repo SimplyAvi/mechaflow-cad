@@ -375,30 +375,38 @@ describe('the arm drawn into a design', () => {
     }
   });
 
-  it('keeps a design the drawing before this one drew with the back frame where it stands now, and asks for one drawn for a shorter person to be drawn again', () => {
+  describe('a design the drawing before this one drew', () => {
     // The drawing before this one stood the back frame where this one stands it for a person 1750 mm tall or taller, and
     // for one so little shorter, from 1740.3 mm, that the nearer places round to the same whole millimetres. Their
     // design is not out of date: called so, it would lose its export until drawn again.
     const drawnBy = (drawing: number, heightMm: number) => editDocument(drawArm(designOf(MEDIAN, heightMm), SAFETY), draft => {
       (draft.metadata.armStandard as { made: { drawing?: number } }).made.drawing = drawing;
     });
-    for (const heightMm of [1745, 1750, 1900]) {
+
+    it.each([1745, 1750, 1900])('stays current for a person %i mm tall', heightMm => {
       const earlier = drawnBy(7, heightMm), design = work(earlier);
       expect(design.source).toBe('drawn');
       expect(armProgress(earlier, design)).toMatchObject({ drawn: true, stale: false, earlierDrawing: false, states: { motors: 'done' } });
-    }
-    const drawn = drawnBy(7, 1750), drum = work(drawn).ids.shoulderDrum, at = pointOf(layoutOf(drawn), drum)!.atMm;
-    const moved = movePoint(drawn, drum, [at[0]!, at[1]!, at[2]! + 120]);
-    expect(work(moved).source).toBe('drawn');
-    expect(armProgress(moved, work(moved))).toMatchObject({ edited: true, drawn: true, stale: false, earlierDrawing: false });
+    });
+
+    it('stays current, and edited, when moved by hand', () => {
+      const drawn = drawnBy(7, 1750), drum = work(drawn).ids.shoulderDrum, at = pointOf(layoutOf(drawn), drum)!.atMm;
+      const moved = movePoint(drawn, drum, [at[0]!, at[1]!, at[2]! + 120]);
+      expect(work(moved).source).toBe('drawn');
+      expect(armProgress(moved, work(moved))).toMatchObject({ edited: true, drawn: true, stale: false, earlierDrawing: false });
+    });
+
     // At 1740 mm the sheath end and the guide pulley stand 89 mm behind the shoulder, not 90.
-    for (const heightMm of [1550, 1740]) {
+    it.each([1550, 1740])('asks for one drawn for a person %i mm tall to be drawn again', heightMm => {
       const shorter = drawnBy(7, heightMm), proposed = work(shorter);
       expect(proposed.source).toBe('proposed');
       expect(armProgress(shorter, proposed)).toMatchObject({ drawn: false, stale: true, earlierDrawing: true, states: { motors: 'update' } });
-    }
-    const older = drawnBy(6, 1750);
-    expect(armProgress(older, work(older))).toMatchObject({ drawn: false, stale: true, earlierDrawing: true });
+    });
+
+    it('asks for one the drawing before that drew to be drawn again', () => {
+      const older = drawnBy(6, 1750);
+      expect(armProgress(older, work(older))).toMatchObject({ drawn: false, stale: true, earlierDrawing: true });
+    });
   });
 
   it('falls back to the arm it would draw when a pulley or drum is deleted, instead of throwing', () => {
