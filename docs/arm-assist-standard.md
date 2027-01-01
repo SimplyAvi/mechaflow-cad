@@ -179,11 +179,11 @@ A check that fails names its worst case and lists the other activities it fails 
 
 On simulated arms 01, 12 and 24 (left) and 03, 06 and 22 (right, the smallest, the median and the largest), each drawn by the standard at the starting figures with the hand assist standard's hand, today's design, after the [decisions below](#design-decisions), fails 3 of the 20 checks on every arm and passes the other seventeen:
 
-- pressing only where it is worn: the nearest a part comes to skin it is not worn on is 0.8 to 2.6 mm, the forearm ring's bearing on arm 22 sitting back, round the forearm that turns inside it ([decision 20](#design-decisions));
+- pressing only where it is worn: the nearest a part comes to skin it is not worn on is 0.8 to 2.6 mm, the forearm ring's bearing on arm 22 sitting back, round the forearm that turns inside it ([decision 21](#design-decisions));
 - the cuffs, clear of each other at the elbow's full 150° bend (6.6 to 20 mm clear);
 - the device's joints, at most 1 mm apart, the shoulder's flexion bearing reaching behind the back or the elbow's hinge;
-- the four cable checks, each cable measured against every region's nearest skin, not only the region of the skin nearest it: the nearest a cable comes to the armpit is 23 mm, the elbow cable's sheath reaching behind the back on arms 01 and 03, and none within 40 mm on the other four; to the inside of the elbow 9.2 to 13 mm, the elbow cable round the elbow sector; none comes within 40 mm of the neck or the face;
-- the motors off the skin (59 to 67 mm clear, the shoulder motor combing the hair; on the largest arms no motor comes within the 80 mm the check looks);
+- the four cable checks, each cable measured against every region's nearest skin, not only the region of the skin nearest it: the nearest a cable comes to the armpit is 22 and 23 mm, the elbow cable's sheath reaching behind the back on arms 01 and 03, and none within 40 mm on the other four; to the inside of the elbow 8.3 to 16 mm, the elbow cable round the elbow sector; none comes within 40 mm of the neck or the face;
+- the motors off the skin (59 to 65 mm clear, the shoulder motor combing the hair; on the largest arms no motor comes within the 80 mm the check looks);
 - the chair (3.9 to 4.8 mm clear, the battery or the power cable on the back plate), the armrests (57 to 67 mm clear, the elbow sector) and the table (4.0 to 23 mm clear, the elbow sector);
 - the door frame (50 to 70 mm clear) and the doorway's width (94 to 150 mm narrower than 812.8 mm);
 - the bed (6.6 to 8.2 mm clear, the power cable on the back plate);
