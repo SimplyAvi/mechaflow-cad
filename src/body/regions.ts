@@ -97,7 +97,9 @@ export function sizesOf(ids: readonly BodyRegionId[], heightMm: number): RegionS
  * A check that fails is never hidden by this: it is only the ones that do not apply that go. */
 
 /** Anything worn: what it is made of, how heavy and how dear, what presses on the skin, and the small wiring it may carry. */
-const WORN = ['cuff-pressure', 'manufacturing', 'weight', 'budget', 'studies', 'ratings', 'downloads', 'fit', 'wires', 'wire-heat', 'wiring-coverage', 'pin-rules', 'power', 'stop'];
+const WORN = ['cuff-pressure', 'manufacturing', 'weight', 'budget', 'studies', 'ratings', 'downloads', 'fit', 'wires', 'wire-heat', 'wiring-coverage', 'pin-rules'];
+/** What a power supply feeds: each rail's budget with its fuses, and the stop in the motor power path. Apart from WORN because a passive suit has neither. */
+const POWERED = ['power', 'stop'];
 /** Pulling by cable: the cable, the motor that winds it and its driver. */
 const PULLING = ['tendons', 'motors', 'drivers'];
 
@@ -105,10 +107,12 @@ export const checksFor = (id: BodyRegionId): readonly string[] => {
   switch (regionOf(id).group) {
     // A design for the hand, wrist or forearm is moved by its tension cables and the wearer, with no motor:
     // it keeps the cable check and leaves out the motor, driver and powered-grip checks.
-    case 'arm': return id === 'forearm' || id === 'wrist' || id === 'hand' ? [...WORN, 'tendons'] : [...WORN, ...PULLING, 'hollow-links', 'bolts', 'pins'];
-    case 'leg': return [...WORN, ...PULLING, 'hollow-links', 'bolts', 'pins'];
-    case 'trunk': return [...WORN, ...PULLING, 'bolts'];
-    default: return WORN;
+    case 'arm': return id === 'forearm' || id === 'wrist' || id === 'hand' ? [...WORN, ...POWERED, 'tendons'] : [...WORN, ...POWERED, ...PULLING, 'hollow-links', 'bolts', 'pins'];
+    // What is worn on the legs is a passive suit, with no motor and no battery for power (docs/hips-assist-standard.md):
+    // 'tendons' judges its cords, and the link, bolt and pin checks its frames and their hinges.
+    case 'leg': return [...WORN, 'tendons', 'hollow-links', 'bolts', 'pins'];
+    case 'trunk': return [...WORN, ...POWERED, ...PULLING, 'bolts'];
+    default: return [...WORN, ...POWERED];
   }
 };
 

@@ -105,6 +105,7 @@
     "arm.workspace-intent",
     "arm.workspace-solids",
     "arm.wrist-control",
+    "body-start.leg-checks",
     "body-start.person-start",
     "body-start.robotics-start",
     "car.asks-kind",

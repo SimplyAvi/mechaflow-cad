@@ -6901,6 +6901,65 @@ export const personStart = (id: string): Step => ({
   },
 });
 
+/** What is worn on the legs is a passive suit, with no motor: the same motor that has a row in a design for the upper arm has none in a design for the legs. */
+export const legChecks = (id: string): Step => ({
+  id: `${id}.leg-checks`,
+  title: 'A design for the legs lists a passive suit’s checks: the same motor that has a torque row in the Checks panel of a design for the upper arm has none in one for the hip, thigh and knee, where it is counted among the checks left out and listed again when every check is asked for',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    /** A design for these parts of the body with one stepper motor placed, and its Checks panel. */
+    const withMotor = async (regions: string[], named: string): Promise<Locator> => {
+      const dialog = await newDesign(context);
+      await dialog.getByRole('button', { name: 'Design for a person' }).click();
+      for (const region of regions) await dialog.getByRole('button', { name: region, exact: true }).click();
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+      await dialog.getByRole('button', { name: /^Start designing for the/ }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(named);
+      await page.getByRole('complementary', { name: 'Designing for a person' }).getByRole('button', { name: 'Close the person panel' }).click();
+      await ribbonTab(page, 'Assembly');
+      await documentCommand(page, 'Standard parts').click();
+      const parts = page.getByRole('complementary', { name: 'Standard parts' });
+      await insertFromLibrary(parts, 'NEMA 17', /NEMA 17/);
+      await expect((await featureTree(page)).getByRole('button', { name: /^NEMA 17/ })).toHaveCount(1);
+      await parts.getByRole('button', { name: 'Close standard parts' }).click();
+      await ribbonTab(page, 'Analyze');
+      await page.getByRole('button', { name: /^Checks/ }).click();
+      return page.getByRole('region', { name: 'Checks', exact: true });
+    };
+    // A row's working is a list of its own, so the rows are the list's own items.
+    const rows = (checks: Locator) => checks.getByRole('list', { name: 'Checks' }).locator(':scope > li');
+    const motorRow = (checks: Locator) => rows(checks).filter({ hasText: 'torque for the joint it drives' });
+
+    // Show every check stays on from one design to the next, so the upper arm, which is not asked for it, goes first.
+    let checks = await withMotor(['Upper arm'], 'Right upper arm');
+    await expect(checks).toContainText('Only the checks that matter on the upper arm are listed');
+    await expect(motorRow(checks)).toHaveCount(1);
+    await expect(motorRow(checks)).toContainText('Not checked');
+    await motorRow(checks).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: context.outputPath('checks-upper-arm-motor.png') });
+    await checks.getByRole('button', { name: 'Close checks' }).click();
+
+    checks = await withMotor(['Hip', 'Thigh', 'Knee'], 'Both-side hip, thigh and knee');
+    await expect(checks).toContainText('Only the checks that matter on the hip, thigh and knee are listed');
+    await page.screenshot({ path: context.outputPath('checks-legs-motor.png') });
+    await expect(motorRow(checks)).toHaveCount(0);
+    const leftOut = Number((await checks.getByText(/that do(es)? not apply (is|are) left out/).textContent())!.match(/(\d+) that do/)![1]);
+    expect(leftOut).toBeGreaterThan(0);
+    const listed = await rows(checks).count();
+
+    await checks.getByRole('button', { name: 'Show every check' }).click();
+    await expect(checks).toContainText('Every check is listed.');
+    await expect(motorRow(checks)).toHaveCount(1);
+    await expect(motorRow(checks)).toContainText('Not checked');
+    await expect(rows(checks)).toHaveCount(listed + leftOut);
+    await motorRow(checks).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: context.outputPath('checks-legs-every.png') });
+    await leaveForCockpit(context);
+  },
+});
+
 /** The other answer to who it is for keeps today's workflow: the four starts, and checks of every kind. */
 export const roboticsStart = (id: string): Step => ({
   id: `${id}.robotics-start`,
