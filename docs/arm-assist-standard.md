@@ -200,7 +200,7 @@ It fails the coat sleeve, below, which [day to day](#what-a-day-asks-of-todays-d
 
 ### Design decisions
 
-Each decision below changed the design one way, and the checks above decided it: what failed, and by how much, before the change, and what reads after it. They are numbered in the order they were made.
+Each decision below changed the design one way, and the checks above decided it: what failed, and by how much, before the change, and what reads after it. Decisions 1 to 22 are numbered in the order they were made. A new decision takes no number, so that two changes adding one never edit the same line: start it with a bold title as the numbered ones do, put it straight after the existing decision it most builds on, not at the end of the list, and point to it by its title.
 
 1. **The stop button is on the front of the waist belt, 45 mm from the body's middle toward the free arm.** On the worn arm's shoulder strap, 80 mm below the shoulders, the worn arm pressed it 25 to 45 mm into the upper arm reaching across the body and washing under the other arm. On the belt the free hand still reaches it, and the worn arm crossing the chest passes above it. At 90 mm from the middle the thigh, sitting down, came 1.3 mm up into its block; at 45 mm nothing presses it in any activity on any of the six simulated arms.
 
