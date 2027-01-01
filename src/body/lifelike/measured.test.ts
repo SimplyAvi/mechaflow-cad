@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_ARMS, trueSize } from '../../measure/sample/arms';
-import { GROUP_NAMES, parseBodySkin, type GroupName, type Vec3 } from './body';
+import { bodyFrames, GROUP_NAMES, parseBodySkin, poseBody, type GroupName, type Vec3 } from './body';
 import { fitMeasured, measuredSkeleton, proportionalArm, type ForearmSection } from './measured';
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
@@ -207,6 +207,42 @@ describe('the forearm fitted to its sections along it', () => {
     const alone = fitMeasured(skin, skeletonFor('arm-12')).rest;
     // None given, and one given past the elbow, 400 mm from the wrist of a forearm 267 mm long.
     for (const given of [[], [{ atMm: 400, girthMm: 300, widthMm: 100 }]]) expect(fitMeasured(skin, skeletonFor('arm-12', given)).rest).toEqual(alone);
+  });
+
+  describe('turned with the hand', () => {
+    // Arm 12's body standing as the mesh stands, only its forearms twisted; and the same skin with no shape to slide in,
+    // which the pose turns as it turns any twisted limb.
+    const body = fitMeasured(skin, skeletonFor('arm-12', sectionsOf('arm-12'))), plain = { ...body, shapes: undefined };
+    const frames = bodyFrames(body, { turns: {} }), count = body.vertexCount;
+    const posed = (from: typeof body, twists: Record<string, number>) => { const out = new Float32Array(count * 3); poseBody(from, frames, out, twists); return out; };
+    const moved = (a: Float32Array, b: Float32Array, i: number) => Math.hypot(a[i * 3]! - b[i * 3]!, a[i * 3 + 1]! - b[i * 3 + 1]!, a[i * 3 + 2]! - b[i * 3 + 2]!);
+
+    it('is left as it was fitted when the hand is turned palm down', () => {
+      const twists = { 'forearm.L': body.shapes!['forearm.L']!.fittedAt, 'forearm.R': body.shapes!['forearm.R']!.fittedAt };
+      const fitted = posed(body, twists), turned = posed(plain, twists);
+      for (let i = 0; i < count; i++) expect(moved(fitted, turned, i), `vertex ${i}`).toBeLessThan(1e-3);
+    });
+
+    it('slides its skin round its shape from past the elbow on, and leaves the elbow’s own skin as any twist leaves it', () => {
+      for (const side of ['L', 'R'] as const) {
+        const shape = body.shapes![`forearm.${side}`]!, elbow = body.pivots[`forearm.${side}`], wrist = body.tips[`forearm.${side}`], line = unit(sub(wrist, elbow));
+        const forearm = GROUP_NAMES.indexOf(`forearm.${side}`);
+        // Palm up: half a turn back from palm down.
+        const twists = { [`forearm.${side}`]: shape.fittedAt + (shape.turns - 1) * shape.turnStep };
+        const fitted = posed(body, twists), turned = posed(plain, twists);
+        let byElbow = 0, slid = 0;
+        for (let i = 0; i < count; i++) {
+          const along = dot(sub([body.rest[i * 3]!, body.rest[i * 3 + 1]!, body.rest[i * 3 + 2]!], elbow), line);
+          if (!(body.group[i * 4] === forearm && body.weight[i * 4]! > 0.999)) continue;
+          if (along <= shape.inStepToMm) { byElbow++; expect(moved(fitted, turned, i), `vertex ${i}, ${along.toFixed(0)} mm from the elbow`).toBeLessThan(1e-3); }
+          else if (along >= shape.wholeFromMm) slid = Math.max(slid, moved(fitted, turned, i));
+        }
+        expect(byElbow).toBeGreaterThan(10);
+        expect(slid).toBeGreaterThan(5);
+        // The elbow's own skin ends within the quarter of the forearm nearest the elbow.
+        expect(shape.wholeFromMm).toBeLessThan(0.25 * distance(wrist, elbow));
+      }
+    });
   });
 
   it('places the same skin for a size fitted again after another', () => {
