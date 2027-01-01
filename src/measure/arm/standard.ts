@@ -24,6 +24,7 @@ import { unitsFor } from '../../units/units';
 import { drawableReadings } from '../armShape';
 import { CUFF_SHELL_MATERIALS, CUFF_MATERIALS, cuffPart, cuffRecord, linerChoiceNames, type CuffLayout, type CuffSettings } from '../cuff';
 import type { HandAssistSettings } from '../hand/assist';
+import { handProblem } from '../hand/handShape';
 import { standardDesign as handDesign, type StandardDesign as HandDesign, type Value, type Decided, type Table } from '../hand/standard';
 import { cuffKg, forearmRaces, forearmRingKg, upperReference, upperSettings, UPPER_ARM_RATIO, UPPER_READINGS_AT } from './cuffs';
 import { PULLEYS, DRUM_MM, ELBOW_GUARD, SHEATH, guardOf, sizesOf, type MachineIds, type Sizes } from './machine';
@@ -163,6 +164,13 @@ const list = (names: string[]): string => names.length > 2 ? `${names.slice(0, -
 export function inputsProblem(inputs: Pick<ArmInputs, 'reference' | 'handEnd'>): string | null {
   if (drawableReadings(inputs.reference.readings).length < 2) return 'Two complete readings of the forearm are needed: pick a simulated arm, measure it from photos, or type them in.';
   return null;
+}
+
+/** What the standard still waits to be told before it has an arm to work out, in the words it throws for it: the forearm's
+ * readings, or with the hand assist at its end the hand's two sizes. Null once it has them, and from then on working
+ * nothing out is a refusal of the arm measured. */
+export function stillToMeasure(inputs: Pick<ArmInputs, 'reference' | 'handEnd'>): string | null {
+  return inputsProblem(inputs) ?? (inputs.handEnd === 'hand-standard' ? handProblem(inputs.reference.hand) : null);
 }
 
 /** The pose a check is worked in, read off the lift. */

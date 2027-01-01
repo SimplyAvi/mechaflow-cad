@@ -1,6 +1,7 @@
-/* The arm assist standard's panel, without a workspace or a kernel: it asks for a simulated arm first, draws the arm in one
- * click and moves on to its checks, says plainly what fails and what would make it pass, shows beside each step what a
- * day of wearing it asks, and keeps the export behind the clinician's tick. */
+/* The arm assist standard's panel, without a workspace or a kernel: it asks for a simulated arm first, says above its steps
+ * that a measured arm it works nothing out for is refused, draws the arm in one click and moves on to its checks, says
+ * plainly what fails and what would make it pass, shows beside each step what a day of wearing it asks, and keeps the
+ * export behind the clinician's tick. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,7 @@ import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument } from '../../precision/documentFile';
 import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import { SAMPLE_ARMS } from '../sample/arms';
+import { childsArm } from '../../test/childsArm';
 import { ArmStandardPanel } from './ArmStandardPanel';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { drawArm, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
@@ -44,6 +46,26 @@ describe('the arm assist standard panel', () => {
     expect(screen.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
     expect(step(1)).toHaveAccessibleName(/done$/);
     expect(step(4)).toHaveAccessibleName(/to do next$/);
+  });
+
+  it('says above the steps that a measured arm it works nothing out for is refused, where step 1 says why', () => {
+    // A child 1,050 mm tall: the forearm is drawn 153 mm, too short for the forearm ring bearing's two races.
+    render(<Harness start={childsArm(1050, [15, 60, 105])} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    expect(heading()).toHaveTextContent('Body and size');
+    expect(within(panel()).getByRole('status')).toHaveTextContent(/^No design code: this arm is refused\. Step 1 says why\.$/);
+    expect(within(panel()).getByRole('alert')).toHaveTextContent(/^The forearm is too short for the forearm bar’s ring bearing\./);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Simulated arm' }), { target: { value: 'arm-12' } });
+    expect(within(panel()).getByRole('status')).toHaveTextContent(/^Design code AS1-[0-9A-F]{4}-[0-9A-F]{4}$/);
+  });
+
+  // The hand assist is the hand end until another is chosen, so the hand's two sizes are part of measuring the arm.
+  it.each([
+    ['one reading of the forearm', () => childsArm(1050, [15]), /^Two complete readings of the forearm are needed/],
+    ['no sizes of the hand', () => editDocument(withSimulatedArm(blank(), arm('arm-12')), draft => { delete draft.measuredReference!.hand; }), /^Type the hand’s length and breadth/],
+  ])('says an arm with %s is not measured yet, not refused', (_, start, asked) => {
+    render(<Harness start={start()} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    expect(within(panel()).getByRole('status')).toHaveTextContent(/^No design code until the arm is measured\.$/);
+    expect(within(panel()).getByRole('alert')).toHaveTextContent(asked);
   });
 
   it('shows the arm the design holds, so Undo of taking another arm shows the earlier one again', () => {

@@ -12,6 +12,7 @@
 .precision-app .standard-for { color: var(--pw-graphite); font-size: 13px; font-weight: 600; }
 .precision-app .standard-code { color: var(--pw-muted); font-size: 12px; }
 .standard-code strong { color: #4f3a00; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; letter-spacing: 0.04em; }
+.precision-app .standard-code[data-refused] { color: #7d1d12; }
 
 /* The seven steps as dots on a line: done blue with a tick, the one on show ringed, one that fails red. */
 .standard-rail { flex: none; padding: 10px 8px 4px; }

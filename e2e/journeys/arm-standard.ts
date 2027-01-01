@@ -374,7 +374,7 @@ export const armStandardRightJourney: Journey = {
     },
   }, {
     id: 'arm-standard-right.short-forearm',
-    title: 'A right arm measured with a tape for a child 105 cm tall: its forearm, drawn at 14.6% of that height, 153 mm, is too short for both of the forearm bar\'s ring bearing races, so the arm assist standard works nothing out and says why on the step it opens on, and the child stands in the view wearing nothing',
+    title: 'A right arm measured with a tape for a child 105 cm tall: its forearm, drawn at 14.6% of that height, 153 mm, is too short for both of the forearm bar\'s ring bearing races, so the arm assist standard works nothing out, says above its steps that the arm is refused and says why on the step it opens on, and the child stands in the view wearing nothing',
     run: async (context) => {
       const { page, expect } = context;
       await openWorkspace(context);
@@ -406,6 +406,7 @@ export const armStandardRightJourney: Journey = {
       const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
       await expect(panel.getByRole('heading', { level: 3 }), 'the standard opens on its first step').toHaveText('Body and size');
       await expect(panel.getByRole('alert')).toHaveText(SHORT_FOREARM);
+      await expect(panel.getByRole('status'), 'the line above the steps says the measured arm is refused').toHaveText('No design code: this arm is refused. Step 1 says why.');
       await expect(viewport).toHaveAttribute('data-body-shown', 'standing');
       await expect(viewport).toHaveAttribute('data-body-height', '1050');
       await expect(viewport, 'nothing is worn on a forearm the standard works nothing out for').not.toHaveAttribute('data-worn-shown');
