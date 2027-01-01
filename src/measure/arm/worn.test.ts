@@ -300,7 +300,7 @@ describe('where the arm assist takes hold of the body', () => {
       // shell's front edge, still on the front. Which way it turns, and the forearm cuff's, is read sitting, where the hand
       // comes to them (everyday.test.ts).
       expect(nearElbow!.facing[2]).toBeGreaterThan(0.2);
-      // Design decision 20: the strap by the armpit is drawn only round the back of the arm, so it closes on the shell at its
+      // Design decision 21: the strap by the armpit is drawn only round the back of the arm, so it closes on the shell at its
       // front edge, 40° round from the arm's outer side toward its front, at the strap's own place, 255.5 mm from the elbow
       // 326 mm in front of the shoulder, and on the shell's outer face: across the arm, the strap's 1.5 mm out from the
       // edge of the shell's nearest ring of corners, which is 2.5 mm along the arm from the strap.
