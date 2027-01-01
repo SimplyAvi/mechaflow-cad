@@ -738,7 +738,8 @@ export const SKIN_SOURCE = 'IEC 60601-1:2005+A1:2012, Medical electrical equipme
  * before the rest are read, and a run of BLOCK points is passed over when the ball round it stands outside the body with
  * no skin that near: none of its points can then be nearer, or inside the body. */
 function nearestSkin(prep: Prepared, pose: EverydayPose, surface: BodySurface, parts: readonly WornPart[], reachMm: number): { part: WornPart; gapMm: number; group: number } | null {
-  let best: { part: WornPart; gapMm: number; group: number } | null = null;
+  // Set inside `read`, which the compiler does not follow: declared this way it is not taken to stay null.
+  let best = null as { part: WornPart; gapMm: number; group: number } | null;
   const point: [number, number, number] = [0, 0, 0];
   const read = (part: WornPart, points: ArrayLike<number>, i: number, m: Matrix4, radius: number): void => {
     // What a point's distance must be under to be the nearest: with none found yet, the reach.
