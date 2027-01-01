@@ -325,7 +325,7 @@ Each decision below changed the design one way, and the checks above decided it:
 
    What a shorter person still meets:
    - On arm 24 at 1550 mm the forearm, 308 mm long on an upper arm of 288 mm, folds onto the front of the ring bearing's rail and the abduction bearing: bending fully it presses 0.9 mm into the rail, as it did, and 0.6 mm into the bearing, from 0.4 mm, which the check rounds to nothing. The shoulder cannot do without either, and no place for them clears that forearm without moving them for every wearer.
-   - Bending fully, the end of the upper cuff's shell presses into the folded forearm on the two largest arms: 3.8 and 2.2 mm on arms 24 and 22 at 1550 mm, 3.4 and 1.2 mm at 1600 mm, and 2.7 mm on arm 24 at 1650 mm, as it did behind the link. It does so on arm 24 for anyone under about 1740 mm, and on arm 22 under about 1625 mm.
+   - Bending fully, the end of the upper cuff's shell presses into the folded forearm on the two largest arms: 2.7 and 0.6 mm on arms 24 and 22 at 1550 mm, 2.5 mm on arm 24 at 1600 mm, where arm 22 clears it, and 2.3 mm on arm 24 at 1650 mm. It is the cuff's 2.7 mm on arm 24 at 1550 mm that main read before this change too.
    - Lying in bed at 1550 mm the shoulder's cable reaches 4.1 mm into the mattress on all six arms, and 0.6 mm at 1600 mm, with the elbow's drum 2.1 mm in at 1550 mm; the abduction link, its arc, the rail and the shoulder's bearings stay out of it. The other hand misses the chest strap's buckle by 18 to 47 mm on arms 24 and 22 at 1550 mm and arm 24 at 1650; and in the car seat the power cable reaches 13 to 15 mm into the seat's back at every height, where at 1550 mm the abduction link reached 19 and 17 mm into it on arms 24 and 22.
 
 ### Sources
