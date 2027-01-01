@@ -453,8 +453,9 @@ const FASTENINGS = [
   'the forearm cuff strap nearest the elbow', 'the forearm cuff strap nearest the wrist',
 ];
 /** What a design for a person 1600 mm tall fails besides the checks failing at the default height: the other hand misses
- * the chest strap's buckle, and bending fully the upper arm's cuff presses into the folded forearm. */
-const SHORTER_FAILING = ['Put on and taken off with one hand', 'Presses only where it is worn'];
+ * the chest strap's buckle, bending fully the upper arm's cuff presses into the folded forearm, and lying in bed the
+ * shoulder's cable, tied above the arm's line, reaches 0.6 mm into the mattress. */
+const SHORTER_FAILING = ['Put on and taken off with one hand', 'Presses only where it is worn', 'Clear of the bed'];
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
 /** A check's figure: a depth or a gap in millimetres, for the straps a pressure in kilopascals, or for taking it off, a
