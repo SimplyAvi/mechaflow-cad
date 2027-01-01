@@ -231,7 +231,8 @@ function extraCore(full: readonly CorePart[], legsOnly: readonly CorePart[]): Ca
 function stopButtonReach(skeleton: MeasuredSkeleton, free: Side): { reaches: boolean; missMm: number } {
   const posed = poseAtJoints(skeleton, STANDING), hip = legJoints(posed, free).hip, belt = sectionOf(posed.body, 'belt'), o = free === 'left' ? 1 : -1;
   const facing: Vec = [1, 0, 0], at: Vec = [belt.atMm[0] + belt.depthMm / 2 + 12, o * Math.abs(hip[1]) / 2, belt.atMm[2]];
-  const found = reachFor(posed, free, { at, facing, base: [at[0] - 6, at[1], at[2]] }, {});
+  // Worked out from the skeleton alone, so there is no skin here to keep the arm out of the body.
+  const found = reachFor(null, posed, free, { at, facing, base: [at[0] - 6, at[1], at[2]] }, {});
   return { reaches: found.reaches, missMm: found.missMm };
 }
 
