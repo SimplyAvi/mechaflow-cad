@@ -283,8 +283,8 @@
       {
         "id": "everyday-fails",
         "title": "What still fails",
-        "narration": "One check still fails, and the step shows it. Putting on a coat, the device adds a hundred and ninety six millimetres round the lower forearm, far more than a sleeve allows. The forearm bar stands furthest out there, because it clears the elbow guard's plates and the hand assist as the forearm turns. The failed check says what would make it pass.",
-        "expected": "The coat plays, and the failing check reads 196 mm round the forearm, with what would make it pass."
+        "narration": "One check still fails, and the step shows it. Putting on a coat, the device adds a hundred and ninety seven millimetres round the elbow, far more than a sleeve allows. The elbow guard's forearm plate stands furthest out there, and round the lower forearm the forearm bar adds nearly as much. The failed check says what would make it pass.",
+        "expected": "The coat plays, and the failing check reads 197 mm round the elbow, with what would make it pass."
       },
       {
         "id": "everyday-changes",

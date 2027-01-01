@@ -134,6 +134,7 @@ function failureWords(finding: ActivityReading['findings'][number], units: Units
   const mm = length(units, finding.mm), part = finding.partName.toLowerCase();
   if (finding.check === 'joints') return `The two halves of the device’s joint ${finding.against} come ${mm} apart.`;
   if (finding.check === 'doorway-width') return `With the device, the person is ${mm} wider than the doorway; the ${part} sets it.`;
-  if (finding.check === 'sleeve') return `${finding.against[0]!.toUpperCase()}${finding.against.slice(1)}, ${mm} past a sleeve’s ease; the ${part} stands furthest out.`;
+  // Between the cuffs, where it is read is a distance from the elbow, written in millimetres.
+  if (finding.check === 'sleeve') return `${units.prose(`${finding.against[0]!.toUpperCase()}${finding.against.slice(1)}`)}, ${mm} past a sleeve’s ease; the ${part} stands furthest out.`;
   return `The ${part}, ${mm} into ${finding.against}.`;
 }

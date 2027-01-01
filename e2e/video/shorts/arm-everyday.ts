@@ -329,13 +329,13 @@ export const armEveryday: Actions = {
       await check(page, EVERYDAY, 'Fits under a coat sleeve').hover();
       await sentence(page, 2);
       await failsHere(page, 'Fits under a coat sleeve').hover();
-      await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Round the forearm near its cuff’s wrist end, 137 mm past a sleeve’s ease; the forearm bar stands furthest out.');
+      await expect(failsHere(page, 'Fits under a coat sleeve')).toContainText('Between the cuffs, at the elbow, 139 mm past a sleeve’s ease; the forearm guard plate stands furthest out.');
       await sentence(page, 3);
       await check(page, EVERYDAY, 'Fits under a coat sleeve').locator('.standard-remedy').hover();
     },
     check: async ({ page, expect }) => {
       const failing: Record<string, string> = {
-        'Fits under a coat sleeve': 'round the forearm near its cuff’s wrist end, the device adds 196 mm of girth, 137 mm past a sleeve’s 58.6 mm; the forearm bar stands furthest out',
+        'Fits under a coat sleeve': 'between the cuffs, at the elbow, the device adds 197 mm of girth, 139 mm past a sleeve’s 58.6 mm; the forearm guard plate stands furthest out',
       };
       for (const [label, words] of Object.entries(failing)) {
         await expect(check(page, EVERYDAY, label)).toContainText('Fail');
