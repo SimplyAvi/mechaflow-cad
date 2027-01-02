@@ -7,10 +7,11 @@ import { clickLimb, openPicker, start } from './suit-standard';
 
 const card = (page: StepContext['page']) => page.getByRole('region', { name: 'Suit in use' });
 const canvas = (page: StepContext['page']) => page.locator('canvas[data-hips-shown="wearer"]');
-const action = (bar: Locator, name: string) => bar.getByRole('group', { name: 'The suit' }).getByRole('button', { name, exact: true });
+const action = (bar: Locator, name: string) => bar.getByRole('button', { name, exact: true });
 const stops = (bar: Locator) => bar.getByRole('region', { name: 'Where the stops are' }).getByRole('listitem');
 const said = (bar: Locator) => bar.locator('.in-use-said');
 const row = (bar: Locator, name: string) => bar.getByRole('term').filter({ hasText: name }).locator('xpath=following-sibling::dd[1]');
+const posture = (bar: Locator) => bar.getByRole('group', { name: 'Motion preview' }).getByRole('status');
 
 /** The card opened from the ribbon, in place of the suit standard's panel. */
 async function openInUse({ page, expect }: StepContext): Promise<Locator> {
@@ -49,9 +50,10 @@ async function watchArms(bar: Locator): Promise<() => Promise<Moment[]>> {
 
 const wholeBody: Step = {
   id: 'suit-in-use.whole-body',
-  title: 'A whole-body suit in use: five stops listed and the four on the body numbered, the wearer’s chin pad stopping every arm, held 2 s and lowered no faster than 10° a second, the wearer with no free hand refused the reset, a helper restarting in two steps, a fall stopping the arms and calling the helper, the repair a helper may not record and a technician does, and the clinician’s overview and sign-off, all in one list and one log',
+  title: 'A whole-body suit in use: the wearer visibly rises while both failed checks stay visible; the five stops, held and lowered arms, role limits, reset and restart, fall, repair and sign-off use one monitor and log',
   run: async (context) => {
     const { page, expect } = context;
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     const dialog = await openPicker(context);
     await dialog.getByRole('button', { name: 'Whole body' }).click();
     await start(context, dialog, 'middling', 'Whole body suit');
@@ -64,8 +66,26 @@ const wholeBody: Step = {
     await expect(bar).toHaveAttribute('data-phase', 'still');
     await expect(bar).toHaveAttribute('data-shoulder-deg', '90');
     await expect(row(bar, 'Battery')).toHaveText('Battery pack, low on the back panel');
-    await expect(bar.getByRole('note')).toContainText('The chin pad as tried does not pass check 7');
+    const standingWarning = bar.getByRole('note').filter({ hasText: 'Standing check failed.' });
+    const chinWarning = bar.getByRole('note').filter({ hasText: 'Chin pad check failed.' });
+    await expect(standingWarning).toContainText('The animation does not show that this wearer can stand in this suit.');
+    await expect(chinWarning).toContainText('Looking down or a pillow can press it by accident.');
+    await expect(posture(bar)).toHaveText('Seated');
+    const monitor = page.getByText('Monitor light', { exact: true });
+    await expect(monitor).toBeVisible();
+    const seatedY = (await monitor.boundingBox())!.y;
+    await page.screenshot({ path: context.outputPath('suit-in-use-whole-body-seated.png') });
+    await action(bar, 'Stand up').click();
+    await expect(posture(bar)).toHaveText('Standing up');
+    await expect(action(bar, 'Stand up')).toBeDisabled();
+    await expect(posture(bar)).toHaveText('Standing');
+    // The chest marker is projected from the posed mesh's chest frame, not from the card's readout.
+    await expect.poll(async () => (await monitor.boundingBox())?.y ?? seatedY).toBeLessThan(seatedY - 45);
+    await expect(standingWarning).toBeVisible();
+    await expect(chinWarning).toBeVisible();
+    await expect(action(bar, 'Sit down')).toBeEnabled();
     await page.screenshot({ path: context.outputPath('suit-in-use-whole-body-helping.png') });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
 
     // The wearer's own stop, with no hand.
     const arms = await watchArms(bar);
@@ -157,6 +177,10 @@ const oneArm: Step = {
     await expect(stops(bar).locator('b')).toHaveText(['Belt button, placed toward the free hand', 'Push against an arm for 2 s', 'Stop in the app']);
     await expect(canvas(page)).toHaveAttribute('data-hips-marks', '1:stop 2:stop');
     await expect(bar.getByRole('note')).toHaveCount(0);
+    await expect(posture(bar)).toHaveText('Seated');
+    await action(bar, 'Stand up').click();
+    await expect(posture(bar)).toHaveText('Standing');
+    await expect(said(bar)).toHaveText('Standing preview started. There is no leg module.');
 
     // Pushing against the arm: nothing stops at once; after the stall time the controller stops it.
     await stops(bar).nth(1).getByRole('button', { name: /^Push/ }).click();
@@ -197,13 +221,17 @@ const legs: Step = {
     await expect(stops(bar).locator('b')).toHaveText(['Pull-tabs on the cords']);
     await expect(canvas(page)).toHaveAttribute('data-hips-marks', '1:stop');
     await expect(bar.getByRole('region', { name: 'Where the stops are' })).toContainText('No motor anywhere in this suit, so nothing needs a stop button.');
-    await expect(bar.getByRole('group', { name: 'The suit' }).getByRole('button')).toHaveText(['Stand up', 'Pull the tabs', 'Slide to Steady', 'Hook back on', 'Take it off', 'Put it back on', 'Make a fault']);
+    await expect(bar.getByRole('group', { name: 'The suit' }).getByRole('button')).toHaveText(['Pull the tabs', 'Slide to Steady', 'Hook back on', 'Take it off', 'Put it back on', 'Make a fault']);
     await expect(row(bar, 'Battery')).toHaveText('The monitor’s coin cell');
-    await expect(row(bar, 'The legs')).toHaveText('Cords loose, the slides at Rise; nothing powered');
+    await expect(posture(bar)).toHaveText('Seated');
     await page.screenshot({ path: context.outputPath('suit-in-use-legs.png') });
 
     await action(bar, 'Stand up').click();
-    await expect(said(bar)).toHaveText('Stood up: the cords pull as the wearer leans to stand, and go loose upright.');
+    await expect(posture(bar)).toHaveText('Standing');
+    await expect(said(bar)).toHaveText('Standing preview started.');
+    await expect(row(bar, 'The legs')).toHaveText('Cords loose, the slides at Rise; nothing powered');
+    await action(bar, 'Sit down').click();
+    await expect(posture(bar)).toHaveText('Seated');
     await action(bar, 'Pull the tabs').click();
     await expect(bar).toHaveAttribute('data-cords', 'let-go');
     await expect(bar).toHaveAttribute('data-open-alerts', 'let-go');
@@ -221,6 +249,6 @@ const legs: Step = {
 
 export const suitInUseJourney: Journey = {
   id: 'suit-in-use',
-  title: 'The suit in use: a whole-body suit stopped by the chin pad and restarted by a helper, a one-arm suit stopped by a push and by the belt button, and a two-leg suit with no stop button',
+  title: 'The suit in use: preview a rise without passing the whole-body checks, try the powered stops and restart, and rise and sit with two unpowered leg modules',
   steps: [wholeBody, oneArm, legs],
 };
