@@ -20,7 +20,7 @@ import { standingPose, withTheArm, type Everyday } from './everyday';
 import { ALERT_SOURCES, faultsOf, HOLD_UP_SOURCE, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, type Fault, type JointLimits } from './faults';
 import { act, alertOf, openFaults, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
 import type { ArmDesign } from './standard';
-import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, reachWords, STOP, STOP_SOURCES, stopReach, takingOff, type Phase } from './stopping';
+import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, reachWords, STOP, STOP_SOURCES, stopReach, takingOff, type Phase, type PushBack as JointPush } from './stopping';
 
 const ROLE_ICONS: Readonly<Record<Role, LucideIcon>> = { wearer: PersonStanding, helper: HandHelping, clinician: Stethoscope, technician: Wrench };
 
@@ -189,7 +189,7 @@ export function InUseBar({ inUse, everyday, design, units, reducedMotion, onClos
           : 'The light on your shoulder strap is green: the arm helps as you lift.'}</p>
       {reach && <p>Your stop is the red button on the front of your belt, toward your {free} hand. Checked on the body, your {free} hand reaches it with {reachWords(reach.arm)}.</p>}
       {reach && <button type="button" aria-pressed={state.reaching} onClick={() => inUse.showReach(!state.reaching)}><Hand aria-hidden="true" />{state.reaching ? 'Put the hand down' : 'Show my hand on the stop'}</button>}
-      <PushBack design={design} />
+      <PushBack design={design} units={units} />
     </section>}
 
     {sees(role, 'faults') && <section className="in-use-section" aria-label="Faults">
@@ -223,11 +223,18 @@ export function InUseBar({ inUse, everyday, design, units, reducedMotion, onClos
   </section>;
 }
 
-function PushBack({ design }: { design: ArmDesign }) {
+/** The push at the hand that a joint gives way to. Metric adds the mass that weighs as much, since a newton is not
+ * felt as a weight; US customary gives pounds-force alone, a pound-force being what a pound weighs, so a mass beside it
+ * would say the same figure twice. */
+const pushAtHand = (item: JointPush, units: Units): string => units.system === 'metric'
+  ? `${Math.round(item.handN)} N at the hand, about ${Math.round(item.asKg)} kg`
+  : `${units.text('force', item.handN)} at the hand`;
+
+function PushBack({ design, units }: { design: ArmDesign; units: Units }) {
   const joints = pushBack(design);
   if (!joints.length) return null;
   return <p>You can always move against the motors. A cable only pulls, so the arm goes on freely the way it is helped. Against the help, {joints.map(item =>
-    `the ${item.joint} gives way to ${Math.round(item.handN)} N at the hand, about ${Math.round(item.asKg)} kg`).join(' and ')}; held against it for {SENSING.stallS} s, the arm stops and lowers. {joints[0]!.unpowered}</p>;
+    `the ${item.joint} gives way to ${pushAtHand(item, units)}`).join(' and ')}; held against it for {SENSING.stallS} s, the arm stops and lowers. {units.prose(joints[0]!.unpowered)}</p>;
 }
 
 function TakingOff({ parts, all }: { parts: Everyday['prep']['input']['parts']; all: boolean }) {
