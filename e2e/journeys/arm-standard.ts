@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import type { Locator } from '@playwright/test';
 import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace, unzip } from './shared';
 
@@ -729,11 +730,11 @@ export const armEverydayRightJourney: Journey = {
   }],
 };
 
-/** The median arm's out-of-the-way step in a US customary project, in a journey of its own: with `arm-everyday` it would
- * take that job past its share of its limit. */
+/** The median arm's out-of-the-way step in a US customary project and the arm tried in use after it, in a journey of
+ * their own: with `arm-everyday` the first would take that job past its share of its limit. */
 export const armEverydayUsJourney: Journey = {
   id: 'arm-everyday-us',
-  title: 'The arm assist worn through everyday activities in a US customary project: a check sentence, a step decision and the activity bar read in inches',
+  title: 'The arm assist worn through everyday activities and tried in use in a US customary project: a check sentence, a step decision, the activity bar and the in-use bar’s faults, repairs and log read in US units',
   steps: [{
     id: 'arm-everyday-us.median',
     title: 'The median simulated arm (sample arm 12) in a US customary project: step 8 reads a check sentence, a step decision and the activity bar, with the part nearest the skin and the 3D mark naming it, in inches and pounds-force and no millimetres',
@@ -776,6 +777,66 @@ export const armEverydayUsJourney: Journey = {
       const fails = bar.getByRole('region', { name: 'Checks in this activity' }).locator('li');
       for (const text of await fails.allTextContents()) expect(text).not.toMatch(/\bmm\b/);
       await page.screenshot({ path: context.outputPath('arm-everyday-us-bar.png') });
+    },
+  }, {
+    id: 'arm-everyday-us.in-use',
+    title: 'The arm assist in use in that US customary project: a hot shoulder motor and a broken elbow cable made to happen, read as a helper and their repairs opened, the cable\'s recorded as a technician, with each reading, limit, check, pull and cut length in °F, pounds-force, inches and feet',
+    run: async (context) => {
+      const { page, expect } = context;
+      // A tall window, so the bar shows each of its parts whole for its picture.
+      await page.setViewportSize({ width: 1440, height: 1400 });
+      await page.getByRole('complementary', { name: 'Arm assist standard' }).getByRole('button', { name: 'Try it in use' }).click();
+      const bar = page.getByRole('region', { name: 'Arm assist in use' });
+      const said = bar.getByRole('status'), roles = bar.getByRole('group', { name: 'Looking as' });
+      const make = async (fault: string) => {
+        await bar.getByLabel('Make a fault happen').selectOption({ label: fault });
+        await bar.getByRole('button', { name: 'Make it happen' }).click();
+      };
+      /** A figure left in a metric unit: degrees Celsius, millimetres, newtons, newton metres or kilograms. */
+      const metric = /\d (°C|mm|N|N·m|kg)(?![\w·])/;
+      /** What a part of the bar says besides arm 12's shoulder motor and the cord, which keep their parts library names. */
+      const besidesNames = async (part: Locator) => (await part.textContent())!.replaceAll('NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)', '').replaceAll('3.2 mm (1/8 in) HMPE braided cord', '');
+
+      // The hot motor: 74 °C is 165.2 °F, past a limit of 70 °C, 158 °F.
+      await make('Shoulder motor too hot');
+      await expect(said).toHaveText('Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
+      await roles.getByRole('button', { name: 'Helper' }).click();
+      const faults = bar.getByRole('region', { name: 'Faults' });
+      const hot = faults.getByRole('listitem').filter({ hasText: 'Shoulder motor too hot' });
+      await expect(hot).toContainText('Read 165 °F, past 158 °F.');
+      await hot.getByText('Where the limit comes from').click();
+      await expect(hot.locator('details p')).toHaveText(/so 158 °F is set to be checked against the maker’s figure\.$/);
+      await bar.screenshot({ path: context.outputPath('arm-in-use-us-fault.png') });
+      await hot.getByRole('button', { name: 'Open the repair' }).click();
+      const repair = bar.getByRole('region', { name: 'Repair' });
+      const told = (heading: string) => repair.locator(`dt:text-is("${heading}") + dd`);
+      await expect(told('Check afterwards')).toHaveText('Ten minutes of lifts at the usual help: the winding stays under 158 °F.');
+      expect(await besidesNames(repair), 'the motor’s repair leaves no figure in metric').not.toMatch(metric);
+      await repair.screenshot({ path: context.outputPath('arm-in-use-us-repair-motor.png') });
+
+      // The broken cable: the cord's 10,231 N is the 2,300 lbf its maker gives, and each eye splice's 150 mm is 5.91 in.
+      await make('Elbow cable slack or broken');
+      // The stop holds the arm 2 s and lowers it from level over 9 s, in real time, and the bar's lines above the repair
+      // change when it is down: the repair and its pictures wait for that.
+      await expect(bar).toHaveAttribute('data-phase', 'down', { timeout: 20_000 });
+      await faults.getByRole('listitem').filter({ hasText: 'Elbow cable slack or broken' }).getByRole('button', { name: 'Open the repair' }).click();
+      await expect(repair.getByRole('heading')).toHaveText('Repair: Elbow cable slack or broken');
+      await expect(told('How to tell')).toHaveText(/It carries at most [\d.,]+ lbf against the 2,300 lbf it breaks at\.$/);
+      await expect(told('Spares')).toHaveText(/^3\.2 mm \(1\/8 in\) HMPE braided cord, [\d.]+ (in|ft): the [\d.]+ (in|ft) route and 5\.91 in at each end for its eye splice, from the parts library$/);
+      expect(await besidesNames(faults), 'the two faults leave no figure in metric').not.toMatch(metric);
+      expect(await besidesNames(repair), 'the cable’s repair leaves no figure in metric').not.toMatch(metric);
+      await repair.screenshot({ path: context.outputPath('arm-in-use-us-repair-cable.png') });
+
+      // Recorded by a technician, the repair on the overview names the cord the same way and its log reads in °F.
+      await roles.getByRole('button', { name: 'Technician' }).click();
+      await repair.getByRole('button', { name: 'Record the repair' }).click();
+      await expect(said).toHaveText('Repair recorded: elbow cable slack or broken is cleared.');
+      const overview = bar.getByRole('region', { name: 'Overview' });
+      await expect(overview.getByRole('list', { name: 'Repairs' })).toContainText(/Repaired: elbow cable slack or broken at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord$/);
+      await overview.locator('details summary').click();
+      await expect(overview.locator('details')).toContainText('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
+      expect(await besidesNames(overview), 'the overview leaves no figure in metric').not.toMatch(metric);
+      await overview.screenshot({ path: context.outputPath('arm-in-use-us-overview.png') });
     },
   }],
 };
