@@ -47,6 +47,10 @@ The arm modules cannot be made lighter by the suit: AS-1 already picks, for each
 - **One arm, with or without leg modules:** the belt button, placed toward the free hand. The core's `needsHandsFreeStop` also names an arm with a leg; the suit standard goes by whether a hand is free, which it is with one arm module.
 - **Two arms or the whole body:** no hand is free, so the wearer's stop is a chin pad at the collar, which needs no hand, voice or working arm. The standard places it and draws it, and marks check 7 **not run yet**: the chin pad has not been tried in use in simulation. Until it is, a suit with two arm modules cannot be to the standard.
 
+### Putting it on with no hand free
+
+A suit with two arm modules leaves no hand free for its buckles and straps either, so a helper puts it on and takes it off. That is read in each arm module's own standard, not among the seven checks here: the arm assist standard fails each arm's one-hand check and lists the steps ([both arms](arm-assist-standard.md#no-hand-is-free-putting-it-on-and-taking-it-off)).
+
 ## What leaves
 
 **Export the suit sheet** saves one ZIP named for the limbs and the suit code, such as `both-legs-suit-SU1-XXXX-XXXX.zip`, holding `suit-sheet.md` (every step, each module's own code and verdict, every whole-suit check and what would make a failure pass), `parts.csv` (one parts list: core, arm modules, leg modules) and `suit.json`. The suit code is worked from the limbs, the wearer and each arm's sizes, so the same suit always has the same code and the same files. Each module's print files leave from its own standard.
