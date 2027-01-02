@@ -260,7 +260,7 @@ function RepairOf({ fault, say, onRecord }: { fault: Fault; say: Say; onRecord: 
 }
 
 /** A spare's name where it reads on after other words. A library part keeps the name the parts library lists it under,
- * which may open with an acronym or its maker's name; any other spare is in the bar's own words and takes a small first letter. */
+ * which may open with an acronym or its maker's name; a spare that is not a library part takes a small first letter. */
 const readingOn = (spare: Spare): string => spare.kind === 'bought' ? spare.name : lowerFirst(spare.name);
 
 function Overview({ session, nowS, units, onSignOff }: { session: Session; nowS: number; units: Units; onSignOff: () => void }) {

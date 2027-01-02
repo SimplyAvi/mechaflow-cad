@@ -5,9 +5,9 @@
  * overview's log says the same, and a metric project reads as written. A spare stays named as the parts library names
  * it (docs/arm-assist-standard.md, "Repairs"), in the spares and where the fault's own texts name it. And (the ask: the
  * overview names each spare of a recorded repair as the parts library names it, NEMA 23 and not nEMA 23) a recorded
- * repair's line on the overview gives a library spare's name as written, and any other spare as before. The faults are
- * those of the design for simulated arm 12 and the session is the bar's own, used as a person would; the person is left
- * out, since standing them in the view takes the whole body, so the wearer's reach to the stop is not shown. */
+ * repair's line on the overview gives a library spare's name as written, and any other spare with a small first letter.
+ * The faults are those of the design for simulated arm 12 and the session is the bar's own, used as a person would; the
+ * person is left out, since standing them in the view takes the whole body, so the wearer's reach to the stop is not shown. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
@@ -116,9 +116,9 @@ describe('the arm assist in-use bar', () => {
     expect(besidesNames(overview)).not.toMatch(METRIC_FIGURE);
   });
 
-  // Every name once took a small first letter to read on after "with", which gave nEMA 23 and arduino Uno. The liner,
-  // the strap and a joint limit's "None" are the bar's own words, in no library, and still read on that way.
-  it('names a library spare of a recorded repair on the overview as the parts library names it, and reads any other on as before', () => {
+  // A small first letter on every name, to read on after "with", would give nEMA 23 and arduino Uno. The liner, the
+  // strap and a joint limit's "None" are not library parts and read on that way.
+  it('names a library spare of a recorded repair on the overview as the parts library names it, and reads any other on with a small first letter', () => {
     render(<InUse units={US_CUSTOMARY} />);
     const faults = ['Shoulder motor too hot', 'Upper arm cuff loose', 'Controller signal lost', 'Shoulder past its limit'];
     for (const name of faults) make(name);
