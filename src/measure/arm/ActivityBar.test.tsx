@@ -63,6 +63,26 @@ describe('the everyday activities bar', () => {
     expect(screen.getByLabelText('Checks in this activity')).toHaveTextContent('The forearm cuff, 25 mm into the chair’s arm.');
   });
 
+  // From reading the coat sleeve between the cuffs: where it is read there is a distance from the elbow, which is a
+  // length in the sentence like the one it is past the ease by.
+  it('says where between the cuffs a sleeve does not go on, and by how much, in the project’s units', () => {
+    const coat = activitiesFor('left').find(item => item.id === 'coat')!;
+    const sleeve = (partName: string, against: string, mm: number): Finding => ({ check: 'sleeve', activity: 'coat', share: 0, arm, partId: 'forearm-guard', partName, against, mm, fails: true });
+    const worn = {
+      readings: [{ ...reading, activity: coat, findings: [sleeve('Forearm bar', 'round the forearm near its cuff’s wrist end', 100), sleeve('Forearm guard plate', 'between the cuffs, 5 mm from the elbow toward the wrist', 127)] }],
+      checks: [{ ...check, id: 'everyday-sleeve', label: 'Fits under a coat sleeve' }],
+    } as unknown as Everyday;
+    const shown = (units: Units) => {
+      render(<ActivityBar everyday={worn} play={{ activity: 'coat', share: 1, playing: false }} units={units} reducedMotion onChoose={() => {}} onPlay={() => {}} onSeek={() => {}} onClose={() => {}} />);
+      return screen.getByLabelText('Checks in this activity');
+    };
+    expect(shown(METRIC)).toHaveTextContent('Fails here: Fits under a coat sleeve. Between the cuffs, 5 mm from the elbow toward the wrist, 127 mm past a sleeve’s ease; the forearm guard plate stands furthest out.');
+    cleanup();
+    const inches = shown(US_CUSTOMARY);
+    expect(inches).toHaveTextContent('Between the cuffs, 0.197 in from the elbow toward the wrist, 5 in past a sleeve’s ease; the forearm guard plate stands furthest out.');
+    expect(inches).not.toHaveTextContent(/\bmm\b/);
+  });
+
   it('words the 3D mark’s note in the project’s units, into or from the skin', () => {
     expect(nearestNote(-4.6, METRIC)).toBe('nearest, 4.6 mm into the skin');
     expect(nearestNote(120, METRIC)).toBe('nearest, 120 mm from the skin');
