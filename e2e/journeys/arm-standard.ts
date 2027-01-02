@@ -814,14 +814,15 @@ export const armEverydayUsJourney: Journey = {
       expect(await besidesNames(repair), 'the motor’s repair leaves no figure in metric').not.toMatch(metric);
       await repair.screenshot({ path: context.outputPath('arm-in-use-us-repair-motor.png') });
 
-      // The broken cable: the cord's 10,231 N is the 2,300 lbf its maker gives, and each eye splice's 150 mm is 5.91 in.
+      // The broken cable: the most arm 12's elbow cable carries in the lift, 1,380 N, is 310 lbf, where the 1 N it is drawn
+      // with would read 0.225 lbf; the cord's 10,231 N is the 2,300 lbf its maker gives, and each eye splice's 150 mm is 5.91 in.
       await make('Elbow cable slack or broken');
       // The stop holds the arm 2 s and lowers it from level over 9 s, in real time, and the bar's lines above the repair
       // change when it is down: the repair and its pictures wait for that.
       await expect(bar).toHaveAttribute('data-phase', 'down', { timeout: 20_000 });
       await faults.getByRole('listitem').filter({ hasText: 'Elbow cable slack or broken' }).getByRole('button', { name: 'Open the repair' }).click();
       await expect(repair.getByRole('heading')).toHaveText('Repair: Elbow cable slack or broken');
-      await expect(told('How to tell')).toHaveText(/It carries at most [\d.,]+ lbf against the 2,300 lbf it breaks at\.$/);
+      await expect(told('How to tell')).toHaveText(/It carries at most 310 lbf against the 2,300 lbf it breaks at\.$/);
       await expect(told('Spares')).toHaveText(/^3\.2 mm \(1\/8 in\) HMPE braided cord, [\d.]+ (in|ft): the [\d.]+ (in|ft) route and 5\.91 in at each end for its eye splice, from the parts library$/);
       expect(await besidesNames(faults), 'the two faults leave no figure in metric').not.toMatch(metric);
       expect(await besidesNames(repair), 'the cable’s repair leaves no figure in metric').not.toMatch(metric);
@@ -1109,6 +1110,9 @@ export const armOversightJourney: Journey = {
       await fault.getByRole('button', { name: 'Open the repair' }).click();
       const repair = bar.getByRole('region', { name: 'Repair' });
       for (const heading of ['How to tell', 'The part', 'Spares', 'Tools', 'Check afterwards', 'Inspect']) await expect(repair.getByRole('term').filter({ hasText: heading })).toHaveCount(1);
+      // The most arm 12's elbow cable carries in the lift: its motor's 1,140 N at the drum, raised to 1,380 N past the
+      // sheath's bends and the elbow's sector. Drawn, the cable has a tension of 1 N.
+      await expect(repair.locator('dt:text-is("How to tell") + dd')).toHaveText(/It carries at most 1380 N against the 10231 N it breaks at\.$/);
       await expect(repair).toContainText('3.2 mm (1/8 in) HMPE braided cord');
       await expect(repair.getByRole('listitem')).not.toHaveCount(0);
       await repair.getByRole('button', { name: 'Record the repair' }).click();

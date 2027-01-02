@@ -7,6 +7,7 @@ import { FULL_BEND_DEG, SOURCES } from '../../body/activities';
 import { HARNESS } from '../../body/harness';
 import { analyzeCable } from '../../layout/cables';
 import { layoutOf } from '../../layout/geometry';
+import { woundLayout } from '../../layout/loads';
 import { itemById } from '../../library/catalog';
 import type { AssemblyDocument } from '../../precision/documents';
 import { printPaths } from '../hand/standardExport';
@@ -191,11 +192,14 @@ const bought = (itemId: string, amount = '1'): Spare => ({ kind: 'bought', itemI
 /** A side-release buckle is sold by the width of the webbing it takes, so the chest strap's does not fit the belt. */
 const buckle = (webbingMm: number, strap: string): Spare => ({ kind: 'other', name: `${webbingMm} mm side-release buckle for the ${strap} (not in the parts library)` });
 
-interface FaultInput { design: Pick<ArmDesign, 'code' | 'parts' | 'machine' | 'ids'>; limits: JointLimits }
+interface FaultInput { design: Pick<ArmDesign, 'code' | 'parts' | 'machine' | 'ids' | 'loads'>; limits: JointLimits }
 
 /** Every fault of the design, in the order they are listed. */
 export function faultsOf({ design, limits }: FaultInput): Fault[] {
-  const machine = design.machine, ids: MachineIds = design.ids, layout = layoutOf(machine);
+  const machine = design.machine, ids: MachineIds = design.ids;
+  // A cable a motor winds is drawn with a tension that stands for nothing. What it carries is the most its motor pulls in
+  // the design's lift, which the layout's own cable check judges it at, friction counted the way that adds to the pull.
+  const layout = woundLayout(layoutOf(machine), design.loads);
   const cableOf = (joint: 'elbow' | 'shoulder') => {
     const cable = layout.cables.find(item => item.id === (joint === 'elbow' ? ids.elbowCable : ids.shoulderCable));
     return cable ? analyzeCable(layout, cable) : null;
@@ -207,7 +211,9 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     const lengthMm = cable ? Math.round(cable.lengthMm) : null;
     const cut = lengthMm ? `${lengthMm + 300} mm: the ${lengthMm} mm route and 150 mm at each end for its eye splice` : 'the route’s length and 150 mm at each end for its eye splice';
     const breakingN = rope?.ratings.find(rating => rating.role === 'breaking-strength')?.limit;
-    const pull = cable && breakingN ? ` It carries at most ${Math.round(cable.highestN)} N against the ${breakingN} N it breaks at.` : '';
+    // A wound cable whose pull comes to nothing, because it pulls the way gravity does or its motor's pull is not worked
+    // out, is not said to carry nothing: the sentence is left out.
+    const pull = cable && breakingN && cable.highestN > 0 ? ` It carries at most ${Math.round(cable.highestN)} N against the ${breakingN} N it breaks at.` : '';
     const cableRepair = (howToTell: string): Repair => ({
       howToTell, part: `The ${joint} cable`, spares: [bought(ARM_CABLE_ITEM, cut)],
       tools: ['Splicing fid', 'Sharp scissors', 'Tape measure', 'Hex keys for the drum’s clamp'],

@@ -10,6 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BodySide } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
+import { updateFitting } from '../../layout/edit';
+import { layoutOf } from '../../layout/geometry';
 import { itemById } from '../../library/catalog';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
@@ -31,8 +33,15 @@ const EVERY_FAULT = [
 /** A number at the start of a reading, as "27.2 V (3.4 V a cell)" or "40,000". */
 const figure = (text: string) => Number(text.replace(/,/g, '').match(/[\d.]+/)![0]);
 
+/** The most each arm's wound cables carry, N: the most the motor pulls at the drum in the design's lift over the share of it
+ * the pulleys and the sheath pass on, their friction counted the way that adds to the pull. Arm 12's shoulder motor pulls
+ * 1,791.25 N and its guide pulley and sector pass on 94.08%, so 1,903.97 N; its elbow motor pulls 1,139.84 N and the sheath
+ * and the elbow's sector pass on 82.58%, so 1,380.33 N. */
+const PULLS = { 'arm-12': { elbow: 1380, shoulder: 1904 }, 'arm-06': { elbow: 1357, shoulder: 1846 } } as const;
+
 describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of the design for %s (%s)', (id, side) => {
   const design = designFor(id, side), faults = faultsOf({ design, limits: LIMITS });
+  const howToTell = (set: typeof faults, faultId: string) => set.find(fault => fault.id === faultId)!.repair.howToTell;
 
   it('lists every fault the goal names, each one once', () => {
     expect(faults.map(fault => fault.id)).toEqual(EVERY_FAULT);
@@ -80,6 +89,28 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
     expect(spare('motor-stall:elbow')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'motor-nema23-23hs22-2804s' })]);
     expect(spare('battery-empty').map(item => item.kind === 'bought' && item.itemId)).toEqual(['pack~cell-molicel-inr21700-p45b~8s1p', 'fuse-eaton-atc-10']);
     expect(spare('signal-lost')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'controller-arduino-uno-r3' })]);
+  });
+
+  // The goal: "the highest pull the driven cable carries in the design's lift, not the 1 N the cable is drawn with".
+  it('tells a broken cable by the most it carries in the design’s lift, not by the 1 N it is drawn with', () => {
+    const layout = layoutOf(design.machine);
+    for (const [joint, cableId] of [['elbow', design.ids.elbowCable], ['shoulder', design.ids.shoulderCable]] as const) {
+      expect(layout.cables.find(cable => cable.id === cableId)!.tensionN, joint).toBe(1);
+      const told = howToTell(faults, `cable-slack:${joint}`).match(/ It carries at most (\d+) N against the 10231 N it breaks at\.$/);
+      expect(told, joint).not.toBeNull();
+      const stage = design.loads.find(load => load.winding?.cableId === cableId)!.need!.stage!;
+      expect(Number(told![1]), joint).toBe(Math.round(stage.peakN / stage.efficiency));
+      expect(Number(told![1]), joint).toBe(PULLS[id][joint]);
+    }
+  });
+
+  it('leaves the pull out for a cable that pulls the way gravity does, and does not say it carries nothing', () => {
+    // Passed the other side of the shoulder's sector, the shoulder cable lowers the arm, so its motor pulls nothing.
+    const flipped = armDesign({ ...design.inputs, machine: updateFitting(design.machine, design.ids.shoulderCable, design.ids.shoulder, { otherSide: false }), ids: design.ids });
+    expect(flipped.loads.find(load => load.winding?.cableId === design.ids.shoulderCable)!.winding).toMatchObject({ wrongWay: true, peakN: 0 });
+    const told = faultsOf({ design: flipped, limits: LIMITS });
+    expect(howToTell(told, 'cable-slack:shoulder')).toBe('The shoulder sags while its drum still turns; along the cable there is a break, a pulled-out splice or a loop off a pulley.');
+    expect(howToTell(told, 'cable-slack:elbow')).toMatch(new RegExp(` It carries at most ${PULLS[id].elbow} N against the 10231 N it breaks at\\.$`));
   });
 
   it('gives a loose cuff’s liner as the export’s own print file', () => {
