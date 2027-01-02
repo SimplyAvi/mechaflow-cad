@@ -1,7 +1,8 @@
 /* The suit in use, on the simulated wearer: one card for whatever is worn. Stop it with each of its stops, see it as the
  * wearer, a helper, a clinician and a technician, restart it in two steps, make an alert happen and put it right. The
  * session, its alerts and who may do what are monitor.ts; this draws them and keeps the page's clock, so the arms hold
- * and lower in real time. It changes nothing in the design and saves nothing. docs/suit-standard.md, "The suit in use". */
+ * and lower in real time. An alert's texts and the log are written in metric and shown in the project's units. It changes
+ * nothing in the design and saves nothing. docs/suit-standard.md, "The suit in use". */
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import {
   ArrowUp, ArrowUpFromLine, ClipboardCheck, HandHelping, Link, OctagonX, PersonStanding, Play, RotateCcw, Shirt, SlidersHorizontal, Stethoscope,
@@ -11,6 +12,7 @@ import { LIMIT_RANGE, SENSING, SEVERITY, type JointLimits } from '../measure/arm
 import '../measure/measure.css';
 import '../measure/arm/arm.css';
 import { armAt, AT_THE_SIDE, downAfter, STOP } from '../measure/arm/stopping';
+import type { Units } from '../units/units';
 import { isPowered } from './core';
 import {
   act, actionsFor, alertsOf, batteryOf, can, lightOf, nextStep, openAlerts, overviewOf, roleName, settled, severityWords, startSession, stoppedBy, stopsOf, SUIT_ROLES,
@@ -110,7 +112,7 @@ const ACTIONS: readonly { id: ActionId; label: string; Icon: LucideIcon }[] = [
 /** What trying a stop from the list is called, for each stop. */
 const TRY: Readonly<Record<StopId, string>> = { 'chin-pad': 'Dip the chin', 'belt-button': 'Press it', 'push-arm': 'Push', app: 'Press Stop', 'pull-tabs': 'Pull' };
 
-export function SuitInUseBar({ inUse, reducedMotion, onClose }: { inUse: SuitInUse; reducedMotion: boolean; onClose: () => void }) {
+export function SuitInUseBar({ inUse, units, reducedMotion, onClose }: { inUse: SuitInUse; units: Units; reducedMotion: boolean; onClose: () => void }) {
   const id = useId();
   const { design, state, nowS, phase, arm, alerts, light } = inUse, { session, role } = state, { config } = session;
   const [making, setMaking] = useState(alerts[0]?.id ?? '');
@@ -162,7 +164,7 @@ export function SuitInUseBar({ inUse, reducedMotion, onClose }: { inUse: SuitInU
       </select>
       <button type="button" onClick={() => inUse.act({ action: 'make-fault', alertId: making })}><TriangleAlert aria-hidden="true" />Make it happen</button>
     </div>}
-    {state.said && <p className="in-use-said" role="status" data-outcome={state.said.done ? 'done' : 'refused'}>{state.said.text}</p>}
+    {state.said && <p className="in-use-said" role="status" data-outcome={state.said.done ? 'done' : 'refused'}>{units.prose(state.said.text)}</p>}
     <p className="hand-bar-note in-use-next suit-in-use-next">Next: {lowerStart(nextStep(session, alerts, nowS))}</p>
 
     <section className="in-use-section" aria-label="Where the stops are">
@@ -185,10 +187,10 @@ export function SuitInUseBar({ inUse, reducedMotion, onClose }: { inUse: SuitInU
         {open.map(alert => <li key={alert.id} data-severity={alert.severity} data-alert={alert.id}>
           <strong>{SEVERITY[alert.severity].name}: {alert.name}</strong>
           <p className="in-use-muted">{alert.module} · from {alert.from.standard}</p>
-          <p><b>What it means.</b> {alert.meaning}</p>
+          <p><b>What it means.</b> {units.prose(alert.meaning)}</p>
           <p><b>What happens.</b> {severityWords(alert.severity, config)}</p>
-          {role !== 'wearer' && <p><b>What to do.</b> {alert.toDo}</p>}
-          {role !== 'wearer' && <p><b>Who puts it right.</b> {alert.who}. {alert.repair}</p>}
+          {role !== 'wearer' && <p><b>What to do.</b> {units.prose(alert.toDo)}</p>}
+          {role !== 'wearer' && <p><b>Who puts it right.</b> {alert.who}. {units.prose(alert.repair)}</p>}
           {role === 'technician' && !alert.hookedOnCloses && <button type="button" onClick={() => inUse.act({ action: 'record-repair', alertId: alert.id })}><ClipboardCheck aria-hidden="true" />Record the repair</button>}
         </li>)}
       </ul>}
@@ -201,7 +203,7 @@ export function SuitInUseBar({ inUse, reducedMotion, onClose }: { inUse: SuitInU
     {role === 'clinician' && can(config, role, 'set-limit') && <Limits limits={session.limits} onSet={limits => inUse.act({ action: 'set-limit', limits })} />}
 
     <details className="activity-bar-source"><summary>Log, {session.log.length} {session.log.length === 1 ? 'line' : 'lines'}</summary>
-      <ol className="in-use-log">{session.log.map((line, i) => <li key={i} data-outcome={line.outcome}>at {Math.round(line.atS)} s, {line.role ? roleName(line.role).toLowerCase() : 'the monitor'}: {line.outcome === 'done' ? '' : 'refused. '}{line.text}</li>)}</ol>
+      <ol className="in-use-log">{session.log.map((line, i) => <li key={i} data-outcome={line.outcome}>at {Math.round(line.atS)} s, {line.role ? roleName(line.role).toLowerCase() : 'the monitor'}: {line.outcome === 'done' ? '' : 'refused. '}{units.prose(line.text)}</li>)}</ol>
     </details>
     <p className="hand-bar-note">Simulated person, suit and alerts, not real ones. Nothing is saved.</p>
   </section>;

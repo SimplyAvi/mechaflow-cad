@@ -4,6 +4,7 @@
  * button. What a session does is monitor.test.ts's; the whole path in the app is the gate's suit-in-use journey. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { METRIC } from '../units/units';
 import { LEGS, WHOLE, suitOf } from './fixtures';
 import { SuitInUseBar, useSuitInUse } from './SuitInUseBar';
 import type { SuitDesign } from './standard';
@@ -14,7 +15,7 @@ const whole = suitOf(WHOLE), legs = suitOf(LEGS);
 
 function Shown({ design }: { design: SuitDesign }) {
   const inUse = useSuitInUse(design, 0);
-  return inUse && <SuitInUseBar inUse={inUse} reducedMotion onClose={() => undefined} />;
+  return inUse && <SuitInUseBar inUse={inUse} units={METRIC} reducedMotion onClose={() => undefined} />;
 }
 const card = () => screen.getByRole('region', { name: 'Suit in use' });
 const actions = () => within(within(card()).getByRole('group', { name: 'The suit' }));

@@ -2662,7 +2662,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {!error && hipsOpen && hipsTablet && hipsDesign && hipsRun.played && hipsShown && hipsRun.run && <HipsSimBar fitted={hipsDesign.fitted} scenarios={scenariosOf(hipsDesign)} played={hipsRun.played} shown={hipsShown}
           seconds={hipsRun.run.seconds} playing={hipsRun.run.playing} open={hipsRun.open} body={hipsBody} units={quantities} reducedMotion={prefersReducedMotion()} seeThrough={hipsSeeThrough} onSeeThrough={setHipsSeeThrough}
           onChoose={id => hipsRun.choose(id)} onPlay={hipsRun.setPlaying} onSeek={hipsRun.seek} onPress={hipsRun.press} onClose={() => { setHipsTablet(false); focusViewport(); }} />}
-        {!error && suitUsed && suitInUse && <SuitInUseBar inUse={suitInUse} reducedMotion={prefersReducedMotion()} onClose={closeSuitStandard} />}
+        {!error && suitUsed && suitInUse && <SuitInUseBar inUse={suitInUse} units={quantities} reducedMotion={prefersReducedMotion()} onClose={closeSuitStandard} />}
         {!error && suitShown && suit.design && <div className={`suit-bar${suitUsed ? ' is-beside-card' : ''}`} data-workspace-overlay="true" role="group" aria-label="The suit on the wearer">
           <span className="suit-bar-chip">{suitUsed ? `${suit.design.name} · stops numbered as in the list` : suitMarks ? 'Whole-suit checks · numbers match the list' : `${suit.design.name} · simulated ${suit.design.inputs.wearer} wearer`}</span>
           <span className="suit-bar-turn">Turn the person
