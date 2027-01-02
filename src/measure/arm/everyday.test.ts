@@ -877,13 +877,9 @@ describe('the back frame clear of a bed for a shorter person', () => {
       return lowest < top ? [`${part.id} ${(top - lowest).toFixed(1)} mm`] : [];
     });
     expect(into).toEqual([]);
-    // On the two large arms the bed check may name the shoulder's abduction link, whose yoke round the upper arm the back
-    // does not carry and whose lowest corner is in the mattress, so the check fails by it on both
-    // (docs/arm-assist-standard.md, design decision 24).
     const bed = reading.findings.filter(finding => finding.check === 'bed');
     expect(bed.length).toBeGreaterThan(0);
-    const failing = bed.filter(finding => finding.fails).map(finding => finding.partId);
-    expect(failing.filter(partId => partId !== 'abduction-link' || !['arm-24', 'arm-22'].includes(id))).toEqual([]);
+    expect(bed.filter(finding => finding.fails).map(finding => finding.partId)).toEqual([]);
   });
 });
 

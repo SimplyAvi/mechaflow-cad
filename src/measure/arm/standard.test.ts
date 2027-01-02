@@ -113,15 +113,15 @@ describe('the arm assist standard', () => {
       const from = (id: string) => [at(id)[0]! - shoulder[0]!, at(id)[2]! - shoulder[2]!];
       return { elbowDrum: from(ids.elbowDrum), sheathEnd: from(ids.hinge), shoulderDrum: from(ids.shoulderDrum), guide: from(ids.guide) };
     };
-    const standard = { elbowDrum: [-80, 130], sheathEnd: [-90, 30], shoulderDrum: [-60, 300], guide: [-90, 60] };
+    const standard = { elbowDrum: [-80, 130], sheathEnd: [-90, 30], shoulderDrum: [-80, 250], guide: [-90, 60] };
     expect(backOf(1750)).toEqual(standard);
     expect(backOf(1900)).toEqual(standard);
-    // 1,550 / 1,750 of 80, 90 and 60 mm, to the whole millimetre.
-    expect(backOf(1550)).toEqual({ elbowDrum: [-71, 130], sheathEnd: [-80, 30], shoulderDrum: [-53, 300], guide: [-80, 60] });
-    expect(backOf(1650)).toEqual({ elbowDrum: [-75, 130], sheathEnd: [-85, 30], shoulderDrum: [-57, 300], guide: [-85, 60] });
+    // 1,550 / 1,750 of 80 and 90 mm, to the whole millimetre.
+    expect(backOf(1550)).toEqual({ elbowDrum: [-71, 130], sheathEnd: [-80, 30], shoulderDrum: [-71, 250], guide: [-80, 60] });
+    expect(backOf(1650)).toEqual({ elbowDrum: [-75, 130], sheathEnd: [-85, 30], shoulderDrum: [-75, 250], guide: [-85, 60] });
     // The nearest the frame comes: the guide pulley, 20 mm in radius, is still 14 mm clear of the shoulder's 60 mm sector.
-    expect(backOf(1400)).toEqual({ elbowDrum: [-64, 130], sheathEnd: [-72, 30], shoulderDrum: [-48, 300], guide: [-72, 60] });
-    const nearest = { elbowDrum: [-64, 0, 130], hinge: [-72, 0, 30], shoulderDrum: [-48, 0, 300], guide: [-72, 0, 60] };
+    expect(backOf(1400)).toEqual({ elbowDrum: [-64, 130], sheathEnd: [-72, 30], shoulderDrum: [-64, 250], guide: [-72, 60] });
+    const nearest = { elbowDrum: [-64, 0, 130], hinge: [-72, 0, 30], shoulderDrum: [-64, 0, 250], guide: [-72, 0, 60] };
     expect(backFor(1400)).toEqual(nearest);
     expect(backFor(500)).toEqual(nearest);
   });

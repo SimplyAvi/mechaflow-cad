@@ -753,26 +753,21 @@ export const armEverydayRightJourney: Journey = {
  * nearer the shoulder for a shorter person (docs/arm-assist-standard.md, design decision 24). */
 const SHORT_CM = 155;
 /** What that person's two large arms are held to. At this height the shoulder's abduction link still presses into the
- * forearm bent fully and the other hand does not reach the chest strap's buckle. Its yoke, a ring round the upper arm
- * that the back does not carry, also meets the mattress, so the bed check fails by it on both
- * (docs/arm-assist-standard.md, design decision 24). */
-const SHORT_LARGE_PASSING = PASSING_EVERYDAY.filter(label => !['Presses only where it is worn', 'Put on and taken off with one hand', 'Clear of the bed'].includes(label));
+ * forearm bent fully and reaches a car's seat back (5.6 mm on arm 24), and the other hand does not reach the chest
+ * strap's buckle; the bed check passes on them as on the other four arms. */
+const SHORT_LARGE_PASSING = PASSING_EVERYDAY.filter(label => !['Presses only where it is worn', 'Put on and taken off with one hand', 'Clear of a car seat', 'Clear of the bed'].includes(label));
 /** A simulated arm on that person: the sample arm, the name its pictures take, and `large` for the two large arms, held
- * to `SHORT_LARGE_PASSING`, whose bed check may fail naming the shoulder abduction link and no other part. */
+ * to `SHORT_LARGE_PASSING`. */
 interface ShortArm { arm: string; name: string; large?: boolean }
 const BED_CLEAR = /^The nearest part to the mattress is the .+, \d+(\.\d)? mm clear, in lie in bed \(.+\)\. Limit: 0 mm\.$/;
-const BED_YOKE = /^In lie in bed \(.+\), the shoulder abduction link reaches \d+(\.\d)? mm into the mattress\. Limit: 0 mm\.$/;
 const LYING_CLEAR = /^Every out-of-the-way check passes in this activity\.$/;
-const LYING_YOKE = /^Fails here: Clear of the bed\. The shoulder abduction link, \d+(\.\d)? mm into the mattress\.$/;
-const either = (a: RegExp, b: RegExp) => new RegExp(`${a.source}|${b.source}`);
 
 /**
  * Simulated arms on a person 1550 mm tall, each in a design of its own: the standing height typed in the person panel,
  * the arm drawn to it, the out-of-the-way step read with its bed check naming the part nearest the mattress and how far
  * clear of it that is, and the person shown lying in bed wearing the arm assist, the activity bar saying no check fails
- * there. On a large arm the bed check may fail instead, naming the shoulder's abduction link and nothing the back
- * carries. The check names one part, the one furthest in, so on those two arms it is the unit test of every corner
- * (src/measure/arm/everyday.test.ts) that holds each part the back carries out of the mattress.
+ * there. The check names the one part nearest the mattress, so the unit test of every corner
+ * (src/measure/arm/everyday.test.ts) holds each part the back carries out of it.
  */
 async function lieInBedShort(context: StepContext, side: 'Left' | 'Right', arms: readonly ShortArm[]): Promise<void> {
   const { page, expect } = context;
@@ -785,9 +780,7 @@ async function lieInBedShort(context: StepContext, side: 'Left' | 'Right', arms:
     const bed = panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem').filter({ hasText: 'Clear of the bed' });
     await bed.scrollIntoViewIfNeeded();
     await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-bed-check.png`) });
-    const reading = bed.locator('p').first();
-    await expect(reading).toHaveText(large ? either(BED_CLEAR, BED_YOKE) : BED_CLEAR);
-    const yoke = BED_YOKE.test((await reading.innerText()).replace(/\s+/g, ' ').trim());
+    await expect(bed.locator('p').first()).toHaveText(BED_CLEAR);
 
     await panel.getByRole('button', { name: 'Play the activities' }).click();
     await bar.getByRole('group', { name: 'Activity' }).getByRole('button', { name: 'Lie in bed', exact: true }).click();
@@ -796,7 +789,7 @@ async function lieInBedShort(context: StepContext, side: 'Left' | 'Right', arms:
     const here = bar.getByRole('region', { name: 'Checks in this activity' });
     await here.scrollIntoViewIfNeeded();
     await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-bed.png`) });
-    await expect(here).toHaveText(yoke ? LYING_YOKE : LYING_CLEAR);
+    await expect(here).toHaveText(LYING_CLEAR);
     await bar.getByRole('button', { name: 'Close the everyday activities' }).click();
     await expect(bar).toHaveCount(0);
   }
@@ -809,14 +802,14 @@ async function lieInBedShort(context: StepContext, side: 'Left' | 'Right', arms:
  */
 export const armEverydayShortJourney: Journey = {
   id: 'arm-everyday-short',
-  title: 'The arm assist on a person 1550 mm tall: the standing height typed in the person panel, the out-of-the-way checks read on all six simulated arms with the bed check failing on nothing the back carries, and each person shown lying in bed',
+  title: 'The arm assist on a person 1550 mm tall: the standing height typed in the person panel, the out-of-the-way checks read on all six simulated arms with the bed check passing, and each person shown lying in bed',
   steps: [{
     id: 'arm-everyday-short.left',
-    title: 'The small, the median and the large left simulated arms (sample arms 01, 12 and 24) on a person 1550 mm tall: the height typed in the person panel, the arm drawn to it, Clear of the bed read with the nearest part and its distance, and lying in bed shown; on the large arm the check may still fail, naming only the shoulder abduction link, which the back does not carry',
+    title: 'The small, the median and the large left simulated arms (sample arms 01, 12 and 24) on a person 1550 mm tall: the height typed in the person panel, the arm drawn to it, Clear of the bed read with the nearest part and its distance, and lying in bed shown',
     run: context => lieInBedShort(context, 'Left', [{ arm: '01', name: 'short-small' }, { arm: '12', name: 'short-median' }, { arm: '24', name: 'short-large', large: true }]),
   }, {
     id: 'arm-everyday-short.right',
-    title: 'The small, the median and the large right simulated arms (sample arms 03, 06 and 22) on a person 1550 mm tall: the height typed in the person panel, the arm drawn to it, Clear of the bed read with the nearest part and its distance, and lying in bed shown; on the large arm the check may fail, naming only the shoulder abduction link, which the back does not carry',
+    title: 'The small, the median and the large right simulated arms (sample arms 03, 06 and 22) on a person 1550 mm tall: the height typed in the person panel, the arm drawn to it, Clear of the bed read with the nearest part and its distance, and lying in bed shown',
     run: context => lieInBedShort(context, 'Right', [{ arm: '03', name: 'short-small-right' }, { arm: '06', name: 'short-median-right' }, { arm: '22', name: 'short-large-right', large: true }]),
   }],
 };
