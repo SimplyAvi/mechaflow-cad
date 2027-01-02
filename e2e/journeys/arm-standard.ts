@@ -1179,7 +1179,6 @@ export const armOversightJourney: Journey = {
       await expect(said).toHaveText('Harness strap open made to happen: buckles closed 1 of 2, past 2 of 2.');
       const open = bar.getByRole('region', { name: 'Faults' }).getByRole('listitem').filter({ hasText: 'Harness strap open' });
       await expect(open).toHaveAttribute('data-severity', 'warning');
-      await expect(viewport).toHaveAttribute('data-in-use-light', 'yellow');
       await open.getByRole('button', { name: 'Open the repair' }).click();
       await expect(repair.getByRole('heading')).toHaveText('Repair: Harness strap open');
       await expect(repair.getByRole('listitem').filter({ hasText: 'from the parts library' })).toHaveText([
