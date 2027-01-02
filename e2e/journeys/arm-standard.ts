@@ -750,7 +750,7 @@ export const armEverydayRightJourney: Journey = {
 
 /** The standing height of the shorter person the bed is read for, cm. A back is as deep behind the shoulder as its
  * person's height makes it, and the motors, drums and pulleys the back frame carries are one size, so the frame stands
- * nearer the shoulder for a shorter person (docs/arm-assist-standard.md, design decision 24). */
+ * nearer the shoulder for a shorter person (docs/arm-assist-standard.md, the design decision on the back frame standing nearer a shorter person’s shoulder). */
 const SHORT_CM = 155;
 /** What that person's two large arms are held to. At this height the shoulder's abduction link still presses into the
  * forearm bent fully and reaches a car's seat back (5.6 mm on arm 24), and the other hand does not reach the chest
