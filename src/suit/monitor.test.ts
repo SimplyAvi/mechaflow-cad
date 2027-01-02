@@ -95,13 +95,13 @@ describe('one list of roles and one battery', () => {
 
   it('gives each role its own limits', () => {
     const may = (config: typeof WHOLE, role: Role) => actionsFor(config).filter(action => can(config, role, action));
-    expect(may(RIGHT_ARM, 'wearer')).toEqual(['stop', 'reset-stop', 'restart', 'lift', 'make-fault']);
+    expect(may(RIGHT_ARM, 'wearer')).toEqual(['stop', 'reset-stop', 'restart', 'lift', 'stand-up', 'sit-down', 'make-fault']);
     // With both arms in modules no hand is free to reset the stop or restart.
-    expect(may(WHOLE, 'wearer')).toEqual(['stop', 'lift', 'stand-up', 'pull-tabs', 'steady', 'hook-on', 'make-fault']);
+    expect(may(WHOLE, 'wearer')).toEqual(['stop', 'lift', 'stand-up', 'sit-down', 'pull-tabs', 'steady', 'hook-on', 'make-fault']);
     expect(may(WHOLE, 'helper')).toEqual(['stop', 'reset-stop', 'restart', 'free-cables', 'pull-tabs', 'steady', 'hook-on', 'take-off', 'put-on', 'make-fault']);
     expect(may(WHOLE, 'clinician')).toEqual(['stop', 'make-fault', 'sign-off', 'set-limit']);
     expect(may(WHOLE, 'technician')).toEqual(['stop', 'reset-stop', 'restart', 'free-cables', 'take-off', 'put-on', 'make-fault', 'record-repair']);
-    expect(may(LEGS, 'wearer')).toEqual(['stand-up', 'pull-tabs', 'steady', 'hook-on', 'take-off', 'put-on', 'make-fault']);
+    expect(may(LEGS, 'wearer')).toEqual(['stand-up', 'sit-down', 'pull-tabs', 'steady', 'hook-on', 'take-off', 'put-on', 'make-fault']);
   });
 });
 
@@ -158,7 +158,7 @@ describe('the stops, by what is worn', () => {
     const { session, said } = run(suits.legs, alerts.legs, [[1, 'wearer', { action: 'stop' }], [2, 'wearer', { action: 'pull-tabs' }], [3, 'wearer', { action: 'stand-up' }], [4, 'wearer', { action: 'hook-on' }]]);
     expect(said[0]).toEqual({ done: false, text: 'Nothing in this suit is powered, so there is nothing to stop or restart: the pull-tabs let the cords go.' });
     expect(said[1]).toEqual({ done: true, text: 'Both tabs pulled: the cords let go at once.' });
-    expect(said[2]!.text).toContain('on the wearer’s own legs');
+    expect(said[2]).toEqual({ done: true, text: 'Standing preview started. The cords are let go and give no help.' });
     // Letting go raises the hip monitor's own alert, and hooking back on closes it.
     expect(session.alerts.map(line => [line.alertId, line.atS, line.clearedS])).toEqual([['let-go', 2, 4]]);
     expect(session.cords).toBe('rise');

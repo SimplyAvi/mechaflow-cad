@@ -163,7 +163,7 @@ export function severityWords(severity: Severity, config: SuitConfig): string {
 
 export type ActionId =
   | 'make-fault' | 'lift' | 'stop' | 'reset-stop' | 'restart' | 'free-cables' | 'take-off' | 'put-on'
-  | 'stand-up' | 'pull-tabs' | 'steady' | 'hook-on' | 'record-repair' | 'sign-off' | 'set-limit';
+  | 'stand-up' | 'sit-down' | 'pull-tabs' | 'steady' | 'hook-on' | 'record-repair' | 'sign-off' | 'set-limit';
 const EVERYONE: readonly Role[] = ['wearer', 'helper', 'clinician', 'technician'];
 /** Who may do each action, before what is worn is looked at (`refusal` adds that). Making a fault happen is the
  * simulation's own, standing for the world. Only a clinician sets the limits and signs off; only a technician records a
@@ -172,12 +172,12 @@ const MAY: Readonly<Record<ActionId, readonly Role[]>> = {
   'make-fault': EVERYONE, lift: ['wearer'], stop: EVERYONE,
   'reset-stop': ['wearer', 'helper', 'technician'], restart: ['wearer', 'helper', 'technician'],
   'free-cables': ['helper', 'technician'], 'take-off': ['wearer', 'helper', 'technician'], 'put-on': ['wearer', 'helper', 'technician'],
-  'stand-up': ['wearer'], 'pull-tabs': ['wearer', 'helper'], steady: ['wearer', 'helper'], 'hook-on': ['wearer', 'helper'],
+  'stand-up': ['wearer'], 'sit-down': ['wearer'], 'pull-tabs': ['wearer', 'helper'], steady: ['wearer', 'helper'], 'hook-on': ['wearer', 'helper'],
   'record-repair': ['technician'], 'sign-off': ['clinician'], 'set-limit': ['clinician'],
 };
 const ACTION_WORDS: Readonly<Record<ActionId, string>> = {
   'make-fault': 'make a fault happen', lift: 'lift with the arms', stop: 'stop the suit', 'reset-stop': 'reset the stop', restart: 'restart the suit',
-  'free-cables': 'free the cables', 'take-off': 'take the suit off', 'put-on': 'put the suit back on', 'stand-up': 'stand up in the suit',
+  'free-cables': 'free the cables', 'take-off': 'take the suit off', 'put-on': 'put the suit back on', 'stand-up': 'preview standing up', 'sit-down': 'preview sitting down',
   'pull-tabs': 'pull the tabs', steady: 'move the slides', 'hook-on': 'hook the cords back on', 'record-repair': 'record a repair',
   'sign-off': 'sign off the fit', 'set-limit': 'change the limits',
 };
@@ -193,7 +193,7 @@ export function actionsFor(config: SuitConfig): ActionId[] {
   const powered = isPowered(config), legs = config.legs.length > 0;
   return [
     ...(powered ? ['stop', 'reset-stop', 'restart', 'lift', 'free-cables'] as const : []),
-    ...(legs ? ['stand-up', 'pull-tabs', 'steady', 'hook-on'] as const : []),
+    'stand-up', 'sit-down', ...(legs ? ['pull-tabs', 'steady', 'hook-on'] as const : []),
     'take-off', 'put-on', 'make-fault', 'record-repair', 'sign-off', ...(powered ? ['set-limit'] as const : []),
   ];
 }
@@ -393,10 +393,13 @@ export function act(before: Session, alerts: readonly SuitAlert[], role: Role, {
       if (!session.off && !session.cablesFree) return log('refused', 'The suit is already on.');
       return log('done', powered ? 'The suit is on, each arm pinned back on its frame and the cables on their drums. Restart in two steps.' : 'The suit is on. Hook the cords back on with the legs stretched out.', { ...session, cablesFree: false, off: false });
     }
-    case 'stand-up': {
+    case 'stand-up':
+    case 'sit-down': {
       if (session.off) return log('refused', 'The suit is off.');
-      return log('done', session.cords === 'let-go' ? 'Stood up on the wearer’s own legs: the cords are let go and give no help.' : session.cords === 'steady' ? 'Stood up with the slides at Steady: move them to Rise for the cords’ help in standing up.' : 'Stood up: the cords pull as the wearer leans to stand, and go loose upright.',
-        { ...session, stands: session.stands + 1 });
+      if (action === 'sit-down') return log('done', 'Sitting preview started.');
+      const why = !config.legs.length ? ' There is no leg module.' : session.cords === 'let-go' ? ' The cords are let go and give no help.'
+        : session.cords === 'steady' ? ' The slides are at Steady, not Rise.' : '';
+      return log('done', `Standing preview started.${why}`, { ...session, stands: session.stands + 1 });
     }
     case 'pull-tabs': {
       if (session.cords === 'let-go') return log('refused', 'The cords are already let go.');

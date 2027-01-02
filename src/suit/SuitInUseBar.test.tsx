@@ -14,7 +14,7 @@ afterEach(cleanup);
 const whole = suitOf(WHOLE), legs = suitOf(LEGS);
 
 function Shown({ design }: { design: SuitDesign }) {
-  const inUse = useSuitInUse(design, 0);
+  const inUse = useSuitInUse(design, 0, true);
   return inUse && <SuitInUseBar inUse={inUse} units={METRIC} reducedMotion onClose={() => undefined} />;
 }
 const card = () => screen.getByRole('region', { name: 'Suit in use' });
@@ -47,13 +47,30 @@ describe('the suit in use card', () => {
 
   it('gives a suit with nothing powered no stop button: the pull-tabs are its one stop, on the monitor’s coin cell', () => {
     render(<Shown design={legs} />);
-    expect(actions().getAllByRole('button').map(button => button.textContent)).toEqual(['Stand up', 'Pull the tabs', 'Slide to Steady', 'Hook back on', 'Take it off', 'Put it back on', 'Make a fault']);
+    expect(actions().getAllByRole('button').map(button => button.textContent)).toEqual(['Pull the tabs', 'Slide to Steady', 'Hook back on', 'Take it off', 'Put it back on', 'Make a fault']);
+    expect(within(card()).getByRole('button', { name: 'Stand up' })).toBeVisible();
     expect(stops().map(item => item.querySelector('b')!.textContent)).toEqual(['Pull-tabs on the cords']);
     expect(within(card()).getByText(/^No motor anywhere in this suit, so nothing needs a stop button\./)).toBeTruthy();
     expect(card().dataset.phase).toBe('unpowered');
     fireEvent.click(within(stops()[0]!).getByRole('button'));
     expect(card().dataset.cords).toBe('let-go');
     expect(card().dataset.openAlerts).toBe('let-go');
+  });
+
+  it('keeps both failures visible as the wearer previews standing and sitting with reduced motion', () => {
+    render(<Shown design={whole} />);
+    const shown = (text: string) => within(card()).getByText(text, { exact: true });
+    const notes = () => within(card()).getAllByRole('note').map(note => note.textContent);
+    expect(shown('Seated')).toBeVisible();
+    expect(notes()).toEqual([
+      'Standing check failed. The animation does not show that this wearer can stand in this suit.',
+      'Chin pad check failed. Looking down or a pillow can press it by accident.',
+    ]);
+    fireEvent.click(within(card()).getByRole('button', { name: 'Stand up' }));
+    expect(shown('Standing')).toBeVisible();
+    expect(notes()[0]).toMatch(/^Standing check failed/);
+    fireEvent.click(within(card()).getByRole('button', { name: 'Sit down' }));
+    expect(shown('Seated')).toBeVisible();
   });
 
   it('offers every alert the suit can raise in one list, by severity, and raises the one picked', () => {
