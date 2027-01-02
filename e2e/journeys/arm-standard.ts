@@ -755,7 +755,7 @@ export const armEverydayRightJourney: Journey = {
       const { expect } = context;
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       // A forearm this long on an upper arm this short folds up to the shoulder, where anything of the abduction link
-      // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 24).
+      // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 25).
       const { fails, stops } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
       // Left out of the checks held at Pass only while it fails: passing, it is held there again with the others.
       for (const label of SHORTER_FAILING) expect(fails, 'what a person this tall still fails').toContain(label);
