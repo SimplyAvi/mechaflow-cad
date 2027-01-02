@@ -105,6 +105,8 @@ const CHILD_READINGS = [['15', '141', '52'], ['60', '166', '60'], ['105', '199',
 /** What the arm assist standard says of it: 14.6% of 1050 mm is 153 mm, so a race clear of the elbow guard is at most
  * 153 − 106.5 = 46.5 mm from the wrist crease, 9 mm from the race at a quarter of the 15 to 105 mm cuff, 37.5 mm. */
 const SHORT_FOREARM = 'The forearm is too short for the forearm bar’s ring bearing. Moved toward the wrist until the bar’s brackets to them are clear of the elbow guard, its two races would be 9 mm apart, middle to middle, and races 12 mm wide need 12 mm not to overlap. This forearm is 153 mm from the wrist crease to the elbow.';
+/** The note under each step after the first, for a measured arm the standard works nothing out for. */
+const REFUSED_STEP = 'Nothing is worked out: this arm is refused. Step 1 says why.';
 
 /** Which side of the person the view looks at, and the worn parts it names there: only ones that face the camera. */
 async function expectNamed({ page, expect }: StepContext, seen: 'front' | 'side' | 'back', named: string[], unnamed: string[]): Promise<void> {
@@ -375,7 +377,7 @@ export const armStandardRightJourney: Journey = {
     },
   }, {
     id: 'arm-standard-right.short-forearm',
-    title: 'A right arm measured with a tape for a child 105 cm tall: its forearm, drawn at 14.6% of that height, 153 mm, is too short for both of the forearm bar\'s ring bearing races, so the arm assist standard works nothing out, says above its steps that the arm is refused and says why on the step it opens on, and the child stands in the view wearing nothing',
+    title: 'A right arm measured with a tape for a child 105 cm tall: its forearm, drawn at 14.6% of that height, 153 mm, is too short for both of the forearm bar\'s ring bearing races, so the arm assist standard works nothing out, says above its steps that the arm is refused and says why on the step it opens on, the child stands in the view wearing nothing, and each later step says nothing is worked out and that step 1 says why',
     run: async (context) => {
       const { page, expect } = context;
       await openWorkspace(context);
@@ -412,6 +414,20 @@ export const armStandardRightJourney: Journey = {
       await expect(viewport).toHaveAttribute('data-body-height', '1050');
       await expect(viewport, 'nothing is worn on a forearm the standard works nothing out for').not.toHaveAttribute('data-worn-shown');
       await page.screenshot({ path: context.outputPath('arm-standard-right-short-forearm.png') });
+
+      // Read on from step 1: no later step asks for an arm to be picked or measured, since this one is measured.
+      const note = panel.getByRole('region').getByRole('status');
+      const rail = panel.getByRole('navigation', { name: 'Steps of the standard' });
+      for (let number = 2; number <= 9; number += 1) {
+        if (number === 2) await panel.getByRole('button', { name: 'Next step' }).click();
+        else await rail.getByRole('button', { name: new RegExp(`^Step ${number}:`) }).click();
+        await expect(panel.getByText(`Step ${number} of 9`, { exact: true })).toBeVisible();
+        await expect(note, `step ${number} says the measured arm is refused`).toHaveText(REFUSED_STEP);
+        await expect(panel, `step ${number} does not ask for an arm that is already measured`).not.toContainText('Pick a simulated arm or measure the forearm first.');
+      }
+      await rail.getByRole('button', { name: /^Step 4:/ }).click();
+      await expect(panel.getByRole('alert'), 'the motors step still gives the reason under its note').toHaveText(SHORT_FOREARM);
+      await page.screenshot({ path: context.outputPath('arm-standard-right-short-forearm-step-4.png') });
     },
   }],
 };

@@ -1,7 +1,7 @@
 /* The arm assist standard's panel, without a workspace or a kernel: it asks for a simulated arm first, says above its steps
- * that a measured arm it works nothing out for is refused, draws the arm in one click and moves on to its checks, says
- * plainly what fails and what would make it pass, shows beside each step what a day of wearing it asks, and keeps the
- * export behind the clinician's tick. */
+ * and under each later one that a measured arm it works nothing out for is refused, draws the arm in one click and moves on
+ * to its checks, says plainly what fails and what would make it pass, shows beside each step what a day of wearing it asks,
+ * and keeps the export behind the clinician's tick. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +35,9 @@ function Harness({ start, calls, units = METRIC }: { start: AssemblyDocument; ca
 const panel = () => screen.getByRole('complementary', { name: 'Arm assist standard' });
 const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
 const heading = () => within(panel()).getByRole('heading', { level: 3 });
+/** The note under the heading of the step on show, apart from the line above the steps. */
+const note = () => within(within(panel()).getByRole('region')).getByRole('status');
+const NOT_MEASURED = /^Pick a simulated arm or measure the forearm first\.$/;
 
 describe('the arm assist standard panel', () => {
   it('asks for a simulated arm first, then opens on drawing the arm with the design code', () => {
@@ -42,6 +45,9 @@ describe('the arm assist standard panel', () => {
     expect(heading()).toHaveTextContent('Body and size');
     expect(panel()).toHaveTextContent('No design code until the arm is measured.');
     expect(step(4)).toHaveAccessibleName(/not yet$/);
+    fireEvent.click(step(5));
+    expect(note()).toHaveTextContent(NOT_MEASURED);
+    fireEvent.click(step(1));
     fireEvent.change(screen.getByRole('combobox', { name: 'Simulated arm' }), { target: { value: 'arm-12' } });
     expect(screen.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
     expect(step(1)).toHaveAccessibleName(/done$/);
@@ -58,6 +64,26 @@ describe('the arm assist standard panel', () => {
     expect(within(panel()).getByRole('status')).toHaveTextContent(/^Design code AS1-[0-9A-F]{4}-[0-9A-F]{4}$/);
   });
 
+  // A forearm too short is refused for its length before the hand is asked for, so with no hand sizes it reads the same.
+  it.each([
+    ['with its hand sizes', () => childsArm(1050, [15, 60, 105])],
+    ['with no hand sizes typed', () => editDocument(childsArm(1050, [15, 60, 105]), draft => { delete draft.measuredReference!.hand; })],
+  ])('says under each later step of a measured arm it refuses, %s, that nothing is worked out, where step 1 says why', (_, start) => {
+    render(<Harness start={start()} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    for (let number = 2; number <= 9; number += 1) {
+      fireEvent.click(step(number));
+      expect(panel()).toHaveTextContent(`Step ${number} of 9`);
+      expect(note()).toHaveTextContent(/^Nothing is worked out: this arm is refused\. Step 1 says why\.$/);
+      expect(panel()).not.toHaveTextContent('Pick a simulated arm or measure the forearm first.');
+    }
+    // Another arm, one the standard works out: the cuffs step has no note.
+    fireEvent.click(step(1));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Simulated arm' }), { target: { value: 'arm-12' } });
+    fireEvent.click(step(2));
+    expect(within(within(panel()).getByRole('region')).queryByRole('status')).toBeNull();
+    expect(panel()).not.toHaveTextContent('Nothing is worked out');
+  });
+
   // The hand assist is the hand end until another is chosen, so the hand's two sizes are part of measuring the arm.
   it.each([
     ['one reading of the forearm', () => childsArm(1050, [15]), /^Two complete readings of the forearm are needed/],
@@ -66,6 +92,8 @@ describe('the arm assist standard panel', () => {
     render(<Harness start={start()} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
     expect(within(panel()).getByRole('status')).toHaveTextContent(/^No design code until the arm is measured\.$/);
     expect(within(panel()).getByRole('alert')).toHaveTextContent(asked);
+    fireEvent.click(step(5));
+    expect(note()).toHaveTextContent(NOT_MEASURED);
   });
 
   it('shows the arm the design holds, so Undo of taking another arm shows the earlier one again', () => {
