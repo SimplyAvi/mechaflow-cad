@@ -58,6 +58,8 @@ const WIDTH_STEP_MM = 10, MIN_STRAP_MM = 40;
 export const BATTERY_ITEM = 'pack~cell-molicel-inr21700-p45b~8s1p';
 export const CONTROLLER_ITEM = 'controller-arduino-uno-r3';
 export const STOP_ITEM = 'estop-maple-pbs113';
+/** The chin pad and its stand, g: an estimate, until a part is chosen. */
+export const CHIN_PAD_G = 45;
 
 /** The three zones of the back panel and the docks. Shares are of the panel's half width (across) and height (up from its
  * bottom edge). The arm mounts stand above the shoulder blades, outside the spine channel; the battery sits low where its
@@ -121,7 +123,7 @@ export function cordFamilyCheck(config: SuitConfig, cords: readonly ModuleCord[]
 
 export type CorePartId =
   | 'shoulder-straps' | 'chest-band' | 'monitor' | 'hip-belt' | 'back-panel' | 'frame' | 'shoulder-docks' | 'belt-docks' | 'end-links'
-  | 'controller' | 'battery' | 'stop-button' | 'wiring';
+  | 'controller' | 'battery' | 'stop-button' | 'chin-pad' | 'wiring';
 export interface CorePart { id: CorePartId; name: string; grams: number; on: 'trunk' | 'pelvis'; basis: string }
 
 /** The core's body: the person's height, and the girths of the chest and the belt, mm. */
@@ -162,7 +164,7 @@ export function coreParts(config: SuitConfig, body: CoreBody, strapWidthMm: numb
   const parts: CorePart[] = [
     { id: 'shoulder-straps', name: 'Two shoulder straps', grams: Math.round(2 * cm2(strapWidthMm, strapLengthMm) * PADDED_G_CM2), on: 'trunk', basis: `Estimate: two padded straps ${strapWidthMm} mm wide and about ${Math.round(strapLengthMm)} mm long, from the panel's top over the shoulder to the belt, ${PADDED_G_CM2} g a cm² as a pack's.` },
     { id: 'chest-band', name: 'Chest band', grams: Math.round(cm2(CORE.chestWidthMm * s, body.chestGirthMm * 0.5) * WEBBING_G_CM2 + 12), on: 'trunk', basis: 'Estimate: plain webbing across the front between the straps, with a 12 g buckle.' },
-    { id: 'monitor', name: 'Monitor on the chest band', grams: 40, on: 'trunk', basis: 'Estimate: a 40 g monitor with a coin cell; one monitor serves every module.' },
+    { id: 'monitor', name: 'Monitor on the chest band', grams: 40, on: 'trunk', basis: isPowered(config) ? 'Estimate: a 40 g monitor fed from the battery pack, the suit’s one battery; one monitor serves every module.' : 'Estimate: a 40 g monitor with its coin cell, the suit’s one battery; one monitor serves every module.' },
     { id: 'hip-belt', name: 'Hip belt', grams: Math.round(cm2(CORE.beltWidthMm * s, body.beltGirthMm) * PADDED_G_CM2 + 25), on: 'pelvis', basis: `Estimate: a padded belt ${Math.round(CORE.beltWidthMm * s)} mm wide round the belt's girth, ${PADDED_G_CM2} g a cm², with a 25 g buckle.` },
     {
       id: 'back-panel', name: 'Back panel, plate with pad and channels', on: 'trunk',
@@ -186,6 +188,7 @@ export function coreParts(config: SuitConfig, body: CoreBody, strapWidthMm: numb
       { id: 'stop-button', name: 'Stop button', on: 'pelvis', ...massOf(STOP_ITEM, 60, 'the stop button') },
       { id: 'wiring', name: 'Wiring from the controller to the docks', grams: 25 * config.arms.length, on: 'trunk', basis: 'Estimate: 25 g for each arm module, sheathed wire from the controller to the dock.' },
     );
+    if (config.arms.length === 2) parts.push({ id: 'chin-pad', name: 'Chin pad stop on its collar stand', grams: CHIN_PAD_G, on: 'trunk', basis: `Estimate: ${CHIN_PAD_G} g for a padded switch and the stand that holds it under the chin, between the shoulder straps.` });
   }
   return parts;
 }
@@ -249,7 +252,8 @@ export interface Bar { name: string; module: string; from: Vec; to: Vec; radiusM
 /** How far the modules' bars stand from the limb's axis beyond its skin, mm, and their radii: estimates from the arm
  * assist's drawing (a 16 mm frame tube, a 24 mm bearing) and a hip frame's slim bar. */
 export const MODULE = { armOutMm: 14, armBarMm: 12, handEndMm: 8, handBackMm: 15, legOutMm: 20, legBarMm: 10, cordMm: 8, clearMm: 5 } as const;
-const LIMB_MM = { upperArm: 47, forearm: 38 };
+/** Half the thickness of an upper arm and a forearm at 1750 mm tall, mm: estimates. */
+export const LIMB_MM = { upperArm: 47, forearm: 38 } as const;
 
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: Vec, b: Vec): Vec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

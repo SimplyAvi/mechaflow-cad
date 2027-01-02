@@ -2,13 +2,14 @@
  * draws them (measure/hips/worn.ts), an arm module on each picked arm with its two cables to the motors at the back, the
  * battery low on the back panel, the stops for what is worn, a name beside each part and, at the whole-suit step, each
  * check's number where it acts. Millimetres in the body's frame: x forward, y to the wearer's left, z up. */
-import { bodyFrames, carried, sectionOf, type GroupName, type Vec3 } from '../body/lifelike/body';
+import { BODY, bodyFrames, carried, sectionOf, type GroupName, type Vec3 } from '../body/lifelike/body';
 import type { Side } from '../body/sides';
 import type { HipsDesign } from '../measure/hips/design';
 import { standardFor } from '../measure/hips/progress';
 import { poseAt } from '../measure/hips/rise';
 import { wornAt, type WornBox, type WornLine, type WornSuit } from '../measure/hips/worn';
 import type { Units } from '../units/units';
+import { CHIN_PAD, padCentre } from './chinPad';
 import { freeHand, noFreeHand, type CheckState, type MarkPlace, type SuitDesign, type TogetherId } from './standard';
 
 export interface SuitMark { id: TogetherId; number: number; state: CheckState; at: Vec3; selected: boolean }
@@ -50,6 +51,9 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
   const frames = bodyFrames(skeleton, poseAt(worn, standing));
   const p = skeleton.pivots, tips = skeleton.tips;
   const on = (group: GroupName, point: Vec3) => carried(frames, group, point);
+  // This body is fitted by height and weight, so its chin is the mesh's, as far from the head's joint as its height makes it.
+  const meshHead = BODY.groups.find(group => group.name === 'head')!.pivot;
+  const chin = add(p.head, [0, 1, 2].map(k => (BODY.chin[k]! - meshHead[k]!) * skeleton.scale) as Vec3);
   const chest = sectionOf(skeleton, 'chest'), belt = sectionOf(skeleton, 'belt');
   const chestBack = chest.atMm[0] - chest.depthMm / 2, chestFront = chest.atMm[0] + chest.depthMm / 2, beltFront = belt.atMm[0] + belt.depthMm / 2;
   const lines: WornLine[] = [...base.lines], boxes: WornBox[] = [...base.boxes];
@@ -64,7 +68,7 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
     trunk: on('spine03', [chestFront, 0, (chest.atMm[2] + belt.atMm[2]) / 2]),
     chest: on('chest', [chestFront, 0.3 * chest.widthMm, chest.atMm[2]]),
     belt: on('pelvis', [beltFront, 0, belt.atMm[2]]),
-    chin: on('chest', [chestFront - 20, 0, p.neck[2] + 10]),
+    chin: on('neck', padCentre({ pivots: p, chin })),
   };
 
   for (const s of config.arms) {
@@ -98,7 +102,7 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
     labels.push({ text: free ? `Belt stop button, by the free ${free} hand` : 'Belt stop button, for a helper', at: button });
     places.belt = button;
     if (noFreeHand(config)) {
-      boxes.push({ id: 'chin-pad', kind: 'stop', at: places.chin!, sizeMm: [16, 60, 14] });
+      boxes.push({ id: 'chin-pad', kind: 'stop', at: places.chin!, sizeMm: [CHIN_PAD.depthMm, CHIN_PAD.widthMm, CHIN_PAD.thickMm] });
       labels.push({ text: 'Chin pad stop at the collar', at: places.chin! });
     }
   }

@@ -242,6 +242,10 @@ const arms = Object.fromEntries(SIDES.map(s => {
 const extreme = (points, better) => points.reduce((best, p) => better(p, best) ? p : best).map(r1);
 const crown = extreme(skin, (p, best) => p[2] > best[2]);
 const soles = Object.fromEntries(SIDES.map(s => [s, extreme(skin.filter((p, k) => GROUPS[dominant(k)] === `foot.${s}`), (p, best) => p[2] < best[2])]));
+// The chin is the lowest point of the skin's middle line that the head alone carries, so it moves with the head and not
+// with the throat under it; the back of the head is the head's rearmost point.
+const chin = extreme(skin.filter((p, k) => GROUPS[dominant(k)] === 'head' && weights[k * 4] === 255 && Math.abs(p[1]) < 0.05), (p, best) => p[2] < best[2]);
+const occiput = extreme(skin.filter((p, k) => GROUPS[dominant(k)] === 'head'), (p, best) => p[0] < best[0]);
 
 /* ---- each group's share of the mass, and where its centre of mass is ----
  * The skin is filled on a 10 mm grid (a point is inside when a line from it along x crosses the skin an odd number of
@@ -364,7 +368,7 @@ const manifest = {
   volumeCubicMm3: volumeCubic.map(c => Number(c.toPrecision(10))),
   groups: GROUPS.map(name => ({ name, parent: PARENT[name], pivot: pivots[name].map(r1), tip: tips[name].map(r1), massShare: segments[name].share, centre: segments[name].centre, gyrationMm: segments[name].gyrationMm })),
   sections, behindHipMm: r1(behindHip), besideHipMm: r1(besideHip), frontOfKneeMm: r1(frontOfKnee), besideKneeMm: r1(besideKnee), belowHipMm: r1(belowHip),
-  arms, crown, soles,
+  arms, crown, soles, chin, occiput,
   skin: { vertexCount: skin.length, indexCount: triangles.length * 3, layout: skinPack.layout },
 };
 // Number lists stay on one line, so the file reads as a table.
