@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BodySide } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
+import { updateFitting } from '../../layout/edit';
 import { layoutOf } from '../../layout/geometry';
 import { itemById } from '../../library/catalog';
 import { newAssembly } from '../../precision/documents';
@@ -32,9 +33,10 @@ const EVERY_FAULT = [
 /** A number at the start of a reading, as "27.2 V (3.4 V a cell)" or "40,000". */
 const figure = (text: string) => Number(text.replace(/,/g, '').match(/[\d.]+/)![0]);
 
-/** The most each arm's wound cables carry in its design's lift, N: what the motor pulls at the drum over the share of it the
- * pulleys and the sheath pass on. Arm 12's shoulder motor pulls 1,791.25 N and its guide pulley and sector pass on 94.08%,
- * so 1,903.97 N; its elbow motor pulls 1,139.84 N and the sheath and the elbow's sector pass on 82.58%, so 1,380.33 N. */
+/** The most each arm's wound cables carry, N: the most the motor pulls at the drum in the design's lift over the share of it
+ * the pulleys and the sheath pass on, their friction counted the way that adds to the pull. Arm 12's shoulder motor pulls
+ * 1,791.25 N and its guide pulley and sector pass on 94.08%, so 1,903.97 N; its elbow motor pulls 1,139.84 N and the sheath
+ * and the elbow's sector pass on 82.58%, so 1,380.33 N. */
 const PULLS = { 'arm-12': { elbow: 1380, shoulder: 1904 }, 'arm-06': { elbow: 1357, shoulder: 1846 } } as const;
 
 describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of the design for %s (%s)', (id, side) => {
@@ -102,11 +104,13 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
     }
   });
 
-  it('leaves the pull out for a cable no motor’s pull is worked out for, and does not say it carries nothing', () => {
-    const unwound = faultsOf({ design: { ...design, loads: [] }, limits: LIMITS });
-    for (const joint of ['elbow', 'shoulder'] as const) {
-      expect(howToTell(unwound, `cable-slack:${joint}`)).toBe(`The ${joint} sags while its drum still turns; along the cable there is a break, a pulled-out splice or a loop off a pulley.`);
-    }
+  it('leaves the pull out for a cable that pulls the way gravity does, and does not say it carries nothing', () => {
+    // Passed the other side of the shoulder's sector, the shoulder cable lowers the arm, so its motor pulls nothing.
+    const flipped = armDesign({ ...design.inputs, machine: updateFitting(design.machine, design.ids.shoulderCable, design.ids.shoulder, { otherSide: false }), ids: design.ids });
+    expect(flipped.loads.find(load => load.winding?.cableId === design.ids.shoulderCable)!.winding).toMatchObject({ wrongWay: true, peakN: 0 });
+    const told = faultsOf({ design: flipped, limits: LIMITS });
+    expect(howToTell(told, 'cable-slack:shoulder')).toBe('The shoulder sags while its drum still turns; along the cable there is a break, a pulled-out splice or a loop off a pulley.');
+    expect(howToTell(told, 'cable-slack:elbow')).toMatch(new RegExp(` It carries at most ${PULLS[id].elbow} N against the 10231 N it breaks at\\.$`));
   });
 
   it('gives a loose cuff’s liner as the export’s own print file', () => {

@@ -197,8 +197,8 @@ interface FaultInput { design: Pick<ArmDesign, 'code' | 'parts' | 'machine' | 'i
 /** Every fault of the design, in the order they are listed. */
 export function faultsOf({ design, limits }: FaultInput): Fault[] {
   const machine = design.machine, ids: MachineIds = design.ids;
-  // A cable a motor winds is drawn with a tension that stands for nothing: what it carries is the most its motor pulls in
-  // the design's lift, the tension the layout's own cable check judges it at.
+  // A cable a motor winds is drawn with a tension that stands for nothing. What it carries is the most its motor pulls in
+  // the design's lift, which the layout's own cable check judges it at, friction counted the way that adds to the pull.
   const layout = woundLayout(layoutOf(machine), design.loads);
   const cableOf = (joint: 'elbow' | 'shoulder') => {
     const cable = layout.cables.find(item => item.id === (joint === 'elbow' ? ids.elbowCable : ids.shoulderCable));
@@ -211,8 +211,8 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     const lengthMm = cable ? Math.round(cable.lengthMm) : null;
     const cut = lengthMm ? `${lengthMm + 300} mm: the ${lengthMm} mm route and 150 mm at each end for its eye splice` : 'the route’s length and 150 mm at each end for its eye splice';
     const breakingN = rope?.ratings.find(rating => rating.role === 'breaking-strength')?.limit;
-    // Where no pull is worked out, for a cable nothing winds yet or one that pulls the way gravity does, the sentence is
-    // left out rather than say the cable carries nothing.
+    // A wound cable whose pull comes to nothing, because it pulls the way gravity does or its motor's pull is not worked
+    // out, is not said to carry nothing: the sentence is left out.
     const pull = cable && breakingN && cable.highestN > 0 ? ` It carries at most ${Math.round(cable.highestN)} N against the ${breakingN} N it breaks at.` : '';
     const cableRepair = (howToTell: string): Repair => ({
       howToTell, part: `The ${joint} cable`, spares: [bought(ARM_CABLE_ITEM, cut)],
