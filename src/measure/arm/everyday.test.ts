@@ -30,7 +30,7 @@ import { startingSettings } from '../cuff';
 import { parseHandAssets } from '../hand/lifelike';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { carriedBy } from './dayToDay';
-import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
+import { aboveHead, atTheEar, bearingMm, bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, fasteningsOf, findingsAt, finish, FLAT, poseOf, prepareEveryday, reachFastening, readActivity, sleeveAt, SLEEVE_EASE_MM, stopWords, strapsPress, surroundingsFor, takenOff, type EverydayInput, type Finding } from './everyday';
 import { forearmShelled } from './cuffs';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
@@ -855,6 +855,31 @@ describe('on the simulated arms', () => {
     const across = bodySurface(skin, shown.posed).positions.filter((_, i) => i % 3 === 0);
     expect(doorway.surroundings.doorway!.wallX).toBeGreaterThan(Math.min(...across));
     expect(doorway.surroundings.doorway!.wallX).toBeLessThan(Math.max(...across));
+  });
+});
+
+describe('the back frame clear of a bed for a shorter person', () => {
+  // A person 1550 mm tall has the mattress 107.9 mm behind the shoulder's middle. At `BACK`'s places the elbow drum's
+  // flange and the guide pulley's rim would stand 110 mm behind it, the shoulder cable on the pulley 111.7 mm and a NEMA
+  // 23 elbow motor 108.5 mm. Every corner of every part the back carries is read, a cable by its surface, not the spread
+  // of corners and the cables' middle lines the bed check reads.
+  it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('on %s (%s), nothing the back carries reaches into the mattress under a person 1550 mm tall', (id, side) => {
+    const { drawn, design, wearer: armWearer, hand, forearm } = designFor(id, side, 1550);
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: CARRIED_KG });
+    const lying = prep.activities.find(item => item.id === 'bed')!, reading = readActivity(prep, lying);
+    const top = reading.surroundings.slabs.find(slab => slab.id === 'mattress')!.high[2];
+    // What lies flat on the back is what the mattress is placed against, so it is not asked about.
+    const carried = everydayPose(prep, lying, 0).parts.filter(part => carrierOf(part.id) === 'trunk' && !FLAT.has(part.id));
+    expect(carried.map(part => part.id)).toEqual(expect.arrayContaining(['elbow-drum', 'shoulder-drum', 'guide-pulley', 'elbow-motor', 'shoulder-motor', 'shoulder-cable', 'elbow-cable', 'sheath-end', 'back-frame', 'shoulder-release', 'power-cable', 'battery', 'controller']));
+    const into = carried.flatMap(part => {
+      const lowest = Math.min(...part.shapes.flatMap(shape => Array.from(shape.mesh.positions).filter((_, i) => i % 3 === 2)));
+      return lowest < top ? [`${part.id} ${(top - lowest).toFixed(1)} mm`] : [];
+    });
+    expect(into).toEqual([]);
+    const bed = reading.findings.filter(finding => finding.check === 'bed');
+    expect(bed.length).toBeGreaterThan(0);
+    expect(bed.filter(finding => finding.fails).map(finding => finding.partId)).toEqual([]);
   });
 });
 

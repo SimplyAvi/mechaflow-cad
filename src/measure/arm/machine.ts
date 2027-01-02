@@ -99,10 +99,10 @@ export const guardOf = (machine: AssemblyDocument, ids: MachineIds): typeof ELBO
  * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing,
  * bringing the back unit forward, ending the forearm cuff short of the elbow, guarding the elbow's hinge, tying the
  * shoulder cable above the arm's line, weighing what holds the guard's plates, beginning the upper arm cuff where the
- * guard's plate ends and bringing the shoulder's drum below the head did, so a design drawn by an earlier one reads as
- * needing to be drawn again instead of keeping the old machine. */
-export const MACHINE_DRAWING = 10;
-/** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder under the
+ * guard's plate ends, bringing the shoulder's drum below the head and standing the back frame nearer a shorter person's
+ * shoulder did, so a design drawn by an earlier one reads as needing to be drawn again instead of keeping the old machine. */
+export const MACHINE_DRAWING = 11;
+/** Where the back frame stands from the shoulder for a person `BACK_FOR_MM` tall or taller, mm (x back, z up). The elbow's drum is above the shoulder under the
  * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
  * stands 80 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
  * which is 121 mm behind it. The shoulder's drum is 250 mm above the shoulder: with its flange and its motor it reaches
@@ -113,6 +113,37 @@ export const MACHINE_DRAWING = 10;
 export const BACK = {
   elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-80, 0, 250], guide: [-90, 0, PULLEYS.shoulderMm / 2],
 } as const;
+const BACK_FOR_MM = 1750;
+/** The shortest person the frame comes nearer the shoulder for, mm: the shortest its places were read for, on six simulated
+ * arms. A shorter person gets these places, and the bed was not read for them: their mattress is nearer than the frame
+ * clears. The frame could follow them only to the share of a person about 1030 mm tall, where the guide pulley would
+ * reach the shoulder's sector. */
+const BACK_NEAREST_FOR_MM = 1400;
+/** Where the back frame stands from the shoulder for a person this tall, mm. A shorter person's back is less deep behind
+ * the shoulder in the share they are shorter, and the mattress they lie back on that much nearer: 107.9 mm behind it at
+ * 1550 mm, where the elbow drum's flange and the guide pulley's rim, 110 mm behind at `BACK`'s places, would be in it. The
+ * drums, pulleys and motors are the same for everyone, so for them the frame stands nearer the shoulder in that share, to
+ * the whole millimetre, and no further back for a taller person, whose back is deeper than the frame needs. Heights are
+ * kept: the guide pulley's axle stays as high as the shoulder sector's top, so the shoulder cable still comes off it onto
+ * the sector's top. */
+export function backFor(heightMm: number): Record<keyof typeof BACK, [number, number, number]> {
+  const nearer = Math.min(1, Math.max(heightMm, BACK_NEAREST_FOR_MM) / BACK_FOR_MM);
+  const place = ([behind, across, up]: readonly [number, number, number]): [number, number, number] => [Math.round(behind * nearer), across, up];
+  return { elbowDrum: place(BACK.elbowDrum), hinge: place(BACK.hinge), shoulderDrum: place(BACK.shoulderDrum), guide: place(BACK.guide) };
+}
+/** Whether the back frame stands at `BACK`'s own places for a person this tall: at `BACK_FOR_MM` or taller, and from
+ * 1740.3 mm, where the nearer places still round to the same whole millimetres. */
+const standsAtBack = (heightMm: number): boolean => {
+  const now = backFor(heightMm);
+  return (Object.keys(BACK) as (keyof typeof BACK)[]).every(place => now[place][0] === BACK[place][0]);
+};
+/** Whether the machine `drawing` drew for a person this tall is the one drawn now. Drawing 11 moved the back frame where
+ * `backFor` stands it nearer the shoulder than `BACK` and changed nothing else, so drawing 10's machine for a person whose
+ * frame stands at `BACK`'s places still stands: their design keeps its layout, moved by hand or not, and its export.
+ * Comparing the number with 11 stops the type check at the next drawing, which changes the machine for more people and has
+ * to drop or redraw this exception. */
+export const drawnAsNow = (drawing: number | undefined, heightMm: number): boolean =>
+  drawing === MACHINE_DRAWING || (MACHINE_DRAWING === 11 && drawing === 10 && standsAtBack(heightMm));
 /** The forearm bar holds the forearm cuff this far along the forearm, as a share of it: where the study tied the elbow cable,
  * 120 mm of a 248 mm forearm. */
 export const ANCHOR_SHARE = 0.48;
@@ -226,10 +257,11 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
   a = foreCuff.assembly;
   if (inputs.bearingsKg?.forearm) a = envelope(a, anchor, 'Forearm ring bearing', inputs.bearingsKg.forearm).assembly;
 
-  const elbowDrum = addPoint(a, at(shoulderAt, BACK.elbowDrum), { fixed: true, name: 'Elbow drum' });
-  const hinge = addPoint(elbowDrum.assembly, at(shoulderAt, BACK.hinge), { fixed: true, name: 'Sheath end' });
-  const shoulderDrum = addPoint(hinge.assembly, at(shoulderAt, BACK.shoulderDrum), { fixed: true, name: 'Shoulder drum' });
-  const guide = addPoint(shoulderDrum.assembly, at(shoulderAt, BACK.guide), { fixed: true, name: 'Guide pulley' });
+  const back = backFor(person.heightMm);
+  const elbowDrum = addPoint(a, at(shoulderAt, back.elbowDrum), { fixed: true, name: 'Elbow drum' });
+  const hinge = addPoint(elbowDrum.assembly, at(shoulderAt, back.hinge), { fixed: true, name: 'Sheath end' });
+  const shoulderDrum = addPoint(hinge.assembly, at(shoulderAt, back.shoulderDrum), { fixed: true, name: 'Shoulder drum' });
+  const guide = addPoint(shoulderDrum.assembly, at(shoulderAt, back.guide), { fixed: true, name: 'Guide pulley' });
 
   const rope = itemById(ARM_CABLE_ITEM)!, ropeKg = ropeKgPerMetre(rope);
   // In its sheath the elbow cable passes through the shoulder's middle, so it turns nothing there.

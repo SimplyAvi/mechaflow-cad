@@ -47,6 +47,22 @@ async function startDesign(context: StepContext, side: 'Left' | 'Right', sampleA
 }
 
 /**
+ * The person's standing height, typed the way a person changes it once the design is started: the person panel opened
+ * from its chip over the view, the height entered in centimetres, and the arm assist standard opened again from that
+ * panel. The start dialog asks no height for an arm that is measured or simulated.
+ */
+async function standAt({ page, expect }: StepContext, heightCm: number): Promise<void> {
+  await page.getByRole('button', { name: /^Designing for a person: .+ Open details$/ }).click();
+  const person = page.getByRole('complementary', { name: 'Designing for a person' });
+  const height = person.getByRole('spinbutton', { name: /^Standing height/ });
+  await height.fill(String(heightCm));
+  await height.press('Enter');
+  await person.getByRole('button', { name: 'Open the arm assist standard' }).click();
+  await expect(page.getByRole('complementary', { name: 'Arm assist standard' })).toBeVisible();
+  await expect(page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-body-height', String(heightCm * 10));
+}
+
+/**
  * The person the design is for, standing in the view: the lifelike body at the default standing height of 1750 mm with the
  * designed arm level forward from the shoulder, as the standard draws it, and the lifelike hand drawn at that arm's wrist.
  * The shoulder joint is at 81.8% of the height, 1431.5 mm, under the layout's shoulder point, which is rounded to 1432 mm;
@@ -467,11 +483,13 @@ const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
  * left where it is and judged by none of them. The step's verdict is its own: the result in the last step is `result`,
  * as it was before this step was added, with the step's checks read beside it. The reaches the person stops short, where
  * the hand or what is worn on the forearm or the hand meets the body, are listed in words. Answers the labels of the checks that fail, and the
- * words of each reach stopped short by its activity's label.
+ * words of each reach stopped short by its activity's label. `heightCm` is the person's standing height where it is not
+ * the 175 cm a design starts with, and `passing` the checks held to Pass for that person.
  */
-async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string): Promise<{ fails: string[]; stops: Record<string, string> }> {
+async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string, { heightCm, passing = PASSING_EVERYDAY }: { heightCm?: number; passing?: readonly string[] } = {}): Promise<{ fails: string[]; stops: Record<string, string> }> {
   const { page, expect } = context;
   await startDesign(context, side, sampleArm);
+  if (heightCm) await standAt(context, heightCm);
   const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
   const title = panel.getByRole('heading', { level: 3 });
   const step = (number: number) => panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: new RegExp(`^Step ${number}:`) });
@@ -492,10 +510,10 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   })));
   expect(read.map(row => row.label)).toEqual(EVERYDAY_CHECKS);
   // What the design decisions have made pass reads Pass; any of these failing again undoes one of them.
-  expect(read.filter(row => PASSING_EVERYDAY.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]);
-  // A strap left out of the reading would let the check pass without it.
+  expect(read.filter(row => passing.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]);
+  // A strap left out of the reading would let the check pass without it. A check that fails names only the fastening missed.
   const oneHand = read.find(row => row.label === 'Put on and taken off with one hand')!;
-  for (const fastening of FASTENINGS) expect(oneHand.text, `the one-hand check reads ${fastening}`).toContain(fastening);
+  if (oneHand.verdict === 'Pass') for (const fastening of FASTENINGS) expect(oneHand.text, `the one-hand check reads ${fastening}`).toContain(fastening);
   for (const row of read) {
     expect(row.verdict, row.label).toMatch(/^(Pass|Fail)$/);
     // The figure, the activity it is read in, and the limit it is held to.
@@ -729,6 +747,73 @@ export const armEverydayRightJourney: Journey = {
     },
   }],
 };
+
+/** The standing height of the shorter person the bed is read for, cm. A back is as deep behind the shoulder as its
+ * person's height makes it, and the motors, drums and pulleys the back frame carries are one size, so the frame stands
+ * nearer the shoulder for a shorter person (docs/arm-assist-standard.md, the design decision on the back frame standing nearer a shorter person’s shoulder). */
+const SHORT_CM = 155;
+/** What that person's two large arms are held to. At this height the shoulder's abduction link still presses into the
+ * forearm bent fully and reaches a car's seat back (5.6 mm on arm 24), and the other hand does not reach the chest
+ * strap's buckle; the bed check passes on them as on the other four arms. */
+const SHORT_LARGE_PASSING = PASSING_EVERYDAY.filter(label => !['Presses only where it is worn', 'Put on and taken off with one hand', 'Clear of a car seat', 'Clear of the bed'].includes(label));
+/** A simulated arm on that person: the sample arm, the name its pictures take, and `large` for the two large arms, held
+ * to `SHORT_LARGE_PASSING`. */
+interface ShortArm { arm: string; name: string; large?: boolean }
+const BED_CLEAR = /^The nearest part to the mattress is the .+, \d+(\.\d)? mm clear, in lie in bed \(.+\)\. Limit: 0 mm\.$/;
+const LYING_CLEAR = /^Every out-of-the-way check passes in this activity\.$/;
+
+/**
+ * Simulated arms on a person 1550 mm tall, each in a design of its own: the standing height typed in the person panel,
+ * the arm drawn to it, the out-of-the-way step read with its bed check naming the part nearest the mattress and how far
+ * clear of it that is, and the person shown lying in bed wearing the arm assist, the activity bar saying no check fails
+ * there. The check names the one part nearest the mattress, so the unit test of every corner
+ * (src/measure/arm/everyday.test.ts) holds each part the back carries out of it.
+ */
+async function lieInBedShort(context: StepContext, side: 'Left' | 'Right', arms: readonly ShortArm[]): Promise<void> {
+  const { page, expect } = context;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+  const viewport = page.getByRole('application', { name: '3D viewport' });
+  const bar = page.getByRole('region', { name: 'Everyday activities' });
+  for (const { arm, name, large = false } of arms) {
+    await readEveryday(context, side, arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: SHORT_CM, passing: large ? SHORT_LARGE_PASSING : PASSING_EVERYDAY });
+    const bed = panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem').filter({ hasText: 'Clear of the bed' });
+    await bed.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-bed-check.png`) });
+    await expect(bed.locator('p').first()).toHaveText(BED_CLEAR);
+
+    await panel.getByRole('button', { name: 'Play the activities' }).click();
+    await bar.getByRole('group', { name: 'Activity' }).getByRole('button', { name: 'Lie in bed', exact: true }).click();
+    await expect(viewport).toHaveAttribute('data-activity-shown', 'bed');
+    await expect(viewport).toHaveAttribute('data-surroundings', 'bed');
+    const here = bar.getByRole('region', { name: 'Checks in this activity' });
+    await here.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-bed.png`) });
+    await expect(here).toHaveText(LYING_CLEAR);
+    await bar.getByRole('button', { name: 'Close the everyday activities' }).click();
+    await expect(bar).toHaveCount(0);
+  }
+}
+
+/**
+ * Lying in bed for a person 1550 mm tall, on all six simulated arms the standard is held to: the bed check fails on
+ * nothing the back carries. A journey of its own, since the other everyday journeys read a person 1750 mm tall and have
+ * no room left in their jobs' limits.
+ */
+export const armEverydayShortJourney: Journey = {
+  id: 'arm-everyday-short',
+  title: 'The arm assist on a person 1550 mm tall: the standing height typed in the person panel, the out-of-the-way checks read on all six simulated arms with the bed check passing, and each person shown lying in bed',
+  steps: [{
+    id: 'arm-everyday-short.left',
+    title: 'The small, the median and the large left simulated arms (sample arms 01, 12 and 24) on a person 1550 mm tall: the height typed in the person panel, the arm drawn to it, Clear of the bed read with the nearest part and its distance, and lying in bed shown',
+    run: context => lieInBedShort(context, 'Left', [{ arm: '01', name: 'short-small' }, { arm: '12', name: 'short-median' }, { arm: '24', name: 'short-large', large: true }]),
+  }, {
+    id: 'arm-everyday-short.right',
+    title: 'The small, the median and the large right simulated arms (sample arms 03, 06 and 22) on a person 1550 mm tall: the height typed in the person panel, the arm drawn to it, Clear of the bed read with the nearest part and its distance, and lying in bed shown',
+    run: context => lieInBedShort(context, 'Right', [{ arm: '03', name: 'short-small-right' }, { arm: '06', name: 'short-median-right' }, { arm: '22', name: 'short-large-right', large: true }]),
+  }],
+};
+
 
 /** The median arm's out-of-the-way step in a US customary project and the arm tried in use after it, in a journey of
  * their own: with `arm-everyday` the first would take that job past its share of its limit. */

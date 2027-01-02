@@ -15,7 +15,7 @@ import { handAssistSettingsOf } from '../hand/parts';
 import { trueSize, type SampleArm } from '../sample/arms';
 import { sampleReference } from '../sample/reference';
 import { withReference } from '../reference';
-import { MACHINE_DRAWING, type MachineIds } from './machine';
+import { drawnAsNow, MACHINE_DRAWING, type MachineIds } from './machine';
 import { hasPoint } from './machineChoice';
 import { STEPS, armDesign, type ArmDesign, type ArmInputs, type HandEnd, type StepId } from './standard';
 
@@ -98,7 +98,7 @@ export function inputsOf(assembly: AssemblyDocument, safetyFactor: number): ArmI
   const base = { reference, person, handEnd, cuff: cuffOf(reference, person), hand: handAssistSettingsOf(assembly), safetyFactor };
   const made = savedOf(assembly).made;
   const drawn = made && !lostPoint(assembly);
-  const kept = drawn && (made.layout !== layoutDigest(assembly) || (made.key === machineKey(base) && made.drawing === MACHINE_DRAWING));
+  const kept = drawn && (made.layout !== layoutDigest(assembly) || (made.key === machineKey(base) && drawnAsNow(made.drawing, person.heightMm)));
   return { ...base, machine: kept ? assembly : null, ids: kept ? made.ids : null };
 }
 
@@ -130,10 +130,11 @@ export interface ArmProgress {
   /** The first step not done, or the last. */
   current: StepId;
   /** The machine is in the layout, whether it was drawn for other sizes than the person's now or by an earlier drawing of the
-   * standard's, and whether it was moved by hand. */
+   * standard's whose machine differs from the one drawn now, and whether it was moved by hand. */
   drawn: boolean;
   stale: boolean;
-  /** It was drawn by an earlier drawing of the standard's, which is why it is out of date even where the sizes are the same. */
+  /** It was drawn by an earlier drawing of the standard's whose machine differs from the one drawn now for a person this tall,
+   * which is why it is out of date even where the sizes are the same. */
   earlierDrawing: boolean;
   edited: boolean;
   /** The drawing has lost a point the standard drew, which is why it is no longer read back. */
@@ -147,7 +148,7 @@ export function armProgress(assembly: AssemblyDocument, design: ArmDesign | null
   const made = savedOf(assembly).made;
   const drawn = Boolean(made) && Boolean(design) && design!.source === 'drawn';
   const edited = editedByHand(assembly);
-  const earlierDrawing = Boolean(made) && made!.drawing !== MACHINE_DRAWING;
+  const earlierDrawing = Boolean(made) && !drawnAsNow(made!.drawing, assembly.person?.heightMm ?? 0);
   // A drawing moved by hand is kept as it is, and still out of date when the sizes it was drawn for, or the drawing, have changed.
   const stale = Boolean(made) && (!drawn || earlierDrawing || (inputs !== undefined && made!.key !== machineKey(inputs)));
   const states = {} as Record<StepId, StepState>;

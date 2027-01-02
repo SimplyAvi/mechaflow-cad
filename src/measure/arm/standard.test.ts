@@ -19,15 +19,15 @@ import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
 import { cuffLayout, leastCuffLengthMm } from '../cuff';
 import { upperReference, upperSettings } from './cuffs';
-import { PULLEYS } from './machine';
+import { backFor, PULLEYS } from './machine';
 import { armDesign, ARM_STANDARD, STEPS, TARGET_KG } from './standard';
 
 const arm = (id: string) => SAMPLE_ARMS.find(item => item.id === id)!;
 const SMALL = 'arm-01', MEDIAN = 'arm-12', LARGE = 'arm-24';
 const SAFETY = 2;
 
-const designOf = (id: string): AssemblyDocument =>
-  withSimulatedArm(withPerson(newAssembly(`Left arm, ${id}`), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left')), arm(id));
+const designOf = (id: string, heightMm?: number): AssemblyDocument =>
+  withSimulatedArm(withPerson(newAssembly(`Left arm, ${id}`), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', heightMm)), arm(id));
 const blankOf = () => withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
 const work = (assembly: AssemblyDocument) => armDesign(inputsOf(assembly, SAFETY)!);
 /** The wearer's fingers typed at 0.06 N·m, twice a relaxed stroke hand's stiffness: the small hand fits at the starting
@@ -61,10 +61,12 @@ describe('the arm assist standard', () => {
     for (const name of ['motor-shoulder', 'motor-elbow', 'cable-side']) expect(design.checks.find(check => check.id === name)!.pass, name).toBe(true);
   });
 
-  it.each([[SMALL], [MEDIAN], [LARGE]])('pulls arm %s up with at least its shoulder sector’s radius wherever the everyday activities raise it forward', id => {
+  // At 1550 and 1400 mm the back frame, and the guide pulley the cable comes from, stand nearer the shoulder: 1400 mm is
+  // the nearest they come.
+  it.each([[SMALL, 1750], [MEDIAN, 1750], [LARGE, 1750], [SMALL, 1550], [MEDIAN, 1550], [LARGE, 1550], [SMALL, 1400], [MEDIAN, 1400], [LARGE, 1400]])('pulls arm %s up with at least its shoulder sector’s radius wherever the everyday activities raise it forward, for a person %i mm tall', (id, heightMm) => {
     // The lift is worked with the arm level, where the cable lies on the sector. Its tie is above the arm's line, so raised
     // far enough the cable leaves the sector and pulls on the tie straight from the guide pulley.
-    const design = work(designOf(id)), layout = layoutOf(design.machine), { ids } = design;
+    const design = work(designOf(id, heightMm)), layout = layoutOf(design.machine), { ids } = design;
     const cable = layout.cables.find(item => item.id === ids.shoulderCable)!, shoulder = new Vector3(...pointOf(layout, ids.shoulder)!.atMm);
     const highest = Math.max(...activitiesFor('left').flatMap(activity => activity.frames.map(frame => frame.arm.flexionDeg)));
     const pulls = [], raising = new Vector3(0, -1, 0);
@@ -100,6 +102,28 @@ describe('the arm assist standard', () => {
     expect(short.sizes.upperMm).toBe(326);
     expect(taller.sizes.upperMm).toBe(353);
     expect(taller.code).not.toBe(short.code);
+  });
+
+  // From keeping the elbow drum clear of a bed at 1550 mm: a shorter person's back is less deep behind the shoulder, so
+  // the back frame's places come forward in the share the person is shorter than 1750 mm; their heights are kept.
+  it('stands the back frame nearer the shoulder of a shorter person, in the share they are shorter, no nearer than for one 1400 mm tall, and no further back for a taller one', () => {
+    const backOf = (heightMm: number) => {
+      const drawn = drawArm(designOf(MEDIAN, heightMm), SAFETY);
+      const { ids } = work(drawn), at = (id: string) => pointOf(layoutOf(drawn), id)!.atMm, shoulder = at(ids.shoulder);
+      const from = (id: string) => [at(id)[0]! - shoulder[0]!, at(id)[2]! - shoulder[2]!];
+      return { elbowDrum: from(ids.elbowDrum), sheathEnd: from(ids.hinge), shoulderDrum: from(ids.shoulderDrum), guide: from(ids.guide) };
+    };
+    const standard = { elbowDrum: [-80, 130], sheathEnd: [-90, 30], shoulderDrum: [-80, 250], guide: [-90, 60] };
+    expect(backOf(1750)).toEqual(standard);
+    expect(backOf(1900)).toEqual(standard);
+    // 1,550 / 1,750 of 80 and 90 mm, to the whole millimetre.
+    expect(backOf(1550)).toEqual({ elbowDrum: [-71, 130], sheathEnd: [-80, 30], shoulderDrum: [-71, 250], guide: [-80, 60] });
+    expect(backOf(1650)).toEqual({ elbowDrum: [-75, 130], sheathEnd: [-85, 30], shoulderDrum: [-75, 250], guide: [-85, 60] });
+    // The nearest the frame comes: the guide pulley, 20 mm in radius, is still 14 mm clear of the shoulder's 60 mm sector.
+    expect(backOf(1400)).toEqual({ elbowDrum: [-64, 130], sheathEnd: [-72, 30], shoulderDrum: [-64, 250], guide: [-72, 60] });
+    const nearest = { elbowDrum: [-64, 0, 130], hinge: [-72, 0, 30], shoulderDrum: [-64, 0, 250], guide: [-72, 0, 60] };
+    expect(backFor(1400)).toEqual(nearest);
+    expect(backFor(500)).toEqual(nearest);
   });
 
   it('draws the forearm and the hand at the simulated arm’s own lengths, and the upper arm at the person’s height', () => {
@@ -335,7 +359,7 @@ describe('the arm drawn into a design', () => {
 
   it('is made out of date by an earlier drawing of the standard’s, says so rather than that the sizes changed, and works the checks on the machine it draws now', () => {
     // Both drawn for these same sizes: one saved before the standard numbered its drawings, which keeps no drawing in its
-    // record, and one saved by the drawing before this one, with the back unit standing further behind the shoulder.
+    // record, and one saved by drawing 2, with the back unit standing further behind the shoulder.
     const drawn = drawArm(designOf(MEDIAN), SAFETY), now = work(drawn);
     expect(armProgress(drawn, now)).toMatchObject({ drawn: true, stale: false, earlierDrawing: false, states: { motors: 'done' } });
     for (const drawing of [undefined, 2]) {
@@ -349,6 +373,40 @@ describe('the arm drawn into a design', () => {
       expect(design.code).toBe(now.code);
       expect(armProgress(earlier, design)).toMatchObject({ drawn: false, stale: true, earlierDrawing: true, missing: false, states: { motors: 'update' } });
     }
+  });
+
+  describe('a design the drawing before this one drew', () => {
+    // The drawing before this one stood the back frame where this one stands it for a person 1750 mm tall or taller, and
+    // for one so little shorter, from 1740.3 mm, that the nearer places round to the same whole millimetres. Their
+    // design is not out of date: called so, it would lose its export until drawn again.
+    const drawnBy = (drawing: number, heightMm: number) => editDocument(drawArm(designOf(MEDIAN, heightMm), SAFETY), draft => {
+      (draft.metadata.armStandard as { made: { drawing?: number } }).made.drawing = drawing;
+    });
+
+    it.each([1745, 1750, 1900])('stays current for a person %i mm tall', heightMm => {
+      const earlier = drawnBy(10, heightMm), design = work(earlier);
+      expect(design.source).toBe('drawn');
+      expect(armProgress(earlier, design)).toMatchObject({ drawn: true, stale: false, earlierDrawing: false, states: { motors: 'done' } });
+    });
+
+    it('stays current, and edited, when moved by hand', () => {
+      const drawn = drawnBy(10, 1750), drum = work(drawn).ids.shoulderDrum, at = pointOf(layoutOf(drawn), drum)!.atMm;
+      const moved = movePoint(drawn, drum, [at[0]!, at[1]!, at[2]! + 120]);
+      expect(work(moved).source).toBe('drawn');
+      expect(armProgress(moved, work(moved))).toMatchObject({ edited: true, drawn: true, stale: false, earlierDrawing: false });
+    });
+
+    // At 1740 mm the sheath end and the guide pulley stand 89 mm behind the shoulder, not 90.
+    it.each([1550, 1740])('asks for one drawn for a person %i mm tall to be drawn again', heightMm => {
+      const shorter = drawnBy(10, heightMm), proposed = work(shorter);
+      expect(proposed.source).toBe('proposed');
+      expect(armProgress(shorter, proposed)).toMatchObject({ drawn: false, stale: true, earlierDrawing: true, states: { motors: 'update' } });
+    });
+
+    it('asks for one the drawing before that drew to be drawn again', () => {
+      const older = drawnBy(9, 1750);
+      expect(armProgress(older, work(older))).toMatchObject({ drawn: false, stale: true, earlierDrawing: true });
+    });
   });
 
   it('falls back to the arm it would draw when a pulley or drum is deleted, instead of throwing', () => {
