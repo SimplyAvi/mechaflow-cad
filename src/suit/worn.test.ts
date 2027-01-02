@@ -5,13 +5,17 @@
 import { describe, expect, it } from 'vitest';
 import { METRIC } from '../units/units';
 import { ARMS, ARM_AND_LEG, LEGS, suitOf } from './fixtures';
+import { suitFor } from './progress';
 import { suitWorn } from './worn';
 
 const ids = (items: readonly { id: string }[]) => items.map(item => item.id);
 
+// Sizing the arm does not change the standing drawing; it adds a machine search and a second hip simulation under load.
+const mixedSuit = () => suitFor({ config: ARM_AND_LEG, wearer: 'middling', arms: { right: null } });
+
 describe('the suit on the wearer', () => {
   it('draws an arm module on the picked arm only, with two cables to two motors at the back, and the one leg’s cord', () => {
-    const worn = suitWorn(suitOf(ARM_AND_LEG), METRIC, false, null);
+    const worn = suitWorn(mixedSuit(), METRIC, false, null);
     expect(ids(worn.lines).filter(id => id.startsWith('arm-cable'))).toEqual(['arm-cable-shoulder-R', 'arm-cable-elbow-R']);
     expect(worn.lines.filter(line => line.kind === 'cable')).toHaveLength(2);
     expect(ids(worn.boxes).filter(id => id.startsWith('motor'))).toEqual(['motor-shoulder-R', 'motor-elbow-R']);
@@ -23,7 +27,7 @@ describe('the suit on the wearer', () => {
   });
 
   it('puts the belt button toward the free hand: to the wearer’s left of the buckle with the right arm in a module', () => {
-    const worn = suitWorn(suitOf(ARM_AND_LEG), METRIC, false, null);
+    const worn = suitWorn(mixedSuit(), METRIC, false, null);
     // y is to the wearer's left.
     expect(worn.boxes.find(box => box.id === 'stop-button')!.at[1]).toBeGreaterThan(0);
     expect(ids(worn.boxes)).not.toContain('chin-pad');
