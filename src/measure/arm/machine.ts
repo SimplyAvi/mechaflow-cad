@@ -60,7 +60,7 @@ export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
  * close for a fingertip.
  * docs/arm-assist-standard.md, design decision 13, gives the reasons. */
 export const ELBOW_GUARD = { reachMm: 100, plateMm: 1.5, gapMm: 1.5, stripMm: TUBES.upper.outerMm / 2 + 2, materialId: LINK_MATERIAL_ID } as const;
-/** The elbow hinge's pin across, mm: the guard's plates, its sleeve and its shim are drilled for it. */
+/** The elbow hinge's pin across, mm: the fork's cheeks, the guard's plates, its sleeve and its shim are drilled for it. */
 export const HINGE_PIN_MM = 12;
 /** What holds each of the elbow guard's plates to its own bar, so the plate turns with that bar and keeps its place along
  * the hinge's pin, mm. The upper arm's plate stands off the fork's outer cheek, clear of what turns with the forearm under
