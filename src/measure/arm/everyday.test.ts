@@ -866,7 +866,7 @@ describe('the shoulder on a shorter person', () => {
   // under the shoulder's parts takes the coat sleeve round them. And the elbow cable's sheath has to be held at the
   // shoulder's level down to the bar's carriage: run straight from the back frame to the carriage, it cuts across the
   // shoulder as the arm is raised forward washing under the other arm. Putting on a coat, the skin at the shoulder's
-  // front swells toward the link's arc and the rail (docs/arm-assist-standard.md, decisions 16 and 23).
+  // front swells toward the link's arc and the rail (docs/arm-assist-standard.md, decisions 16 and 24).
   const SIX = [['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const;
   /** What the shoulder's links carry, with the bar's carriage and the sheath it takes in. */
   const atTheShoulder = (id: string) => ['flexion', 'abduction'].includes(carrierOf(id)) || ['flexion-bearing', 'upper-bar', 'elbow-sheath', 'elbow-cable'].includes(id);

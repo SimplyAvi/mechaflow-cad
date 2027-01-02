@@ -14,7 +14,7 @@ import { movePoint, removePoint } from '../../layout/edit';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
 import { drawableReadings } from '../armShape';
-import { SAMPLE_ARMS, trueSize } from '../sample/arms';
+import { SAMPLE_ARMS } from '../sample/arms';
 import { childsArm } from '../../test/childsArm';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
