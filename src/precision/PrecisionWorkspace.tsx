@@ -44,7 +44,7 @@ import { WristPanel } from './WristPanel';
 import { PersonPanel } from '../body/PersonPanel';
 import type { BodySkin } from '../body/lifelike/body';
 import { bodySurface } from '../body/bodySurface';
-import { personFrom, type PersonSide } from '../body/lifelike/joints';
+import { personFrom, type ArmPose, type PersonSide } from '../body/lifelike/joints';
 import { WornBar } from '../body/WornBar';
 import { ActivityBar, nearestAt, nearestNote, useActivityPlay } from '../measure/arm/ActivityBar';
 import { activityBounds, carriedByTheArm, everydayPose, standingPose } from '../measure/arm/everyday';
@@ -169,11 +169,13 @@ import { armDesignOf, drawArm, savedOf, simulatedReference, withClinicianCheck, 
 import type { HipsBody } from '../measure/hips/HipsLayer';
 import { HipsSimBar } from '../measure/hips/HipsSimBar';
 import { HipsStandardPanel } from '../measure/hips/HipsStandardPanel';
+import { SuitInUseBar, useSuitInUse } from '../suit/SuitInUseBar';
 import { SuitStandardPanel } from '../suit/SuitStandardPanel';
 import { configOf, newSuit, suitInputsOf, withSuitConfig, withSuitWearer } from '../suit/progress';
 import { suitFileName, suitFiles } from '../suit/export';
 import { suitName, type StepId as SuitStepId, type SuitDesign, type TogetherId } from '../suit/standard';
 import { useSuitStandard } from '../suit/useSuit';
+import { suitInUseWorn } from '../suit/wornInUse';
 import { bodyFor, suitWorn } from '../suit/worn';
 import { nearestWearer, savedOf as hipsSavedOf, wearerOf as hipsWearerOf, withCleared, withWearer } from '../measure/hips/progress';
 import { scenariosOf } from '../measure/hips/scenarios';
@@ -363,7 +365,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | 'person' | 'standard' | 'arm-standard' | 'hips-standard' | 'suit-standard' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | 'person' | 'standard' | 'arm-standard' | 'hips-standard' | 'suit-standard' | 'suit-in-use' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -534,7 +536,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const forSuit = activeDocument?.kind === 'assembly' && configOf(activeDocument) !== null;
   const suitOpen = side === 'suit-standard' && forSuit && !sketching;
   /** A standard's simulated wearer is in the view, alone: the hip assist's, or the suit's. */
-  const bodyShown = hipsOpen || suitOpen;
+  /** The suit in use, on the same wearer: its card takes the standard panel's place. */
+  const suitUsed = side === 'suit-in-use' && forSuit && !sketching;
+  const suitShown = suitOpen || suitUsed;
+  const bodyShown = hipsOpen || suitShown;
   // The hip assist standard's wearer sits at the floor's origin, where a design for an arm and the hips also draws the
   // measured arm and the arm's layout. While the standard is open its wearer is alone in the view: the design's parts
   // and their labels, its layout, the measured arm and the hand beside it give way, with their names, until it closes.
@@ -1823,20 +1828,25 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [suitCheck, setSuitCheck] = useState<TogetherId | null>(null);
   const [suitFacing, setSuitFacing] = useState<'front' | 'back'>('front');
   const [suitExported, setSuitExported] = useState<{ code: string; said: string } | null>(null);
-  const suitDocument = suitOpen ? activeDocument as AssemblyDocument : null;
+  const suitDocument = suitShown ? activeDocument as AssemblyDocument : null;
   const suitInputs = useMemo(() => suitDocument ? suitInputsOf(suitDocument, safetyFactor.value) : null, [suitDocument, safetyFactor.value]);
   const suit = useSuitStandard(suitInputs);
-  const suitMarks = suitStep === 'together';
+  const suitMarks = suitOpen && suitStep === 'together';
+  const [suitInUseAt, setSuitInUseAt] = useState<number | null>(null);
+  const suitInUse = useSuitInUse(suitUsed ? suit.design : null, suitUsed ? suitInUseAt : null);
+  // The arms are drawn where the session has them, by its figures, so the view is worked again only when one changes.
+  const usedArm = suitInUse ? JSON.stringify(suitInUse.arm) : null, usedLight = suitInUse?.light.colour, usedOff = suitInUse?.state.session.off, usedStop = suitInUse?.state.picked ?? null;
   // A check picked in one suit is not picked in another that has no such check: after the limbs change, or in another design.
   const suitPicked = suitCheck && suit.design?.checks.some(check => check.id === suitCheck && check.state !== 'not-part') ? suitCheck : null;
   const suitView = useMemo(() => suit.design ? {
     size: (({ heightMm, massKg }) => ({ heightMm, massKg }))(bodyFor(suit.design).wearer),
-    suit: suitWorn(suit.design, unitsFor(system), suitMarks, suitPicked),
+    suit: usedArm && usedLight ? suitInUseWorn(suit.design, unitsFor(system), { arm: JSON.parse(usedArm) as ArmPose, light: usedLight, off: Boolean(usedOff), selected: usedStop })
+      : suitWorn(suit.design, unitsFor(system), suitMarks, suitPicked),
     opacity: 1,
-  } : null, [suit.design, suitMarks, suitPicked, system]);
+  } : null, [suit.design, suitMarks, suitPicked, system, usedArm, usedLight, usedOff, usedStop]);
   // The hip assist's own effect clears the wearer when its standard closes; the suit's is drawn after it, and leaves the
   // view alone when it is the hip standard that has just opened.
-  const showSuit = useEffectEvent(() => { if (suitOpen || !hipsOpen) scene.current?.setHips(suitView ?? (hipsOpen ? hipsView : null)); });
+  const showSuit = useEffectEvent(() => { if (suitShown || !hipsOpen) scene.current?.setHips(suitView ?? (hipsOpen ? hipsView : null)); });
   useEffect(() => {
     showSuit();
   }, [suitView]);
@@ -1857,6 +1867,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (!roomForTree()) setTreeOpen(false);
   };
   const closeSuitStandard = () => { setSide(null); focusViewport(); };
+  const openSuitInUse = () => {
+    assembling.stopMotion();
+    setSide('suit-in-use');
+    setSuitFacing('front');
+    setSuitInUseAt(performance.now());
+  };
   const suitChange = (label: string, said: string, work: (assembly: AssemblyDocument) => AssemblyDocument) => {
     if (activeDocument?.kind !== 'assembly') return;
     try {
@@ -2319,6 +2335,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     standardOpen, onToggleStandard: forHand && activeDocument?.kind === 'assembly' ? () => standardOpen ? closeStandard() : openStandard() : null,
     armStandardOpen: armOpen, onToggleArmStandard: forArm && activeDocument?.kind === 'assembly' ? () => armOpen ? closeArmStandard() : openArmStandard() : null,
     suitStandardOpen: suitOpen, onToggleSuitStandard: forSuit ? () => suitOpen ? closeSuitStandard() : openSuitStandard() : null,
+    suitInUseOpen: suitUsed, onToggleSuitInUse: forSuit ? () => suitUsed ? closeSuitStandard() : openSuitInUse() : null,
     hipsStandardOpen: hipsOpen, onToggleHipsStandard: forHips && activeDocument?.kind === 'assembly' ? () => hipsOpen ? closeHipsStandard() : openHipsStandard() : null,
     onInsert: () => insertDialog.current?.showModal(),
     onOpenPart: openable && (() => void documents.openPart(openable)), openPartReason: bought ? nothingToModel : undefined,
@@ -2445,6 +2462,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
               : assembling.ranging && assembling.ranging.stops.length < 2 ? `Drag ${assembling.ranging.partName} to an end stop · Escape cancels · Drag the background to orbit`
               : worn && layoutOpen ? 'Drag a point of the layout to move it: what the person wears follows when you let go · Drag the background to orbit'
               : worn ? 'The arm assist as the person wears it: names mark the parts facing you · Turn the person to see their back · Drag to orbit · Scroll to zoom'
+              : suitUsed ? 'The suit in use on the simulated wearer · nothing is saved · Drag to orbit · Scroll to zoom'
               : assembling.shown?.instances.length && !bodyShown ? 'Drag a part to move it, or drop it onto another to join them · Alt-drag moves without joining · Right-click a part to anchor it · Drag the background to orbit'
                 : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
@@ -2561,7 +2579,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onClose={() => { setMenu(null); focusViewport(); }} />;
         })()}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
-        {person && !personOpen && !error && !overBar && !suitOpen && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
+        {person && !personOpen && !error && !overBar && !suitShown && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
           <span>{personTitle(person)}</span><small>for a person</small>
         </button>}
         {measuredArm && !error && !relation && !simulating && !overBar && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
@@ -2644,8 +2662,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {!error && hipsOpen && hipsTablet && hipsDesign && hipsRun.played && hipsShown && hipsRun.run && <HipsSimBar fitted={hipsDesign.fitted} scenarios={scenariosOf(hipsDesign)} played={hipsRun.played} shown={hipsShown}
           seconds={hipsRun.run.seconds} playing={hipsRun.run.playing} open={hipsRun.open} body={hipsBody} units={quantities} reducedMotion={prefersReducedMotion()} seeThrough={hipsSeeThrough} onSeeThrough={setHipsSeeThrough}
           onChoose={id => hipsRun.choose(id)} onPlay={hipsRun.setPlaying} onSeek={hipsRun.seek} onPress={hipsRun.press} onClose={() => { setHipsTablet(false); focusViewport(); }} />}
-        {!error && suitOpen && suit.design && <div className="suit-bar" data-workspace-overlay="true" role="group" aria-label="The suit on the wearer">
-          <span className="suit-bar-chip">{suitMarks ? 'Whole-suit checks · numbers match the list' : `${suit.design.name} · simulated ${suit.design.inputs.wearer} wearer`}</span>
+        {!error && suitUsed && suitInUse && <SuitInUseBar inUse={suitInUse} units={quantities} reducedMotion={prefersReducedMotion()} onClose={closeSuitStandard} />}
+        {!error && suitShown && suit.design && <div className={`suit-bar${suitUsed ? ' is-beside-card' : ''}`} data-workspace-overlay="true" role="group" aria-label="The suit on the wearer">
+          <span className="suit-bar-chip">{suitUsed ? `${suit.design.name} · stops numbered as in the list` : suitMarks ? 'Whole-suit checks · numbers match the list' : `${suit.design.name} · simulated ${suit.design.inputs.wearer} wearer`}</span>
           <span className="suit-bar-turn">Turn the person
             <button type="button" aria-pressed={suitFacing === 'front'} onClick={() => setSuitFacing('front')}>Front</button>
             <button type="button" aria-pressed={suitFacing === 'back'} onClick={() => setSuitFacing('back')}>Back</button>

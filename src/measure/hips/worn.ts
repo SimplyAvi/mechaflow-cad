@@ -16,7 +16,7 @@ import type { CordState, Pair } from './suit';
 /** `cable` is an arm module's motor cable, drawn in its own colour whatever it pulls. */
 export type WornKind = 'strap' | 'panel' | 'frame' | 'cord' | 'cable';
 export interface WornLine { id: string; kind: WornKind; points: Vec3[]; /** A cord's state and pull, N. */ state?: CordState; pullN?: number }
-export interface WornBox { id: string; at: Vec3; sizeMm: Vec3; kind: 'part' | 'chair' | 'stair' | 'stop' }
+export interface WornBox { id: string; at: Vec3; sizeMm: Vec3; kind: 'part' | 'chair' | 'stair' | 'stop'; /** Its own colour, where its kind's would not say what it shows: the monitor's light. */ color?: string }
 /** A numbered mark on the body: a whole-suit check where it acts (src/suit/worn.ts). */
 export interface WornMark { number: number; state: string; at: Vec3; selected: boolean }
 export interface WornSuit {
@@ -29,6 +29,8 @@ export interface WornSuit {
   marks?: WornMark[];
   /** The top of the chair's seat, where there is a chair: the wearer's flesh is pressed onto it (seat.ts). */
   seat?: Seat;
+  /** The monitor's light, where the suit is shown in use (src/suit/wornInUse.ts); null where the suit is off. */
+  light?: string | null;
 }
 
 /** How far a strap stands off the skin's oval, mm: its own thickness and the padding under it. */

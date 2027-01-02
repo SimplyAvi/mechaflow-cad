@@ -1,7 +1,7 @@
 import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, CarFront, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
   Factory, FileJson, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hand, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListOrdered, ListTree, LocateFixed, Maximize2, MousePointer2,
-  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RotateCcw, Ruler, RulerDimensionLine, Save, Scale, ScanLine, Sheet,
+  MoveVertical, OctagonX, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RotateCcw, Ruler, RulerDimensionLine, Save, Scale, ScanLine, Sheet,
   Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
@@ -155,6 +155,8 @@ export interface CommandContext {
   /** The suit standard, for a design for a person with an arm or a leg a module is made for; absent for any other design. */
   suitStandardOpen: boolean;
   onToggleSuitStandard: (() => void) | null;
+  suitInUseOpen: boolean;
+  onToggleSuitInUse: (() => void) | null;
   onNewDesign: () => void;
   onInsert: () => void;
   /** Opens the part behind the selected component or tree node, when one is selected. */
@@ -176,7 +178,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, motorsWorn, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, carLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, hipsStandardOpen, onToggleHipsStandard, suitStandardOpen, onToggleSuitStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, motorsWorn, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, carLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, hipsStandardOpen, onToggleHipsStandard, suitStandardOpen, onToggleSuitStandard, suitInUseOpen, onToggleSuitInUse, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -298,6 +300,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     suitStandard: {
       icon: ListOrdered, label: 'Suit standard', hint: 'The suit standard: one suit for the limbs picked, each module by its own standard, then the suit checked as one thing', expanded: suitStandardOpen,
       reason: noDocument || (!suitStandardOpen && locked), run: onToggleSuitStandard ?? (() => undefined), absent: !onToggleSuitStandard,
+    },
+    suitInUse: {
+      icon: OctagonX, label: 'Suit in use', hint: 'The suit in use on the simulated wearer: its stops, its one alert list and who may do what', expanded: suitInUseOpen,
+      reason: noDocument || (!suitInUseOpen && locked), run: onToggleSuitInUse ?? (() => undefined), absent: !onToggleSuitInUse,
     },
 
     undo: {

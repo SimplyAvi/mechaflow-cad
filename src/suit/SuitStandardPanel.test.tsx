@@ -33,9 +33,9 @@ describe('the suit standard panel', () => {
     show(whole, 'together');
     expect(rows().map(row => [row.querySelector('.suit-check-name')!.textContent, row.dataset.state])).toEqual([
       ['1. Standing up and sitting down', 'fail'], ['2. Total mass', 'pass'], ['3. Shoulders at or under 376 N', 'pass'], ['4. Straps at or under 16 kPa, 4.2 kPa seated', 'pass'],
-      ['5. Modules clear of each other', 'pass'], ['6. Hands reach the slides and pull-tabs', 'pass'], ['7. A stop within reach', 'not-run'],
+      ['5. Modules clear of each other', 'pass'], ['6. Hands reach the slides and pull-tabs', 'pass'], ['7. A stop within reach', 'fail'],
     ]);
-    expect(panel().querySelector('.suit-counts')!.textContent).toBe('5 pass1 fails1 not run yet');
+    expect(panel().querySelector('.suit-counts')!.textContent).toBe('5 pass2 fail');
   });
 
   it('says what would pass under the check that fails, and leads to the lightest arms', () => {
@@ -66,8 +66,9 @@ describe('the suit standard panel', () => {
 
   it('says a failing suit is not to the standard, with what would make each failure pass', () => {
     show(whole, 'result');
-    expect(within(panel()).getByText(/^This suit is not to the standard: 1 whole-suit check fails/)).toBeTruthy();
+    expect(within(panel()).getByText(/^This suit is not to the standard: 2 whole-suit checks fail/)).toBeTruthy();
     expect(within(panel()).getByRole('group', { name: 'What would make each failure pass' }).textContent).toContain('Standing up and sitting down. About');
+    expect(within(panel()).getByRole('group', { name: 'What would make each failure pass' }).textContent).toContain('A stop within reach. No place on the chin’s forward path passes both');
   });
 
   it('changes the limbs from step 2, and keeps the last limb', () => {

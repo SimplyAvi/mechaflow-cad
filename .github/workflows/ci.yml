@@ -411,6 +411,10 @@ jobs:
             name: suit standard on a whole-body suit and other mixes of limbs
             limit_minutes: 3
             step_minutes: 5
+          - journey: suit-in-use
+            name: suit in use, its stops for a whole body, one arm and two legs
+            limit_minutes: 4
+            step_minutes: 6
           - journey: ratchet
             name: ratchet, workspace scroll and reference features
             limit_minutes: 3

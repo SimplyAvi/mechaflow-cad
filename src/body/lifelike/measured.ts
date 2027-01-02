@@ -44,6 +44,8 @@ export interface MeasuredSkeleton extends BodySkeleton {
   along: number[]; across: number[];
   /** Where the fit leaves the top of the head, the lowest point of each sole and the far end of each middle finger. */
   crown: Vec3; soles: Record<Side, Vec3>; fingertips: Record<Side, Vec3>;
+  /** Where the fit leaves the chin and the back of the head. */
+  chin: Vec3; occiput: Vec3;
 }
 
 const SIDES: readonly Side[] = ['L', 'R'];
@@ -137,6 +139,7 @@ export function measuredSkeleton(size: PersonSize): MeasuredSkeleton {
     heightMm: H, massKg: BODY.massKg * s ** 3, scale: s, girth: 1, pivots, tips, size, along, across,
     crown: add(carried('head', BODY.crown), move), soles: { L: add(soles.L, move), R: add(soles.R, move) },
     fingertips: { L: add(carried('hand.L', BODY.arms.L.fingertip), move), R: add(carried('hand.R', BODY.arms.R.fingertip), move) },
+    chin: add(carried('head', BODY.chin), move), occiput: add(carried('head', BODY.occiput), move),
   };
 }
 

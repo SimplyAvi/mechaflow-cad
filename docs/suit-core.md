@@ -15,7 +15,7 @@ HMPE rope rated at ten times its working pull (`ropeFor`, `CORD_FACTOR`), one en
 
 ## Every part weighed
 
-`coreParts` weighs each part of the core for the modules worn, with where each figure is from: the controller and battery from the library, the stop button an estimate because its maker gives no mass, the rest estimates of parts of their kind from the person's size. The arm assist's weight check (`carriedBy`) and the hip assist's suit mass both use it, so no part is left without a mass.
+`coreParts` weighs each part of the core for the modules worn, with where each figure is from: the controller and battery from the library, the stop button an estimate because its maker gives no mass, the chin pad on its collar stand (45 g, an estimate, worn with two arm modules), the rest estimates of parts of their kind from the person's size. The arm assist's weight check (`carriedBy`) and the hip assist's suit mass both use it, so no part is left without a mass.
 
 ## Checks
 
@@ -31,4 +31,4 @@ The [suit standard](suit-standard.md) runs these for any mix of modules, beside 
 
 ## Limits of the model
 
-The module bars' offsets and radii, the straps' contact length and most part masses are estimates, named as such where they are set. Standing up and sitting down are five leg poses with the hands pushing, not the trunk's lean. The hands-free stop, the shared monitor, roles and alerts, and the whole-suit standing-up check are other parts of the suit plan.
+The module bars' offsets and radii, the straps' contact length and most part masses are estimates, named as such where they are set. Standing up and sitting down are five leg poses with the hands pushing, not the trunk's lean. The hands-free stop as tried, and the shared monitor, roles and alerts, are in the [suit standard](suit-standard.md#the-suit-in-use).

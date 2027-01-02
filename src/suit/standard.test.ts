@@ -132,7 +132,8 @@ describe('the whole suit, checked', () => {
     expect(standing.state).toBe('fail');
     expect(percent(standing.value)).toBeGreaterThan(100);
     expect(whole.passes).toBe(false);
-    expect(whole.failures.map(item => item.id)).toEqual(['standing']);
+    // The chin pad as tried is pressed by accident, so the stop fails beside it.
+    expect(whole.failures.map(item => item.id)).toEqual(['standing', 'stop']);
     // What would pass names a mass to add that is under what this suit adds, and the leg strength that would carry it.
     const [, room, added] = /about ([\d.]+) kg or less added to the leg suit; this suit adds ([\d.]+) kg/.exec(standing.fix!)!;
     expect(Number(room)).toBeLessThan(Number(added));
@@ -192,13 +193,19 @@ describe('a stop within reach for what is worn', () => {
     expect(check(rightArm, 'stop').text).toContain('left hand');
   });
 
-  it('gives two arms and the whole body the chin pad at the collar first, and does not call a stop nobody has tried reached', () => {
+  it('gives two arms and the whole body the chin pad at the collar first, and fails the check where the pad as tried is pressed by accident', () => {
     expect(names(arms)).toEqual(['chin-pad', 'belt-button', 'push-arm', 'app']);
     expect(names(whole)).toEqual(['chin-pad', 'belt-button', 'push-arm', 'app', 'pull-tabs']);
-    expect(check(arms, 'stop').state).toBe('not-run');
-    expect(arms.open.map(item => item.id)).toEqual(['stop']);
-    expect(arms.failures).toEqual([]);
+    const stop = check(arms, 'stop');
+    expect(stop.state).toBe('fail');
+    expect(stop.value).toBe('Chin pad: reached by a 25° dip of the chin, but 4 of 26 trials press it by accident');
+    expect(stop.text).toContain('tying shoes');
+    expect(stop.fix).toContain('No place on the chin’s forward path passes both');
+    expect(arms.open).toEqual([]);
+    expect(arms.failures.map(item => item.id)).toEqual(['stop']);
     expect(arms.passes).toBe(false);
+    expect(arms.chinPad!.rows.length).toBe(26);
+    expect(rightArm.chinPad).toBeNull();
   });
 
   it('keeps the belt button for one arm worn with a leg: the other hand is free', () => {

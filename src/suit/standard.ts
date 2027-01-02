@@ -22,6 +22,7 @@ import { standardFor, wearerWith } from '../measure/hips/progress';
 import { HIPS_STANDARD, hipsStandard, type HipsStandard } from '../measure/hips/standard';
 import { canonicalJson } from '../precision/documents';
 import { digest } from '../precision/exports';
+import { chinPadTrial, type ChinPadTrial } from './chinPad';
 import {
   ALL_DAY_KPA, CORD_FAMILY, CORD_FACTOR, SHOULDERS_N, STRAP_KPA, coreBodyOf, coreDesign, coreParts, docksFor, reaches,
   type CoreCheck, type CoreDesign, type CorePart, type Loads, type ModuleCord, type SuitConfig,
@@ -188,6 +189,8 @@ export interface SuitDesign {
   /** To the standard: every whole-suit check that is part of the suit passes and every module passes its own standard. */
   passes: boolean;
   stops: Stop[];
+  /** The chin pad tried on this wearer, where both arms are in modules; else null. */
+  chinPad: ChinPadTrial | null;
   parts: SuitPart[];
   /** The suit's whole mass, kg, and what of it is worn where. A null mass has a part with none. */
   mass: { totalKg: number; coreKg: number; armsKg: number; legsKg: number; unweighed: string[] };
@@ -376,6 +379,7 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
 
   // 7. A stop within reach, for what is worn.
   const stops = stopsFor(config), free = freeHand(config);
+  const chinPad = noFreeHand(config) ? chinPadTrial(skeleton, config) : null;
   const stopBasis = 'Nothing powered: the pull-tabs let the cords go and no stop button is needed. One arm: a button on the belt reached by the free hand. Both arms: a stop that needs no hand, the chin pad at the collar, beside the belt button for a helper.';
   if (!config.arms.length) {
     const tabs = reaches(skeleton, config).filter(handle => handle.name.endsWith('pull-tab')), missed = tabs.filter(handle => !handle.hand);
@@ -391,11 +395,16 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
       text: `The stop button sits on the front of the belt, half way from the buckle to the ${free} hip. The free ${free} hand ${found.reaches ? 'reaches it standing' : `falls ${found.missMm.toFixed(0)} mm short of it standing`}.`,
       basis: stopBasis, fix: found.reaches ? null : 'the button moved along the belt toward the free hand.',
     });
-  } else add('stop', 'A stop within reach', 'chin', {
-    state: 'not-run', value: 'Chin pad at the collar: not tried on the simulated body yet',
-    text: 'Both arms are in modules, so the wearer’s stop is the chin pad at the collar. Whether the chin reaches it in each everyday activity, seated and lying, and whether it is pressed by accident, is tried on the simulated body when the suit’s stops are built; until then this check is not run and the suit is not to the standard.',
-    basis: stopBasis, fix: null,
-  });
+  } else {
+    const failed = [...chinPad!.reachFails, ...chinPad!.accidentFails], tried = chinPad!.rows.length;
+    add('stop', 'A stop within reach', 'chin', {
+      state: chinPad!.passes ? 'pass' : 'fail',
+      value: chinPad!.passes ? `Chin pad, by a ${chinPad!.pressDeg}° dip of the chin; not pressed by accident in ${tried} trials`
+        : `Chin pad: ${chinPad!.reachFails.length ? 'out of reach' : `reached by a ${chinPad!.pressDeg}° dip of the chin`}, but ${chinPad!.accidentFails.length} of ${tried} trials ${chinPad!.accidentFails.length === 1 ? 'presses' : 'press'} it by accident`,
+      text: `Both arms are in modules, so the wearer’s stop is the chin pad at the collar, tried on the simulated body standing, seated, in a car seat and lying, and in the fifteen everyday activities. ${chinPad!.reachFails.length ? 'It is out of reach' : `The chin reaches it in all four postures with a ${chinPad!.pressDeg}° dip, and no hand, forearm or arm module comes onto it in any activity`}.${failed.length ? ` What fails: ${failed.map(row => `${row.label.toLowerCase()} (${row.value.toLowerCase()})`).join('; ')}.` : ''}`,
+      basis: `${stopBasis} ${chinPad!.basis}`, fix: chinPad!.fix,
+    });
+  }
 
   /* ---- Modules, parts, steps and the code ---- */
   const coreFails = core.checks.filter(check => !check.pass).map(check => check.label);
@@ -493,8 +502,12 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
           { label: 'One arm', cells: [text('The belt button, by the free hand')] },
           { label: 'Two arms or the whole body', cells: [text('The chin pad at the collar, beside the belt button, the helper’s Stop in the app and pushing against an arm')] },
         ] },
+        ...(chinPad ? [
+          { caption: 'The chin pad, tried on the simulated body', columns: ['Result', 'Reading'], rows: chinPad.rows.map(row => ({ label: row.label, cells: [text(row.pass ? 'Pass' : 'Fail'), text(row.value)] })) },
+          { caption: 'Not tried: the simulated body cannot show these', columns: ['Why'], rows: chinPad.notTried.map(line => { const [what, why] = line.split(': '); return { label: what!, cells: [text(why ?? '')] }; }) },
+        ] : []),
       ],
-      why: [stopReason(config), ...(config.arms.length ? [STOP_RULE.text] : [])],
+      why: [stopReason(config), ...(config.arms.length ? [STOP_RULE.text] : []), ...(chinPad?.fix ? [`The chin pad as tried does not pass. ${chinPad.fix}`] : [])],
     },
     result: { decided: [{ label: 'Suit mass', value: text(sized ? kg(totalKg) : 'Not known until every arm is sized') }], tables: [], why: [] },
   };
@@ -508,5 +521,5 @@ export function suitDesign(inputs: SuitInputs): SuitDesign {
   })).toUpperCase();
   const code = `${SUIT_STANDARD.prefix}-${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
 
-  return { inputs, config, name, code, steps, core, arms, legs, checks, failures, open, modules, passes, stops, parts, mass };
+  return { inputs, config, name, code, steps, core, arms, legs, checks, failures, open, modules, passes, stops, chinPad, parts, mass };
 }

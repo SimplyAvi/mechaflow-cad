@@ -36,6 +36,9 @@ export interface BodyManifest {
   /** The top of the head, and the lowest point of each sole. */
   crown: Vec3;
   soles: Record<Side, Vec3>;
+  /** The chin, the lowest point of the skin's middle line that the head alone carries, and the rearmost point of the head. */
+  chin: Vec3;
+  occiput: Vec3;
   skin: { vertexCount: number; indexCount: number; layout: Record<'positions' | 'groups' | 'weights' | 'indices', Layout> };
 }
 export const BODY = manifestJson as unknown as BodyManifest;
