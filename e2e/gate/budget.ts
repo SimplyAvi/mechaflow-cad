@@ -129,6 +129,10 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // one stop in real time (2 s held, 9 s lowered); the second waits out three, from the wearer's button, the app and an
   // empty battery. 18 to 23 s and 43 to 48 s on a laptop, 66 s at most for the two, times 1.8 is 120 s, 60 s a step.
   'arm-oversight': 60,
+  // The suit in use: each of the first two steps works a suit out in the browser and waits out a stop in real time (2 s
+  // held, 9 s lowered), the second after a 2 s push and a 3 s lift; the third has nothing powered. 23.0 s, 21.7 s and
+  // 4.1 s on a laptop. The slowest times 1.8 is 41.4 s, so 42 s.
+  'suit-in-use': 42,
 };
 
 /**

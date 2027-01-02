@@ -13,7 +13,7 @@ const states = async (panel: Locator) => rows(panel).evaluateAll(items => items.
 const code = async (panel: Locator) => (await panel.locator('[data-code]').getAttribute('data-code')) ?? '';
 
 /** The limb picker opened from a new design, by the third way to start. */
-async function openPicker(context: StepContext): Promise<Locator> {
+export async function openPicker(context: StepContext): Promise<Locator> {
   await openWorkspace(context);
   const dialog = await newDesign(context);
   await dialog.getByRole('button', { name: 'Suit for a person' }).click();
@@ -22,13 +22,13 @@ async function openPicker(context: StepContext): Promise<Locator> {
 }
 
 /** A limb clicked on the picker's figure, where it is drawn. */
-async function clickLimb({ page }: StepContext, scope: Locator, limb: Limb): Promise<void> {
+export async function clickLimb({ page }: StepContext, scope: Locator, limb: Limb): Promise<void> {
   const { x, y } = await scope.locator(`[data-limb="${limb}"]`).evaluate(element => { const box = element.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; });
   await page.mouse.click(x, y);
 }
 
 /** The picked suit sized on a simulated wearer and opened: the suit standard beside the lifelike body wearing it. */
-async function start({ page, expect }: StepContext, dialog: Locator, wearer: 'small' | 'middling' | 'large', name: string): Promise<Locator> {
+export async function start({ page, expect }: StepContext, dialog: Locator, wearer: 'small' | 'middling' | 'large', name: string): Promise<Locator> {
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(dialog.getByRole('heading', { name: `Who is the ${name.toLowerCase()} sized on?` })).toBeVisible();
   // Working a suit out holds the page for several seconds, ten and more on a slow runner, and a click waits for the page to answer; the code below is what says it is worked.
@@ -53,7 +53,7 @@ async function exported({ page, expect }: StepContext, panel: Locator): Promise<
 
 const wholeBody: Step = {
   id: 'suit-standard.whole-body',
-  title: 'A whole-body suit designed from the limb picker: both arms and both legs picked, the core, four modules and the battery listed, the suit worn on the lifelike middling wearer, each module run by its own standard, the seven whole-suit checks numbered on the body, the suit too heavy to stand up in failing with what would pass, the chin pad not run yet, and one suit code, parts list and export',
+  title: 'A whole-body suit designed from the limb picker: both arms and both legs picked, the core, four modules and the battery listed, the suit worn on the lifelike middling wearer, each module run by its own standard, the seven whole-suit checks numbered on the body, the suit too heavy to stand up in failing with what would pass, the chin pad tried on the body and failing on presses by accident, and one suit code, parts list and export',
   run: async (context) => {
     const { page, expect, memory } = context;
     const dialog = await openPicker(context);
@@ -92,14 +92,17 @@ const wholeBody: Step = {
 
     // Step 6: the suit as one thing. It is too heavy to stand up in, and says what would pass.
     await step(panel, 6).click();
-    expect(await states(panel)).toEqual(['fail', 'pass', 'pass', 'pass', 'pass', 'pass', 'not-run']);
-    await expect(panel.locator('.suit-counts')).toHaveText('5 pass1 fails1 not run yet');
+    expect(await states(panel)).toEqual(['fail', 'pass', 'pass', 'pass', 'pass', 'pass', 'fail']);
+    await expect(panel.locator('.suit-counts')).toHaveText('5 pass2 fail');
     const standing = rows(panel).nth(0);
     await expect(standing).toContainText('1. Standing up and sitting down');
     await expect(standing).toContainText(/What would pass: about \d\.\d kg or less added to the leg suit/);
-    await expect(rows(panel).nth(6)).toContainText('7. A stop within reach');
+    // The chin pad, tried on the simulated body: a dip of the chin reaches it, and looking down or a pillow presses it by accident.
+    const stop = rows(panel).nth(6);
+    await expect(stop).toContainText('7. A stop within reach');
+    await expect(stop).toContainText('Chin pad: reached by a 25° dip of the chin, but 4 of 26 trials press it by accident');
     await expect(bar).toContainText('Whole-suit checks · numbers match the list');
-    await expect(page.locator('canvas[data-hips-shown="wearer"]')).toHaveAttribute('data-hips-marks', '1:fail 2:pass 3:pass 4:pass 5:pass 6:pass 7:not-run');
+    await expect(page.locator('canvas[data-hips-shown="wearer"]')).toHaveAttribute('data-hips-marks', '1:fail 2:pass 3:pass 4:pass 5:pass 6:pass 7:fail');
     await rows(panel).nth(2).getByRole('button').first().click();
     await expect(page.locator('.suit-mark[data-selected="true"]')).toHaveText('3');
     await bar.getByRole('button', { name: 'Back' }).click();
@@ -117,8 +120,9 @@ const wholeBody: Step = {
     const suitCode = await code(panel);
     const { name, files } = await exported(context, panel);
     await expect(panel.locator('.standard-status')).toHaveAttribute('data-state', 'fail');
-    await expect(panel.locator('.standard-status')).toContainText('This suit is not to the standard: 1 whole-suit check fails');
+    await expect(panel.locator('.standard-status')).toContainText('This suit is not to the standard: 2 whole-suit checks fail');
     await expect(panel.getByRole('group', { name: 'What would make each failure pass' })).toContainText('Standing up and sitting down. About');
+    await expect(panel.getByRole('group', { name: 'What would make each failure pass' })).toContainText('A stop within reach. No place on the chin’s forward path passes both');
     expect(name).toBe(`whole-body-suit-${suitCode}.zip`);
     expect([...files.keys()].sort()).toEqual(['parts.csv', 'suit-sheet.md', 'suit.json']);
     const sheet = files.get('suit-sheet.md')!.toString();

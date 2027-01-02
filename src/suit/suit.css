@@ -98,3 +98,20 @@
 /* A whole-suit check's number on the body, where the check acts. */
 .hips-labels .suit-mark { position: absolute; display: grid; place-items: center; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid white; border-radius: 50%; background: var(--suit-state, #263444); color: white; font-size: 11.5px; font-weight: 700; }
 .hips-labels .suit-mark[data-selected] { box-shadow: 0 0 0 3px #225f9f; }
+
+/* The suit in use: the in-use card (measure/arm/arm.css), a little wider for four roles and the stops' list. */
+.hand-bar.activity-bar.suit-in-use { width: 350px; }
+.precision-app .hand-bar-caption.suit-in-use-duty { min-height: 0; }
+.precision-app .suit-in-use-stopped { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: #d62828; color: white; font-size: 12.5px; font-weight: 700; }
+.precision-app .suit-in-use-next { color: var(--pw-graphite); font-size: 12px; text-align: left; }
+.precision-app .in-use-section h4.suit-in-use-heading { color: var(--pw-muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.in-use-section ol.suit-in-use-stops { display: grid; gap: 4px; margin: 4px 0 6px; padding: 0; list-style: none; }
+.suit-in-use-stops li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.suit-in-use-stops .suit-badge { grid-row: auto; background: #d62828; }
+.suit-in-use-stops .suit-badge:not([data-on-body]) { border: 2px solid #d62828; box-sizing: border-box; background: white; color: #b42318; }
+.precision-app .hand-bar .suit-in-use-stops button { min-height: 26px; padding: 2px 8px; font-size: 11px; }
+.precision-app .suit-in-use-warn { margin: 4px 0; padding: 4px 6px; border-left: 3px solid #d62828; border-radius: 0 4px 4px 0; background: #fdecec; color: var(--pw-graphite); font-size: 11.5px; }
+.in-use-section ul.suit-in-use-all { margin: 0 0 6px; }
+.suit-mark[data-state="stop"] { --suit-state: #d62828; }
+.suit-bar.is-beside-card { left: 374px; }
+@media (max-width: 900px) { .suit-bar.is-beside-card { top: auto; bottom: 12px; left: 12px; } }

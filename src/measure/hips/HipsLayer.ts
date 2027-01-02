@@ -48,6 +48,8 @@ export class HipsLayer {
   private boxMaterials = { part: new MeshStandardMaterial({ color: PART, roughness: 0.5 }), chair: new MeshStandardMaterial({ color: CHAIR, roughness: 0.8 }), stair: new MeshStandardMaterial({ color: STAIR, roughness: 0.9 }), stop: new MeshStandardMaterial({ color: STOP, roughness: 0.5 }) };
   private lines: Line2[] = [];
   private boxes = new Map<string, Mesh>();
+  /** A material for each colour a box has of its own: few, as a light has three. */
+  private coloured = new Map<string, MeshStandardMaterial>();
   private disposed = false;
   private root = document.createElement('div');
   private width = 1;
@@ -129,6 +131,16 @@ export class HipsLayer {
     line.visible = points.length > 1;
   }
 
+  private colouredMaterial(color: string): MeshStandardMaterial {
+    let material = this.coloured.get(color);
+    if (!material) {
+      // Lit from within as well as by the room, so a light reads as its colour from the side the room's light misses.
+      material = new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.4 });
+      this.coloured.set(color, material);
+    }
+    return material;
+  }
+
   private fit(size: BodySize, skin: BodySkin): void {
     const key = sizeKey(size);
     if (this.body?.key === key) return;
@@ -156,6 +168,7 @@ export class HipsLayer {
       delete this.canvas.dataset.hipsShown;
       delete this.canvas.dataset.hipsSoles;
       delete this.canvas.dataset.hipsMarks;
+      delete this.canvas.dataset.hipsLight;
       this.seated(null);
       this.failedFor = null;
       return;
@@ -212,6 +225,7 @@ export class HipsLayer {
         this.boxes.set(box.id, mesh);
         this.group.add(mesh);
       }
+      mesh.material = box.color ? this.colouredMaterial(box.color) : this.boxMaterials[box.kind];
       mesh.position.set(...box.at);
       mesh.visible = true;
     }
@@ -245,6 +259,8 @@ export class HipsLayer {
       if (element.textContent !== String(mark.number)) element.textContent = String(mark.number);
     });
     this.canvas.dataset.hipsMarks = marks.map(mark => `${mark.number}:${mark.state}`).join(' ');
+    if (view.suit.light) this.canvas.dataset.hipsLight = view.suit.light;
+    else delete this.canvas.dataset.hipsLight;
   }
 
   resize(width: number, height: number): void {
@@ -289,6 +305,7 @@ export class HipsLayer {
     this.boxMaterials.chair.dispose();
     this.boxMaterials.stair.dispose();
     this.boxMaterials.stop.dispose();
+    for (const material of this.coloured.values()) material.dispose();
     this.root.remove();
   }
 }

@@ -2,15 +2,17 @@
  * draws them (measure/hips/worn.ts), an arm module on each picked arm with its two cables to the motors at the back, the
  * battery low on the back panel, the stops for what is worn, a name beside each part and, at the whole-suit step, each
  * check's number where it acts. Millimetres in the body's frame: x forward, y to the wearer's left, z up. */
+import { Euler, Quaternion, Vector3 } from 'three';
 import { BODY, bodyFrames, carried, sectionOf, type GroupName, type Vec3 } from '../body/lifelike/body';
 import type { Side } from '../body/sides';
+import type { ArmPose } from '../body/lifelike/joints';
 import type { HipsDesign } from '../measure/hips/design';
 import { standardFor } from '../measure/hips/progress';
 import { poseAt } from '../measure/hips/rise';
 import { wornAt, type WornBox, type WornLine, type WornSuit } from '../measure/hips/worn';
 import type { Units } from '../units/units';
 import { CHIN_PAD, padCentre } from './chinPad';
-import { freeHand, noFreeHand, type CheckState, type MarkPlace, type SuitDesign, type TogetherId } from './standard';
+import { freeHand, noFreeHand, type CheckState, type MarkPlace, type StopId, type SuitDesign, type TogetherId } from './standard';
 
 export interface SuitMark { id: TogetherId; number: number; state: CheckState; at: Vec3; selected: boolean }
 
@@ -43,12 +45,36 @@ export function bodyFor(design: SuitDesign): HipsDesign {
   return { ...standardFor(design.inputs.wearer, 'both').design, fitted: [false, false] };
 }
 
-/** The suit on the standing wearer. `marks` adds each whole-suit check's number where it acts. */
-export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selected: TogetherId | null): WornSuit & { marks: SuitMark[] } {
+/** Where the suit's stops and its monitor are on the drawn body, for the suit in use (wornInUse.ts). */
+export interface SuitPlaces { stops: Partial<Record<StopId, Vec3>>; monitor: Vec3 }
+
+/** The turns that hang the mesh's arm by the side (measure/hips/rise.ts, poseAt), and how far forward the upper arm is
+ * turned there, rad. */
+const HANG = { inRad: 0.48, forwardRad: 0.25, elbowRad: 0.5 };
+
+/** The suit on the standing wearer. `marks` adds each whole-suit check's number where it acts. `arm` raises each arm in a
+ * module to that pose, for the suit in use; the arms' parts and cables go with them. */
+export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selected: TogetherId | null, arm?: ArmPose): WornSuit & { marks: SuitMark[]; places: SuitPlaces } {
   const hips = bodyFor(design), { skeleton, worn } = hips, config = design.config;
   const standing = hips.moves.rise.samples.at(-1)!;
   const base = wornAt(hips, standing, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, units);
-  const frames = bodyFrames(skeleton, poseAt(worn, standing));
+  const pose = poseAt(worn, standing);
+  if (arm) {
+    // From hanging by the side to held out in front: the shoulder's raising is the whole of the turn forward. The mesh's
+    // own elbow is bent, so the forearm is turned from how it hangs to straight along the upper arm as the arm is raised.
+    const raised = Math.min(1, Math.max(0, arm.flexionDeg / 90));
+    for (const s of config.arms) {
+      const name = s === 'left' ? 'L' : 'R', sign = s === 'left' ? 1 : -1;
+      const shoulder = skeleton.pivots[`upperarm.${name}`], elbow = skeleton.pivots[`forearm.${name}`], wrist = skeleton.pivots[`hand.${name}`];
+      const along = (from: Vec3, to: Vec3) => new Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
+      const hanging = new Quaternion().setFromEuler(new Euler(0, -HANG.elbowRad, 0, 'ZYX'));
+      const straight = new Quaternion().setFromUnitVectors(along(elbow, wrist), along(shoulder, elbow));
+      const turn = new Euler().setFromQuaternion(hanging.slerp(straight, raised), 'ZYX');
+      pose.turns[`upperarm.${name}`] = [-sign * HANG.inRad, -(HANG.forwardRad + (Math.PI / 2 - HANG.forwardRad) * raised), 0];
+      pose.turns[`forearm.${name}`] = [turn.x, turn.y, turn.z];
+    }
+  }
+  const frames = bodyFrames(skeleton, pose);
   const p = skeleton.pivots, tips = skeleton.tips;
   const on = (group: GroupName, point: Vec3) => carried(frames, group, point);
   // This body is fitted by height and weight, so its chin is the mesh's, as far from the head's joint as its height makes it.
@@ -70,6 +96,7 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
     belt: on('pelvis', [beltFront, 0, belt.atMm[2]]),
     chin: on('neck', padCentre({ pivots: p, chin })),
   };
+  const stops: SuitPlaces['stops'] = {};
 
   for (const s of config.arms) {
     const { name, sign } = side(s);
@@ -93,6 +120,7 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
     labels.push({ text: `${s === 'left' ? 'Left' : 'Right'} arm module · AS-1`, at: on(upper, add(mix(shoulder, elbow, 0.5), out)) });
     labels.push({ text: 'Hand end · HS-5, palm clear', at: on(hand, mix(wrist, knuckles, 0.5)) });
     places.shoulder ??= on('chest', [shoulder[0], 0.55 * shoulder[1], shoulder[2] + 0.35 * (shoulder[2] - chest.atMm[2])]);
+    stops['push-arm'] ??= on(fore, add(mix(elbow, wrist, 0.5), out));
   }
   if (config.arms.length) {
     boxes.push({ id: 'battery', kind: 'part', at: on('spine04', [belt.atMm[0] - belt.depthMm / 2 - 28, 0, belt.atMm[2] + 70]), sizeMm: [36, 150, 90] });
@@ -101,7 +129,9 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
     boxes.push({ id: 'stop-button', kind: 'stop', at: button, sizeMm: [14, 26, 26] });
     labels.push({ text: free ? `Belt stop button, by the free ${free} hand` : 'Belt stop button, for a helper', at: button });
     places.belt = button;
+    stops['belt-button'] = button;
     if (noFreeHand(config)) {
+      stops['chin-pad'] = places.chin!;
       boxes.push({ id: 'chin-pad', kind: 'stop', at: places.chin!, sizeMm: [CHIN_PAD.depthMm, CHIN_PAD.widthMm, CHIN_PAD.thickMm] });
       labels.push({ text: 'Chin pad stop at the collar', at: places.chin! });
     }
@@ -114,6 +144,7 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
     const tab = on('pelvis', [belt.atMm[0] + 0.2 * belt.depthMm, sign * (belt.widthMm / 2 + 12), belt.atMm[2]]);
     places.handle = tab;
     places['pull-tab'] = tab;
+    stops['pull-tabs'] = tab;
     places.knees = on(thigh, add(p[shank], [60, 0, 0]));
     places.shoulder ??= on('chest', [p[`upperarm.${name}`][0], 0.55 * p[`upperarm.${name}`][1], p[`upperarm.${name}`][2] + 20]);
   }
@@ -128,5 +159,6 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
   const marked: SuitMark[] = marks ? design.checks.filter(check => check.state !== 'not-part' && places[check.place]).map(check =>
     ({ id: check.id, number: check.number, state: check.state, at: places[check.place]!, selected: selected === check.id })) : [];
   if (config.arms.length) coreLabels.push({ text: 'Motors at the back, battery low', at: on('chest', [chestBack - 30, 0, chest.atMm[2] + 110]) });
-  return { pose: base.pose, toes: base.toes, lines, boxes, labels: marks ? [] : [...labels, ...coreLabels], marks: marked };
+  const monitor = on('chest', [chestFront + 8, 0, chest.atMm[2]]);
+  return { pose, toes: base.toes, lines, boxes, labels: marks ? [] : [...labels, ...coreLabels], marks: marked, places: { stops, monitor } };
 }
