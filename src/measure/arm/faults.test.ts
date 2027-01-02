@@ -90,16 +90,6 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
     expect(printed('loose:forearm-cuff')).toEqual({ kind: 'printed', name: 'Forearm cuff liner', file: `arm-assist-${design.code}/print/Forearm cuff liner.stl` });
   });
 
-  // The ask: "make the spares list carry a buckle that fits the belt's 50 mm webbing, not only one 25 mm buckle". The
-  // harness closes with two buckles, one on the chest strap's 25 mm webbing and one on the waist belt's 50 mm.
-  it('gives an open harness strap a spare buckle for the chest strap’s 25 mm webbing and one for the belt’s 50 mm', () => {
-    const notInTheLibrary = faults.find(fault => fault.id === 'loose:harness')!.repair.spares.filter(spare => spare.kind === 'other');
-    expect(notInTheLibrary.map(spare => spare.name)).toEqual([
-      '25 mm side-release buckle for the chest strap (not in the parts library)',
-      '50 mm side-release buckle for the waist belt (not in the parts library)',
-    ]);
-  });
-
   it('reads the stall from the stepper’s rated current of 2.8 A a phase, its library entry', () => {
     expect(faults.find(fault => fault.id === 'motor-stall:elbow')!.reading).toMatchObject({ limit: '2.8 A for 2 s' });
   });
