@@ -107,11 +107,14 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   'suit-standard': 22,
   // Four simulated arms' out-of-the-way checks worked out in the browser, and the activities played on the person wearing
   // the arm assist, sixteen of them in real time in the first step, each reach stopped where the hand meets the body:
-  // at most 53.9 s, 18.2 s and 9.7 s on a laptop in ten runs, 27.3 s a step. Times 1.8, that is 49.1 s, so 50 s.
+  // at most 53.9 s, 18.2 s and 9.7 s on a laptop in ten runs. Putting on a coat, shown on the small arm in the second
+  // step, adds 1.1 s (see `arm-everyday-right`): 27.6 s a step. Times 1.8, that is 49.7 s, so 50 s.
   'arm-everyday': 50,
   // The small and the large right arms' out-of-the-way checks worked out in the browser, each with the doorway and the
-  // bed shown: at most 18.7 s on a laptop in ten runs. Times 1.8, that is 34 s.
-  'arm-everyday-right': 34,
+  // bed shown: at most 18.7 s on a laptop in ten runs. With putting on a coat shown on the small arm as well it took
+  // 1.1 s longer, 26.4 s against 25.3 s over three runs each, turn about, on a busier laptop: 19.8 s. Times 1.8, that
+  // is 36 s.
+  'arm-everyday-right': 36,
   // The median arm's step in a US customary project, then the arm tried in use there, which waits out one stop in real
   // time (2 s held, 9 s lowered): at most 12.7 s and 13.4 s on a laptop over ten runs, 26.1 s for the two. Times 1.8,
   // that is 47 s, 23.5 s a step; the 40 s a step set when the journey had its first step alone is kept.

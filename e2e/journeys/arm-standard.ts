@@ -666,6 +666,12 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
   await expect(play).toBeEnabled();
 }
 
+type Shown = readonly (typeof ACTIVITIES)[number]['id'][];
+/** The activities shown still on the small and the large arms; on the two smallest putting on a coat besides, which
+ * brings the upper arm's skin nearest the shoulder's ring bearing and the link round it. The bar names only the part
+ * nearest the skin, so the link's own gap is held in everyday.test.ts. */
+const SHOWN_STILL: Shown = ['doorway', 'bed'], SHOWN_ON_A_SMALL_ARM: Shown = [...SHOWN_STILL, 'coat'];
+
 /**
  * Out of the wearer's way: the standard's step that wears the arm assist through everyday activities on the lifelike
  * body, read in the panel for the simulated arms 01, 12 and 24 and a right arm, and the activity bar that plays each
@@ -688,13 +694,13 @@ export const armEverydayJourney: Journey = {
     },
   }, {
     id: 'arm-everyday.small-large',
-    title: 'The small and the large simulated arms (sample arms 01 and 24): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion',
+    title: 'The small and the large simulated arms (sample arms 01 and 24): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion, and on the small arm putting on a coat',
     run: async (context) => {
       // Steps share one page, so the motion the step before asked for is put back.
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const [arm, name] of [['01', 'small'], ['24', 'large']] as const) {
+      for (const [arm, name, shown] of [['01', 'small', SHOWN_ON_A_SMALL_ARM], ['24', 'large', SHOWN_STILL]] as const) {
         const { stops } = await readEveryday(context, 'Left', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
-        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway'], stops);
+        await playEveryday(context, name, false, ACTIVITIES.filter(activity => shown.includes(activity.id)), ['doorway', 'coat'], stops);
       }
     },
   }, {
@@ -716,15 +722,15 @@ export const armEverydayJourney: Journey = {
  */
 export const armEverydayRightJourney: Journey = {
   id: 'arm-everyday-right',
-  title: 'The arm assist worn through everyday activities on the small and the large right arms: the standard\'s out-of-the-way checks read on each, and the doorway and the bed shown',
+  title: 'The arm assist worn through everyday activities on the small and the large right arms: the standard\'s out-of-the-way checks read on each, the doorway and the bed shown, and on the small arm putting on a coat',
   steps: [{
     id: 'arm-everyday-right.small-large',
-    title: 'The small and the large right simulated arms (sample arms 03 and 22): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion',
+    title: 'The small and the large right simulated arms (sample arms 03 and 22): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion, and on the small arm putting on a coat',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const [arm, name] of [['03', 'small-right'], ['22', 'large-right']] as const) {
+      for (const [arm, name, shown] of [['03', 'small-right', SHOWN_ON_A_SMALL_ARM], ['22', 'large-right', SHOWN_STILL]] as const) {
         const { stops } = await readEveryday(context, 'Right', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
-        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway'], stops);
+        await playEveryday(context, name, false, ACTIVITIES.filter(activity => shown.includes(activity.id)), ['doorway', 'coat'], stops);
       }
     },
   }],
