@@ -9,7 +9,9 @@
  * it off in an emergency) each read their figure from what is placed; on the simulated arms 01, 12 and 24 and right
  * arms every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where its limit comes
  * from, and for a failure what would make it pass; and, from the ask for the shoulder's flexion and abduction links,
- * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms. The parts
+ * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms; and, from
+ * the ask to fit the shoulder for a shorter person, on all six arms for a person 1550 and 1650 mm tall the abduction
+ * link presses nowhere, the sheath is held down to the bar's carriage and a coat sleeve goes over the cuff. The parts
  * here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every piece of
  * the person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
@@ -855,6 +857,51 @@ describe('on the simulated arms', () => {
     const across = bodySurface(skin, shown.posed).positions.filter((_, i) => i % 3 === 0);
     expect(doorway.surroundings.doorway!.wallX).toBeGreaterThan(Math.min(...across));
     expect(doorway.surroundings.doorway!.wallX).toBeLessThan(Math.max(...across));
+  });
+});
+
+describe('the shoulder on a shorter person', () => {
+  // Bending fully, a forearm longer than the upper arm folds up to the shoulder, where anything of the abduction link
+  // outside the ring bearing's rail meets it: on arms 24 and 22 at 1,550 mm and arm 24 at 1,650 mm. A cuff that starts
+  // under the shoulder's parts takes the coat sleeve round them. And the elbow cable's sheath has to be held at the
+  // shoulder's level down to the bar's carriage: run straight from the back frame to the carriage, it cuts across the
+  // shoulder as the arm is raised forward washing under the other arm. Putting on a coat, the skin at the shoulder's
+  // front swells toward the link's arc and the rail (docs/arm-assist-standard.md, decisions 16 and 25).
+  const SIX = [['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const;
+  /** What the shoulder's links carry, with the bar's carriage and the sheath it takes in. */
+  const atTheShoulder = (id: string) => ['flexion', 'abduction'].includes(carrierOf(id)) || ['flexion-bearing', 'upper-bar', 'elbow-sheath', 'elbow-cable'].includes(id);
+  /** On the two largest arms at 1,550 mm the folded forearm, or the hand at its end, meets the shoulder's joint, its
+   * flexion link and its abduction bearing, which the shoulder cannot do without: up to 5.2 mm into them on arm 24, as the
+   * standard without this change reads it too, and 0.6 mm on arm 22. Up to this much, mm, is let through there and nowhere
+   * else, so the abduction link itself, its arc and its strut, stay held clear. */
+  const TOUCHED = ['shoulder-joint', 'flexion-link', 'abduction-bearing'], TOUCH_MM = 5.5;
+  for (const heightMm of [1550, 1650]) it.each(SIX)(`at ${heightMm} mm, on %s (%s): the abduction link presses nowhere and nothing at the shoulder by more than a touch bending fully, washing under the other arm or putting on a coat, the sheath is held down to the bar's carriage, and a coat sleeve goes over the whole upper arm cuff`, (id, side) => {
+    const { drawn, design, wearer: armWearer, hand, forearm } = designFor(id, side, heightMm);
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const input: EverydayInput = { skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: CARRIED_KG };
+    const prep = prepareEveryday(input);
+    for (const activityId of ['bend', 'wash', 'coat']) {
+      const touching = heightMm === 1550 && (id === 'arm-24' || id === 'arm-22') && activityId === 'bend';
+      const pressed = readActivity(prep, prep.activities.find(item => item.id === activityId)!).findings
+        .filter(finding => finding.check === 'presses' && finding.fails && atTheShoulder(finding.partId!))
+        .filter(finding => !(touching && TOUCHED.includes(finding.partId!) && ['the forearm', 'the hand'].includes(finding.against) && finding.mm < TOUCH_MM));
+      expect(pressed.map(finding => `${activityId}: ${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
+    }
+    // The sheath's entry tube holds it, and the elbow cable inside it, from the shoulder's level down to the bar's carriage,
+    // and both go with the upper arm there.
+    const [, crossing, entry] = parts.find(part => part.id === 'elbow-sheath')!.path!;
+    expect(prep.cables.get('elbow-sheath')!.map(point => point.carrier)).toEqual(['trunk', 'upper', 'upper', 'upper']);
+    for (const cableId of ['elbow-sheath', 'elbow-cable']) for (const held of [crossing!, entry!]) {
+      expect(prep.cables.get(cableId)!.some(point => point.carrier === 'upper' && Math.hypot(point.at[0] - held[0], point.at[1] - held[1], point.at[2] - held[2]) < 1e-6), cableId).toBe(true);
+    }
+    // Lying on the back, the shoulder's links and bearings stay out of the mattress on their own; the bed check names only
+    // the deepest part, which at these heights is the shoulder's cable.
+    const links = prepareEveryday({ ...input, parts: parts.filter(part => ['flexion', 'abduction'].includes(carrierOf(part.id)) || ['flexion-bearing', 'abduction-bearing', 'shoulder-joint'].includes(part.id)) });
+    const lying = readActivity(links, links.activities.find(item => item.id === 'bed')!).findings.find(finding => finding.check === 'bed')!;
+    expect(lying.fails, `${lying.partName} ${lying.against} ${lying.mm}`).toBe(false);
+    // The sleeve as the coat check reads it, along the whole upper arm cuff, the elbow guard's plate included.
+    const sleeve = sleeveAt(prep, poseOf(prep, prep.activities.find(item => item.id === 'coat')!, 0, armWearer.posed)).find(finding => finding.against.startsWith('round the upper arm'))!;
+    expect(sleeve.fails, `${sleeve.partName} ${sleeve.against} ${sleeve.mm}`).toBe(false);
   });
 });
 

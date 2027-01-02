@@ -41,7 +41,7 @@ export const SHEATH = { friction: 0.073, stopBeforeElbowMm: PULLEYS.elbowMm / 2 
 /** Where the shoulder cable is tied on its sector, mm from the shoulder and degrees above the arm's line: in front, above,
  * just past the rim, so the cable comes over the sector's top onto its front and lifts the arm with the sector's radius.
  * Tied below the line, the sector's rim would reach 60 mm down the arm, into the upper arm's cuff where a coat sleeve goes
- * round it; tied here the sector and the tie end 46 mm down it, above where the cuff starts for a person 1750 mm tall.
+ * round it; tied here the sector and the tie end 46 mm down it, above where the cuff starts (cuffs.ts, SHOULDER_CLEAR_MM).
  * With the arm raised forward past about 128°, the cable leaves the sector and pulls on the tie in a straight line, still
  * as far from the shoulder as the rim or further up to 160°. */
 export const SECTOR_END = { mm: PULLEYS.shoulderMm / 2 + 3, aboveDeg: 50 } as const;

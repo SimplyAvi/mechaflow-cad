@@ -263,8 +263,8 @@ export const armEveryday: Actions = {
       await seek(context, 0.5, 2);
       await sentence(page, 1);
       await pointAt(page, MARKED);
-      await expect(activities(page).locator('[data-marked="sheath-stop"]')).toContainText('Sheath stop, 5.3 mm from the skin');
-      await expect(page.locator('.worn-labels .is-marked')).toHaveText('Sheath stop · nearest, 5.3 mm from the skin');
+      await expect(activities(page).locator('[data-marked="upper-bar"]')).toContainText('Upper arm bar, 5.1 mm from the skin');
+      await expect(page.locator('.worn-labels .is-marked')).toHaveText('Upper arm bar · nearest, 5.1 mm from the skin');
       await sentence(page, 2);
       await play(context, 'Wash under the arm', 'wash');
       await sentence(page, 3);

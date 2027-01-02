@@ -452,6 +452,10 @@ const FASTENINGS = [
   'the chest strap buckle', 'the waist belt buckle', 'the upper arm cuff strap nearest the elbow', 'the upper arm cuff strap nearest the shoulder',
   'the forearm cuff strap nearest the elbow', 'the forearm cuff strap nearest the wrist',
 ];
+/** What a design for a person 1600 mm tall fails besides the checks failing at the default height: the other hand misses
+ * the chest strap's buckle, and lying in bed the shoulder's cable, tied above the arm's line, reaches 0.6 mm into the
+ * mattress. */
+const SHORTER_FAILING = ['Put on and taken off with one hand', 'Clear of the bed'];
 /** A reach the person stops short of a study's angles, as the panel and the activity bar word it. */
 const STOP_WORDS = /^The [a-z ()]+? meets the [a-z ]+, so the person stops at shoulder .+, elbow bent \d+°, short of the study’s shoulder .+, elbow bent \d+°\.$/;
 /** A check's figure: a depth or a gap in millimetres, for the straps a pressure in kilopascals, or for taking it off, a
@@ -467,11 +471,22 @@ const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
  * left where it is and judged by none of them. The step's verdict is its own: the result in the last step is `result`,
  * as it was before this step was added, with the step's checks read beside it. The reaches the person stops short, where
  * the hand or what is worn on the forearm or the hand meets the body, are listed in words. Answers the labels of the checks that fail, and the
- * words of each reach stopped short by its activity's label.
+ * words of each reach stopped short by its activity's label. For a person of another height than the default, `person`
+ * gives it, set in the person's panel before the arm is drawn, with the checks the design does not pass at that height
+ * besides those it fails at the default.
  */
-async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string): Promise<{ fails: string[]; stops: Record<string, string> }> {
+async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string, person?: { heightCm: number; failing: readonly string[] }): Promise<{ fails: string[]; stops: Record<string, string>; texts: Record<string, string> }> {
   const { page, expect } = context;
   await startDesign(context, side, sampleArm);
+  if (person) {
+    await page.getByRole('button', { name: /^Designing for a person: / }).click();
+    const details = page.getByRole('complementary', { name: 'Designing for a person' });
+    const height = details.getByRole('spinbutton', { name: /^Standing height/ });
+    await height.fill(String(person.heightCm));
+    await height.press('Enter');
+    await expect(page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-body-height', String(person.heightCm * 10));
+    await details.getByRole('button', { name: 'Open the arm assist standard' }).click();
+  }
   const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
   const title = panel.getByRole('heading', { level: 3 });
   const step = (number: number) => panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: new RegExp(`^Step ${number}:`) });
@@ -492,10 +507,10 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   })));
   expect(read.map(row => row.label)).toEqual(EVERYDAY_CHECKS);
   // What the design decisions have made pass reads Pass; any of these failing again undoes one of them.
-  expect(read.filter(row => PASSING_EVERYDAY.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]);
-  // A strap left out of the reading would let the check pass without it.
+  expect(read.filter(row => PASSING_EVERYDAY.includes(row.label) && !person?.failing.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]);
+  // A strap left out of the reading would let the check pass without it; failing, the sentence names only the fastening missed.
   const oneHand = read.find(row => row.label === 'Put on and taken off with one hand')!;
-  for (const fastening of FASTENINGS) expect(oneHand.text, `the one-hand check reads ${fastening}`).toContain(fastening);
+  if (!person?.failing.includes('Put on and taken off with one hand')) for (const fastening of FASTENINGS) expect(oneHand.text, `the one-hand check reads ${fastening}`).toContain(fastening);
   for (const row of read) {
     expect(row.verdict, row.label).toMatch(/^(Pass|Fail)$/);
     // The figure, the activity it is read in, and the limit it is held to.
@@ -549,7 +564,7 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
   await panel.getByRole('list', { name: 'Day to day checks' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-summary.png`) });
   await step(8).click();
-  return { fails, stops };
+  return { fails, stops, texts: Object.fromEntries(read.map(row => [row.label, row.text])) };
 }
 
 /**
@@ -576,10 +591,12 @@ const markedNameUnseen = (page: StepContext['page']) => page.evaluate(() => {
  * is round them in it drawn in the view and the part nearest the skin marked there and named on the bar. `motion` plays
  * each from its start to its end; under reduced motion nothing plays, and each is shown at its furthest moment. `pictures`
  * are the activities photographed. A reach the panel lists as stopped short, in `stops`, says so on the bar in the same
- * words; any other says nothing of stopping. Closed, the person stands as the design has them again.
+ * words; any other says nothing of stopping. Closed, the person stands as the design has them again. Answers, by each
+ * activity's id, the part nearest the skin as the bar words it at its furthest moment.
  */
-async function playEveryday(context: StepContext, name: string, motion: boolean, activities: readonly (typeof ACTIVITIES)[number][], pictures: readonly string[], stops: Record<string, string>): Promise<void> {
+async function playEveryday(context: StepContext, name: string, motion: boolean, activities: readonly (typeof ACTIVITIES)[number][], pictures: readonly string[], stops: Record<string, string>): Promise<Record<string, { nearest: string }>> {
   const { page, expect } = context;
+  const shown: Record<string, { nearest: string }> = {};
   const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
   const viewport = page.getByRole('application', { name: '3D viewport' });
   const bar = page.getByRole('region', { name: 'Everyday activities' });
@@ -645,7 +662,9 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
     await expect(viewport).toHaveAttribute('data-worn-marked', marked!);
     await expect(page.locator('.measure-label.is-marked')).toHaveText((await nearest.textContent())!.replace(/, (\S+ mm (from|into) the skin)$/, ' · nearest, $1'));
     await expect.poll(() => markedNameUnseen(page), `${activity.label}: the name of the part nearest the skin shows in the view`).toEqual([]);
-    await expect(bar.getByRole('region', { name: 'Checks in this activity' })).toContainText(/^(Every out-of-the-way check passes in this activity\.|Fails here: .+)$/);
+    const checks = bar.getByRole('region', { name: 'Checks in this activity' });
+    await expect(checks).toContainText(/^(Every out-of-the-way check passes in this activity\.|Fails here: .+)$/);
+    shown[activity.id] = { nearest: (await nearest.textContent())! };
     if (pictures.includes(activity.id)) await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-${activity.id}.png`) });
   }
   if (motion) {
@@ -664,6 +683,7 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
   await expect(viewport).not.toHaveAttribute('data-activity-shown');
   await expect(viewport).not.toHaveAttribute('data-surroundings');
   await expect(play).toBeEnabled();
+  return shown;
 }
 
 /**
@@ -712,11 +732,12 @@ export const armEverydayJourney: Journey = {
 /**
  * Out of the wearer's way on the smallest and the largest right arms, the two of the six simulated arms the standard is
  * held to that `arm-everyday` does not read. A journey of its own, since in `arm-everyday` they would take its job past
- * its share of the job's limit.
+ * its share of the job's limit. Its last step is the largest right arm again, for a person 160 cm tall: on an upper arm
+ * that short the forearm folds up to the shoulder's parts.
  */
 export const armEverydayRightJourney: Journey = {
   id: 'arm-everyday-right',
-  title: 'The arm assist worn through everyday activities on the small and the large right arms: the standard\'s out-of-the-way checks read on each, and the doorway and the bed shown',
+  title: 'The arm assist worn through everyday activities on the small and the large right arms, and on a person 160 cm tall: the standard\'s out-of-the-way checks read on each, the doorway and the bed shown, and the shorter person\'s elbow bent fully',
   steps: [{
     id: 'arm-everyday-right.small-large',
     title: 'The small and the large right simulated arms (sample arms 03 and 22): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion',
@@ -726,6 +747,25 @@ export const armEverydayRightJourney: Journey = {
         const { stops } = await readEveryday(context, 'Right', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
         await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway'], stops);
       }
+    },
+  }, {
+    id: 'arm-everyday-right.shorter',
+    title: 'A person 160 cm tall with the large right simulated arm (sample arm 22): their height set in the person\'s panel, the arm drawn to it, no part of the shoulder read as pressing, and the elbow bent fully with the part nearest the skin standing off it',
+    run: async (context) => {
+      const { expect } = context;
+      await context.page.emulateMedia({ reducedMotion: 'reduce' });
+      // A forearm this long on an upper arm this short folds up to the shoulder, where anything of the abduction link
+      // outside the ring bearing's rail meets it (docs/arm-assist-standard.md, decision 25).
+      const { fails, stops } = await readEveryday(context, 'Right', '22', 'shorter', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`, { heightCm: 160, failing: SHORTER_FAILING });
+      // Left out of the checks held at Pass only while it fails: passing, it is held there again with the others.
+      for (const label of SHORTER_FAILING) expect(fails, 'what a person this tall still fails').toContain(label);
+      // The arm is drawn to the shorter person: their upper arm is 298 mm long, where the default height's is 326 mm.
+      const viewport = context.page.getByRole('application', { name: '3D viewport' });
+      const [shoulder, elbow] = await Promise.all(['data-body-shoulder', 'data-body-elbow'].map(async name => (await viewport.getAttribute(name))!.split(',').map(Number)));
+      expect(Math.abs(Math.hypot(...elbow!.map((value, i) => value - shoulder![i]!)) - 298), 'the upper arm drawn, mm').toBeLessThan(1.5);
+      const { bend } = await playEveryday(context, 'shorter', false, ACTIVITIES.filter(activity => activity.id === 'bend'), ['bend'], stops);
+      expect(bend!.nearest, 'bent fully, the part nearest the skin stands off it').toMatch(/ mm from the skin$/);
+      expect(bend!.nearest, 'bent fully, the part nearest the skin is not at the shoulder').not.toMatch(/^Shoulder/);
     },
   }],
 };
@@ -902,7 +942,7 @@ async function readSleeveAtHeight(context: StepContext, side: 'Left' | 'Right', 
 /**
  * A person 1650 mm tall, on the six simulated arms the standard is held to. Their upper arm is 307 mm long and 32% of it
  * is 98 mm from the elbow, inside the elbow guard's reach, so the cuff begins at the 100 mm the plate reaches and ends at
- * 85% of the upper arm, 261 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, not
+ * 85% of the upper arm, or 48 mm short of the shoulder where that is nearer, 259 mm from the elbow. The coat sleeve is read along the cuff, from 2 mm in from its end, not
  * between the cuffs over the elbow, where the plate is.
  */
 export const armEverydayShorterJourney: Journey = {
@@ -910,11 +950,11 @@ export const armEverydayShorterJourney: Journey = {
   title: 'The arm assist on a person 1650 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the six simulated arms',
   steps: [{
     id: 'arm-everyday-shorter.left',
-    title: 'The small, median and large left simulated arms (sample arms 01, 12 and 24) for a person 1650 mm tall: the height typed on the person panel, the upper arm’s cuff 100 to 261 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease',
+    title: 'The small, median and large left simulated arms (sample arms 01, 12 and 24) for a person 1650 mm tall: the height typed on the person panel, the upper arm’s cuff 100 to 259 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       const added: Record<string, number> = {};
-      for (const arm of ['01', '12', '24']) added[arm] = await readSleeveAtHeight(context, 'Left', arm, 165, [100, 261]);
+      for (const arm of ['01', '12', '24']) added[arm] = await readSleeveAtHeight(context, 'Left', arm, 165, [100, 259]);
       writeFileSync(context.outputPath('arm-everyday-shorter-left.json'), JSON.stringify({ heightMm: 1650, upperArmSleeveAddsMm: added }, null, 2));
     },
   }, {
@@ -923,7 +963,7 @@ export const armEverydayShorterJourney: Journey = {
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       const added: Record<string, number> = {};
-      for (const arm of ['03', '06', '22']) added[arm] = await readSleeveAtHeight(context, 'Right', arm, 165, [100, 261]);
+      for (const arm of ['03', '06', '22']) added[arm] = await readSleeveAtHeight(context, 'Right', arm, 165, [100, 259]);
       writeFileSync(context.outputPath('arm-everyday-shorter-right.json'), JSON.stringify({ heightMm: 1650, upperArmSleeveAddsMm: added }, null, 2));
     },
   }],
@@ -940,10 +980,10 @@ export const armEverydayShorter1600Journey: Journey = {
   title: 'The arm assist on a person 1600 mm tall: the upper arm’s cuff begins where the elbow guard’s plate ends, and a coat sleeve goes over the upper arm’s cuff on the two small simulated arms',
   steps: [{
     id: 'arm-everyday-shorter-1600.small',
-    title: 'The small left and right simulated arms (sample arms 01 and 03) for a person 1600 mm tall: the upper arm’s cuff 100 to 253 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease, the upper arm bar and not the elbow guard’s plate standing furthest out',
+    title: 'The small left and right simulated arms (sample arms 01 and 03) for a person 1600 mm tall: the upper arm’s cuff 100 to 250 mm from the elbow, and the coat sleeve check reading the upper arm along its cuff within the sleeve’s ease, the upper arm bar and not the elbow guard’s plate standing furthest out',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
-      const added = { '01': await readSleeveAtHeight(context, 'Left', '01', 160, [100, 253]), '03': await readSleeveAtHeight(context, 'Right', '03', 160, [100, 253]) };
+      const added = { '01': await readSleeveAtHeight(context, 'Left', '01', 160, [100, 250]), '03': await readSleeveAtHeight(context, 'Right', '03', 160, [100, 250]) };
       writeFileSync(context.outputPath('arm-everyday-shorter-1600.json'), JSON.stringify({ heightMm: 1600, upperArmSleeveAddsMm: added }, null, 2));
     },
   }],

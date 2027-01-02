@@ -271,8 +271,8 @@
       {
         "id": "everyday-reaches",
         "title": "Reaches that stop at the body",
-        "narration": "Combing the hair takes the hand to the back of the head. The end of the elbow cable's sheath comes nearest the skin there, five point three millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
-        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the sheath stop is marked 5.3 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
+        "narration": "Combing the hair takes the hand to the back of the head. The upper arm's bar comes nearest the skin there, five point one millimetres away. Washing under the other arm takes the hand across the chest. A person stops a reach where their hand meets their own body, so the simulated person does too. Here the hand meets the trunk a little short of the study's angles, and the bar says so. Reaching behind the back stops where the hand meets the thigh.",
+        "expected": "Combing the hair, washing under the other arm and reaching behind the back play, the upper arm bar is marked 5.1 mm from the skin combing the hair, and the bar says where the hand meets the trunk and the thigh."
       },
       {
         "id": "everyday-places",
