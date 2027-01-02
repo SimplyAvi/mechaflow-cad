@@ -9,9 +9,11 @@
  * it off in an emergency) each read their figure from what is placed; on the simulated arms 01, 12 and 24 and right
  * arms every check reads Pass or Fail with the part, the activity, the angle, the millimetres, where its limit comes
  * from, and for a failure what would make it pass; and, from the ask for the shoulder's flexion and abduction links,
- * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms. The parts
- * here are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every piece of
- * the person is where the parts were placed. */
+ * the joints check reads both halves of each of the shoulder's three bearings and passes on all six arms; and, from
+ * the goal of giving the shoulder's abduction link room off the upper arm, putting on a coat the link and the ring
+ * bearing's rail stand further off the skin than the presses check's 0.5 mm rounding on all six arms. The parts here
+ * are points placed on the worn body of simulated arm 12 in the pose the design is drawn in, where every piece of the
+ * person is where the parts were placed. */
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -846,13 +848,15 @@ describe('on the simulated arms', () => {
     expect(new Set(joints.map(finding => finding.against))).toEqual(new Set(['at the shoulder, raising the arm forward', 'at the shoulder, swinging the arm out', 'at the shoulder, turning the arm about its length', 'at the elbow', 'at the forearm']));
     // Putting on a coat, the arm back and out, the upper arm's skin comes up toward the ring bearing's rail and the hoop of
     // the abduction link it is fixed along. Both are bare and hard, and the presses check passes a part up to 0.5 mm in
-    // the skin as touching, so they stay further off it than that: read closer than the check reads, 2.5 mm apart.
-    const coat = everyday.readings.find(reading => reading.activity.id === 'coat')!;
-    expect(coat.stop).toBeNull();
+    // the skin as touching, so they stay further off it than that. They are read 2.5 mm apart, closer than the check
+    // reads; between places that far apart, skin of the 8.3 mm radius the check's own spacing allows for comes at most
+    // (2.5 / √3)² / (2 × 8.3) = 0.13 mm nearer a face, which the floor adds.
+    const coat = everyday.readings.find(reading => reading.activity.id === 'coat')!, apartMm = 2.5, betweenMm = (apartMm / Math.sqrt(3)) ** 2 / (2 * 8.3);
+    expect(coat.stop, 'putting on a coat is read to the end of its reach, not stopped short of it').toBeNull();
     for (const share of coat.activity.looks) {
       const pose = everydayPose(everyday.prep, coat.activity, share), on = bodySurface(skin, pose.posed);
       for (const partId of ['abduction-link', 'shoulder-joint']) {
-        expect(offSkinMm(pose.parts.find(part => part.id === partId)!, on, 2.5), `${partId} at ${share}`).toBeGreaterThan(0.5);
+        expect(offSkinMm(pose.parts.find(part => part.id === partId)!, on, apartMm), `${partId} at ${share}`).toBeGreaterThan(0.5 + betweenMm);
       }
     }
     // Reaching behind the back to a pocket, the arm meets nothing the back carries: the elbow's drum and motor stand above
