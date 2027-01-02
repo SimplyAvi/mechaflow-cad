@@ -780,7 +780,7 @@ export const armEverydayUsJourney: Journey = {
     },
   }, {
     id: 'arm-everyday-us.in-use',
-    title: 'The arm assist in use in that US customary project: a hot shoulder motor and a broken elbow cable made to happen, read as a helper and their repairs opened, the cable\'s recorded as a technician, with each reading, limit, check, pull and cut length in °F, pounds-force, inches and feet',
+    title: 'The arm assist in use in that US customary project: a hot shoulder motor and a broken elbow cable made to happen, read as a helper and their repairs opened, both recorded as a technician with each spare on the overview named as the parts library names it, and each reading, limit, check, pull and cut length in °F, pounds-force, inches and feet',
     run: async (context) => {
       const { page, expect } = context;
       // A tall window, so the bar shows each of its parts whole for its picture.
@@ -827,12 +827,20 @@ export const armEverydayUsJourney: Journey = {
       expect(await besidesNames(repair), 'the cable’s repair leaves no figure in metric').not.toMatch(metric);
       await repair.screenshot({ path: context.outputPath('arm-in-use-us-repair-cable.png') });
 
-      // Recorded by a technician, the repair on the overview names the cord the same way and its log reads in °F.
+      // A technician records both repairs: the cord's name starts with a digit, so only the motor's shows that the
+      // overview keeps a library name's capitals. The motor's torque stays in N·m there as part of that name.
       await roles.getByRole('button', { name: 'Technician' }).click();
       await repair.getByRole('button', { name: 'Record the repair' }).click();
       await expect(said).toHaveText('Repair recorded: elbow cable slack or broken is cleared.');
+      await hot.getByRole('button', { name: 'Open the repair' }).click();
+      await expect(repair.getByRole('heading')).toHaveText('Repair: Shoulder motor too hot');
+      await repair.getByRole('button', { name: 'Record the repair' }).click();
+      await expect(said).toHaveText('Repair recorded: shoulder motor too hot is cleared.');
       const overview = bar.getByRole('region', { name: 'Overview' });
-      await expect(overview.getByRole('list', { name: 'Repairs' })).toContainText(/Repaired: elbow cable slack or broken at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord$/);
+      await expect(overview.getByRole('list', { name: 'Repairs' }).getByRole('listitem')).toHaveText([
+        /^Repaired: elbow cable slack or broken at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord$/,
+        /^Repaired: shoulder motor too hot at \d+ s, with NEMA 23 stepper motor, 1\.24 N·m \(23HS22-2804S\)$/,
+      ]);
       await overview.locator('details summary').click();
       await expect(overview.locator('details')).toContainText('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
       expect(await besidesNames(overview), 'the overview leaves no figure in metric').not.toMatch(metric);

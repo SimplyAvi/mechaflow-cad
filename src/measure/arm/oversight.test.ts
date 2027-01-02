@@ -97,7 +97,7 @@ describe('a fault, its repair and the restart', () => {
     expect(said[0]).toEqual({ done: true, said: 'Repair recorded: elbow cable slack or broken is cleared.' });
     expect(session.open).toEqual([]);
     expect(session.faults).toEqual([{ faultId: 'cable-slack:elbow', name: 'Elbow cable slack or broken', severity: 'stop', atS: 1, clearedS: 20 }]);
-    expect(session.repairs).toEqual([{ atS: 20, faultId: 'cable-slack:elbow', name: 'Elbow cable slack or broken', spares: ['3.2 mm (1/8 in) HMPE braided cord'] }]);
+    expect(session.repairs).toEqual([{ atS: 20, faultId: 'cable-slack:elbow', name: 'Elbow cable slack or broken', spares: [expect.objectContaining({ kind: 'bought', name: '3.2 mm (1/8 in) HMPE braided cord' })] }]);
     expect(session.log.map(line => [line.role, line.action, line.outcome])).toEqual([['helper', 'make-fault', 'done'], ['technician', 'record-repair', 'done']]);
     // Repaired, the arm stays stopped, its light red and steady, until it is restarted.
     expect(alertOf(session, faults)).toEqual({ colour: 'red', flashHz: null, pulses: 1, severity: null });
