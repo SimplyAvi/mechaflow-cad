@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Journey, StepContext } from '../gate/types';
+import { FASTENINGS } from './arm-standard';
 import { newDesign, openWorkspace, unzip } from './shared';
 
 const ARM_REGIONS = ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers'];
@@ -22,12 +23,13 @@ function armPanel({ page }: StepContext) {
   return { panel, title: panel.getByRole('heading', { level: 3 }), which: panel.getByRole('group', { name: 'Which arm' }), rail: panel.getByRole('navigation', { name: 'Steps of the standard' }) };
 }
 
-/** A whole design for both arms and the legs it is given: sample arm 12 on the left, then 06 on the right, each drawn. */
-async function wholeBody(context: StepContext, legs: 'Left' | 'Right' | 'Both') {
+/** A whole design for both arms and the legs it is given, or for the arms alone: sample arm 12 on the left, then 06 on the
+ * right, each drawn. */
+async function bothArmsDrawn(context: StepContext, legs: 'Left' | 'Right' | 'Both' | null) {
   const { page, expect } = context;
-  const dialog = await pickParts(context, [...ARM_REGIONS, ...LEG_REGIONS]);
+  const dialog = await pickParts(context, legs ? [...ARM_REGIONS, ...LEG_REGIONS] : ARM_REGIONS);
   await dialog.getByRole('group', { name: 'Which arms?' }).getByRole('radio', { name: 'Both' }).check();
-  await dialog.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: legs }).check();
+  if (legs) await dialog.getByRole('group', { name: 'Which legs?' }).getByRole('radio', { name: legs }).check();
   await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
   const samples = page.getByRole('dialog', { name: 'Try with a sample arm' });
   await samples.getByRole('button', { name: /^Sample arm 12:/ }).click();
@@ -162,7 +164,7 @@ export const twoArmsBodyJourney: Journey = {
     title: 'A design for the whole body takes Both for the arms and Both for the legs, is titled for them, and after it is saved and opened again its arms keep their own codes and the hip assist standard opens on it',
     run: async (context) => {
       const { page, expect } = context;
-      const arm = await wholeBody(context, 'Both');
+      const arm = await bothArmsDrawn(context, 'Both');
       await expect(page.getByRole('button', { name: /^Designing for a person: Both-side/ })).toBeVisible();
       const left = await armCode(context, arm, 'Left');
       const right = await armCode(context, arm, 'Right');
@@ -186,7 +188,7 @@ export const twoArmsBodyJourney: Journey = {
     title: 'In a design for both arms and both legs the hip assist standard shows its wearer alone, and when it closes the drawn arms are back, each arm with its own design code',
     run: async (context) => {
       const { page, expect } = context;
-      const arm = await wholeBody(context, 'Both');
+      const arm = await bothArmsDrawn(context, 'Both');
       const left = await armCode(context, arm, 'Left');
       const right = await armCode(context, arm, 'Right');
       const canvas = page.locator('canvas[data-scene-ready]');
@@ -202,6 +204,77 @@ export const twoArmsBodyJourney: Journey = {
       const again = armPanel(context);
       expect(await armCode(context, again, 'Left'), 'the left arm\'s code is back when the hip standard closes').toBe(left);
       expect(await armCode(context, again, 'Right'), 'the right arm\'s code is back when the hip standard closes').toBe(right);
+    },
+  }],
+};
+
+/**
+ * Putting on and taking off a design for both arms, from the ask to judge the one-hand check with neither hand free and
+ * to show how a wearer or helper puts such a suit on and takes it off: a journey of its own, because working step 8 out
+ * for both arms would take `two-arms` past the share of its job's limit (docs/design-acceptance-gate.md, "Time limits").
+ */
+export const twoArmsDonningJourney: Journey = {
+  id: 'two-arms-donning',
+  title: 'A design for both arms leaves no hand free: each arm’s one-hand check fails, and step 8 lists how a helper puts the suit on and takes it off',
+  steps: [{
+    id: 'two-arms-donning.no-free-hand',
+    title: 'In a design for both arms, step 8 fails each arm’s one-hand check because neither hand is free, still reads where the other hand comes to each fastening, and lists the steps of putting the suit on and taking it off, a helper closing and opening every fastening the check names and the wearer doing what takes no hand',
+    run: async (context) => {
+      const { page, expect } = context;
+      const arm = await bothArmsDrawn(context, null);
+      const status = arm.panel.getByRole('region', { name: 'Out of the wearer’s way' }).getByRole('status');
+      const oneHand = arm.panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem').filter({ hasText: 'Put on and taken off with one hand' });
+      const steps = arm.panel.getByRole('group', { name: 'Putting on and taking off' });
+      /** A table of steps as read: each step's words, without its number, and who does it. */
+      const read = async (caption: string) => {
+        const rows = await steps.getByRole('table', { name: caption }).locator('tbody tr').evaluateAll(items => items.map(item => ({ label: item.querySelector('th')!.textContent!, who: item.querySelector('td')!.textContent! })));
+        expect(rows.map(row => row.label.match(/^\d+/)?.[0]), `${caption}: the steps are numbered in order`).toEqual(rows.map((_, i) => String(i + 1)));
+        return rows.map(row => ({ text: row.label.replace(/^\d+\. /, ''), who: row.who }));
+      };
+      /** The place of the one step that names a fastening, which a helper does. */
+      const stepOf = (rows: { text: string; who: string }[], fastening: string, what: string): number => {
+        const at = rows.flatMap((row, i) => row.text.includes(fastening) ? [i] : []);
+        expect(at, `${what}: ${fastening} in one step`).toHaveLength(1);
+        expect(rows[at[0]!]!.who, `${what}: ${fastening}`).toBe('Helper');
+        return at[0]!;
+      };
+      for (const [side, worn, free] of [['Left', 'left', 'right'], ['Right', 'right', 'left']] as const) {
+        await arm.which.getByRole('radio', { name: side }).check();
+        await arm.rail.getByRole('button', { name: /^Step 8:/ }).click();
+        await expect(arm.title).toHaveText('Out of the wearer’s way');
+        await expect(status).toHaveText(/^\d+ of 20 checks of this step fail\. They are not yet part of the result in step 9\.$/, { timeout: 90_000 });
+
+        // The check: no hand is free, so it fails; the other hand's reach to each fastening is still read, to a figure.
+        await expect(oneHand.locator('.measure-hand-verdict')).toHaveText('Fail');
+        const text = (await oneHand.locator('p').first().textContent())!;
+        expect(text).toContain(`No hand is free: this design is for both arms, so the ${free} hand, which would work the ${worn} arm’s buckles and straps, is on an arm the device helps too. A helper puts the suit on and takes it off.`);
+        for (const fastening of FASTENINGS) expect(text, `the one-hand check reads ${fastening}`).toContain(fastening);
+        expect(text).toMatch(new RegExp(`, a ${free} hand that could work them reaches each of .+ to within \\d+(\\.\\d)? mm\\. Limit: a free hand within 10 mm\\.$`));
+        await expect(oneHand.locator('.standard-remedy')).toHaveText('To pass: A design for one arm, whose other hand is free to work each buckle and strap. With both arms worn no place for a strap passes it: a helper puts the suit on and takes it off.');
+        await expect(oneHand.locator('.standard-matters')).toHaveText('Why it matters: With both arms worn no hand can be counted on to work a buckle or a strap, so the wearer waits for a helper each time the suit goes on and each time it comes off.');
+        await oneHand.evaluate(item => item.scrollIntoView({ block: 'center' }));
+        await page.screenshot({ path: context.outputPath(`two-arms-donning-${worn}-check.png`) });
+
+        // The steps: the wearer sits, which takes no hand, and a helper does the rest, each fastening the check names
+        // closed once and opened once, the harness on before the arm is laid in its cuffs and off after it is out.
+        await expect(steps.getByRole('heading', { level: 4 })).toHaveText('Putting on and taking off');
+        await expect(steps).toContainText(`These steps name the ${worn} arm’s fastenings; pick the ${free} arm under Which arm for its own.`);
+        const on = await read('Putting it on, seated'), off = await read('Taking it off, seated');
+        for (const [what, rows] of [['putting on', on], ['taking off', off]] as const) {
+          expect(rows[0], what).toEqual({ text: 'Sit upright on a chair with armrests, clear of its back, and let each forearm rest on its armrest.', who: 'Wearer' });
+          expect(rows.slice(1).map(row => row.who), `${what}: a helper does every other step`).toEqual(rows.slice(1).map(() => 'Helper'));
+        }
+        const closed = FASTENINGS.map(fastening => stepOf(on, fastening, 'putting on')), opened = FASTENINGS.map(fastening => stepOf(off, fastening, 'taking off'));
+        // FASTENINGS names the two buckles first, then each cuff's straps.
+        expect(Math.max(...closed.slice(0, 2)), 'the buckles close before a cuff’s strap does').toBeLessThan(Math.min(...closed.slice(2)));
+        expect(Math.max(...opened.slice(2)), 'the cuffs’ straps open before a buckle does').toBeLessThan(Math.min(...opened.slice(0, 2)));
+        expect(on.map(row => row.text)).toContain(`Fit the hand assist on the ${worn} hand: the back-of-hand piece, a ring on each finger, and the thumb ring with its strap.`);
+        expect(on.at(-1)!.text).toBe(`Fit the ${free} arm’s cuffs and hand the same way, with the straps its own reading of this step names.`);
+        expect(off.map(row => row.text)).toContain(`Free the ${free} arm’s hand and cuffs the same way.`);
+        expect(off.at(-1)!.text).toBe('Slip both shoulder straps off and lift the suit away backwards by its back frame, each arm’s part with it.');
+        await steps.evaluate(item => item.scrollIntoView({ block: 'start' }));
+        await page.screenshot({ path: context.outputPath(`two-arms-donning-${worn}-steps.png`) });
+      }
     },
   }],
 };
