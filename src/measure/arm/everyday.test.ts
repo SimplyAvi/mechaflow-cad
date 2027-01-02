@@ -718,7 +718,7 @@ describe('putting it on and taking it off with one hand', () => {
     expect(readWith(input).donning).toBeNull();
     const donning = readWith({ ...input, bothArms: true }).donning!;
     expect(donning.side).toBe(side);
-    // Putting on, the harness closes before the arm is laid in its cuffs; taking off, the arm comes out before it opens.
+    // Putting on, the harness closes before either cuff's straps; taking off, both cuffs' straps open before it does.
     expect(donning.on.flatMap(step => step.fastenings)).toEqual(FASTENED);
     expect(donning.off.flatMap(step => step.fastenings)).toEqual([...FASTENED.slice(4), ...FASTENED.slice(2, 4), FASTENED[1], FASTENED[0]]);
     for (const way of [donning.on, donning.off]) {

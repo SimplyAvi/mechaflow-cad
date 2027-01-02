@@ -256,7 +256,7 @@ export const twoArmsDonningJourney: Journey = {
         await page.screenshot({ path: context.outputPath(`two-arms-donning-${worn}-check.png`) });
 
         // The steps: the wearer sits, which takes no hand, and a helper does the rest, each fastening the check names
-        // closed once and opened once, the harness on before the arm is laid in its cuffs and off after it is out.
+        // closed once and opened once, the harness on before either cuff’s straps close and off after both have opened.
         await expect(steps.getByRole('heading', { level: 4 })).toHaveText('Putting on and taking off');
         await expect(steps).toContainText(`These steps name the ${worn} arm’s fastenings; pick the ${free} arm under Which arm for its own.`);
         const on = await read('Putting it on, seated'), off = await read('Taking it off, seated');
