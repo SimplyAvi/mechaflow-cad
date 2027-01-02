@@ -1336,7 +1336,7 @@ export const decompose = (id: string, sentence: string, kind: RegExp, root: stri
 });
 
 /** An empty assembly and the library opened from it. Nothing is saved. */
-const openLibrary = async (context: StepContext): Promise<Locator> => {
+export const openLibrary = async (context: StepContext): Promise<Locator> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await page.getByRole('button', { name: 'New assembly' }).first().click();
@@ -1396,8 +1396,8 @@ export const partPictures = (id: string): Step => ({
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
     // The catalog's part count, typed: the gate's Node cannot import src/library/catalog.ts, whose JSON import has no type attribute.
-    await expect(options).toHaveCount(142);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(142);
+    await expect(options).toHaveCount(144);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(144);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [

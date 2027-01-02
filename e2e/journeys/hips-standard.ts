@@ -544,9 +544,13 @@ const suitCore: Step = {
     const { panel } = await startWearer(context, 175);
     await step(panel, 2).click();
     const mass = panel.getByRole('table', { name: /^The suit’s mass/ });
-    for (const part of ['Two shoulder straps', 'Chest band', 'Monitor on the chest band', 'Hip belt', 'Back panel, plate with pad and channels', 'Two belt docks', 'Two end links', 'Two slides and pull-tabs']) {
+    for (const part of ['Two shoulder straps', 'Chest band', 'Buckle on the chest band', 'Monitor on the chest band', 'Hip belt', 'Buckle on the hip belt', 'Back panel, plate with pad and channels', 'Two belt docks', 'Two end links', 'Two slides and pull-tabs']) {
       await expect(mass.getByRole('row', { name: new RegExp(`^${part}`) })).toContainText(/\d+ g/);
     }
+    await expect(mass.getByRole('row', { name: /^Buckle on the chest band/ })).toContainText(/8\.1 g.*The library's mass for Side-release buckle, 25 mm webbing/);
+    await expect(mass.getByRole('row', { name: /^Buckle on the hip belt/ })).toContainText(/79 g.*The library's mass for Side-release buckle, 50 mm webbing/);
+    await mass.getByRole('row', { name: /^Two shoulder straps/ }).evaluate(row => row.scrollIntoView({ block: 'start' }));
+    await context.page.screenshot({ path: context.outputPath('hips-suit-mass.png') });
     // Legs and hands work with no power: no battery, controller or stop button in the legs' core.
     for (const part of ['Battery pack', 'Controller', 'Stop button', 'Back frame to the belt']) await expect(mass.getByRole('row', { name: new RegExp(`^${part}`) })).toHaveCount(0);
     const core = panel.getByRole('table', { name: /^The suit core these legs wear/ });

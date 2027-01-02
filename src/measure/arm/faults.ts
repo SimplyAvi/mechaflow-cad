@@ -4,7 +4,6 @@
  * Every fault can be made to happen in the simulation. docs/arm-assist-standard.md, "In use: faults, stop, repair and who
  * may do what", gives each figure's reason. */
 import { FULL_BEND_DEG, SOURCES } from '../../body/activities';
-import { HARNESS } from '../../body/harness';
 import { analyzeCable } from '../../layout/cables';
 import { layoutOf } from '../../layout/geometry';
 import { itemById } from '../../library/catalog';
@@ -13,7 +12,7 @@ import { printPaths } from '../hand/standardExport';
 import { ARM_CABLE_ITEM, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
 import { AT_THE_SIDE, STOP } from './stopping';
-import { BATTERY_ITEM, CONTROLLER_ITEM } from './worn';
+import { BATTERY_ITEM, BELT_BUCKLE_ITEM, CHEST_BUCKLE_ITEM, CONTROLLER_ITEM } from './worn';
 
 /* ---- How serious ---- */
 
@@ -188,8 +187,6 @@ function printFileOf(design: Pick<ArmDesign, 'code' | 'parts'>, name: string): s
 }
 
 const bought = (itemId: string, amount = '1'): Spare => ({ kind: 'bought', itemId, name: itemById(itemId)?.name ?? itemId, amount });
-/** A side-release buckle is sold by the width of the webbing it takes, so the chest strap's does not fit the belt. */
-const buckle = (webbingMm: number, strap: string): Spare => ({ kind: 'other', name: `${webbingMm} mm side-release buckle for the ${strap} (not in the parts library)` });
 
 interface FaultInput { design: Pick<ArmDesign, 'code' | 'parts' | 'machine' | 'ids'>; limits: JointLimits }
 
@@ -376,7 +373,7 @@ export function faultsOf({ design, limits }: FaultInput): Fault[] {
     repair: {
       howToTell: 'The buckle opens by itself, or its switch reads open with the buckle closed.',
       part: 'The buckle and its switch',
-      spares: [bought('limit-switch-omron-ss-5gl-f'), buckle(HARNESS.chestWidthMm, 'chest strap'), buckle(HARNESS.beltWidthMm, 'waist belt')],
+      spares: [bought('limit-switch-omron-ss-5gl-f'), bought(CHEST_BUCKLE_ITEM), bought(BELT_BUCKLE_ITEM)],
       tools: ['Small screwdriver', 'Needle and strong thread'],
       steps: ['Take the harness off.', 'Change a buckle that will not latch, sewing the new one on the strap’s loop.', 'Change the switch if it reads open with the buckle closed.'],
       checkAfter: 'Both buckles closed: the switches read 2 of 2 and the light on the shoulder strap is green.',

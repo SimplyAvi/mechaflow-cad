@@ -585,7 +585,7 @@ export const armEveryday: Actions = {
       const passing: Record<string, string> = {
         'Liners come out and wash': 'lifts out of its shell',
         'Charges overnight': 'full within 1.5 h, inside a 7 h night',
-        'Weight on the shoulders and hips': '24.4 N on the shoulders and 10.5 N on the hips, under the 145 N and 135 N',
+        'Weight on the shoulders and hips': '24.8 N on the shoulders and 10.6 N on the hips, under the 145 N and 135 N',
         'No finger caught at the elbow hinge': 'The elbow guard covers it: a plate on each bar reaching 100 mm from the hinge',
       };
       const failing: Record<string, string> = {

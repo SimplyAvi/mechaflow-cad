@@ -15,7 +15,7 @@ HMPE rope rated at ten times its working pull (`ropeFor`, `CORD_FACTOR`), one en
 
 ## Every part weighed
 
-`coreParts` weighs each part of the core for the modules worn, with where each figure is from: the controller and battery from the library, the stop button an estimate because its maker gives no mass, the rest estimates of parts of their kind from the person's size. The arm assist's weight check (`carriedBy`) and the hip assist's suit mass both use it, so no part is left without a mass.
+`coreParts` weighs each part of the core for the modules worn, with where each figure is from: the controller, the battery and the chest band's and the hip belt's side-release buckles from the library ([standard parts](standard-parts.md)), the stop button an estimate because its maker gives no mass, the rest estimates of parts of their kind from the person's size. The band and the belt are weighed as their webbing alone, beside their buckles' 8.1 g and 79 g: 50 g more than the 12 g and 25 g estimated for the two before the library held them, so the hip assist's suit weighs 1.65, 1.71 and 1.81 kg on its three wearers, inside its 2 kg. The arm assist's weight check (`carriedBy`) and the hip assist's suit mass both use it, so no part is left without a mass.
 
 ## Checks
 

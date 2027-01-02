@@ -18,9 +18,10 @@
  * the hinge pin: a sleeve and a screw into a pillar, whose stud stops at the fork cheek's inner face, hold the upper arm's
  * plate, a screw and, where needed, a shim the forearm's, each turning with its own bar. From the goal of letting a helper
  * take it off for CPR in 10 s: the shoulder release that parts the arm from the back frame is drawn on the frame and named
- * from the worn arm's side, where a helper reaches it. The designs are the standard's for the simulated sample arms 01, 12
- * and 24 (left) and 06 (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing
- * height of 1750 mm. */
+ * from the worn arm's side, where a helper reaches it. From the ask to draw the harness's buckles: the chest strap's and
+ * the belt's are hard blocks of the sizes their sellers list, on the strap's front where the design places them, each
+ * pressed open at its tabs. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and 06
+ * (right), and for the elbow guard all six, 03 and 22 (right) besides, at the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -29,10 +30,11 @@ import { bodySurface, skinDistance } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
-import { cornersOf, facesEye, filled, minus, partCorners, times, type WornMesh, type WornPart } from '../../body/wornShapes';
+import { cornersOf, crossOf, dotOf, facesEye, filled, minus, partCorners, times, unitOf, type WornMesh, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf, standInOf } from '../../layout/geometry';
+import { itemById } from '../../library/catalog';
 import { screwOfItemId } from '../../library/standards';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint } from '../armShape';
@@ -43,7 +45,7 @@ import { ELBOW_GUARD, GUARD_FIXING, TUBES } from './machine';
 import { drawArm, inputsOf, savedOf, withHandEnd, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 import { wearerOf } from './wearer';
-import { WORN, wornArm } from './worn';
+import { BELT_BUCKLE_ITEM, CHEST_BUCKLE_ITEM, WORN, wornArm } from './worn';
 
 const WHOLE_ARM = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const;
 const ARMS = [{ id: 'arm-01', side: 'left' }, { id: 'arm-12', side: 'left' }, { id: 'arm-24', side: 'left' }, { id: 'arm-06', side: 'right' }] as const;
@@ -67,8 +69,8 @@ const SLACK_MM = 0.05;
 
 const EVERY_PART = [
   'back-plate', 'battery', 'controller', 'stop-button', 'shoulder-motor', 'elbow-motor', 'elbow-drum', 'shoulder-drum', 'upper-cuff',
-  'forearm-cuff', 'forearm-ring', 'elbow-hinge', 'hand-assist', 'palm-hook', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-cable', 'chest-strap', 'alert-light',
-  'waist-belt', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
+  'forearm-cuff', 'forearm-ring', 'elbow-hinge', 'hand-assist', 'palm-hook', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-cable', 'chest-strap', 'chest-buckle', 'alert-light',
+  'waist-belt', 'belt-buckle', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
   'back-frame', 'upper-bar', 'forearm-bar', 'upper-straps', 'forearm-straps', 'shoulder-joint',
   'flexion-bearing', 'flexion-link', 'abduction-bearing', 'abduction-link', 'sheath-end', 'elbow-sheath', 'sheath-stop',
   'upper-guard', 'forearm-guard', 'upper-guard-fixing', 'forearm-guard-fixing', 'shoulder-release',
@@ -280,19 +282,38 @@ describe('where the arm assist takes hold of the body', () => {
       expect(Math.abs(stop.at![2] - (SHOULDER_Z - 390))).toBeLessThan(25);
     });
 
-    it(`closes ${id}'s buckles toward the worn arm and each strap of the upper arm cuff on the arm's front`, () => {
-      const { part } = wornFor(id, side);
-      // Design decision 14: each buckle ends at the inner edge of the worn arm's shoulder strap, 70 mm from the middle, the
-      // chest strap's 60 mm buckle with its middle 40 mm from the middle and the belt's 90 mm one 25 mm, on the strap's
-      // front. The hand works each at its housing's tabs, a quarter of its length from its end: the chest strap's at the
-      // shoulder strap's end, 55 mm from the middle, and the belt's at the middle's end, 2.5 mm.
-      for (const [strap, name, mm] of [['chest-strap', 'Chest strap buckle', 55], ['waist-belt', 'Waist belt buckle', 2.5]] as const) {
-        const fastens = part(strap).fastens!;
-        expect(fastens.map(closure => closure.name)).toEqual([name]);
-        const { at, facing } = fastens[0]!;
-        expect(Math.abs((at[1] - middleY) * out - mm), strap).toBeLessThan(1);
-        expect(facing[0], strap).toBeGreaterThan(0.9);
+    it(`draws ${id}'s two buckles as hard blocks of their sellers' sizes on the front of their straps, each pressed open at its tabs`, () => {
+      const { part, surface } = wornFor(id, side);
+      // Design decision 20: the chest strap's buckle with its middle 26 mm from the body's middle toward the worn arm, its
+      // tabs a quarter of its 49 mm nearer that arm; the belt's 64 mm one squeezed at the body's middle, so its own middle
+      // is a quarter of its length toward the worn arm.
+      for (const [buckle, strap, item, middleMm, tabsMm] of [['chest-buckle', 'chest-strap', CHEST_BUCKLE_ITEM, 26, 26 + 49 / 4], ['belt-buckle', 'waist-belt', BELT_BUCKLE_ITEM, 64 / 4, 0]] as const) {
+        const made = part(buckle), corners = partCorners(made), [{ at, facing }] = made.fastens!;
+        const geometry = itemById(item)!.geometry as { kind: 'box'; size: readonly [number, number, number] };
+        // Its block is the library's: along the strap, across it and off it, however the strap leans on the body.
+        const along = unitOf(crossOf([0, 0, 1], facing)), axes = [along, crossOf(facing, along), facing];
+        const extents = axes.map(axis => { const reach = corners.map(corner => dotOf(corner, axis)); return Math.max(...reach) - Math.min(...reach); });
+        extents.forEach((mm, i) => expect(mm, `${buckle}, side ${i}`).toBeCloseTo(geometry.size[i]!, 3));
+        // Hard, and on the body: its back clear of the skin, by under 3 mm where it is nearest.
+        expect(made.paddingMm, buckle).toBe(0);
+        expect(made.on, buckle).toBe('body');
+        const nearest = Math.min(...corners.map(corner => skinDistance(surface, corner)));
+        expect(nearest, buckle).toBeGreaterThan(0);
+        expect(nearest, buckle).toBeLessThan(3);
+        // On its strap's front: its back's middle within 10 mm of the webbing's middle line, facing forward.
+        expect(Math.min(...part(strap).path!.map(point => Math.hypot(...minus(point, made.at!)))), buckle).toBeLessThan(10);
+        expect(facing[0], buckle).toBeGreaterThan(0.9);
+        expect(Math.abs((made.at![1] - middleY) * out - middleMm), buckle).toBeLessThan(0.5);
+        // The hand works it on its outer face, at the tabs.
+        expect(Math.abs((at[1] - middleY) * out - tabsMm), buckle).toBeLessThan(1.5);
+        expect(dotOf(minus(at, made.at!), facing), buckle).toBeCloseTo(geometry.size[2], 3);
+        // The webbing itself has no place to press.
+        expect(part(strap).fastens, strap).toBeUndefined();
       }
+    });
+
+    it(`closes each strap of ${id}'s upper arm cuff on the arm's front`, () => {
+      const { part } = wornFor(id, side);
       const [nearElbow, nearShoulder] = part('upper-straps').fastens!;
       expect(part('upper-straps').fastens!.map(closure => closure.name)).toEqual(['Upper arm cuff strap nearest the elbow', 'Upper arm cuff strap nearest the shoulder']);
       // The strap nearest the elbow closes on the front of the arm, here level in front of the shoulder, where the front
@@ -326,7 +347,7 @@ describe('where the arm assist takes hold of the body', () => {
       it(`leaves no part inside ${id}'s skin past its padding, arm ${pose.name}`, () => {
         const { parts, surface } = wornFor(id, side, pose);
         const judged = parts.filter(part => part.on === 'body' && !part.leftAsIs);
-        expect(judged.length).toBe(39);
+        expect(judged.length).toBe(41);
         for (const part of judged) {
           expect([0, WEBBING_GIVE_MM], part.id).toContain(part.paddingMm);
           const deepest = Math.min(...partCorners(part).map(corner => skinDistance(surface, corner)));
@@ -374,17 +395,18 @@ it('names each strap of a cuff however many it has: one alone, the ends by their
   expect(names(one, 'upper-straps')).toEqual(['Upper arm cuff strap']);
 });
 
-it('keeps the belt’s buckle at least 5 mm across the body from the stop button’s head on a person 1600 mm tall', () => {
-  // The harness scales with the height and the buckle and the button do not, so on a shorter person the 90 mm buckle,
-  // ending at the shoulder strap, would come onto the button's 40 mm head (design decision 14).
-  const drawn = drawArm(withSimulatedArm(withPerson(newAssembly('Arm, arm-12, 1600 mm'), personBrief(WHOLE_ARM, 'left', 1600)), SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!), 2);
+it('keeps the belt’s buckle at least 5 mm across the body from the stop button’s head on a person 1300 mm tall', () => {
+  // The harness scales with the height and the buckle and the button do not, so on a shorter person the 64 mm buckle,
+  // squeezed at the body's middle, would come within 5 mm of the button's 40 mm head (design decision 20).
+  const drawn = drawArm(withSimulatedArm(withPerson(newAssembly('Arm, arm-12, 1300 mm'), personBrief(WHOLE_ARM, 'left', 1300)), SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!), 2);
   const { part, wearer } = worn(drawn, armDesign(inputsOf(drawn, 2)!));
   const middleY = (armJoints(wearer.posed, 'left').shoulder[1] + armJoints(wearer.posed, 'right').shoulder[1]) / 2;
   // The button's panel stands 51 mm out from the belt along the way it faces.
   const stop = part('stop-button'), onBelt = minus(stop.at!, times(stop.label.facing!, 51));
-  // The hand works the buckle at its housing's tabs, a quarter of its length from the end toward the button.
-  const buckleEnd = part('waist-belt').fastens![0]!.at[1] - middleY - 90 / 4, headEdge = onBelt[1] - middleY + 40 / 2;
+  const buckleEnd = Math.min(...partCorners(part('belt-buckle')).map(corner => corner[1] - middleY)), headEdge = onBelt[1] - middleY + 40 / 2;
   expect(buckleEnd - headEdge).toBeGreaterThan(5 - 0.5);
+  // It keeps the gap by lying nearer the worn arm than a quarter of its length from the middle, where it is at 1750 mm.
+  expect(part('belt-buckle').at![1] - middleY).toBeGreaterThan(64 / 4 + 2);
 });
 
 describe('the cables from their drums to their anchors', () => {
@@ -855,7 +877,7 @@ describe('the shoulder release on the back frame', () => {
 
 describe('names for the parts that face whoever looks, as the person is turned', () => {
   /** What is on the person's chest, what is on their back, and what goes round the arm and hand. */
-  const ON_THE_CHEST = ['stop-button', 'chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt'];
+  const ON_THE_CHEST = ['stop-button', 'chest-strap', 'chest-buckle', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt', 'belt-buckle'];
   const ON_THE_BACK = ['back-plate', 'battery', 'controller', 'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'back-frame', 'power-cable'];
   const ROUND_THE_ARM = ['upper-cuff', 'forearm-cuff', 'hand-assist', 'palm-hook'];
   const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable', 'flexion-bearing', 'sheath-stop', 'upper-guard', 'forearm-guard', 'shoulder-release'];

@@ -80,22 +80,14 @@ describe.each([['arm-12', 'left'], ['arm-06', 'right']] as const)('the faults of
     expect(spare('motor-stall:elbow')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'motor-nema23-23hs22-2804s' })]);
     expect(spare('battery-empty').map(item => item.kind === 'bought' && item.itemId)).toEqual(['pack~cell-molicel-inr21700-p45b~8s1p', 'fuse-eaton-atc-10']);
     expect(spare('signal-lost')).toEqual([expect.objectContaining({ kind: 'bought', itemId: 'controller-arduino-uno-r3' })]);
+    // An open harness: the switch, and the two buckles the drawing has, the chest strap's and the belt's.
+    expect(spare('loose:harness').map(item => item.kind === 'bought' && item.itemId)).toEqual(['limit-switch-omron-ss-5gl-f', 'buckle-z-25-one-side', 'buckle-cobra-pro-style-50']);
   });
 
   it('gives a loose cuff’s liner as the export’s own print file', () => {
     const printed = (faultId: string) => faults.find(fault => fault.id === faultId)!.repair.spares.find(spare => spare.kind === 'printed');
     expect(printed('loose:upper-cuff')).toEqual({ kind: 'printed', name: 'Upper arm cuff liner', file: `arm-assist-${design.code}/print/Upper arm cuff liner.stl` });
     expect(printed('loose:forearm-cuff')).toEqual({ kind: 'printed', name: 'Forearm cuff liner', file: `arm-assist-${design.code}/print/Forearm cuff liner.stl` });
-  });
-
-  // The ask: "make the spares list carry a buckle that fits the belt's 50 mm webbing, not only one 25 mm buckle". The
-  // harness closes with two buckles, one on the chest strap's 25 mm webbing and one on the waist belt's 50 mm.
-  it('gives an open harness strap a spare buckle for the chest strap’s 25 mm webbing and one for the belt’s 50 mm', () => {
-    const notInTheLibrary = faults.find(fault => fault.id === 'loose:harness')!.repair.spares.filter(spare => spare.kind === 'other');
-    expect(notInTheLibrary.map(spare => spare.name)).toEqual([
-      '25 mm side-release buckle for the chest strap (not in the parts library)',
-      '50 mm side-release buckle for the waist belt (not in the parts library)',
-    ]);
   });
 
   it('reads the stall from the stepper’s rated current of 2.8 A a phase, its library entry', () => {

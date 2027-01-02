@@ -28,7 +28,7 @@ STANDARD_PARTS = ROOT / "data" / "standard-parts.seed.json"
 SYSTEM_TEMPLATES = ROOT / "data" / "system-templates.json"
 RATED_QUANTITIES = {"axialN", "shearN", "radialN", "torqueNm", "speedRpm", "temperatureC", "voltageV", "currentA", "powerW"}
 ELECTRICAL_QUANTITIES = {"voltageV", "currentA", "powerW"}
-HARDWARE_CATEGORIES = {"extrusion", "plunger", "phone", "tube", "constant-force"}
+HARDWARE_CATEGORIES = {"extrusion", "plunger", "phone", "tube", "constant-force", "buckle"}
 ELECTRONICS_CATEGORIES = {"controller", "driver", "supply", "converter", "estop", "relay", "limit-switch", "fuse", "sensor"}
 # A library records what a maker or distributor publishes about a part, never whether anyone has it to sell.
 STOCK_CLAIM_RE = re.compile(r"in stock|out of stock|stock level|back-?order|availability|available now|ships (today|in)|lead time", re.IGNORECASE)

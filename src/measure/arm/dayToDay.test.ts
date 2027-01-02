@@ -83,27 +83,30 @@ describe('the battery', () => {
 
 describe('the weight the harness carries', () => {
   it('weighs every part of the core with the machine, and shares the weight 70% on the shoulders, 30% on the hips', () => {
-    // The core for one arm module on a person 1750 mm tall, typed from its parts: straps 120 g, chest band 21, monitor 40,
-    // belt 138, back panel 159, frame 167, one shoulder dock 35, one end link 8, controller 25, battery 560 (8 cells at
-    // 70 g each), stop button 60 (its maker gives no mass), wiring 25.
+    // The core for one arm module on a person 1750 mm tall, typed from its parts: straps 120 g, chest band 9 and its
+    // buckle 8.1, monitor 40, belt 113 and its buckle 79, back panel 159, frame 167, one shoulder dock 35, one end link 8,
+    // controller 25, battery 560 (8 cells at 70 g each), stop button 60 (its maker gives no mass), wiring 25.
     const core = carriedBy(1.5);
-    expect(core.kg).toBeCloseTo(1.5 + 1.358, 3);
+    expect(core.kg).toBeCloseTo(1.5 + 1.4081, 4);
+    expect(core.added.filter(item => item.name.startsWith('buckle'))).toEqual([{ name: 'buckle on the chest band', kg: expect.closeTo(0.0081, 9) }, { name: 'buckle on the hip belt', kg: 0.079 }]);
     expect(core.unweighed).toEqual([]);
     expect(core.added.find(item => item.name === 'battery pack')!.kg).toBe(0.56);
     expect(core.added.map(item => item.name)).toEqual(expect.arrayContaining(['back panel, plate with pad and channels', 'back frame to the belt', 'stop button', 'two shoulder straps']));
     expect(weightOn(2)).toEqual({ weightN: expect.closeTo(19.62, 9), shouldersN: expect.closeTo(13.734, 9), hipsN: expect.closeTo(5.886, 9) });
-    const weight = check(ARMS['arm-12'], 'day-weight'), kg = ARMS['arm-12'].budget.totalKg + 1.358;
+    const weight = check(ARMS['arm-12'], 'day-weight'), kg = ARMS['arm-12'].budget.totalKg + 1.4081;
     expect(weight.pass).toBe(true);
     expect(weight.text).toContain(`${Number((kg * 9.81 * 0.7).toFixed(1))} N on the shoulders and ${Number((kg * 9.81 * 0.3).toFixed(1))} N on the hips`);
     expect(weight.text).toContain('battery pack 560 g');
+    expect(weight.text).toContain('buckle on the chest band 8 g');
+    expect(weight.text).toContain('buckle on the hip belt 79 g');
     expect(weight.text).not.toContain('have no mass yet');
   });
 
   it('fails past the 145 N the shoulders may carry, and says the most the device may weigh', () => {
-    // 30 kg of machine: (31.358 × 9.81 × 0.7) N on the shoulders, past 145 N; 145 / 0.7 / 9.81 = 21.1 kg is the most.
+    // 30 kg of machine: (31.4081 × 9.81 × 0.7) N on the shoulders, past 145 N; 145 / 0.7 / 9.81 = 21.1 kg is the most.
     const weight = changed({ machineKg: 30 }).find(item => item.id === 'day-weight')!;
     expect(weight.pass).toBe(false);
-    expect(weight.text).toContain(`${Number((31.358 * 9.81 * 0.7).toFixed(1))} N on the shoulders`);
+    expect(weight.text).toContain(`${Number((31.4081 * 9.81 * 0.7).toFixed(1))} N on the shoulders`);
     expect(weight.fix).toBe('Bring the device under 21.1 kg, the most whose shares stay within both limits.');
   });
 });

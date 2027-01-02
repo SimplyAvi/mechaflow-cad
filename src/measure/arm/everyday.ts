@@ -63,13 +63,16 @@ const CABLE_REACH_MM = 40;
 /** What lies flat on the skin, and so is what a chair, a table or a bed meets first: the webbing and the light on it, the
  * back plate on its pad, the cuffs and the hand assist on the arm. Anything else that reaches further is in the way. */
 export const FLAT = new Set(['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'alert-light', 'waist-belt', 'stop-cable', 'back-plate', 'upper-cuff', 'upper-straps', 'forearm-cuff', 'forearm-straps', 'hand-assist']);
+/** The hard parts that stand on a strap's front: worn against the trunk, so none is the part nearest the skin, and unlike
+ * what lies flat each is read for pressing into the rest of the body and for reaching into what is round the person. */
+const ON_A_STRAP = new Set(['stop-button', 'chest-buckle', 'belt-buckle']);
 
 const groupIndex = (prefixes: readonly string[]) => new Set(BODY.groups.flatMap((group, i) => prefixes.some(name => group.name.startsWith(name)) ? [i] : []));
 const SUFFIX = { left: 'L', right: 'R' } as const;
 /** The skin each part is worn against and may press into by its padding; elsewhere it may not touch. */
 function restsOn(id: string, side: BodySide): Set<number> {
   const s = SUFFIX[side];
-  if (['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'alert-light', 'waist-belt', 'stop-cable', 'stop-button', 'back-plate'].includes(id)) return groupIndex(['pelvis', 'spine', 'chest', 'shoulder.']);
+  if (['shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'chest-buckle', 'alert-light', 'waist-belt', 'belt-buckle', 'stop-cable', 'stop-button', 'back-plate'].includes(id)) return groupIndex(['pelvis', 'spine', 'chest', 'shoulder.']);
   if (id === 'upper-cuff') return groupIndex([`upperarm.${s}`]);
   if (id === 'forearm-cuff' || id === 'forearm-ring' || id === 'hand-assist') return groupIndex([`forearm.${s}`, `hand.${s}`]);
   return new Set();
@@ -751,10 +754,10 @@ export function aboveHead(prep: Prepared): Finding | null {
 }
 
 /** The parts the person opens and closes to put the device on and take it off, each read at every place the design closes
- * it (WornPart's `fastens`): the chest strap's and the belt's buckles, and where each strap of each cuff closes. Those on
+ * it (WornPart's `fastens`): the chest strap's and the belt's buckles, each a part of its own, and where each strap of each cuff closes. Those on
  * the worn arm the other hand comes to across the body. */
 const FASTENINGS: readonly { id: string; across: boolean }[] = [
-  { id: 'chest-strap', across: false }, { id: 'waist-belt', across: false }, { id: 'upper-straps', across: true }, { id: 'forearm-straps', across: true },
+  { id: 'chest-buckle', across: false }, { id: 'belt-buckle', across: false }, { id: 'upper-straps', across: true }, { id: 'forearm-straps', across: true },
 ];
 /** Where the fastenings are reached: sitting with the worn forearm level in front, as on an armrest or a table, as a person
  * straps a brace on alone. */
@@ -937,7 +940,7 @@ export function surroundingsFor(prep: Prepared, activity: Activity): Surrounding
 function nearestPart(prep: Prepared, pose: EverydayPose, surface: BodySurface): ActivityReading['nearest'][number] | null {
   let best: ActivityReading['nearest'][number] | null = null;
   for (const part of judged(pose.parts)) {
-    if (FLAT.has(part.id) || part.id === 'stop-button') continue;
+    if (FLAT.has(part.id) || ON_A_STRAP.has(part.id)) continue;
     const m = pose.carry[carrierOf(part.id)];
     const points = CABLES.includes(part.id as typeof CABLES[number]) ? spread(filled(part.path ?? [], 8), NEAR_PROBES) : spread(prep.probes.get(part.id)!, NEAR_PROBES).map(point => moved(m, point));
     for (const point of points) {
@@ -1110,7 +1113,7 @@ interface CheckSpec { label: string; basis: string; limit: string; fix: (worst: 
 const SPECS: Record<EverydayCheckId, CheckSpec> = {
   presses: {
     label: 'Presses only where it is worn',
-    basis: `No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read all over, at every corner and across its faces no more than ${SURFACE_MM} mm apart, and a cable out to its radius all along its line; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged. A reach that would carry the hand, or anything hard worn on the forearm or the hand, into the rest of the body stops where they first meet, as a person’s does; the activity says how far short of the study’s angles that is.`,
+    basis: `No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness with its two buckles and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding, and each of its pieces is read all over, at every corner and across its faces no more than ${SURFACE_MM} mm apart, and a cable out to its radius all along its line; the webbing, the hand assist’s thumb strap with it, and the stop button’s cable lie on the skin and go with it, so they are not judged. A reach that would carry the hand, or anything hard worn on the forearm or the hand, into the rest of the body stops where they first meet, as a person’s does; the activity says how far short of the study’s angles that is.`,
     limit: 'its padding',
     fix: (worst) => `Move the ${worst.partName.toLowerCase()} ${round(worst.mm)} mm clear of ${worst.against}, or shape it round ${worst.against} with padding there.`,
   },

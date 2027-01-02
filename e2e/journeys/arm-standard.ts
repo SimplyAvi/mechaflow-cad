@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Journey, Step, StepContext } from '../gate/types';
-import { newDesign, openWorkspace, unzip } from './shared';
+import { newDesign, openLibrary, openWorkspace, unzip } from './shared';
 
 /** A simulated left arm, what its hand fails at the starting figures or the stiffness typed for it, and the hand end the journey ends on. */
 interface Arm {
@@ -62,13 +62,13 @@ async function expectStanding({ page, expect }: StepContext, side: 'left' | 'rig
   await expect(viewport).toHaveAttribute('data-hand-worn', 'wrist');
 }
 
-/** Every part of the arm assist the person wears whatever the hand end is: the harness, the back plate with what rides
- * on it, the stop button and its cable, both motors at their drums, the guide pulley and the two sectors, the two cuffs and
+/** Every part of the arm assist the person wears whatever the hand end is: the harness with its two buckles, the back
+ * plate with what rides on it, the stop button and its cable, both motors at their drums, the guide pulley and the two sectors, the two cuffs and
  * their soft straps with the bars, the shoulder's three bearings and two links, the elbow's hinge and its guard's two
  * plates with what holds each to its bar, the forearm bar's ring bearing, the palm hook, the two cables and the elbow
  * cable's sheath, the power cable and the frame at the back with the shoulder release on it. */
 const WORN_PARTS = [
-  'shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'alert-light', 'waist-belt', 'back-plate', 'battery', 'controller', 'stop-button', 'stop-cable',
+  'shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'chest-buckle', 'alert-light', 'waist-belt', 'belt-buckle', 'back-plate', 'battery', 'controller', 'stop-button', 'stop-cable',
   'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'shoulder-pulley', 'elbow-pulley', 'guide-pulley',
   'upper-cuff', 'upper-straps', 'forearm-straps', 'shoulder-joint', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'forearm-ring', 'palm-hook', 'elbow-cable', 'shoulder-cable',
   'flexion-bearing', 'flexion-link', 'abduction-bearing', 'abduction-link', 'sheath-end', 'elbow-sheath', 'sheath-stop',
@@ -84,8 +84,9 @@ const names = (attribute: string | null) => (attribute ?? '').split(' ').filter(
  * assist on the lifelike body, named where it faces the camera, with a way to turn the person to see their back). The
  * view says what it draws: every part of the list above with the hand end's; the palm hook listed as left where it is,
  * at the layout's own point in the arm's plane; the rest of the mechanism carried out beside the arm on its outer side;
- * and the back plate behind the person, at their middle, 176 mm in from the designed shoulder for a body 1750 mm tall.
- * Answers where the view says each part stands, in mm.
+ * the back plate behind the person, at their middle, 176 mm in from the designed shoulder for a body 1750 mm tall; and
+ * the harness's two buckles on the person's front, the chest strap's 26 mm from their middle toward the worn arm and the
+ * belt's 16 mm (docs/arm-assist-standard.md, decision 20). Answers where the view says each part stands, in mm.
  */
 async function expectWorn({ page, expect }: StepContext, side: 'left' | 'right', handEnd: Arm['end'] = 'hand-standard'): Promise<Record<string, [number, number, number]>> {
   const viewport = page.getByRole('application', { name: '3D viewport' }), out = side === 'left' ? 1 : -1;
@@ -97,6 +98,12 @@ async function expectWorn({ page, expect }: StepContext, side: 'left' | 'right',
   expect(Math.sign(places['shoulder-pulley']![1]), 'the mechanism is beside the arm, on its outer side').toBe(out);
   expect(places['back-plate']![0], 'the back plate is behind the person').toBeLessThan(0);
   expect(Math.abs(places['back-plate']![1] + out * 176), 'the back plate is at the person\'s middle').toBeLessThan(1);
+  for (const [buckle, mm] of [['chest-buckle', 26], ['belt-buckle', 16]] as const) {
+    expect(places[buckle]![0], `the ${buckle} is on the person's front`).toBeGreaterThan(0);
+    // The middle is within 1 mm of 176 mm from the shoulder and the buckle within 0.5 mm of its place from the middle.
+    expect(Math.abs((places[buckle]![1] + out * 176) * out - mm), `the ${buckle} is ${mm} mm from the person's middle, toward the worn arm`).toBeLessThan(2);
+  }
+  expect(places['chest-buckle']![2], 'the chest strap\'s buckle is above the belt\'s').toBeGreaterThan(places['belt-buckle']![2] + 200);
   return places;
 }
 
@@ -168,6 +175,13 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
   // The suit core's every part has a mass: nothing is left unweighed.
   await expect(checks('Day to day checks')).toContainText(/the core’s \d(\.\d+)? kg: .*back panel, plate with pad and channels \d+ g/);
   await expect(checks('Day to day checks')).not.toContainText('have no mass yet');
+  // The sentence gives each part to the gram, so the chest band's buckle, listed at 8.1 g, reads 8 g.
+  await expect(checks('Day to day checks')).toContainText('buckle on the chest band 8 g');
+  await expect(checks('Day to day checks')).toContainText('buckle on the hip belt 79 g');
+  if (!rerun) {
+    await checks('Day to day checks').getByRole('listitem').filter({ hasText: 'Weight on the shoulders and hips' }).evaluate(item => item.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: context.outputPath(`arm-standard-${arm.name}-weight.png`) });
+  }
 
   await step(9).click();
   await expect(title).toHaveText('Pass or fail, design code and parts');
@@ -339,7 +353,7 @@ export const armStandardRightJourney: Journey = {
       const turn = page.getByRole('group', { name: 'Turn the person' });
       const onTheFront = ['stop-button', 'chest-strap'], onTheBack = ['back-plate', 'battery', 'controller'];
       await turn.getByRole('button', { name: 'Back of the person' }).click();
-      await expectNamed(context, 'back', onTheBack, [...onTheFront, 'waist-belt']);
+      await expectNamed(context, 'back', onTheBack, [...onTheFront, 'waist-belt', 'chest-buckle', 'belt-buckle']);
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-back.png') });
       await turn.getByRole('button', { name: 'Side of the person' }).click();
       await expectNamed(context, 'side', ['shoulder-motor', 'elbow-motor', 'upper-cuff'], [...onTheFront, ...onTheBack]);
@@ -372,6 +386,39 @@ export const armStandardRightJourney: Journey = {
       await expect(viewport).not.toHaveAttribute('data-layout-points');
       await expect(viewport, 'no motor solid at a joint once the layout is closed').not.toHaveAttribute('data-solids');
       await expectNamed(context, 'front', onTheFront, onTheBack);
+
+      // Nearer, the view names each buckle beside its strap. The arrow keys slide the view 24 px a press, which brings the
+      // trunk's front, midway from the chest strap's name to the stop button's, to the view's middle; scrolling brings the
+      // view nearer about that middle, and the slide is put right again as it grows. The last slide stops three presses
+      // right of the middle, clear of the panel naming the arm over the view's upper left. The names are placed with each
+      // frame the view draws, so each reading waits for the frame that follows the last key or scroll.
+      const chip = (name: string) => page.locator('.worn-labels > .measure-label').getByText(name, { exact: true });
+      const drawn = () => expect(page.locator('canvas[data-scene-ready]')).toHaveAttribute('data-scene-ready', 'true');
+      const middleOf = async (name: string) => {
+        await expect(chip(name), `${name} named in the view`).toBeVisible();
+        const box = (await chip(name).boundingBox())!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      const toTheMiddle = async (rightPx = 0) => {
+        await drawn();
+        const frame = (await viewport.boundingBox())!, middle = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+        const chest = await middleOf('Chest strap'), stop = await middleOf('Stop button');
+        const across = (chest.x + stop.x) / 2 - middle.x - rightPx, down = (chest.y + stop.y) / 2 - middle.y;
+        for (let i = 0; i < Math.round(Math.abs(across) / 24); i++) await viewport.press(across > 0 ? 'ArrowRight' : 'ArrowLeft');
+        for (let i = 0; i < Math.round(Math.abs(down) / 24); i++) await viewport.press(down > 0 ? 'ArrowDown' : 'ArrowUp');
+        await page.mouse.move(middle.x, middle.y);
+      };
+      for (const scrolls of [6, 3]) {
+        await toTheMiddle();
+        for (let i = 0; i < scrolls; i++) await page.mouse.wheel(0, -300);
+      }
+      await toTheMiddle(72);
+      await drawn();
+      await expect.poll(async () => names(await viewport.getAttribute('data-worn-named')), 'nearer from the front, the view names each buckle beside its strap and the stop button')
+        .toEqual(expect.arrayContaining(['chest-strap', 'chest-buckle', 'waist-belt', 'belt-buckle', 'stop-button']));
+      // The keys leave the view focused, and its focus outline would frame the picture.
+      await viewport.blur();
+      await page.screenshot({ path: context.outputPath('arm-standard-right-worn-front-near.png') });
     },
   }, {
     id: 'arm-standard-right.short-forearm',
@@ -1054,7 +1101,7 @@ export const armOversightJourney: Journey = {
   title: 'The arm assist in use: a fault made to happen and seen by the wearer and a helper, the arm stopped and lowered, the repair recorded by a technician and the use looked over by a clinician',
   steps: [{
     id: 'arm-oversight.fault-repair',
-    title: 'A broken elbow cable made to happen on the design for sample arm 12: the wearer\'s light and buzz, a helper\'s fault list, the arm held then lowered, the repair a helper may not record and a technician does, the two-step restart, an open harness buckle\'s repair with a spare buckle for the chest strap and one for the belt, and the clinician\'s overview and sign-off',
+    title: 'A broken elbow cable made to happen on the design for sample arm 12: the wearer\'s light and buzz, a helper\'s fault list, the arm held then lowered, the repair a helper may not record and a technician does, a chest strap buckle made to open and its repair naming the harness\'s two buckles as its spares, the two-step restart, and the clinician\'s overview and sign-off',
     run: async (context) => {
       const { page, expect } = context;
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1124,6 +1171,27 @@ export const armOversightJourney: Journey = {
       await expect(said).toHaveText('Repair recorded: elbow cable slack or broken is cleared.');
       await expect(bar).toHaveAttribute('data-open-faults', '');
       await expect(bar.getByRole('region', { name: 'Faults' })).toContainText('No faults');
+
+      // A buckle made to open: a warning, and its repair names the harness's own two buckles, each a part of the library,
+      // beside the switch that reads them.
+      await bar.getByLabel('Make a fault happen').selectOption({ label: 'Harness strap open' });
+      await bar.getByRole('button', { name: 'Make it happen' }).click();
+      await expect(said).toHaveText('Harness strap open made to happen: buckles closed 1 of 2, past 2 of 2.');
+      const open = bar.getByRole('region', { name: 'Faults' }).getByRole('listitem').filter({ hasText: 'Harness strap open' });
+      await expect(open).toHaveAttribute('data-severity', 'warning');
+      await open.getByRole('button', { name: 'Open the repair' }).click();
+      await expect(repair.getByRole('heading')).toHaveText('Repair: Harness strap open');
+      await expect(repair.getByRole('listitem').filter({ hasText: 'from the parts library' })).toHaveText([
+        /^Snap-action limit switch, .*, 1, from the parts library$/,
+        'Side-release buckle, 25 mm webbing, acetal (WOOJIN Z-Buckle), 1, from the parts library',
+        'Side-release buckle, 50 mm webbing, aluminium (AustriAlpin COBRA PRO STYLE), 1, from the parts library',
+      ]);
+      await repair.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: context.outputPath('arm-oversight-buckle-repair.png') });
+      await repair.getByRole('button', { name: 'Record the repair' }).click();
+      await expect(said).toHaveText('Repair recorded: harness strap open is cleared.');
+      await expect(bar).toHaveAttribute('data-open-faults', '');
+      await expect(bar.getByRole('region', { name: 'Faults' })).toContainText('No faults');
       await bar.getByRole('button', { name: 'Sign off the fit' }).click();
       await expect(said).toHaveText('Only a clinician may sign off the fit.');
       // Restarting takes two steps: one press alone is refused.
@@ -1133,26 +1201,6 @@ export const armOversightJourney: Journey = {
       await expect(said).toHaveText('Stop reset. It does not start the arm: press Restart for that.');
       await bar.getByRole('group', { name: 'Arm' }).getByRole('button', { name: 'Restart' }).click();
       await expect(said).toHaveText('Restarted: the arm assist helps again from the side.');
-      await expect(viewport).toHaveAttribute('data-in-use-light', 'green');
-
-      // A harness buckle open (the ask: a spare buckle that fits the belt's 50 mm webbing, not only one 25 mm buckle): a
-      // warning, so the arm keeps working, and its repair lists the buckle's switch, a buckle for the chest strap and one
-      // for the belt.
-      await bar.getByLabel('Make a fault happen').selectOption({ label: 'Harness strap open' });
-      await bar.getByRole('button', { name: 'Make it happen' }).click();
-      await expect(said).toHaveText('Harness strap open made to happen: buckles closed 1 of 2, past 2 of 2.');
-      await expect(viewport).toHaveAttribute('data-in-use-light', 'yellow');
-      await bar.getByRole('region', { name: 'Faults' }).getByRole('listitem').filter({ hasText: 'Harness strap open' }).getByRole('button', { name: 'Open the repair' }).click();
-      await expect(repair.getByRole('heading')).toHaveText('Repair: Harness strap open');
-      await expect(repair.locator('dt:text-is("Spares") + dd').getByRole('listitem')).toHaveText([
-        /, 1, from the parts library$/,
-        '25 mm side-release buckle for the chest strap (not in the parts library)',
-        '50 mm side-release buckle for the waist belt (not in the parts library)',
-      ]);
-      await repair.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: context.outputPath('arm-oversight-harness-repair.png') });
-      await repair.getByRole('button', { name: 'Record the repair' }).click();
-      await expect(said).toHaveText('Repair recorded: harness strap open is cleared.');
       await expect(viewport).toHaveAttribute('data-in-use-light', 'green');
 
       // As a clinician: the overview with the repair on it, the fit signed off and a limit set.
@@ -1277,6 +1325,28 @@ export const armOversightJourney: Journey = {
       await page.screenshot({ path: context.outputPath('arm-oversight-taking-off.png') });
       await arm.getByRole('button', { name: 'Restart' }).click();
       await expect(said).toHaveText('Reset the stop first: restarting takes two steps, so one press can never start the arm.');
+    },
+  }, {
+    id: 'arm-oversight.buckles-in-library',
+    title: 'The two buckles a harness repair names are found in Standard parts by the word buckle, each with the size and mass its seller lists and how it opens',
+    run: async (context) => {
+      const { page, expect } = context;
+      const parts = await openLibrary(context);
+      await parts.getByRole('searchbox', { name: 'Search parts' }).fill('buckle');
+      const options = parts.getByRole('listbox', { name: 'Parts' }).getByRole('option');
+      await expect(options).toHaveCount(2);
+      const read = async (name: string, facts: string[]) => {
+        await options.filter({ hasText: name }).click();
+        const details = parts.getByRole('group', { name: `Details of ${name}` });
+        for (const fact of facts) await expect(details).toContainText(fact);
+        return details;
+      };
+      await read('Side-release buckle, 25 mm webbing, acetal (WOOJIN Z-Buckle)', ['49 × 38 × 9 mm', '8.1 g', 'the wings on its two sides are pressed toward each other']);
+      const belt = await read('Side-release buckle, 50 mm webbing, aluminium (AustriAlpin COBRA PRO STYLE)', ['64 × 64 × 10 mm', '79 g', 'it opens only when both latches are pressed, and not under load']);
+      // For the picture: as rows there is room for both names, and for the details down to the mass.
+      await parts.getByRole('group', { name: 'Browse as' }).getByRole('button', { name: 'List' }).click();
+      await belt.getByText('Mass', { exact: true }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: context.outputPath('arm-oversight-buckles-in-library.png') });
     },
   }],
 };

@@ -30,13 +30,13 @@ import { FOREARM_RING, forearmRaces } from './cuffs';
 import { screwDims, screwOfItemId } from '../../library/standards';
 import { DRUM_MM, ELBOW_END, GUARD_FIXING, guardOf, HINGE_PIN_MM, TUBES, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
-import { BATTERY_ITEM, CONTROLLER_ITEM, STOP_ITEM, ZONES } from '../../suit/core';
+import { BATTERY_ITEM, BELT_BUCKLE_ITEM, CHEST_BUCKLE_ITEM, CONTROLLER_ITEM, STOP_ITEM, ZONES } from '../../suit/core';
 import type { Wearer } from './wearer';
 
 /** What is carried on the back besides the standard's own parts: a battery pack, a controller board and an emergency
  * stop the wearer can press. The standard names none of them, so they are this drawing's picks, each the parts
  * library's only part of its kind that can be worn. docs/arm-assist-standard.md, "Worn on the body", gives the reasons. */
-export { BATTERY_ITEM, CONTROLLER_ITEM, STOP_ITEM };
+export { BATTERY_ITEM, BELT_BUCKLE_ITEM, CHEST_BUCKLE_ITEM, CONTROLLER_ITEM, STOP_ITEM };
 
 /** The sizes this drawing chooses, mm: the standard states none of them. */
 export const WORN = {
@@ -71,15 +71,14 @@ export const WORN = {
   /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
    * hand reaches it and the worn arm, reaching across or washing, does not. */
   stopFromMiddleMm: 45,
-  /** A side-release buckle's length along its strap, mm: one for the chest strap's 25 mm webbing and one for the belt's
-   * 50 mm. Each buckle is on the front and ends at the inner edge of the worn arm's shoulder strap: there the other hand
-   * comes to the chest strap's on every arm of the samples, where nearer the free arm a long arm's hand is too near its
-   * own shoulder to bend back to it. The belt's lies between that shoulder strap's end and the stop button; on a shorter
-   * person, whose harness is narrower, it keeps its gap from the button and runs onto the shoulder strap's end. */
-  chestBuckleLongMm: 60,
-  beltBuckleLongMm: 90,
-  /** The least gap across the body between the belt's buckle and the stop button's head, mm, so a squeeze of the buckle does not
-   * come onto the button. */
+  /** The chest strap's buckle is on the strap's front with its middle this far from the body's middle toward the worn
+   * arm, at 1750 mm tall. From 36 mm the largest sample arm's upper arm, reaching across, presses on its end; at 13 mm that
+   * arm's long other hand is too near its own shoulder to bend back to the buckle's tabs. */
+  chestBuckleFromMiddleMm: 26,
+  /** The belt's buckle is squeezed at the body's middle, which the other hand reaches down to, so its own middle is a
+   * quarter of its length toward the worn arm: 22 mm nearer that arm its end presses on the thigh as the person sits. It
+   * keeps at least this gap across the body from the stop button's head, mm, so a squeeze of the buckle does not come
+   * onto the button; on a shorter person, whose harness is narrower, it keeps the gap by lying nearer the worn arm. */
   buckleClearOfStopMm: 5,
   /** The light and buzzer lie on the front of the free arm's shoulder strap this far below the shoulder joints, on the
    * upper chest: the wearer sees the light looking down and a helper in front of them sees it. On the chest strap the worn
@@ -94,7 +93,7 @@ export const WORN = {
 } as const;
 
 const COLORS = {
-  webbing: '#39424e', pad: '#59626d', plate: '#aab2bb', battery: '#2f7d55', controller: '#1f6f8b', stopBox: '#f2c200', stopHead: '#c62828', alertBox: '#2b3038', alertLens: '#e8f5e9',
+  webbing: '#39424e', pad: '#59626d', plate: '#aab2bb', battery: '#2f7d55', controller: '#1f6f8b', stopBox: '#f2c200', stopHead: '#c62828', alertBox: '#2b3038', alertLens: '#e8f5e9', buckle: '#14171c',
   frame: '#8d96a0', bar: '#bcc3ca', pulley: '#d9902f', drum: '#a85a17', motor: '#2b3038', printed: '#e6ebf1', hinge: '#6b7480',
   cable: '#2563eb', sheath: '#1e3a8a', power: '#c62828', signal: '#6b7280', hook: '#4b5563', guard: '#d3d9df', release: '#e53935', screw: '#2b3038',
 } as const;
@@ -493,21 +492,52 @@ function clearOfTurning(points: readonly Vec[], turns: readonly Matrix4[], path:
   return least;
 }
 
-/** Where a strap's buckle is pressed open: on the strap's outer face, on its front at `y` across the body, between the
- * strap's two places either side of it. Where no part of the front reaches `y`, the place on the front nearest it, or on
- * a strap with no front the place along it nearest, so a drawn strap always has its buckle. */
-function buckled(part: WornPart, name: string, strap: StrapRows, thickMm: number, y: number): WornPart {
-  const middle = strap.rows[1]!, ways = strap.outward[1]!;
+/** A place on a strap's front at `y` across the body, on the skin's side of the webbing: the way the strap faces there in
+ * its level cut, and from its lower edge to its upper. Where no part of the front reaches `y`, the place on the front
+ * nearest it, or on a strap with no front the place along it nearest, so a drawn strap always has its buckle. */
+function onFront(strap: StrapRows, y: number): { at: Vec; level: Vec; rise: Vec } {
+  const low = strap.rows[0]!, middle = strap.rows[1]!, high = strap.rows[2]!, ways = strap.outward[1]!;
   for (let k = 0; k + 1 < middle.length; k++) {
     const a = middle[k]!, b = middle[k + 1]!;
     if (ways[k]![0] > 0 && ways[k + 1]![0] > 0 && a[1] !== b[1] && (a[1] - y) * (b[1] - y) <= 0) {
-      const t = (y - a[1]) / (b[1] - a[1]), way = unitOf(plus(times(ways[k]!, 1 - t), times(ways[k + 1]!, t)));
-      return { ...part, fastens: [{ name, at: plus(plus(a, times(minus(b, a), t)), times(way, thickMm)), facing: way }] };
+      const t = (y - a[1]) / (b[1] - a[1]);
+      return { at: between(a, b, t), level: unitOf(plus(times(ways[k]!, 1 - t), times(ways[k + 1]!, t))), rise: minus(between(high[k]!, high[k + 1]!, t), between(low[k]!, low[k + 1]!, t)) };
     }
   }
   const front = middle.map((_, k) => k).filter(k => ways[k]![0] > 0), places = front.length ? front : middle.map((_, k) => k);
   const i = places.reduce((best, k) => Math.abs(middle[k]![1] - y) < Math.abs(middle[best]![1] - y) ? k : best);
-  return { ...part, fastens: [{ name, at: plus(middle[i]!, times(ways[i]!, thickMm)), facing: ways[i]! }] };
+  return { at: middle[i]!, level: ways[i]!, rise: minus(high[i]!, low[i]!) };
+}
+
+/** A buckle's block as the parts library gives it, mm: along its strap, across the strap and off it. */
+function buckleMm(itemId: string): { longMm: number; wideMm: number; thickMm: number } | null {
+  const item = itemById(itemId), slab = item ? outlineOf(item).slabs[0] : undefined;
+  return slab ? { longMm: slab.sizeMm, wideMm: slab.depthMm, thickMm: slab.z1 - slab.z0 } : null;
+}
+
+/** A strap's buckle: a hard part in line with the webbing, its middle on the strap's front at `y` across the body and its
+ * back in the webbing's own plane there, which leans as the chest or the belly does; where the body curves round the
+ * flat block, out until its back is clear of the skin. It is pressed open on its outer face, `tabsMm` along the
+ * strap from its middle toward the worn arm (`out`). */
+function buckleOn(id: string, name: string, itemId: string, strap: StrapRows, y: number, tabsMm: number, out: number, surface: BodySurface): WornPart | null {
+  const size = buckleMm(itemId);
+  if (!size) return null;
+  // On the front `along` is +y, the way `out` counts toward the worn arm.
+  const { at, level, rise } = onFront(strap, y), along = unitOf(crossOf(Z, level));
+  const up = unitOf(minus(rise, times(along, dotOf(rise, along)))), way = crossOf(along, up);
+  const steps = [-1, -0.5, 0, 0.5, 1];
+  const back = steps.flatMap(a => steps.map(b => plus(plus(at, times(along, a * size.longMm / 2)), times(up, b * size.wideMm / 2))));
+  // Out until the nearest of 25 places across its back is 1 mm off the skin. Moved along the buckle's own way, not the
+  // skin's, a place comes out a little less than it is moved, and the skin may come nearer between the places.
+  const base = plus(at, times(way, Math.max(0, 1 - Math.min(...back.map(place => skinDistance(surface, place))))));
+  return {
+    id, name, on: 'body', paddingMm: 0, at: base,
+    shapes: itemShapes(itemId, base, way, along, [COLORS.buckle]),
+    // Named at its upper edge: its strap's name is pinned on the webbing's middle line beside it, and two names pinned at
+    // one height that near each other leave the second no room.
+    label: { at: plus(plus(base, times(way, size.thickMm)), times(up, size.wideMm / 2)), facing: way },
+    fastens: [{ name, at: plus(plus(base, times(along, out * tabsMm)), times(way, size.thickMm)), facing: way }],
+  };
 }
 
 /** Where the back frame and the cables take hold of the back plate: `above` is a place in the plate's own plane carried on
@@ -572,17 +602,21 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
   const stopAt = beltLine.reduce((best, point, i) => point[0] > beltCentreX && Math.abs(point[1] - stopY) < Math.abs(beltLine[best]![1] - stopY) ? i : best, Math.floor(beltLine.length / 2));
   // Each buckle's middle, this far from the body's middle toward the worn arm. The buckles and the stop button's head keep
   // their size as the person's height scales the harness, so on a shorter person the belt's buckle keeps clear of the
-  // button by running onto the end of the worn arm's shoulder strap.
-  const innerEdgeMm = (HARNESS.strapOffMm - HARNESS.strapWidthMm / 2) * s, chestMm = innerEdgeMm - WORN.chestBuckleLongMm / 2;
+  // button by lying nearer the worn arm.
+  const chestLongMm = buckleMm(CHEST_BUCKLE_ITEM)?.longMm ?? 0, beltLongMm = buckleMm(BELT_BUCKLE_ITEM)?.longMm ?? 0;
+  const chestMm = WORN.chestBuckleFromMiddleMm * s;
   const stopEdgeMm = belt ? (beltLine[stopAt]![1] - trunk.middle[1]) * out + reachOf(STOP_ITEM).body.widthMm / 2 : -Infinity;
-  const beltMm = Math.max(innerEdgeMm - WORN.beltBuckleLongMm / 2, stopEdgeMm + WORN.buckleClearOfStopMm + WORN.beltBuckleLongMm / 2);
-  // A side-release buckle opens to a squeeze of the two tabs on its housing, the half that takes the other half's tongue,
-  // and the hand works it there, a quarter of the buckle's length from its end. Each housing is at the end the other hand
-  // comes to more easily: the chest strap's beside the worn arm's shoulder strap, where a long arm's hand still bends back
-  // to it, and the belt's toward the body's middle, which the hand reaches down to.
-  const chestTabsMm = chestMm + WORN.chestBuckleLongMm / 4, beltTabsMm = beltMm - WORN.beltBuckleLongMm / 4;
-  if (chest) harness.push(buckled(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5), 'Chest strap buckle', chest, HARNESS.strapThickMm, trunk.middle[1] + out * chestTabsMm));
-  if (belt) harness.push(buckled(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5), 'Waist belt buckle', belt, HARNESS.beltThickMm, trunk.middle[1] + out * beltTabsMm));
+  const beltMm = Math.max(beltLongMm / 4, stopEdgeMm + WORN.buckleClearOfStopMm + beltLongMm / 2);
+  if (chest) harness.push(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5));
+  if (belt) harness.push(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5));
+  // A side-release buckle opens to a squeeze of its two sides, and the hand works it a quarter of its length from its
+  // end, on the half that takes the other half's tongue. That half is at the end the other hand comes to more easily: the
+  // chest strap's toward the worn arm, where a long arm's hand still bends back to it, and the belt's toward the body's
+  // middle, which the hand reaches down to.
+  const chestBuckle = chest && buckleOn('chest-buckle', 'Chest strap buckle', CHEST_BUCKLE_ITEM, chest, trunk.middle[1] + out * chestMm, chestLongMm / 4, out, surface);
+  const beltBuckle = belt && buckleOn('belt-buckle', 'Waist belt buckle', BELT_BUCKLE_ITEM, belt, trunk.middle[1] + out * beltMm, -beltLongMm / 4, out, surface);
+  if (chestBuckle) harness.push(chestBuckle);
+  if (beltBuckle) harness.push(beltBuckle);
   const freeStrap = straps.find(({ which }) => which !== side)?.strap;
   // The strap goes over the shoulder from the back to the belt, so two of its places are at that height: the one facing forward.
   const line = freeStrap?.rows[1] ?? [], wantZ = trunk.middle[2] - WORN.alertBelowShouldersMm * s;

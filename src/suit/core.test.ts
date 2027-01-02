@@ -68,9 +68,23 @@ describe('the parts, each weighed', () => {
     expect(parts.find(p => p.id === 'stop-button')!.basis).toMatch(/^Estimate: the maker gives no mass/);
   });
 
+  it('weighs the chest band’s and the hip belt’s buckles at the library’s mass, whatever modules are worn', () => {
+    for (const config of [LEGS, ARMS, ONE_ARM, ONE_LEG, WHOLE]) {
+      const parts = coreParts(config, body);
+      // The WOOJIN Z-Buckle for 25 mm webbing and the AustriAlpin COBRA PRO STYLE for 50 mm, as their seller weighs them.
+      expect(parts.find(p => p.id === 'chest-buckle')).toMatchObject({ grams: 8.1, on: 'trunk', basis: expect.stringMatching(/^The library's mass for Side-release buckle, 25 mm webbing/) });
+      expect(parts.find(p => p.id === 'belt-buckle')).toMatchObject({ grams: 79, on: 'pelvis', basis: expect.stringMatching(/^The library's mass for Side-release buckle, 50 mm webbing/) });
+      // The band and the belt are weighed as their webbing alone, so no buckle is counted twice.
+      expect(parts.find(p => p.id === 'chest-band')!.basis).not.toMatch(/buckle/);
+      expect(parts.find(p => p.id === 'hip-belt')!.basis).not.toMatch(/buckle/);
+    }
+    expect(coreParts(LEGS, body).find(p => p.id === 'chest-band')!.grams).toBe(8);
+    expect(coreParts(LEGS, body).find(p => p.id === 'hip-belt')!.grams).toBe(103);
+  });
+
   it('weighs a whole-body core at about the 0.65 kg of legs alone plus the arms’ frame, panel and power', () => {
     const total = (config: SuitConfig) => coreParts(config, body).reduce((sum, p) => sum + p.grams, 0);
-    // Typed from the parts at 1750 mm: legs alone 120 + 21 + 40 + 138 + 159 + 60 belt docks + 16 end links = 554 g.
+    // Typed from the parts at 1750 mm: legs alone 120 + 8 + 8.1 + 40 + 103 + 79 + 179 + 60 belt docks + 16 end links = 613.1 g.
     expect(total(LEGS)).toBeGreaterThan(500);
     expect(total(LEGS)).toBeLessThan(650);
     expect(total(WHOLE) - total(LEGS)).toBeGreaterThan(900);

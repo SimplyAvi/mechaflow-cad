@@ -33,6 +33,7 @@ const everyday: Record<Category, string[]> = {
   cell: ['21700', 'li-ion', 'lithium ion', 'lithium cell', 'battery cell', 'molicel', 'rechargeable'],
   battery: ['battery', 'battery pack', 'li-ion pack', 'lithium pack', 'lipo', 'power pack'],
   'constant-force': ['constant force spring', 'strip spring', 'take-up spring', 'cable tension', 'negator'],
+  buckle: ['side release', 'side-release', 'clip', 'clasp', 'strap buckle', 'belt buckle', 'webbing', 'quick release'],
   phone: ['smartphone', 'iphone', 'mobile', 'camera'],
 };
 const everydayByKind: Record<string, string[]> = {
