@@ -47,7 +47,6 @@ const fault = (name: string) => within(bar().getByRole('region', { name: 'Faults
 const openRepair = (name: string) => fireEvent.click(within(fault(name)).getByRole('button', { name: 'Open the repair' }));
 const repair = () => bar().getByRole('region', { name: 'Repair' });
 const told = (heading: string) => within(repair()).getByText(heading, { selector: 'dt' }).nextElementSibling!;
-/** The wearer's paragraph on moving against the motors. */
 const push = () => within(bar().getByRole('region', { name: 'What the wearer notices' })).getByText(/^You can always move against the motors\./);
 /** A figure left in a metric unit: degrees Celsius, millimetres, newtons, newton metres or kilograms. */
 const METRIC_FIGURE = /\d (°C|mm|N|N·m|kg)(?![\w·])/;
@@ -123,8 +122,8 @@ describe('the arm assist in-use bar', () => {
     expect(push()).toHaveTextContent('Against the help, the shoulder gives way to 146 N at the hand, about 15 kg and the elbow gives way to 129 N at the hand, about 13 kg; held against it for 2 s, the arm stops and lowers. With the power off, the shoulder release frees the arm from the drum.');
   });
 
-  // 146.1 N is 146.1 / 4.448 = 32.8 lbf and 128.6 N is 28.9 lbf: the newtons themselves converted, not the whole
-  // newtons the metric sentence rounds them to, which would give the elbow 29 lbf.
+  // 146.12 N is 146.12 / 4.448 = 32.848 lbf, just under 32.85, and 128.59 N is 28.907 lbf: the newtons themselves
+  // converted, not the whole newtons the metric sentence rounds them to, which would give the elbow 29 lbf.
   it('tells them in pounds-force alone in a US customary project, with no newtons or kilograms left', () => {
     render(<InUse units={US_CUSTOMARY} />);
     expect(push()).toHaveTextContent('Against the help, the shoulder gives way to 32.8 lbf at the hand and the elbow gives way to 28.9 lbf at the hand; held against it for 2 s, the arm stops and lowers. With the power off, the shoulder release frees the arm from the drum.');

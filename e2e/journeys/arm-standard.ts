@@ -798,12 +798,13 @@ export const armEverydayUsJourney: Journey = {
       const besidesNames = async (part: Locator) => (await part.textContent())!.replaceAll('NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)', '').replaceAll('3.2 mm (1/8 in) HMPE braided cord', '');
 
       // The bar opens as the wearer, who reads how hard they push against each joint before it gives way: arm 12's
-      // shoulder at 146.1 N at the hand, 32.8 lbf, and its elbow at 128.6 N, 28.9 lbf, with no mass beside them.
+      // shoulder at 146.12 N at the hand, 32.848 lbf, just under 32.85, and its elbow at 128.59 N, 28.907 lbf, with no
+      // mass beside them.
       const notices = bar.getByRole('region', { name: 'What the wearer notices' });
       const push = notices.getByRole('paragraph').filter({ hasText: 'You can always move against the motors.' });
-      await notices.screenshot({ path: context.outputPath('arm-in-use-us-push.png') });
       await expect(push).toContainText('Against the help, the shoulder gives way to 32.8 lbf at the hand and the elbow gives way to 28.9 lbf at the hand; held against it for 2 s, the arm stops and lowers.');
       expect((await push.textContent())!, 'the wearer’s push leaves no figure in metric').not.toMatch(metric);
+      await notices.screenshot({ path: context.outputPath('arm-in-use-us-push.png') });
 
       // The hot motor: 74 °C is 165.2 °F, past a limit of 70 °C, 158 °F.
       await make('Shoulder motor too hot');
