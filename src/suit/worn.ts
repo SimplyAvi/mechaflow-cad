@@ -48,10 +48,6 @@ export function bodyFor(design: SuitDesign): HipsDesign {
 /** Where the suit's stops and its monitor are on the drawn body, for the suit in use (wornInUse.ts). */
 export interface SuitPlaces { stops: Partial<Record<StopId, Vec3>>; monitor: Vec3 }
 
-/** The turns that hang the mesh's arm by the side (measure/hips/rise.ts, poseAt), and how far forward the upper arm is
- * turned there, rad. */
-const HANG = { inRad: 0.48, forwardRad: 0.25, elbowRad: 0.5 };
-
 /** The suit on the standing wearer. `marks` adds each whole-suit check's number where it acts. `arm` raises each arm in a
  * module to that pose, for the suit in use; the arms' parts and cables go with them. */
 export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selected: TogetherId | null, arm?: ArmPose): WornSuit & { marks: SuitMark[]; places: SuitPlaces } {
@@ -64,13 +60,15 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
     // own elbow is bent, so the forearm is turned from how it hangs to straight along the upper arm as the arm is raised.
     const raised = Math.min(1, Math.max(0, arm.flexionDeg / 90));
     for (const s of config.arms) {
-      const name = s === 'left' ? 'L' : 'R', sign = s === 'left' ? 1 : -1;
+      const name = s === 'left' ? 'L' : 'R';
+      // How the standing pose hangs this arm by the side: the turn forward grows from there to level.
+      const hung = pose.turns[`upperarm.${name}`]!, elbowHung = pose.turns[`forearm.${name}`]!;
       const shoulder = skeleton.pivots[`upperarm.${name}`], elbow = skeleton.pivots[`forearm.${name}`], wrist = skeleton.pivots[`hand.${name}`];
       const along = (from: Vec3, to: Vec3) => new Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
-      const hanging = new Quaternion().setFromEuler(new Euler(0, -HANG.elbowRad, 0, 'ZYX'));
+      const hanging = new Quaternion().setFromEuler(new Euler(elbowHung[0], elbowHung[1], elbowHung[2], 'ZYX'));
       const straight = new Quaternion().setFromUnitVectors(along(elbow, wrist), along(shoulder, elbow));
       const turn = new Euler().setFromQuaternion(hanging.slerp(straight, raised), 'ZYX');
-      pose.turns[`upperarm.${name}`] = [-sign * HANG.inRad, -(HANG.forwardRad + (Math.PI / 2 - HANG.forwardRad) * raised), 0];
+      pose.turns[`upperarm.${name}`] = [hung[0], hung[1] + (-Math.PI / 2 - hung[1]) * raised, hung[2]];
       pose.turns[`forearm.${name}`] = [turn.x, turn.y, turn.z];
     }
   }
