@@ -13,6 +13,7 @@ import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell
 import '../hand/standard.css';
 import './arm.css';
 import { armDesignOf, armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
+import { DONNING_HEADING, donningTables, type Donning } from './donning';
 import { stopWords } from './everyday';
 import type { EverydayState } from './useEveryday';
 import { ARM_STANDARD, handEndNames, STEPS, stillToMeasure, type ArmCheck, type ArmDesign, type ArmLimit, type HandEnd, type StepId } from './standard';
@@ -126,6 +127,7 @@ export function ArmStandardPanel(props: Props) {
         <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} refused={inputs ? worked.problem : ''} act={act} />
         {step && <StepDecisions step={step} units={units} />}
         {design && viewing !== 'summary' && <CheckList checks={viewing === 'everyday' ? daily : design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
+        {design && viewing === 'everyday' && props.everyday?.status === 'ready' && props.everyday.everyday.donning && <PuttingOn donning={props.everyday.everyday.donning} units={units} />}
         {design && viewing !== 'summary' && <DayToDay checks={design.dayToDay.filter(check => check.step === viewing)} limits={statedLimits(design, props.everyday).filter(limit => limit.step === viewing)} units={units} />}
       </section>
     </div>
@@ -288,6 +290,17 @@ function CheckList({ checks, label, units }: { checks: ArmCheck[]; label: string
       </div>
     </li>)}
   </ul>;
+}
+
+/** How a suit for both arms goes on and comes off, under the everyday step's checks: each step with who does it, for the
+ * arm being worked. */
+function PuttingOn({ donning, units }: { donning: Donning; units: Units }) {
+  const other = donning.side === 'left' ? 'right' : 'left';
+  return <div className="standard-day" role="group" aria-label={DONNING_HEADING}>
+    <h4>{DONNING_HEADING}</h4>
+    <p className="measure-note">A design for both arms leaves no hand free, so a helper does every step that takes a hand and the wearer does what takes none. These steps name the {donning.side} arm’s fastenings; pick the {other} arm under Which arm for its own. No step is timed: no figure is known for a suit built this way.</p>
+    <StepDecisions step={{ decided: [], tables: donningTables(donning), why: [] }} units={units} />
+  </div>;
 }
 
 /** What a day of wearing it asks of this step's part of the design: its checks and its stated limits, read beside the
