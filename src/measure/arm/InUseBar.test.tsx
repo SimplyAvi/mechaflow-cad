@@ -3,12 +3,16 @@
  * length, read in the project's units as the activity bar's lengths do): a fault made to happen says its reading and
  * limit, where the limit comes from, its repair's check and its spare's cut length in °F, inches and feet, the
  * overview's log says the same, and a metric project reads as written. A spare stays named as the parts library names
- * it (docs/arm-assist-standard.md, "Repairs"), in the spares and where the fault's own texts name it. The faults are
- * those of the design for simulated arm 12 and the session is the bar's own, used as a person would; the person is left
- * out, since standing them in the view takes the whole body, so the wearer's reach to the stop is not shown. */
+ * it (docs/arm-assist-standard.md, "Repairs"), in the spares and where the fault's own texts name it. And (the ask: in
+ * a US customary project the wearer's sentence on moving against the motors gives the push at the hand in pounds-force,
+ * with no newtons or kilograms left): the wearer reads each joint's push in lbf alone there, a motor's back-drive torque
+ * in lbf·in, and newtons with the mass that weighs as much in a metric project. The faults are those of the design for
+ * simulated arm 12 and the session is the bar's own, used as a person would; the person is left out, since standing
+ * them in the view takes the whole body, so the wearer's reach to the stop is not shown. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
+import { itemById } from '../../library/catalog';
 import { newAssembly } from '../../precision/documents';
 import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import { SAMPLE_ARMS } from '../sample/arms';
@@ -23,9 +27,13 @@ const design = armDesign(inputsOf(drawArm(withSimulatedArm(withPerson(newAssembl
   SAMPLE_ARMS.find(arm => arm.id === 'arm-12')!), 2), 2)!);
 const everyday = { prep: { side: 'left', input: { parts: [] } } } as unknown as Everyday;
 
-function InUse({ units }: { units: Units }) {
-  const inUse = useInUse(everyday, design, 0);
-  return <InUseBar inUse={inUse} everyday={everyday} design={design} units={units} reducedMotion onClose={() => {}} />;
+/** Arm 12's design with a library actuator at the shoulder whose maker gives a back-drive torque, 1.4 N·m, as a
+ * design has once that motor is mounted on the joint. None of the simulated arms' own designs has one. */
+const backDriven: typeof design = { ...design, loads: design.loads.map(load => load.pointId === design.ids.shoulder ? { ...load, item: itemById('motor-cubemars-ak60-39')! } : load) };
+
+function InUse({ units, of = design }: { units: Units; of?: typeof design }) {
+  const inUse = useInUse(everyday, of, 0);
+  return <InUseBar inUse={inUse} everyday={everyday} design={of} units={units} reducedMotion onClose={() => {}} />;
 }
 
 const bar = () => within(screen.getByRole('region', { name: 'Arm assist in use' }));
@@ -39,6 +47,7 @@ const fault = (name: string) => within(bar().getByRole('region', { name: 'Faults
 const openRepair = (name: string) => fireEvent.click(within(fault(name)).getByRole('button', { name: 'Open the repair' }));
 const repair = () => bar().getByRole('region', { name: 'Repair' });
 const told = (heading: string) => within(repair()).getByText(heading, { selector: 'dt' }).nextElementSibling!;
+const push = () => within(bar().getByRole('region', { name: 'What the wearer notices' })).getByText(/^You can always move against the motors\./);
 /** A figure left in a metric unit: degrees Celsius, millimetres, newtons, newton metres or kilograms. */
 const METRIC_FIGURE = /\d (°C|mm|N|N·m|kg)(?![\w·])/;
 /** Arm 12's shoulder motor and the arm assist's cord, as the parts library names them. */
@@ -105,5 +114,30 @@ describe('the arm assist in-use bar', () => {
     expect(within(overview).getByRole('list', { name: 'Repairs' })).toHaveTextContent(/^Repaired: elbow cable due for changing at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord$/);
     expect(within(overview).getByText(/^Log, /).closest('details')).toHaveTextContent('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
     expect(besidesNames(overview)).not.toMatch(METRIC_FIGURE);
+  });
+
+  // Arm 12's shoulder gives way at 146.1 N at the hand, which 14.9 kg weighs, and its elbow at 128.6 N, 13.1 kg.
+  it('tells the wearer how hard they push against each joint in newtons, with the mass that weighs as much, in a metric project', () => {
+    render(<InUse units={METRIC} />);
+    expect(push()).toHaveTextContent('Against the help, the shoulder gives way to 146 N at the hand, about 15 kg and the elbow gives way to 129 N at the hand, about 13 kg; held against it for 2 s, the arm stops and lowers. With the power off, the shoulder release frees the arm from the drum.');
+  });
+
+  // 146.12 N is 146.12 / 4.448 = 32.848 lbf, just under 32.85, and 128.59 N is 28.907 lbf: the newtons themselves
+  // converted, not the whole newtons the metric sentence rounds them to, which would give the elbow 29 lbf.
+  it('tells them in pounds-force alone in a US customary project, with no newtons or kilograms left', () => {
+    render(<InUse units={US_CUSTOMARY} />);
+    expect(push()).toHaveTextContent('Against the help, the shoulder gives way to 32.8 lbf at the hand and the elbow gives way to 28.9 lbf at the hand; held against it for 2 s, the arm stops and lowers. With the power off, the shoulder release frees the arm from the drum.');
+    expect(push().textContent).not.toMatch(METRIC_FIGURE);
+    expect(push().textContent).not.toMatch(/\d (lb|oz)\b/);
+  });
+
+  // 1.4 N·m is 1.4 / (4.448 × 0.0254) = 12.4 lbf·in.
+  it('gives a motor’s back-drive torque, its maker’s figure in N·m, in lbf·in in a US customary project', () => {
+    render(<InUse units={METRIC} of={backDriven} />);
+    expect(push()).toHaveTextContent('With the power off, the motor turns backwards against 1.4 N·m at the output, the maker\'s figure.');
+    cleanup();
+    render(<InUse units={US_CUSTOMARY} of={backDriven} />);
+    expect(push()).toHaveTextContent('With the power off, the motor turns backwards against 12.4 lbf·in at the output, the maker\'s figure.');
+    expect(push().textContent).not.toMatch(METRIC_FIGURE);
   });
 });

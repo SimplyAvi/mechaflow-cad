@@ -136,7 +136,8 @@ export function takingOff(parts: readonly Pick<WornPart, 'id'>[], withTheArm: (i
  * it is helped freely. Against the help, the controller never asks a motor for more torque than holding the heaviest load
  * the design is for, so that push at the hand moves it; held against it past the stall time, the controller reads a stall
  * and lowers the arm. With the power off, the motor turns backwards against its maker's back-drive torque where the library
- * has one, and the shoulder release frees the arm from the drums whatever the motor. */
+ * has one, and the shoulder release frees the arm from the drums whatever the motor. `unpowered` is written in metric, as
+ * the library gives that torque, and shown in the project's units (`units.prose`). */
 export interface PushBack { joint: 'shoulder' | 'elbow'; mostNm: number; handN: number; asKg: number; unpowered: string }
 export function pushBack(design: Pick<ArmDesign, 'loads' | 'ids'>): PushBack[] {
   return (['shoulder', 'elbow'] as const).flatMap(joint => {
