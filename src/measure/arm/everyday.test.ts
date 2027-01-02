@@ -678,6 +678,58 @@ describe('putting it on and taking it off with one hand', () => {
     expect(check.fix).toMatch(/^Close the upper arm cuff strap nearest the shoulder where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
   });
 
+  /* A design for both arms. Intent, from the ask for it: judge this check "with neither hand free", as the suit plan
+   * has a suit with both arms in modules, and "show how a wearer or helper puts on and takes off a suit for both arms". */
+  const wornOn = (id: string, side: 'left' | 'right') => {
+    const { drawn, design, wearer: armWearer } = designFor(id, side);
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    return { skin, wearer: armWearer, parts, linerMm: LINER_MM, carriedKg: CARRIED_KG };
+  };
+  const readWith = (input: EverydayInput) => { const prep = prepareEveryday(input); return finish(prep, [], fasteningsOf(prep).map(fastening => reachFastening(prep, fastening))); };
+  const oneHand = (input: EverydayInput) => readWith(input).checks.find(item => item.id === 'everyday-fastenings')!;
+
+  it('fails in a design for both arms, where neither hand is free, though the other hand comes to every fastening', () => {
+    const input = wornOn('arm-12', 'left');
+    const one = oneHand(input), both = oneHand({ ...input, bothArms: true });
+    expect(oneHand({ ...input, bothArms: false }), 'a design said to be for one arm reads as one that says nothing').toEqual(one);
+    expect(one.pass).toBe(true);
+    expect(one.text).toMatch(/\), the other hand reaches each of the chest strap buckle, the waist belt buckle, .+ to within [\d.]+ mm\. Limit: 10 mm\.$/);
+    expect(both.pass).toBe(false);
+    expect(both.text).toMatch(/^No hand is free: this design is for both arms, so the right hand, which would work the left arm’s buckles and straps, is on an arm the device helps too\. A helper puts the suit on and takes it off\. Sitting with the worn forearm level \([^)]+\), a right hand that could work them reaches each of the chest strap buckle, the waist belt buckle, .+ to within [\d.]+ mm\. Limit: a free hand within 10 mm\.$/);
+    expect(both.fix).toBe('A design for one arm, whose other hand is free to work each buckle and strap. With both arms worn no place for a strap passes it: a helper puts the suit on and takes it off.');
+    expect(both.matters).toBe('With both arms worn no hand can be counted on to work a buckle or a strap, so the wearer waits for a helper each time the suit goes on and each time it comes off.');
+    // The rule is the one-arm check's own, carried to the other arm, so its sources stay and the reason is added.
+    expect(both.basis.startsWith(one.basis)).toBe(true);
+    expect(both.basis.slice(one.basis.length)).toMatch(/^ In a design for both arms the other hand is on an arm the device helps too, so by the same rule neither hand is counted on/);
+  });
+
+  it('still names a strap out of reach in a design for both arms, as what a design for one arm would also have to close', () => {
+    const input = wornOn('arm-12', 'left');
+    // The upper arm cuff's strap by the armpit closed 300 mm off the arm, as in the design for one arm above.
+    const parts = input.parts.map(part => part.id !== 'upper-straps' ? part : { ...part, fastens: part.fastens!.map((closure, i) => i === 1 ? { ...closure, at: along(closure.at, closure.facing, 300) } : closure) });
+    const both = oneHand({ ...input, parts, bothArms: true });
+    expect(both.pass).toBe(false);
+    expect(both.text).toMatch(/, a right hand that could work them misses the upper arm cuff strap nearest the shoulder by \d+ mm\. Limit: a free hand within 10 mm\.$/);
+    expect(both.fix).toMatch(/^A design for one arm, .+ takes it off\. That design would also have to close the upper arm cuff strap nearest the shoulder where the other hand reaches: today its fingertip misses by \d+ mm\.$/);
+  });
+
+  it.each([['arm-12', 'left', 'right'], ['arm-06', 'right', 'left']] as const)('lists how a suit for both arms goes on and comes off for %s (%s), a helper working each fastening read, and nothing for one arm', (id, side, other) => {
+    const input = wornOn(id, side);
+    expect(readWith(input).donning).toBeNull();
+    const donning = readWith({ ...input, bothArms: true }).donning!;
+    expect(donning.side).toBe(side);
+    // Putting on, the harness closes before the arm is laid in its cuffs; taking off, the arm comes out before it opens.
+    expect(donning.on.flatMap(step => step.fastenings)).toEqual(FASTENED);
+    expect(donning.off.flatMap(step => step.fastenings)).toEqual([...FASTENED.slice(4), ...FASTENED.slice(2, 4), FASTENED[1], FASTENED[0]]);
+    for (const way of [donning.on, donning.off]) {
+      expect(way.filter(step => step.fastenings.length > 0 && step.who !== 'Helper')).toEqual([]);
+      expect(way.filter(step => step.who === 'Wearer').map(step => step.text)).toEqual(['Sit upright on a chair with armrests, clear of its back, and let each forearm rest on its armrest.']);
+    }
+    // What the worn drawing has at the hand, and the other arm sent to its own reading.
+    expect(donning.on.map(step => step.text)).toContain(`Fit the hand assist on the ${side} hand: the back-of-hand piece, a ring on each finger, and the thumb ring with its strap.`);
+    expect(donning.on.at(-1)!.text).toBe(`Fit the ${other} arm’s cuffs and hand the same way, with the straps its own reading of this step names.`);
+  });
+
   it('fails a buckle the other hand cannot come to, at the middle of the back', () => {
     const at = along(vertex(upperBack), normal(upperBack), 4);
     const prep = prepared([pointPart('waist-belt', 'Waist belt', at, { fastens: [{ name: 'Waist belt buckle', at, facing: normal(upperBack) }] })]);
