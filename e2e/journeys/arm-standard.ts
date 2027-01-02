@@ -750,12 +750,12 @@ export const armEverydayRightJourney: Journey = {
 
 /** The standing height of the shorter person the bed is read for, cm. A back is as deep behind the shoulder as its
  * person's height makes it, and the motors, drums and pulleys the back frame carries are one size, so the frame stands
- * nearer the shoulder for a shorter person (docs/arm-assist-standard.md, design decision 23). */
+ * nearer the shoulder for a shorter person (docs/arm-assist-standard.md, design decision 24). */
 const SHORT_CM = 155;
 /** What that person's two large arms are held to. At this height the shoulder's abduction link still presses into the
  * forearm bent fully and the other hand does not reach the chest strap's buckle. Its yoke, a ring round the upper arm
  * that the back does not carry, also meets the mattress, so the bed check fails by it on both
- * (docs/arm-assist-standard.md, design decision 23). */
+ * (docs/arm-assist-standard.md, design decision 24). */
 const SHORT_LARGE_PASSING = PASSING_EVERYDAY.filter(label => !['Presses only where it is worn', 'Put on and taken off with one hand', 'Clear of the bed'].includes(label));
 /** A simulated arm on that person: the sample arm, the name its pictures take, and `large` for the two large arms, held
  * to `SHORT_LARGE_PASSING`, whose bed check may fail naming the shoulder abduction link and no other part. */

@@ -384,13 +384,13 @@ describe('the arm drawn into a design', () => {
     });
 
     it.each([1745, 1750, 1900])('stays current for a person %i mm tall', heightMm => {
-      const earlier = drawnBy(9, heightMm), design = work(earlier);
+      const earlier = drawnBy(10, heightMm), design = work(earlier);
       expect(design.source).toBe('drawn');
       expect(armProgress(earlier, design)).toMatchObject({ drawn: true, stale: false, earlierDrawing: false, states: { motors: 'done' } });
     });
 
     it('stays current, and edited, when moved by hand', () => {
-      const drawn = drawnBy(9, 1750), drum = work(drawn).ids.shoulderDrum, at = pointOf(layoutOf(drawn), drum)!.atMm;
+      const drawn = drawnBy(10, 1750), drum = work(drawn).ids.shoulderDrum, at = pointOf(layoutOf(drawn), drum)!.atMm;
       const moved = movePoint(drawn, drum, [at[0]!, at[1]!, at[2]! + 120]);
       expect(work(moved).source).toBe('drawn');
       expect(armProgress(moved, work(moved))).toMatchObject({ edited: true, drawn: true, stale: false, earlierDrawing: false });
@@ -398,13 +398,13 @@ describe('the arm drawn into a design', () => {
 
     // At 1740 mm the sheath end and the guide pulley stand 89 mm behind the shoulder, not 90.
     it.each([1550, 1740])('asks for one drawn for a person %i mm tall to be drawn again', heightMm => {
-      const shorter = drawnBy(9, heightMm), proposed = work(shorter);
+      const shorter = drawnBy(10, heightMm), proposed = work(shorter);
       expect(proposed.source).toBe('proposed');
       expect(armProgress(shorter, proposed)).toMatchObject({ drawn: false, stale: true, earlierDrawing: true, states: { motors: 'update' } });
     });
 
     it('asks for one the drawing before that drew to be drawn again', () => {
-      const older = drawnBy(8, 1750);
+      const older = drawnBy(9, 1750);
       expect(armProgress(older, work(older))).toMatchObject({ drawn: false, stale: true, earlierDrawing: true });
     });
   });
