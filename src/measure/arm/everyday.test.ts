@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { activitiesFor, frameAt, type ActivityId } from '../../body/activities';
-import { bodySurface, insideBody } from '../../body/bodySurface';
+import { bodySurface, insideBody, skinDistance, type BodySurface } from '../../body/bodySurface';
 import { BODY, parseBodySkin } from '../../body/lifelike/body';
 import { armJoints, crownOf, type ArmPose, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
@@ -24,7 +24,7 @@ import { REGION_BIT, type SkinRegion } from '../../body/skinRegions';
 import { legJoints } from '../../body/lifelike/joints';
 import { trunkOf } from '../../body/harness';
 import { intoSlab, type Slab, type Surroundings } from '../../body/surroundings';
-import type { WornPart } from '../../body/wornShapes';
+import { cornersOf, type WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
 import { startingSettings } from '../cuff';
 import { parseHandAssets } from '../hand/lifelike';
@@ -750,6 +750,27 @@ describe('on the simulated arms', () => {
   const ORDER = ['presses', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'cuffs', 'joints', 'warm', 'chair', 'armrests', 'car-seat', 'head-height', 'table', 'door-frame', 'doorway-width', 'bed', 'sleeve', 'fastenings', 'straps', 'emergency'];
   /** Read standing as the design draws the person, in no activity, so with no angle; the emergency's figure is a time. */
   const STANDING = ['head-height', 'straps', 'emergency'];
+  /** The least a part's shapes stand off the skin, less than nothing where one is in it, or `withinMm` where none comes
+   * that near: read at each corner and, each triangle halved across its longest edge until none is longer than `apartMm`,
+   * at each new corner. */
+  const offSkinMm = (part: WornPart, on: BodySurface, apartMm: number, withinMm = 15): number => {
+    let least = withinMm;
+    const read = (at: Vec) => { least = Math.min(least, skinDistance(on, at, withinMm)); };
+    const halve = (a: Vec, b: Vec, c: Vec): void => {
+      const ab = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), bc = Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]), ca = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]), longest = Math.max(ab, bc, ca);
+      if (!(longest > apartMm)) return;
+      const [p, q, r] = longest === ab ? [a, b, c] : longest === bc ? [b, c, a] : [c, a, b], middle: Vec = [(p![0] + q![0]) / 2, (p![1] + q![1]) / 2, (p![2] + q![2]) / 2];
+      read(middle);
+      halve(p!, middle, r!);
+      halve(middle, q!, r!);
+    };
+    for (const { mesh } of part.shapes) {
+      const corners = cornersOf(mesh);
+      corners.forEach(read);
+      for (let t = 0; t < mesh.indices.length; t += 3) halve(corners[mesh.indices[t]!]!, corners[mesh.indices[t + 1]!]!, corners[mesh.indices[t + 2]!]!);
+    }
+    return least;
+  };
   it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('arm %s (%s) reads every check with its figures, its source and, failing, its fix', (id, side) => {
     const { drawn, design, wearer, hand, forearm } = designFor(id, side);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts;
@@ -823,6 +844,17 @@ describe('on the simulated arms', () => {
     // between.
     const joints = all.filter(finding => finding.check === 'joints');
     expect(new Set(joints.map(finding => finding.against))).toEqual(new Set(['at the shoulder, raising the arm forward', 'at the shoulder, swinging the arm out', 'at the shoulder, turning the arm about its length', 'at the elbow', 'at the forearm']));
+    // Putting on a coat, the arm back and out, the upper arm's skin comes up toward the ring bearing's rail and the hoop of
+    // the abduction link it is fixed along. Both are bare and hard, and the presses check passes a part up to 0.5 mm in
+    // the skin as touching, so they stay further off it than that: read closer than the check reads, 2.5 mm apart.
+    const coat = everyday.readings.find(reading => reading.activity.id === 'coat')!;
+    expect(coat.stop).toBeNull();
+    for (const share of coat.activity.looks) {
+      const pose = everydayPose(everyday.prep, coat.activity, share), on = bodySurface(skin, pose.posed);
+      for (const partId of ['abduction-link', 'shoulder-joint']) {
+        expect(offSkinMm(pose.parts.find(part => part.id === partId)!, on, 2.5), `${partId} at ${share}`).toBeGreaterThan(0.5);
+      }
+    }
     // Reaching behind the back to a pocket, the arm meets nothing the back carries: the elbow's drum and motor stand above
     // the shoulder blade beside the shoulder's, not below it where the elbow and forearm go.
     const behind = all.filter(finding => finding.check === 'presses' && finding.activity === 'behind' && carrierOf(finding.partId!) === 'trunk');
