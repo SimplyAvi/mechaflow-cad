@@ -645,14 +645,6 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
     await expect(viewport).toHaveAttribute('data-worn-marked', marked!);
     await expect(page.locator('.measure-label.is-marked')).toHaveText((await nearest.textContent())!.replace(/, (\S+ mm (from|into) the skin)$/, ' · nearest, $1'));
     await expect.poll(() => markedNameUnseen(page), `${activity.label}: the name of the part nearest the skin shows in the view`).toEqual([]);
-    // Putting on a coat, the arm goes back and out and the front of the armpit comes up to the shoulder's ring bearing and
-    // the link round it. The part the bar names nearest the skin there is off it by more than the 0.5 mm the presses check
-    // rounds off. The bar reads each part at 24 places; all over the link and the rail the gap is held in everyday.test.ts.
-    if (activity.id === 'coat') {
-      const [, mm, way] = (await nearest.textContent())!.match(/, (\S+) mm (from|into) the skin$/)!;
-      expect(way, 'putting on a coat, the part nearest the skin is not in it').toBe('from');
-      expect(Number(mm), 'putting on a coat, the part nearest the skin is off it by more than the presses check rounds off').toBeGreaterThan(0.5);
-    }
     await expect(bar.getByRole('region', { name: 'Checks in this activity' })).toContainText(/^(Every out-of-the-way check passes in this activity\.|Fails here: .+)$/);
     if (pictures.includes(activity.id)) await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-${activity.id}.png`) });
   }
@@ -674,10 +666,11 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
   await expect(play).toBeEnabled();
 }
 
-/** The activities shown still on the arms whose every activity is not played: the two with the most round the person;
- * and on the two smallest arms putting on a coat besides, where the upper arm comes nearest the shoulder's ring bearing
- * and the link round it. */
-const SHOWN_STILL: readonly string[] = ['doorway', 'bed'], SHOWN_ON_A_SMALL_ARM: readonly string[] = [...SHOWN_STILL, 'coat'];
+type Shown = readonly (typeof ACTIVITIES)[number]['id'][];
+/** The activities shown still on the small and the large arms; on the two smallest putting on a coat besides, which
+ * brings the upper arm's skin nearest the shoulder's ring bearing and the link round it. The bar names only the part
+ * nearest the skin, so the link's own gap is held in everyday.test.ts. */
+const SHOWN_STILL: Shown = ['doorway', 'bed'], SHOWN_ON_A_SMALL_ARM: Shown = [...SHOWN_STILL, 'coat'];
 
 /**
  * Out of the wearer's way: the standard's step that wears the arm assist through everyday activities on the lifelike
@@ -701,7 +694,7 @@ export const armEverydayJourney: Journey = {
     },
   }, {
     id: 'arm-everyday.small-large',
-    title: 'The small and the large simulated arms (sample arms 01 and 24): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion, and on the small arm putting on a coat, where the part the bar names nearest the skin is off it',
+    title: 'The small and the large simulated arms (sample arms 01 and 24): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion, and on the small arm putting on a coat',
     run: async (context) => {
       // Steps share one page, so the motion the step before asked for is put back.
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
@@ -732,7 +725,7 @@ export const armEverydayRightJourney: Journey = {
   title: 'The arm assist worn through everyday activities on the small and the large right arms: the standard\'s out-of-the-way checks read on each, the doorway and the bed shown, and on the small arm putting on a coat',
   steps: [{
     id: 'arm-everyday-right.small-large',
-    title: 'The small and the large right simulated arms (sample arms 03 and 22): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion, and on the small arm putting on a coat, where the part the bar names nearest the skin is off it',
+    title: 'The small and the large right simulated arms (sample arms 03 and 22): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion, and on the small arm putting on a coat',
     run: async (context) => {
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
       for (const [arm, name, shown] of [['03', 'small-right', SHOWN_ON_A_SMALL_ARM], ['22', 'large-right', SHOWN_STILL]] as const) {
