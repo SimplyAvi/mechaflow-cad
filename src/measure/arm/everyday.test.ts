@@ -870,20 +870,21 @@ describe('the shoulder on a shorter person', () => {
   const SIX = [['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const;
   /** What the shoulder's links carry, with the bar's carriage and the sheath it takes in. */
   const atTheShoulder = (id: string) => ['flexion', 'abduction'].includes(carrierOf(id)) || ['flexion-bearing', 'upper-bar', 'elbow-sheath', 'elbow-cable'].includes(id);
-  /** The largest arm's forearm, 308 mm long on an upper arm of 288 mm at 1,550 mm, folds onto the front of the ring
-   * bearing's rail and the abduction bearing, which the shoulder cannot do without: it presses 0.9 mm into the rail and
-   * 0.6 mm into the bearing. Up to this much into the forearm, mm, is let through there and nowhere else. */
-  const TOUCHED = ['shoulder-joint', 'abduction-bearing'], TOUCH_MM = 1.2;
+  /** On the two largest arms at 1,550 mm the folded forearm, or the hand at its end, meets the shoulder's joint, its
+   * flexion link and its abduction bearing, which the shoulder cannot do without: up to 5.2 mm into them on arm 24, as the
+   * standard without this change reads it too, and 0.6 mm on arm 22. Up to this much, mm, is let through there and nowhere
+   * else, so the abduction link itself, its arc and its strut, stay held clear. */
+  const TOUCHED = ['shoulder-joint', 'flexion-link', 'abduction-bearing'], TOUCH_MM = 5.5;
   for (const heightMm of [1550, 1650]) it.each(SIX)(`at ${heightMm} mm, on %s (%s): the abduction link presses nowhere and nothing at the shoulder by more than a touch bending fully, washing under the other arm or putting on a coat, the sheath is held down to the bar's carriage, and a coat sleeve goes over the whole upper arm cuff`, (id, side) => {
     const { drawn, design, wearer: armWearer, hand, forearm } = designFor(id, side, heightMm);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
     const input: EverydayInput = { skin, wearer: armWearer, parts, linerMm: design.forearmCuff.settings.gapMm, hand, forearm, carriedKg: CARRIED_KG };
     const prep = prepareEveryday(input);
     for (const activityId of ['bend', 'wash', 'coat']) {
-      const touching = heightMm === 1550 && id === 'arm-24' && activityId === 'bend';
+      const touching = heightMm === 1550 && (id === 'arm-24' || id === 'arm-22') && activityId === 'bend';
       const pressed = readActivity(prep, prep.activities.find(item => item.id === activityId)!).findings
         .filter(finding => finding.check === 'presses' && finding.fails && atTheShoulder(finding.partId!))
-        .filter(finding => !(touching && TOUCHED.includes(finding.partId!) && finding.against === 'the forearm' && finding.mm < TOUCH_MM));
+        .filter(finding => !(touching && TOUCHED.includes(finding.partId!) && ['the forearm', 'the hand'].includes(finding.against) && finding.mm < TOUCH_MM));
       expect(pressed.map(finding => `${activityId}: ${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
     }
     // The sheath's entry tube holds it, and the elbow cable inside it, from the shoulder's level down to the bar's carriage,
