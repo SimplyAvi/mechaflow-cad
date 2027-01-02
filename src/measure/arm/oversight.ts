@@ -3,7 +3,7 @@
  * with when, who, what and how it ended, as the project's audit log does for the API (docs/access.md). The overview adds
  * up hours of use, lifts, faults, repairs and sign-offs. These are roles in the simulation, not a sign-in: anyone at the
  * window picks one. Nothing here is saved. docs/arm-assist-standard.md, "In use: faults, stop, repair and who may do what". */
-import { LIMIT_RANGE, LIMITS, SEVERITY, worstOf, type Fault, type JointLimits } from './faults';
+import { LIMIT_RANGE, LIMITS, SEVERITY, worstOf, type Fault, type JointLimits, type Spare } from './faults';
 import { armAt, AT_THE_SIDE, HELD_OUT, lifting, lowering, type Motion, type Phase } from './stopping';
 
 /* ---- Roles ---- */
@@ -61,7 +61,7 @@ function whoMay(action: ActionId): string {
 
 /** As the API's audit log has it: when, who, what, and whether it was done or refused, with why. */
 export interface LogLine { atS: number; role: Role; action: ActionId; outcome: 'done' | 'refused'; text: string }
-export interface RepairLine { atS: number; faultId: string; name: string; spares: string[] }
+export interface RepairLine { atS: number; faultId: string; name: string; spares: Spare[] }
 export interface SignOff { atS: number | null; text: string }
 export interface FaultLine { faultId: string; name: string; severity: Fault['severity']; atS: number; clearedS: number | null }
 
@@ -189,7 +189,7 @@ export function act(before: Session, faults: readonly Fault[], role: Role, { act
       return log('done', `Repair recorded: ${fault.name.toLowerCase()} is cleared.`, {
         ...session, open: session.open.filter(item => item.faultId !== fault.id),
         faults: session.faults.map(line => line.faultId === fault.id && line.clearedS === null ? { ...line, clearedS: nowS } : line),
-        repairs: [...session.repairs, { atS: nowS, faultId: fault.id, name: fault.name, spares: fault.repair.spares.map(spare => spare.name) }],
+        repairs: [...session.repairs, { atS: nowS, faultId: fault.id, name: fault.name, spares: fault.repair.spares }],
       });
     }
     case 'sign-off': {
