@@ -20,7 +20,7 @@ import { standingPose, withTheArm, type Everyday } from './everyday';
 import { ALERT_SOURCES, faultsOf, HOLD_UP_SOURCE, LIMIT_RANGE, LIMITS_SOURCE, SENSING, SEVERITY, type Fault, type JointLimits } from './faults';
 import { act, alertOf, openFaults, overviewOf, ROLES, roleName, sees, startSession, type Act, type ActionId, type Role, type Session } from './oversight';
 import type { ArmDesign } from './standard';
-import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, reachWords, STOP, STOP_SOURCES, stopReach, takingOff, type Phase } from './stopping';
+import { armAt, AT_THE_SIDE, downAfter, HELD_OUT, pushBack, STOP, STOP_SOURCES, stopReach, stopReachWords, takingOff, type Phase } from './stopping';
 
 const ROLE_ICONS: Readonly<Record<Role, LucideIcon>> = { wearer: PersonStanding, helper: HandHelping, clinician: Stethoscope, technician: Wrench };
 
@@ -40,7 +40,7 @@ export function useInUse(everyday: Everyday | null, design: ArmDesign | null, op
   const nowS = current?.nowS ?? 0;
   const limits = state.session.limits;
   const faults = useMemo(() => design ? faultsOf({ design, limits }) : [], [design, limits]);
-  const reach = useMemo(() => everyday && openedAt !== null ? stopReach(everyday.prep.input.wearer, everyday.prep.input.parts) : null, [everyday, openedAt]);
+  const reach = useMemo(() => everyday && openedAt !== null ? stopReach(everyday.prep.input.skin, everyday.prep.input.wearer, everyday.prep.input.parts) : null, [everyday, openedAt]);
   const { arm, phase } = armAt(state.session.motion, nowS);
   const moving = openedAt !== null && (phase === 'lifting' || phase === 'holding' || phase === 'lowering');
   const update = (change: (state: InUseState, nowS: number) => InUseState, at?: number) => {
@@ -187,8 +187,8 @@ export function InUseBar({ inUse, everyday, design, units, reducedMotion, onClos
       <p>{alert.severity ? `${SEVERITY[alert.severity].name}: the light on your shoulder strap is ${lightWords.toLowerCase()}, and it buzzes ${alert.pulses} time${alert.pulses > 1 ? 's' : ''}. ${SEVERITY[alert.severity].feel}`
         : session.stopped ? 'The light on your shoulder strap is red and steady: the arm is stopped. It holds, lowers slowly to your side and lets go.'
           : 'The light on your shoulder strap is green: the arm helps as you lift.'}</p>
-      {reach && <p>Your stop is the red button on the front of your belt, toward your {free} hand. Checked on the body, your {free} hand reaches it with {reachWords(reach.arm)}.</p>}
-      {reach && <button type="button" aria-pressed={state.reaching} onClick={() => inUse.showReach(!state.reaching)}><Hand aria-hidden="true" />{state.reaching ? 'Put the hand down' : 'Show my hand on the stop'}</button>}
+      {reach && <p>Your stop is the red button on the front of your belt, toward your {free} hand. {stopReachWords(reach, free)}</p>}
+      {reach && <button type="button" aria-pressed={state.reaching} onClick={() => inUse.showReach(!state.reaching)}><Hand aria-hidden="true" />{state.reaching ? 'Put the hand down' : reach.reaches ? 'Show my hand on the stop' : 'Show how near my hand comes'}</button>}
       <PushBack design={design} />
     </section>}
 

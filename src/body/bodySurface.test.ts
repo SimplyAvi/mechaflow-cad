@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_ARMS } from '../measure/sample/arms';
-import { bodySurface, cutPoints, hullAround, insideBody, skinDistance, skinNearest, skinNearestByClass } from './bodySurface';
+import { bodySurface, closeHoles, cutPoints, hullAround, inClearBox, insideBody, skinDistance, skinNearest, skinNearestByClass } from './bodySurface';
 import { BODY, parseBodySkin } from './lifelike/body';
 import { armJoints, crownOf, legJoints, poseAtJoints, STANDING, ZERO_ARM, type BodySide, type Vec } from './lifelike/joints';
 import { measuredSkeleton } from './lifelike/measured';
@@ -176,4 +176,77 @@ describe('the snug line round a cut through the body', () => {
       expect(lengthAround(line)).toBeGreaterThan(2 * breadth);
     });
   }
+});
+
+describe('a point well clear of the skin', () => {
+  const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  /** How many of the skin's triangles the ray from `from` along `way` passes through, each triangle tried in turn: odd
+   * for a point inside the skin. It owes nothing to the surface's boxes, which the quick answer is read from. */
+  const crossed = (positions: Float32Array, from: Vec, way: Vec) => {
+    const corner = (vertex: number): Vec => [positions[vertex * 3]!, positions[vertex * 3 + 1]!, positions[vertex * 3 + 2]!];
+    let count = 0;
+    for (let t = 0; t < skin.indices.length; t += 3) {
+      const a = corner(skin.indices[t]!), toB = minus(corner(skin.indices[t + 1]!), a), toC = minus(corner(skin.indices[t + 2]!), a);
+      const p = cross(way, toC), det = dot(toB, p);
+      if (Math.abs(det) < 1e-12) continue;
+      const fromA = minus(from, a), u = dot(fromA, p) / det, q = cross(fromA, toB), v = dot(way, q) / det;
+      if (u >= 0 && v >= 0 && u + v <= 1 && dot(toC, q) / det > 0) count++;
+    }
+    return count;
+  };
+  for (const { id, side } of ARMS) {
+    it(`is said to be clear of ${id}'s body only where it is outside it`, () => {
+      // What reads a pose against the body skips every point said to be clear, so one said clear inside the body would be
+      // a part of the arm in the body that nothing counts.
+      const { posed, surface } = surfaceFor(id, side), crown = crownOf(posed), middle: Vec = [crown[0], crown[1], crown[2] / 2];
+      let clear = 0, unsaid = 0, tried = 0;
+      for (let x = -400; x <= 900; x += 35) for (let y = -500; y <= 500; y += 35) for (let z = -100; z <= crown[2] + 100; z += 35) {
+        if (!inClearBox(surface, x, y, z)) { unsaid++; continue; }
+        // One clear point in 97 is tried, spread through the lattice, along the ray away from the body's middle.
+        if (clear++ % 97) continue;
+        tried++;
+        expect(crossed(surface.positions, [x, y, z], minus([x, y, z], middle)) % 2, `${x}, ${y}, ${z}`).toBe(0);
+      }
+      expect(clear).toBeGreaterThan(1000);
+      expect(unsaid).toBeGreaterThan(1000);
+      expect(tried).toBeGreaterThan(100);
+      // The same count tells a point in the chest from one outside it.
+      const chest: Vec = [crown[0], crown[1], crown[2] - 400];
+      expect(crossed(surface.positions, chest, [0, 0.3, 1]) % 2).toBe(1);
+      expect(inClearBox(surface, chest[0], chest[1], chest[2])).toBe(false);
+      for (const joint of Object.values(armJoints(posed, side))) expect(inClearBox(surface, joint[0], joint[1], joint[2])).toBe(false);
+      expect(inClearBox(surface, crown[0], crown[1], crown[2] + 5000)).toBe(true);
+    });
+  }
+});
+
+describe('skin with a part cut away', () => {
+  /** How many edges of the triangles only one triangle has. */
+  const openEdges = (indices: Uint16Array) => {
+    const edges = new Set<string>();
+    for (let t = 0; t < indices.length; t += 3) for (let k = 0; k < 3; k++) edges.add(`${indices[t + k]},${indices[t + (k + 1) % 3]}`);
+    return [...edges].filter(edge => !edges.has(edge.split(',').reverse().join(','))).length;
+  };
+  it('is closed across the cut, so the middle of the chest still reads as inside the body', () => {
+    const { posed } = surfaceFor('arm-12', 'left');
+    const arm = ['upperarm.L', 'forearm.L', 'hand.L'].map(name => BODY.groups.findIndex(group => group.name === name));
+    const kept: number[] = [];
+    for (let t = 0; t < skin.indices.length; t += 3) {
+      const corners = [skin.indices[t]!, skin.indices[t + 1]!, skin.indices[t + 2]!];
+      if (!corners.some(vertex => arm.includes(skin.groups[vertex * 4]!))) kept.push(...corners);
+    }
+    const cut = Uint16Array.from(kept), closed = closeHoles(cut);
+    expect(openEdges(cut)).toBeGreaterThan(openEdges(skin.indices));
+    expect(openEdges(closed)).toBe(0);
+    expect(Array.from(closed.subarray(0, cut.length))).toEqual(kept);
+    // Halfway between the shoulder joints and 100 mm down. Through the opening the arm left, the empty boxes in the chest
+    // join the air outside, so the open skin reads it as outside.
+    const left = armJoints(posed, 'left').shoulder, right = armJoints(posed, 'right').shoulder;
+    const chest: Vec = [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2, (left[2] + right[2]) / 2 - 100];
+    expect(insideBody(bodySurface(skin, posed), chest)).toBe(true);
+    expect(insideBody(bodySurface({ ...skin, indices: cut }, posed), chest)).toBe(false);
+    expect(insideBody(bodySurface({ ...skin, indices: closed }, posed), chest)).toBe(true);
+  });
 });

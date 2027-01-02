@@ -4,8 +4,10 @@
  * it was for 2 s, then each driven joint comes down at no more than 10° a second to the side, where it stays; and on the
  * simulated arms 01, 12 and 24 and right arm 06 the hand moves no faster than ISO 10218-1's reduced speed of 250 mm/s
  * while it does. The arm starts held out level in front, palm down, the top of the standard's assisted lift. And (the goal:
- * "a stop button ... that the other hand can reach (check the reach on the body)") on those arms the other hand's
- * fingertip comes onto the stop button's head with every angle inside the range daily activities take. And (the goal: "a
+ * "a stop button ... that the other hand can reach (check the reach on the body)") on all six simulated arms the other
+ * hand's fingertip comes onto the stop button's head with every angle inside the range daily activities take, and (the
+ * goal: the "stop button readings come from poses a person can take") with the reaching forearm and hand outside the trunk
+ * and the worn arm; and the wearer is told the pose, or that the hand does not reach and by how much. And (the goal: "a
  * mechanical release that frees the cables in an emergency, and a helper can take the harness off quickly") the steps of
  * taking it off free the cables first, and nothing is left holding on to the trunk. And (the goal: "Redesign the arm
  * assist's take-off so a helper can remove it for CPR within the check's 10 s") the first step, one pull of the shoulder
@@ -15,15 +17,16 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bodySurface } from '../../body/bodySurface';
 import { parseBodySkin } from '../../body/lifelike/body';
-import { leastAbductionDeg, ON_IT_MM, REACH_RANGE } from '../../body/reach';
+import { leastAbductionDeg, ON_IT_MM, REACH_RANGE, TOUCHING_MM } from '../../body/reach';
 import { personBrief, withPerson } from '../../body/person';
 import { armJoints, poseAtJoints, RELAXED_ARM, STRAIGHT_LEG, type ArmPose, type BodySide } from '../../body/lifelike/joints';
 import { newAssembly } from '../../precision/documents';
+import { armInBodyMm } from '../../test/armInBody';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { armDesign } from './standard';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { withTheArm } from './everyday';
-import { armAt, HELD_OUT, lifting, lowering, reachWords, STOP, stopReach, takingOff, type Motion } from './stopping';
+import { armAt, HELD_OUT, lifting, lowering, reachWords, STOP, stopReach, stopReachWords, takingOff, type Motion } from './stopping';
 import { wearerOf } from './wearer';
 import { wornArm } from './worn';
 
@@ -100,13 +103,16 @@ describe('the hand while the arm lowers, on the simulated arms', () => {
 describe('the other hand reaching the stop button, on the simulated arms', () => {
   const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
   const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-  it.each(ARMS)('arm %s (%s): the fingertip comes onto the button’s head, each angle within range', (id, side: BodySide) => {
+  const worn = (id: string, side: BodySide) => {
     const drawn = drawnFor(id, side), wearer = wearerOf(drawn, drawn.measuredReference!)!;
-    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: armDesign(inputsOf(drawn, 2)!), wearer, surface: bodySurface(skin, wearer.posed) }).parts;
-    const reach = stopReach(wearer, parts)!, head = parts.find(part => part.id === 'stop-button')!.label.at;
+    return { wearer, free: (side === 'left' ? 'right' : 'left') as BodySide, parts: wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: armDesign(inputsOf(drawn, 2)!), wearer, surface: bodySurface(skin, wearer.posed) }).parts };
+  };
+  it.each([...ARMS, ['arm-03', 'right'], ['arm-22', 'right']] as const)('arm %s (%s): the fingertip comes onto the button’s head from outside the body, each angle within range', (id, side: BodySide) => {
+    const { wearer, free, parts } = worn(id, side);
+    const reach = stopReach(skin, wearer, parts)!, head = parts.find(part => part.id === 'stop-button')!.label.at;
     expect(reach.reaches).toBe(true);
     expect(reach.missMm).toBeLessThanOrEqual(ON_IT_MM);
-    const tip = armJoints(reach.posed, side === 'left' ? 'right' : 'left').fingertip;
+    const tip = armJoints(reach.posed, free).fingertip;
     expect(Math.hypot(tip[0] - head[0], tip[1] - head[1], tip[2] - head[2])).toBeLessThanOrEqual(ON_IT_MM);
     for (const [key, [low, high]] of Object.entries(REACH_RANGE)) {
       const angle = reach.arm[key as keyof typeof REACH_RANGE];
@@ -116,6 +122,28 @@ describe('the other hand reaching the stop button, on the simulated arms', () =>
     expect(reach.arm.abductionDeg).toBeGreaterThanOrEqual(leastAbductionDeg(reach.arm.flexionDeg));
     // The worn arm is not moved to do it.
     expect(reach.posed.joints.arms[side]).toEqual(wearer.posed.joints.arms[side]);
+    // Read again on the posed skin, from the middle of the upper arm to the fingertips.
+    expect(armInBodyMm(skin, reach.posed, free)).toBeLessThanOrEqual(TOUCHING_MM);
+    expect(reach.inBodyMm).toBeLessThanOrEqual(TOUCHING_MM);
+    expect(stopReachWords(reach, free)).toBe(`Checked on the body, your ${free} hand reaches it with the shoulder ${Math.round(reach.arm.flexionDeg)}° forward and ${Math.round(reach.arm.abductionDeg)}° out, the elbow bent ${Math.round(reach.arm.elbowDeg)}°.`);
+  });
+
+  // From the goal that the readings come from poses a person can take: a button the hand does not come to is not said to
+  // be reached. Arm 12's button is put 600 mm in front of the belt, further than the arm is long.
+  it('tells the wearer the hand does not reach a button too far in front, and by how much', () => {
+    const { wearer, free, parts } = worn('arm-12', 'left'), FORWARD_MM = 600;
+    const moved = parts.map(part => (part.id === 'stop-button' ? { ...part, at: [part.at![0] + FORWARD_MM, part.at![1], part.at![2]] as typeof part.at, label: { ...part.label, at: [part.label.at[0] + FORWARD_MM, part.label.at[1], part.label.at[2]] as typeof part.label.at } } : part));
+    const near = stopReach(skin, wearer, parts)!, far = stopReach(skin, wearer, moved)!;
+    expect(far.reaches).toBe(false);
+    // The arm that reached the button where it is comes no nearer one 600 mm further on than the arm's own length allows.
+    const { shoulder, elbow, wrist, fingertip } = armJoints(near.posed, free), span = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    const armMm = span(shoulder, elbow) + span(elbow, wrist) + span(wrist, fingertip), place = moved.find(part => part.id === 'stop-button')!.label.at;
+    expect(far.missMm).toBeGreaterThanOrEqual(span(shoulder, place) - armMm - 1);
+    expect(far.missMm).toBeGreaterThan(ON_IT_MM);
+    expect(stopReachWords(far, free)).toBe(`Checked on the body, your right hand does not reach it: its fingertip stays ${Math.ceil(far.missMm)} mm from it.`);
+    // A fingertip on the button with the arm inside the body is not a reach either, and an arm across the body is said so.
+    expect(stopReachWords({ ...near, reaches: false, inBodyMm: 3.2 }, free)).toBe('Checked on the body, your right hand does not reach it: it comes to it only with its arm 4 mm inside your body.');
+    expect(stopReachWords({ ...near, arm: { ...near.arm, flexionDeg: 60.4, abductionDeg: -12.3, elbowDeg: 88.2 } }, free)).toBe('Checked on the body, your right hand reaches it with the shoulder 60° forward and 12° across, the elbow bent 88°.');
   });
 
   it('tells the wearer a reach across the body, or back, in words and not as an angle below zero', () => {

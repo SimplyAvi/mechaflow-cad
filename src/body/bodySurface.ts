@@ -38,6 +38,26 @@ export interface BodySurface {
 const COLUMNS_A_BOX = 8;
 const COLUMN_MM = CELL_MM / COLUMNS_A_BOX;
 
+/** `indices` with each hole closed. Skin cut away leaves a loop of edges that only one triangle has; a fan of triangles from
+ * one of the loop's points closes it, so that whether a point is inside the skin reads true across the cut. */
+export function closeHoles(indices: Uint16Array): Uint16Array {
+  const edges = new Set<string>(), next = new Map<number, number>();
+  for (let t = 0; t < indices.length; t += 3) for (let k = 0; k < 3; k++) edges.add(`${indices[t + k]},${indices[t + (k + 1) % 3]}`);
+  for (let t = 0; t < indices.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = indices[t + k]!, b = indices[t + (k + 1) % 3]!;
+    if (!edges.has(`${b},${a}`)) next.set(b, a);
+  }
+  const out = Array.from(indices), seen = new Set<number>();
+  for (const start of next.keys()) {
+    if (seen.has(start)) continue;
+    const loop = [start];
+    seen.add(start);
+    for (let at = next.get(start); at !== undefined && !seen.has(at); at = next.get(at)) { loop.push(at); seen.add(at); }
+    for (let i = 1; i + 1 < loop.length; i++) out.push(loop[0]!, loop[i]!, loop[i + 1]!);
+  }
+  return Uint16Array.from(out);
+}
+
 /** A box no triangle touches is wholly outside the body or wholly inside it: the skin does not pass through it. */
 const OUTSIDE = 1, INSIDE = 2;
 
@@ -45,7 +65,13 @@ const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The body's skin in a pose, ready to be asked about. */
 export function bodySurface(skin: BodySkin, posed: PosedBody): BodySurface {
-  const positions = skinOf(skin, posed), { indices } = skin, triangles = indices.length / 3;
+  return surfaceAt(skin, posed, skinOf(skin, posed));
+}
+
+/** A skin whose points are already at `positions` in the pose, ready to be asked about: for some of a skin's triangles
+ * where the whole skin has been posed, since posing them through bodySurface fits the skin to the skeleton again. */
+export function surfaceAt(skin: BodySkin, posed: PosedBody, positions: Float32Array): BodySurface {
+  const { indices } = skin, triangles = indices.length / 3;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i++) {
     const axis = i % 3, value = positions[i]!;
@@ -136,6 +162,14 @@ function boxSide(surface: BodySurface, point: Vec): number {
   const x = Math.floor((point[0] - low[0]) / CELL_MM), y = Math.floor((point[1] - low[1]) / CELL_MM), z = Math.floor((point[2] - low[2]) / CELL_MM);
   if (x < 0 || y < 0 || z < 0 || x >= count[0] || y >= count[1] || z >= count[2]) return OUTSIDE;
   return surface.cellSide[(x * count[1] + y) * count[2] + z]!;
+}
+
+/** Whether a point's box is wholly outside the body, so the point is: a quick answer where no skin passes through the
+ * point's box, however near the skin in the next box is. False says nothing, as where the skin passes through the box. */
+export function inClearBox(surface: BodySurface, x: number, y: number, z: number): boolean {
+  const { low, count } = surface, i = Math.floor((x - low[0]) / CELL_MM), j = Math.floor((y - low[1]) / CELL_MM), k = Math.floor((z - low[2]) / CELL_MM);
+  if (i < 0 || j < 0 || k < 0 || i >= count[0] || j >= count[1] || k >= count[2]) return true;
+  return surface.cellSide[(i * count[1] + j) * count[2] + k] === OUTSIDE;
 }
 
 /** How far a point is from a triangle, squared, its corners read from `p` at `a`, `b` and `c`. After Ericson, Real-Time

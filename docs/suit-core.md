@@ -24,7 +24,7 @@ HMPE rope rated at ten times its working pull (`ropeFor`, `CORD_FACTOR`), one en
 | Shoulders, all modules together | at most 376 N: the leg cords at their 180 N break links (360 N for two) and nothing else, as the arms' weight, their load and the core's own weight go down the back frame onto the belt |
 | Straps | at most 16 kPa loaded and 4.2 kPa seated upright, shoulder straps widened in 10 mm steps to fit and the belt checked under the arms', the core's and the hip arcs' load |
 | Modules clear of each other | in the sixteen poses of `src/body/activities.ts` (the fifteen everyday activities and the arm at rest) and in standing up and sitting down; hardware keeps 5 mm from hardware, a cord only must not be pressed |
-| Hands reach the slides and pull-tabs | each by a fingertip within 10 mm, the same side's hand first |
+| Hands reach the slides and pull-tabs | each by a fingertip within 10 mm, the same side's hand first. The core is checked from the skeleton alone, so nothing here keeps the reaching arm out of the body ([reaching a place on the body](lifelike-body.md#reaching-a-place-on-the-body)) |
 | One cord family | each module's rope at least ten times its working pull |
 
 The [suit standard](suit-standard.md) runs these for any mix of modules, beside each module's own standard and its checks of the whole suit. A design with arm modules only or leg modules only runs the same checks for the modules it has; with one module worn there is nothing to clear, and with no leg there is no slide to reach.

@@ -421,7 +421,8 @@ export function reaches(skeleton: MeasuredSkeleton, config: SuitConfig): Handle[
     const own: BodySide = h.name.startsWith('left') ? 'left' : 'right', other: BodySide = own === 'left' ? 'right' : 'left';
     let found: Handle = { name: h.name, hand: null, missMm: Infinity };
     for (const hand of [own, other]) {
-      const r = reachFor(posed, hand, { at: h.at, facing: h.facing, base: h.base }, {});
+      // The core's checks are worked out from the skeleton alone, so there is no skin here to keep the arm out of.
+      const r = reachFor(null, posed, hand, { at: h.at, facing: h.facing, base: h.base }, {});
       if (r.reaches) { found = { name: h.name, hand, missMm: r.missMm }; break; }
       if (r.missMm < found.missMm) found = { name: h.name, hand: null, missMm: r.missMm };
     }
@@ -431,7 +432,7 @@ export function reaches(skeleton: MeasuredSkeleton, config: SuitConfig): Handle[
 }
 
 export function reachCheck(skeleton: MeasuredSkeleton, config: SuitConfig): CoreCheck {
-  const basis = 'The arm is searched within the ranges daily activities take (src/body/reach.ts); a fingertip within 10 mm of the place is on it.';
+  const basis = 'The arm is searched within the ranges daily activities take (src/body/reach.ts), with nothing keeping it out of the body; a fingertip within 10 mm of the place is on it.';
   if (!config.legs.length) return { id: 'core-reach', label: 'Hands reach the slides and pull-tabs', pass: true, text: 'No leg module is worn, so there is no slide or pull-tab to reach.', basis };
   const all = reaches(skeleton, config), missed = all.filter(h => !h.hand);
   return {

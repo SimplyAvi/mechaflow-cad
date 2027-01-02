@@ -54,6 +54,7 @@ export const SOURCES = {
   kahn: 'Kahn MB, Clark RA, Williams G, Bower KJ, Banky M, Olver J, Mentiplay BF. The nature and extent of upper limb associated reactions during walking in people with acquired brain injury. Journal of NeuroEngineering and Rehabilitation 16, 160, 2019, Table 2, the people without injury. https://doi.org/10.1186/s12984-019-0637-2',
   soucie: 'Soucie JM, Wang C, Forsyth A, et al. Range of motion measurements: reference values and a database for comparison studies. Haemophilia 17(3), 2011. https://doi.org/10.1111/j.1365-2516.2010.02399.x',
   fmvss202a: 'US National Highway Traffic Safety Administration. Federal Motor Vehicle Safety Standard No. 202a, Head restraints, 49 CFR 571.202a (2024 edition): a front outboard head restraint’s top at least 800 mm above the seat’s H-point, at least 170 mm wide, and at most 55 mm behind the back of the head. https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.202a',
+  ryu: 'Ryu JY, Cooney WP 3rd, Askew LJ, An KN, Chao EY. Functional ranges of motion of the wrist joint. Journal of Hand Surgery (American) 16(3), 1991. https://doi.org/10.1016/0363-5023(91)90006-w',
   namdari: 'Namdari S, Yagnik G, Ebaugh DD, et al. Defining functional shoulder range of motion for activities of daily living. Journal of Shoulder and Elbow Surgery 21(9), 2012. https://doi.org/10.1016/j.jse.2011.07.032',
 } as const;
 

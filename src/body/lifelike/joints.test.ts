@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_ARMS } from '../../measure/sample/arms';
 import { BODY, GROUP_NAMES, parseBodySkin } from './body';
 import {
-  armJoints, crownOf, forearmFrame, legJoints, poseAtJoints, skinOf, STANDING, trimmedIndices, ZERO_ARM,
+  armJoints, crownOf, forearmFrame, legJoints, poseAtJoints, skinOf, STANDING, trimmedIndices, withArmPose, ZERO_ARM,
   type ArmPose, type BodySide, type JointPose, type Vec,
 } from './joints';
 import { measuredSkeleton } from './measured';
@@ -199,6 +199,31 @@ describe('the body posed', () => {
       expect(other[1] * (side === 'left' ? 1 : -1)).toBeLessThan(-250);
     }
   });
+});
+
+describe('one arm posed again on a posed body', () => {
+  // A reach tries thousands of poses of one arm; each must be the body poseAtJoints would give, or the reach is read on
+  // a body the view never draws.
+  const REACHING: ArmPose = { flexionDeg: 52, abductionDeg: -14, rotationDeg: 71, elbowDeg: 118, forearmDeg: -40, wristDeg: 33, deviationDeg: 12 };
+  for (const { id, side } of ARMS) {
+    it(`puts arm ${id}'s skin and joints where posing the whole body does, sitting and placed by either shoulder`, () => {
+      const body = bodyFor(id), other: BodySide = side === 'left' ? 'right' : 'left';
+      const seated: JointPose = { ...withArm(other, { flexionDeg: 20, elbowDeg: 90 }), legs: { left: { hipDeg: 90, kneeDeg: 90 }, right: { hipDeg: 90, kneeDeg: 90 } } };
+      for (const by of [side, other]) {
+        const place = { shoulder: { side: by, at: [40, -20, 1100] as Vec } };
+        const again = withArmPose(poseAtJoints(body, seated, place), side, REACHING);
+        const whole = poseAtJoints(body, { ...seated, arms: { ...seated.arms, [side]: REACHING } }, place);
+        expect(again.joints).toEqual(whole.joints);
+        const [a, b] = [skinOf(skin, again), skinOf(skin, whole)];
+        let furthest = 0;
+        for (let i = 0; i < a.length; i++) furthest = Math.max(furthest, Math.abs(a[i]! - b[i]!));
+        // Float32 skin a metre or two from the origin holds a thousandth of a millimetre.
+        expect(furthest).toBeLessThan(1e-3);
+        for (const joint of ['shoulder', 'elbow', 'wrist', 'fingertip'] as const) expectNear(armJoints(again, side)[joint], armJoints(whole, side)[joint], 1e-6);
+        expectNear(armJoints(again, other).wrist, armJoints(whole, other).wrist, 1e-9);
+      }
+    });
+  }
 });
 
 describe('the body making way for the lifelike forearm and hand', () => {

@@ -13,13 +13,13 @@
  * two halves of a device joint come apart. */
 import { Matrix4, Vector3 } from 'three';
 import { activitiesFor, activityBody, frameAt, FULL_BEND_DEG, IN_DOORWAY_SHARE, reachesOut, reachShare, stoppedAt, type Activity, type ActivityId } from '../../body/activities';
-import { bodySurface, cutPoints, hullAround, insideBody, skinNearest, skinNearestByClass, type BodySurface } from '../../body/bodySurface';
+import { bodySurface, closeHoles, cutPoints, hullAround, insideBody, skinNearest, skinNearestByClass, type BodySurface } from '../../body/bodySurface';
 import { BODY, type BodySkin } from '../../body/lifelike/body';
 import { armJoints, poseAtJoints, shoulderTurn, skinOf, trimmedIndices, ZERO_ARM, type ArmPose, type BodySide, type JointPose, type PosedBody, type Turn, type Vec } from '../../body/lifelike/joints';
 import { REGION_BIT, REGION_NAMES, skinRegions, type SkinRegion } from '../../body/skinRegions';
 import { DOOR_CLEAR_MM, intoSlab, SURROUNDING_SOURCES, surroundingsOf, type Slab, type Surroundings } from '../../body/surroundings';
 import { filled, minus, plus, times, tube, unitOf, type WornMesh, type WornPart } from '../../body/wornShapes';
-import { ON_IT_MM, REACH_SOURCE, reachFor, type ReachPlace } from '../../body/reach';
+import { ON_IT_MM, REACH_SOURCE, reachFor, TOUCHING_MM, type ReachPlace } from '../../body/reach';
 import { HARNESS, trunkOf } from '../../body/harness';
 import { LOAD, LOAD_SOURCES, weightOn } from './dayToDay';
 import { SENSING } from './faults';
@@ -234,26 +234,6 @@ function keptOnce(): { keep: (x: number, y: number, z: number) => void; points: 
   return { keep, points };
 }
 
-/** `indices` with each hole closed. Skin cut away leaves a loop of edges that only one triangle has; a fan of triangles from
- * one of the loop's points closes it, so that whether a point is inside the skin reads true across the cut. */
-function closeHoles(indices: Uint16Array): Uint16Array {
-  const edges = new Set<string>(), next = new Map<number, number>();
-  for (let t = 0; t < indices.length; t += 3) for (let k = 0; k < 3; k++) edges.add(`${indices[t + k]},${indices[t + (k + 1) % 3]}`);
-  for (let t = 0; t < indices.length; t += 3) for (let k = 0; k < 3; k++) {
-    const a = indices[t + k]!, b = indices[t + (k + 1) % 3]!;
-    if (!edges.has(`${b},${a}`)) next.set(b, a);
-  }
-  const out = Array.from(indices), seen = new Set<number>();
-  for (const start of next.keys()) {
-    if (seen.has(start)) continue;
-    const loop = [start];
-    seen.add(start);
-    for (let at = next.get(start); at !== undefined && !seen.has(at); at = next.get(at)) { loop.push(at); seen.add(at); }
-    for (let i = 1; i + 1 < loop.length; i++) out.push(loop[0]!, loop[i]!, loop[i + 1]!);
-  }
-  return Uint16Array.from(out);
-}
-
 /** Ready to pose and check the device on its wearer: what each piece of the person carries, and each cable's fittings. */
 export function prepareEveryday(input: EverydayInput): Prepared {
   const { wearer, parts, skin } = input, side = wearer.side;
@@ -426,6 +406,8 @@ export interface Finding {
   seconds?: number;
   /** A pressure as well, kPa: what a strap presses on the skin over the length `mm` it bears on. */
   kpa?: number;
+  /** For a reach, how far the reaching arm is inside the rest of the body in the pose `mm` is read in, mm. */
+  inBodyMm?: number;
   fails: boolean;
 }
 
@@ -775,11 +757,13 @@ export function fasteningsOf(prep: Prepared): Fastening[] {
     });
   });
 }
+/** A reach that fails with the fingertip on the place: the arm came to it through the body. */
+const throughBody = (finding: Finding) => finding.fails && finding.mm <= ON_IT_MM && (finding.inBodyMm ?? 0) > TOUCHING_MM;
 /** Whether the other hand reaches a fastening. */
 export function reachFastening(prep: Prepared, fastening: Fastening): Finding {
   const free: BodySide = prep.side === 'left' ? 'right' : 'left';
-  const reach = reachFor(fastening.posed, free, fastening.place, { shoulder: { side: prep.side, at: prep.shoulderAt } });
-  return { check: 'fastenings', activity: DONNING, share: 0, arm: fastening.posed.joints.arms[prep.side], partId: fastening.partId, partName: fastening.name, against: 'the other hand', mm: reach.missMm, fails: !reach.reaches };
+  const reach = reachFor(prep.input.skin, fastening.posed, free, fastening.place, { shoulder: { side: prep.side, at: prep.shoulderAt } });
+  return { check: 'fastenings', activity: DONNING, share: 0, arm: fastening.posed.joints.arms[prep.side], partId: fastening.partId, partName: fastening.name, against: 'the other hand', mm: reach.missMm, inBodyMm: reach.inBodyMm, fails: !reach.reaches };
 }
 
 /** Over the shoulder each strap bears on the skin where it faces up: the length front to back of the part of its line that
@@ -1091,6 +1075,8 @@ export function cuffsAtFullBend(prep: Prepared): { finding: Finding | null; meet
 /* ---- In words ---- */
 
 const round = (mm: number) => (mm >= 10 ? Math.round(mm) : Math.round(mm * 10) / 10);
+/** A figure that is past its limit, rounded up below 10.5 so that it does not read as the limit it is past. */
+const past = (mm: number) => (mm >= 10.5 ? Math.round(mm) : Math.ceil(mm * 10) / 10);
 /** The worn arm's pose in a few words. */
 export function poseWords(arm: ArmPose): string {
   const deg = (value: number) => `${Math.round(value)}°`;
@@ -1165,9 +1151,9 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
   },
   fastenings: {
     label: 'Put on and taken off with one hand',
-    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where each hook-and-loop strap of the two cuffs closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The reach does not yet keep the arm out of the body, so one that comes to a fastening only through the trunk still counts.`,
+    basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where each hook-and-loop strap of the two cuffs closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take and, from the middle of its upper arm to the fingertips, no more than ${TOUCHING_MM} mm inside the rest of the body: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The hand is held flat, the trunk still and the skin firm, so a person who curls the fingers, leans or presses the arm into the body may reach a little further; the device’s own parts are not kept out of the reaching arm’s way.`,
     limit: `${ON_IT_MM} mm`,
-    fix: (worst) => `${FASTENINGS.find(fastening => fastening.id === worst.partId)?.across ? 'Close' : 'Move'} the ${worst.partName.toLowerCase()} where the other hand reaches: today its fingertip misses by ${round(worst.mm)} mm.`,
+    fix: (worst) => `${FASTENINGS.find(fastening => fastening.id === worst.partId)?.across ? 'Close' : 'Move'} the ${worst.partName.toLowerCase()} where the other hand reaches: today ${throughBody(worst) ? `it comes there only with its arm ${past(worst.inBodyMm!)} mm inside the body` : `its fingertip misses by ${past(worst.mm)} mm`}.`,
     matters: 'A wearer often puts the arm assist on alone with the one hand that works; a buckle that hand cannot reach means waiting for someone each morning.',
   },
   straps: {
@@ -1248,8 +1234,10 @@ function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepar
     const names = mine.map(finding => finding.partName.toLowerCase());
     const sitting = `Sitting with the worn forearm level (${poseWords(worst.arm)})`;
     const each = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]!;
+    const missed = failing.filter(finding => !throughBody(finding)).map(finding => `the ${finding.partName.toLowerCase()} by ${past(finding.mm)} mm`);
+    const through = failing.filter(throughBody).map(finding => `the ${finding.partName.toLowerCase()} only with its arm ${past(finding.inBodyMm!)} mm inside the body`);
     text = pass ? `${sitting}, the other hand reaches each of ${each(names.map(item => `the ${item}`))}; the furthest, the ${what}, to within ${round(worst.mm)} mm.`
-      : `${sitting}, the other hand misses ${each(failing.map(finding => `the ${finding.partName.toLowerCase()} by ${round(finding.mm)} mm`))}.`;
+      : `${sitting}, the other hand ${[...(missed.length ? [`misses ${each(missed)}`] : []), ...(through.length ? [`comes to ${each(through)}`] : [])].join(', and ')}.`;
   }
   else if (id === 'straps') {
     const eachN = weightOn(prep.input.carriedKg).shouldersN / 2;
