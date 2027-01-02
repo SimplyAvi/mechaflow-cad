@@ -448,7 +448,7 @@ const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => ![
   'Fits under a coat sleeve',
 ].includes(label));
 /** Every fastening the one-hand check reads, as its sentence names them: each buckle, and each strap of both cuffs. */
-const FASTENINGS = [
+export const FASTENINGS = [
   'the chest strap buckle', 'the waist belt buckle', 'the upper arm cuff strap nearest the elbow', 'the upper arm cuff strap nearest the shoulder',
   'the forearm cuff strap nearest the elbow', 'the forearm cuff strap nearest the wrist',
 ];

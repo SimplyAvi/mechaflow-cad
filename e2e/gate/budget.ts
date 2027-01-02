@@ -99,6 +99,9 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // One step takes both arms' hands to their parts and exports each: 58 s on a laptop, 105 s times 1.8; given before CI
   // measures it.
   'two-hands': 105,
+  // One step draws both arms and works out each arm's out-of-the-way checks in the browser: 29.5 s to 40.4 s on a laptop
+  // in ten runs. Times 1.8, that is 73 s; given 80 s before CI measures it.
+  'two-arms-donning': 80,
   // Each step works out one or two simulated wearers' suits in the browser and plays their scenarios on the lifelike body:
   // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
   'hips-standard': 16,

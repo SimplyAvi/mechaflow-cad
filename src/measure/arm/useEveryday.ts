@@ -15,9 +15,10 @@ import type { ArmDesign } from './standard';
 import { drawnForearm, drawnHand, type Wearer } from './wearer';
 import { wornArm } from './worn';
 
-/** What the checks are worked out on: the standard's design, the person wearing it, the machine as it is laid out, and
- * the measured arm the lifelike hand drawn on the person is fitted to. */
-export interface EverydayInput { design: ArmDesign; wearer: Wearer; machine: AssemblyDocument; ids: MachineIds; reference: MeasuredReference | null }
+/** What the checks are worked out on: the standard's design, the person wearing it, the machine as it is laid out, the
+ * measured arm the lifelike hand drawn on the person is fitted to, and whether the design is for both arms, which the
+ * design of the one arm being worked does not say. */
+export interface EverydayInput { design: ArmDesign; wearer: Wearer; machine: AssemblyDocument; ids: MachineIds; reference: MeasuredReference | null; bothArms: boolean }
 
 export type EverydayState =
   | { status: 'loading' }
@@ -52,7 +53,7 @@ export function useEveryday(input: EverydayInput | null): EverydayState | null {
             const parts = wornArm({ machine: input.machine, ids: input.ids, design: input.design, wearer: input.wearer, surface: bodySurface(skin, input.wearer.posed) }).parts;
             const drawn = assets && input.reference ? drawnHand(input.wearer, input.reference, assets) : null;
             const forearm = assets && input.reference ? drawnForearm(input.wearer, input.reference, assets) : null;
-            prep = prepareEveryday({ skin, wearer: input.wearer, parts, linerMm: input.design.forearmCuff.settings.gapMm, hand: drawn, forearm, carriedKg: carriedBy(input.design.budget.totalKg).kg });
+            prep = prepareEveryday({ skin, wearer: input.wearer, parts, linerMm: input.design.forearmCuff.settings.gapMm, hand: drawn, forearm, carriedKg: carriedBy(input.design.budget.totalKg).kg, bothArms: input.bothArms });
             fastenings = fasteningsOf(prep);
             leftAsIs = parts.filter(part => part.leftAsIs).map(part => part.name);
           } else if (readings.length < prep.activities.length) readings.push(readActivity(prep, prep.activities[readings.length]!));

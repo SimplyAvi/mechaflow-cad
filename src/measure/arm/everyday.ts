@@ -22,6 +22,7 @@ import { filled, minus, plus, times, tube, unitOf, type WornMesh, type WornPart 
 import { ON_IT_MM, REACH_SOURCE, reachFor, type ReachPlace } from '../../body/reach';
 import { HARNESS, trunkOf } from '../../body/harness';
 import { LOAD, LOAD_SOURCES, weightOn } from './dayToDay';
+import { donningBothArms, type Donning } from './donning';
 import { SENSING } from './faults';
 import type { ArmCheck, ArmLimit } from './standard';
 import { takingOff } from './stopping';
@@ -112,6 +113,9 @@ export interface EverydayInput {
   /** What the harness carries, kg: the machine as the mass budget weighs it and what the back plate carries besides
    * (dayToDay.ts, carriedBy). */
   carriedKg: number;
+  /** Whether the design is for both arms, so the other arm wears an arm module too and no hand is free to work a
+   * fastening (donning.ts); left out for a design for one arm. */
+  bothArms?: boolean;
 }
 
 /** The person's own pieces, each carrying parts by its frame. */
@@ -759,6 +763,15 @@ const FASTENINGS: readonly { id: string; across: boolean }[] = [
 /** Where the fastenings are reached: sitting with the worn forearm level in front, as on an armrest or a table, as a person
  * straps a brace on alone. */
 const DONNING: ActivityId = 'chair';
+/** The one-hand check in a design for both arms. The hand it reads is on an arm the device helps too, and the check's own
+ * rule is that such an arm cannot be counted on to work a buckle: so it fails whatever that hand reaches, and a helper
+ * puts the suit on and takes it off (donning.ts). */
+const NO_FREE_HAND = {
+  limit: `a free hand within ${ON_IT_MM} mm`,
+  basis: 'In a design for both arms the other hand is on an arm the device helps too, so by the same rule neither hand is counted on and the check fails whatever that hand reaches; the suit standard takes no hand as free with both arms in modules (docs/suit-standard.md). That hand’s reach is still read, as where a hand that could work the fastenings would have to come.',
+  fix: 'A design for one arm, whose other hand is free to work each buckle and strap. With both arms worn no place for a strap passes it: a helper puts the suit on and takes it off.',
+  matters: 'With both arms worn no hand can be counted on to work a buckle or a strap, so the wearer waits for a helper each time the suit goes on and each time it comes off.',
+} as const;
 export interface Fastening { partId: string; name: string; place: ReachPlace; posed: PosedBody }
 /** Each fastening the design has, and the place on it the other hand's fingertip goes to, the person sitting to put it on.
  * The hand comes at a buckle from its face, the wrist in front of the strap; at a cuff's strap from its face and from the
@@ -921,6 +934,9 @@ export interface Everyday {
   limits: ArmLimit[];
   /** The elbow's bend at which the cuffs first meet, or null where they do not by FULL_BEND_DEG. */
   cuffsMeetDeg: number | null;
+  /** How a suit for both arms goes on and comes off with no hand free; null for a design for one arm, whose other hand
+   * the one-hand check reads. */
+  donning: Donning | null;
 }
 
 /** The surroundings of an activity, placed against the body and what lies flat on it in its first pose; a doorway's wall
@@ -1167,7 +1183,11 @@ const SPECS: Record<EverydayCheckId, CheckSpec> = {
     label: 'Put on and taken off with one hand',
     basis: `The arm the device helps cannot be counted on to work a buckle, so the other hand must reach each one: the chest strap’s and the belt’s buckles, which a squeeze of one hand opens, and, coming across the body, where each hook-and-loop strap of the two cuffs closes. Its fingertip within ${ON_IT_MM} mm of each, with the arm in the range daily activities take: ${REACH_SOURCE}. Read sitting with the worn forearm level in front, as a brace is strapped on alone. The reach does not yet keep the arm out of the body, so one that comes to a fastening only through the trunk still counts.`,
     limit: `${ON_IT_MM} mm`,
-    fix: (worst) => `${FASTENINGS.find(fastening => fastening.id === worst.partId)?.across ? 'Close' : 'Move'} the ${worst.partName.toLowerCase()} where the other hand reaches: today its fingertip misses by ${round(worst.mm)} mm.`,
+    fix: (worst, prep) => {
+      const move = `${FASTENINGS.find(fastening => fastening.id === worst.partId)?.across ? 'Close' : 'Move'} the ${worst.partName.toLowerCase()} where the other hand reaches: today its fingertip misses by ${round(worst.mm)} mm.`;
+      // With both arms worn no strap's place passes it; a strap the hand misses is what a design for one arm would still owe.
+      return prep.input.bothArms ? `${NO_FREE_HAND.fix}${worst.fails ? ` That design would also have to ${move.charAt(0).toLowerCase()}${move.slice(1)}` : ''}` : move;
+    },
     matters: 'A wearer often puts the arm assist on alone with the one hand that works; a buckle that hand cannot reach means waiting for someone each morning.',
   },
   straps: {
@@ -1218,17 +1238,20 @@ const ORDER: readonly EverydayCheckId[] = [
 /** The checks read on the person standing as the design draws them, not in an activity. */
 const STANDING: ReadonlySet<EverydayCheckId> = new Set(['head-height', 'straps', 'emergency']);
 
-/** One check from all its readings: failing where any fails, its worst named, and the other activities it fails in. */
+/** One check from all its readings: failing where any fails, and the one-hand check also where no hand is free
+ * (NO_FREE_HAND); its worst named, and the other activities it fails in. */
 function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepared, cuffsMeetDeg: number | null): ArmCheck | null {
   const mine = findings.filter(finding => finding.check === id);
   if (!mine.length) return null;
   const spec = SPECS[id], failing = mine.filter(finding => finding.fails);
   const name = (finding: Finding) => prep.activities.find(activity => activity.id === finding.activity)!.label.toLowerCase();
-  const pass = failing.length === 0;
-  // A joint's reading is how far apart its halves come, so its worst is the largest even on a pass; every other check's
-  // passing reading is a clearance, whose worst is the smallest.
+  const noHand = id === 'fastenings' && prep.input.bothArms === true;
+  const pass = failing.length === 0 && !noHand;
+  // A joint's reading is how far apart its halves come and a fastening's how far the fingertip stays from it, so their
+  // worst is the largest even where none fails; every other check's passing reading is a clearance, whose worst is the
+  // smallest.
   const furthest = (list: readonly Finding[]) => list.reduce((a, b) => (b.mm > a.mm ? b : a));
-  const worst = !pass ? furthest(failing) : id === 'joints' || id === 'fastenings' ? furthest(mine) : mine.reduce((a, b) => (b.mm < a.mm ? b : a));
+  const worst = failing.length ? furthest(failing) : id === 'joints' || id === 'fastenings' ? furthest(mine) : mine.reduce((a, b) => (b.mm < a.mm ? b : a));
   const what = worst.partName.toLowerCase();
   const where = `${name(worst)} (${poseWords(worst.arm)})`;
   let text: string;
@@ -1248,8 +1271,12 @@ function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepar
     const names = mine.map(finding => finding.partName.toLowerCase());
     const sitting = `Sitting with the worn forearm level (${poseWords(worst.arm)})`;
     const each = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]!;
-    text = pass ? `${sitting}, the other hand reaches each of ${each(names.map(item => `the ${item}`))}; the furthest, the ${what}, to within ${round(worst.mm)} mm.`
-      : `${sitting}, the other hand misses ${each(failing.map(finding => `the ${finding.partName.toLowerCase()} by ${round(finding.mm)} mm`))}.`;
+    const reads = failing.length ? `misses ${each(failing.map(finding => `the ${finding.partName.toLowerCase()} by ${round(finding.mm)} mm`))}`
+      : `reaches each of ${each(names.map(item => `the ${item}`))}; the furthest, the ${what}, to within ${round(worst.mm)} mm`;
+    const free = prep.side === 'left' ? 'right' : 'left';
+    text = noHand
+      ? `No hand is free: this design is for both arms, so the ${free} hand, which would work the ${prep.side} arm’s buckles and straps, is on an arm the device helps too. A helper puts the suit on and takes it off. ${sitting}, a ${free} hand that could work them ${reads}.`
+      : `${sitting}, the other hand ${reads}.`;
   }
   else if (id === 'straps') {
     const eachN = weightOn(prep.input.carriedKg).shouldersN / 2;
@@ -1266,9 +1293,11 @@ function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepar
   if (others.length) text += ` It also fails in: ${others.join(', ')}.`;
   const activity = prep.activities.find(each => each.id === worst.activity)!;
   const basis = STANDING.has(id) ? spec.basis : `${spec.basis} ${activity.label}, where the figure is read: ${activity.source}`;
+  const matters = noHand ? NO_FREE_HAND.matters : spec.matters;
   return {
-    id: `everyday-${id}`, step: 'everyday', label: spec.label, pass, text: `${text} Limit: ${spec.limit}.`, basis, fix: pass ? null : spec.fix(worst, prep),
-    ...(spec.matters ? { matters: spec.matters } : {}),
+    id: `everyday-${id}`, step: 'everyday', label: spec.label, pass, text: `${text} Limit: ${noHand ? NO_FREE_HAND.limit : spec.limit}.`,
+    basis: noHand ? `${basis} ${NO_FREE_HAND.basis}` : basis, fix: pass ? null : spec.fix(worst, prep),
+    ...(matters ? { matters } : {}),
   };
 }
 
@@ -1290,7 +1319,10 @@ export function finish(prep: Prepared, readings: ActivityReading[], reached: rea
   const findings = [...read.flatMap(reading => reading.findings), ...standing, ...reached, takenOff(prep)];
   const checks = ORDER.flatMap(id => { const check = checkOf(id, findings, prep, meetsDeg); return check ? [check] : []; });
   const noise = noiseLimit(prep);
-  return { prep, readings: read, checks, limits: noise ? [noise] : [], cuffsMeetDeg: meetsDeg };
+  const donning = prep.input.bothArms
+    ? donningBothArms(prep.side, reached.flatMap(finding => finding.partId ? [{ partId: finding.partId, name: finding.partName }] : []), prep.input.parts.map(part => part.id))
+    : null;
+  return { prep, readings: read, checks, limits: noise ? [noise] : [], cuffsMeetDeg: meetsDeg, donning };
 }
 
 export type { Prepared as EverydayPrepared };

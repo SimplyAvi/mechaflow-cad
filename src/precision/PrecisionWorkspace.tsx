@@ -1886,8 +1886,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     const drawn = ids && [ids.shoulder, ids.elbow, ids.hook].every(id => armDoc.layout?.points.some(point => point.id === id));
     // Before the arm is drawn in the design, the machine the standard would draw.
     const reference = measure.reference;
-    return drawn ? { design: wornDesign, wearer, machine: armDoc, ids, reference, drawn } : { design: wornDesign, wearer, machine: wornDesign.machine, ids: wornDesign.ids, reference, drawn: false };
-  }, [wornDesign, wearer, armDoc, simulating, measure.reference]);
+    return drawn ? { design: wornDesign, wearer, machine: armDoc, ids, reference, bothArms, drawn } : { design: wornDesign, wearer, machine: wornDesign.machine, ids: wornDesign.ids, reference, bothArms, drawn: false };
+  }, [wornDesign, wearer, armDoc, simulating, measure.reference, bothArms]);
   const wornParts = useMemo(() => {
     if (!wornInput) return null;
     const { design, wearer, machine, ids, drawn } = wornInput;
