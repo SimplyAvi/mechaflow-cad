@@ -734,7 +734,7 @@ export const armEverydayRightJourney: Journey = {
  * their own: with `arm-everyday` the first would take that job past its share of its limit. */
 export const armEverydayUsJourney: Journey = {
   id: 'arm-everyday-us',
-  title: 'The arm assist worn through everyday activities and tried in use in a US customary project: a check sentence, a step decision, the activity bar and the in-use bar’s faults, repairs and log read in US units',
+  title: 'The arm assist worn through everyday activities and tried in use in a US customary project: a check sentence, a step decision, the activity bar and the in-use bar’s push against the arm, faults, repairs and log read in US units',
   steps: [{
     id: 'arm-everyday-us.median',
     title: 'The median simulated arm (sample arm 12) in a US customary project: step 8 reads a check sentence, a step decision and the activity bar, with the part nearest the skin and the 3D mark naming it, in inches and pounds-force and no millimetres',
@@ -780,7 +780,7 @@ export const armEverydayUsJourney: Journey = {
     },
   }, {
     id: 'arm-everyday-us.in-use',
-    title: 'The arm assist in use in that US customary project: a hot shoulder motor and a broken elbow cable made to happen, read as a helper and their repairs opened, the cable\'s recorded as a technician, with each reading, limit, check, pull and cut length in °F, pounds-force, inches and feet',
+    title: 'The arm assist in use in that US customary project: the wearer’s push against each joint read in pounds-force alone, then a hot shoulder motor and a broken elbow cable made to happen, read as a helper and their repairs opened, the cable\'s recorded as a technician, with each reading, limit, check, pull and cut length in °F, pounds-force, inches and feet',
     run: async (context) => {
       const { page, expect } = context;
       // A tall window, so the bar shows each of its parts whole for its picture.
@@ -796,6 +796,14 @@ export const armEverydayUsJourney: Journey = {
       const metric = /\d (°C|mm|N|N·m|kg)(?![\w·])/;
       /** What a part of the bar says besides arm 12's shoulder motor and the cord, which keep their parts library names. */
       const besidesNames = async (part: Locator) => (await part.textContent())!.replaceAll('NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)', '').replaceAll('3.2 mm (1/8 in) HMPE braided cord', '');
+
+      // The bar opens as the wearer, who reads how hard they push against each joint before it gives way: arm 12's
+      // shoulder at 146.1 N at the hand, 32.8 lbf, and its elbow at 128.6 N, 28.9 lbf, with no mass beside them.
+      const notices = bar.getByRole('region', { name: 'What the wearer notices' });
+      const push = notices.getByRole('paragraph').filter({ hasText: 'You can always move against the motors.' });
+      await notices.screenshot({ path: context.outputPath('arm-in-use-us-push.png') });
+      await expect(push).toContainText('Against the help, the shoulder gives way to 32.8 lbf at the hand and the elbow gives way to 28.9 lbf at the hand; held against it for 2 s, the arm stops and lowers.');
+      expect((await push.textContent())!, 'the wearer’s push leaves no figure in metric').not.toMatch(metric);
 
       // The hot motor: 74 °C is 165.2 °F, past a limit of 70 °C, 158 °F.
       await make('Shoulder motor too hot');
