@@ -3,9 +3,11 @@
  * length, read in the project's units as the activity bar's lengths do): a fault made to happen says its reading and
  * limit, where the limit comes from, its repair's check and its spare's cut length in °F, inches and feet, the
  * overview's log says the same, and a metric project reads as written. A spare stays named as the parts library names
- * it (docs/arm-assist-standard.md, "Repairs"), in the spares and where the fault's own texts name it. The faults are
- * those of the design for simulated arm 12 and the session is the bar's own, used as a person would; the person is left
- * out, since standing them in the view takes the whole body, so the wearer's reach to the stop is not shown. */
+ * it (docs/arm-assist-standard.md, "Repairs"), in the spares and where the fault's own texts name it. And (the ask: the
+ * overview names each spare of a recorded repair as the parts library names it, NEMA 23 and not nEMA 23) a recorded
+ * repair's line on the overview gives each spare's name as written. The faults are those of the design for simulated
+ * arm 12 and the session is the bar's own, used as a person would; the person is left out, since standing them in the
+ * view takes the whole body, so the wearer's reach to the stop is not shown. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
@@ -38,6 +40,13 @@ function make(fault: string) {
 const fault = (name: string) => within(bar().getByRole('region', { name: 'Faults' })).getByText(name, { exact: false }).closest('li')!;
 const openRepair = (name: string) => fireEvent.click(within(fault(name)).getByRole('button', { name: 'Open the repair' }));
 const repair = () => bar().getByRole('region', { name: 'Repair' });
+function record(name: string) {
+  openRepair(name);
+  fireEvent.click(within(repair()).getByRole('button', { name: 'Record the repair' }));
+}
+/** The overview's line for each recorded repair, without when it was recorded. */
+const repaired = () => within(within(bar().getByRole('region', { name: 'Overview' })).getByRole('list', { name: 'Repairs' })).getAllByRole('listitem')
+  .map(line => line.textContent!.replace(/ at \d+ s, with /, ', with '));
 const told = (heading: string) => within(repair()).getByText(heading, { selector: 'dt' }).nextElementSibling!;
 /** A figure left in a metric unit: degrees Celsius, millimetres, newtons, newton metres or kilograms. */
 const METRIC_FIGURE = /\d (°C|mm|N|N·m|kg)(?![\w·])/;
@@ -105,5 +114,20 @@ describe('the arm assist in-use bar', () => {
     expect(within(overview).getByRole('list', { name: 'Repairs' })).toHaveTextContent(/^Repaired: elbow cable due for changing at \d+ s, with 3\.2 mm \(1\/8 in\) HMPE braided cord$/);
     expect(within(overview).getByText(/^Log, /).closest('details')).toHaveTextContent('wearer: Shoulder motor too hot made to happen: winding temperature 165 °F, past 158 °F.');
     expect(besidesNames(overview)).not.toMatch(METRIC_FIGURE);
+  });
+
+  // A name read on after "with" as a sentence does would lose the capitals of NEMA and of a maker such as Arduino. The
+  // liner is the design's own part and the strap is in no library; each is named as its repair's spares name it.
+  it('names each spare of a recorded repair on the overview as written, a library part as the parts library names it', () => {
+    render(<InUse units={US_CUSTOMARY} />);
+    const faults = ['Shoulder motor too hot', 'Upper arm cuff loose', 'Controller signal lost'];
+    for (const name of faults) make(name);
+    lookAs('Technician');
+    for (const name of faults) record(name);
+    expect(repaired()).toEqual([
+      `Repaired: shoulder motor too hot, with ${MOTOR}`,
+      'Repaired: upper arm cuff loose, with Upper arm cuff liner, 25 mm hook-and-loop strap, two to a cuff, through its slots (not in the parts library), 6-axis motion sensor breakout, accelerometer and gyroscope (Adafruit LSM6DSOX)',
+      'Repaired: controller signal lost, with Arduino Uno Rev3 microcontroller board',
+    ]);
   });
 });

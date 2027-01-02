@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { REACH_SOURCE } from '../../body/reach';
 import type { ArmPose } from '../../body/lifelike/joints';
-import { lowerFirst } from '../../library/holeFit';
 import type { Units } from '../../units/units';
 import '../measure.css';
 import './arm.css';
@@ -259,6 +258,7 @@ function RepairOf({ fault, say, onRecord }: { fault: Fault; say: Say; onRecord: 
   </section>;
 }
 
+/** A repair's spares read by their names as written: a library part's name may open with an acronym or its maker's name. */
 function Overview({ session, nowS, units, onSignOff }: { session: Session; nowS: number; units: Units; onSignOff: () => void }) {
   const overview = overviewOf(session, nowS), at = (s: number) => `at ${Math.round(s)} s`;
   return <section className="in-use-section" aria-label="Overview">
@@ -271,7 +271,7 @@ function Overview({ session, nowS, units, onSignOff }: { session: Session; nowS:
       <div><dt>Sign-offs</dt><dd>{overview.signOffs.length}</dd></div>
     </dl>
     {overview.faults.length > 0 && <ul aria-label="Faults this session">{overview.faults.map(line => <li key={`${line.faultId}-${line.atS}`}>{line.name}, {at(line.atS)}{line.clearedS === null ? ', open' : `, cleared ${at(line.clearedS)}`}</li>)}</ul>}
-    {overview.repairs.length > 0 && <ul aria-label="Repairs">{overview.repairs.map(line => <li key={`${line.faultId}-${line.atS}`}>Repaired: {line.name.toLowerCase()} {at(line.atS)}, with {line.spares.map(lowerFirst).join(', ')}</li>)}</ul>}
+    {overview.repairs.length > 0 && <ul aria-label="Repairs">{overview.repairs.map(line => <li key={`${line.faultId}-${line.atS}`}>Repaired: {line.name.toLowerCase()} {at(line.atS)}, with {line.spares.join(', ')}</li>)}</ul>}
     <ul aria-label="Sign-offs">{overview.signOffs.map(line => <li key={`${line.atS}`}>{line.atS === null ? line.text : `${line.text} ${at(line.atS)}`}</li>)}</ul>
     <button type="button" onClick={onSignOff}><ClipboardCheck aria-hidden="true" />Sign off the fit</button>
     <details className="activity-bar-source"><summary>Log, {session.log.length} lines</summary>
