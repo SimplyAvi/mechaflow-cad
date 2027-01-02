@@ -5,7 +5,7 @@
  * nothing in the design and saves nothing. docs/suit-standard.md, "The suit in use". */
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import {
-  ArrowUp, ArrowUpFromLine, ClipboardCheck, HandHelping, Link, OctagonX, PersonStanding, Play, RotateCcw, Shirt, SlidersHorizontal, Stethoscope,
+  ArrowDownToLine, ArrowUp, ArrowUpFromLine, ClipboardCheck, HandHelping, Link, OctagonX, PersonStanding, Play, RotateCcw, Shirt, SlidersHorizontal, Stethoscope,
   TriangleAlert, Undo2, Unlink, Unlink2, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { LIMIT_RANGE, SENSING, SEVERITY, type JointLimits } from '../measure/arm/faults';
@@ -19,26 +19,38 @@ import {
   type Act, type ActionId, type Role, type Session, type SuitAlert,
 } from './monitor';
 import { stopsFor, type StopId, type SuitDesign } from './standard';
+import { bodyFor } from './worn';
+import { chairAt, type ChairMotion, type Posture } from './wornInUse';
 import './suit.css';
 
 const ROLE_ICONS: Readonly<Record<Role, LucideIcon>> = { wearer: PersonStanding, helper: HandHelping, clinician: Stethoscope, technician: Wrench };
 
-interface InUseState { session: Session; role: Role; said: { done: boolean; text: string } | null; making: boolean; picked: StopId | null }
+interface InUseState {
+  session: Session;
+  role: Role;
+  said: { done: boolean; text: string } | null;
+  making: boolean;
+  picked: StopId | null;
+  chair: ChairMotion | null;
+}
 
 /**
  * The suit in use from `openedAt`, the page's clock when it was opened, or nothing while it is closed. The session starts
  * again each time it is opened, and for another suit.
  */
-export function useSuitInUse(design: SuitDesign | null, openedAt: number | null) {
+export function useSuitInUse(design: SuitDesign | null, openedAt: number | null, reducedMotion: boolean) {
   const [held, setHeld] = useState<{ for: SuitDesign; at: number; state: InUseState; nowS: number } | null>(null);
   const current = design && openedAt !== null && held?.for === design && held.at === openedAt ? held : null;
-  const fresh = useMemo((): InUseState | null => design ? { session: startSession(design.config), role: 'wearer', said: null, making: false, picked: null } : null, [design]);
+  const fresh = useMemo((): InUseState | null => design ? { session: startSession(design.config), role: 'wearer', said: null, making: false, picked: null, chair: null } : null, [design]);
+  const hips = useMemo(() => design ? bodyFor(design) : null, [design]);
   const state = current?.state ?? fresh;
   const nowS = current?.nowS ?? 0;
   const limits = state?.session.limits;
   const alerts = useMemo(() => design ? alertsOf(design, limits) : [], [design, limits]);
   const { arm, phase } = state ? armAt(state.session.motion, nowS) : { arm: AT_THE_SIDE, phase: 'still' as const };
-  const moving = openedAt !== null && Boolean(state) && (phase === 'lifting' || phase === 'holding' || phase === 'lowering' || Boolean(state!.session.pushing));
+  const chair = hips && state ? chairAt(hips, state.chair, nowS) : null;
+  const changingPosture = chair?.posture === 'rising' || chair?.posture === 'sitting';
+  const moving = openedAt !== null && Boolean(state) && (changingPosture || phase === 'lifting' || phase === 'holding' || phase === 'lowering' || Boolean(state!.session.pushing));
   const update = (change: (state: InUseState, nowS: number) => InUseState, at?: number) => {
     if (!design || !state || openedAt === null) return;
     const s = at ?? (performance.now() - openedAt) / 1000;
@@ -47,8 +59,7 @@ export function useSuitInUse(design: SuitDesign | null, openedAt: number | null)
       return { ...base, state: change(base.state, s), nowS: Math.max(base.nowS, s) };
     });
   };
-  // While the arms move, or one is pushed against, the clock is read every frame: the view follows the arms down, and a
-  // push held for the stall time becomes a stop.
+  // A single clock keeps the independent arm stop and posture preview on the same rendered frame.
   const tickTo = useEffectEvent((s: number) => update(same => (same.session.pushing ? { ...same, session: settled(same.session, s) } : same), s));
   useEffect(() => {
     if (!moving || openedAt === null) return;
@@ -58,13 +69,17 @@ export function useSuitInUse(design: SuitDesign | null, openedAt: number | null)
     });
     return () => cancelAnimationFrame(frame);
   }, [moving, openedAt]);
-  if (!design || !state || openedAt === null) return null;
+  if (!design || !state || !hips || !chair || openedAt === null) return null;
   return {
-    design, state, nowS, phase, arm, alerts,
+    design, state, nowS, phase, arm, alerts, chair, changingPosture,
     light: lightOf(state.session, alerts),
     act: (what: Act) => update((before, s) => {
+      const move = what.action === 'stand-up' ? 'rise' : what.action === 'sit-down' ? 'sit' : null;
+      if (move && chairAt(hips, before.chair, s).posture !== (move === 'rise' ? 'seated' : 'standing')) return before;
       const outcome = act(before.session, alerts, before.role, what, s);
-      return { ...before, session: outcome.session, said: { done: outcome.done, text: outcome.said }, picked: what.action === 'stop' && what.stop ? what.stop : before.picked };
+      const atS = move && reducedMotion ? s - hips.runs[move].frames.at(-1)!.t : s;
+      return { ...before, session: outcome.session, said: { done: outcome.done, text: outcome.said },
+        chair: outcome.done && move ? { move, atS } : before.chair, picked: what.action === 'stop' && what.stop ? what.stop : before.picked };
     }),
     setRole: (role: Role) => update(before => ({ ...before, role, said: null })),
     setMaking: (making: boolean) => update(before => ({ ...before, making })),
@@ -87,13 +102,15 @@ function armsNow({ state: { session }, phase, nowS }: SuitInUse): string {
   return session.motion.kind === 'still' && session.motion.arm === AT_THE_SIDE ? `Helping, ${side}` : 'Helping, held out in front';
 }
 
-/** What the leg cords are doing with the wearer standing, in a few words. */
-function legsNow(session: Session): string {
+function legsNow(session: Session, posture: Posture): string {
   const n = session.config.legs.length, cords = n === 2 ? 'Cords' : 'Cord', slides = n === 2 ? 'slides' : 'slide';
   if (session.off) return 'Off';
   if (session.cords === 'let-go') return `${cords} let go: no help until hooked back on`;
-  return session.cords === 'steady' ? `${cords} at Steady, the short band holding; nothing powered` : `${cords} loose, the ${slides} at Rise; nothing powered`;
+  if (session.cords === 'steady') return `${cords} at Steady for standing still; nothing powered`;
+  return `${cords}${posture === 'standing' ? ' loose' : ''}, the ${slides} at Rise; nothing powered`;
 }
+
+const POSTURE_WORDS: Readonly<Record<Posture, string>> = { seated: 'Seated', rising: 'Standing up', standing: 'Standing', sitting: 'Sitting down' };
 
 const ACTIONS: readonly { id: ActionId; label: string; Icon: LucideIcon }[] = [
   { id: 'stop', label: 'Stop', Icon: OctagonX },
@@ -101,7 +118,6 @@ const ACTIONS: readonly { id: ActionId; label: string; Icon: LucideIcon }[] = [
   { id: 'restart', label: 'Restart', Icon: Play },
   { id: 'lift', label: 'Lift', Icon: ArrowUp },
   { id: 'free-cables', label: 'Free the cables', Icon: Unlink },
-  { id: 'stand-up', label: 'Stand up', Icon: ArrowUpFromLine },
   { id: 'pull-tabs', label: 'Pull the tabs', Icon: Unlink2 },
   { id: 'steady', label: 'Slide to Steady', Icon: SlidersHorizontal },
   { id: 'hook-on', label: 'Hook back on', Icon: Link },
@@ -114,11 +130,17 @@ const TRY: Readonly<Record<StopId, string>> = { 'chin-pad': 'Dip the chin', 'bel
 
 export function SuitInUseBar({ inUse, units, reducedMotion, onClose }: { inUse: SuitInUse; units: Units; reducedMotion: boolean; onClose: () => void }) {
   const id = useId();
-  const { design, state, nowS, phase, arm, alerts, light } = inUse, { session, role } = state, { config } = session;
+  const { design, state, nowS, phase, arm, alerts, light, chair, changingPosture } = inUse, { session, role } = state, { config } = session;
   const [making, setMaking] = useState(alerts[0]?.id ?? '');
   const powered = isPowered(config), legs = config.legs.length > 0, open = openAlerts(session, alerts);
   const lowering = session.motion.kind === 'lower' ? session.motion : null;
   const shown = actionsFor(config), mine = stopsOf(config, role), stopped = stoppedBy(session, alerts), battery = batteryOf(config);
+  const standingCheck = design.checks.find(check => check.id === 'standing');
+  const seatNext = chair.posture === 'standing' || chair.posture === 'sitting';
+  const PoseIcon = seatNext ? ArrowDownToLine : ArrowUpFromLine;
+  const next = !powered && !session.off && session.cords !== 'let-go'
+    ? changingPosture ? 'Wait for the motion preview to finish.' : `${seatNext ? 'Sit down to replay the rise' : 'Stand up to preview the motion'}, or pull ${config.legs.length === 2 ? 'a tab' : 'the tab'} to let a cord go.`
+    : nextStep(session, alerts, nowS);
   const label = (action: ActionId, fallback: string) => action === 'stop' && role === 'wearer' ? 'Press the stop'
     : action === 'steady' && session.cords === 'steady' ? 'Slide to Rise'
       : action === 'pull-tabs' && config.legs.length === 1 ? 'Pull the tab' : fallback;
@@ -130,82 +152,91 @@ export function SuitInUseBar({ inUse, units, reducedMotion, onClose }: { inUse: 
       <span className="hand-bar-power">Simulated</span>
       <button type="button" className="hand-bar-close" aria-label="Close the suit in use" onClick={onClose}>×</button>
     </div>
-    <p className="activity-bar-lead">Use the suit as worn: stop it, see it as each person, restart it. Roles are for trying it out, not a sign-in.</p>
-    <div className="activity-bar-choices in-use-roles" role="group" aria-label="Looking as">
-      {SUIT_ROLES.map(item => {
-        const Icon = ROLE_ICONS[item.id];
-        return <button key={item.id} type="button" aria-pressed={item.id === role} onClick={() => inUse.setRole(item.id)}><Icon aria-hidden="true" />{item.name}</button>;
-      })}
+    <p className="activity-bar-lead">Preview the wearer’s motion and try the suit’s stops. These roles are part of the simulation.</p>
+    {standingCheck?.state === 'fail' && <p className="suit-in-use-warn" role="note"><strong>Standing check failed.</strong> The animation does not show that this wearer can stand in this suit.</p>}
+    {design.chinPad && !design.chinPad.passes && <p className="suit-in-use-warn" role="note"><strong>Chin pad check failed.</strong> Looking down or a pillow can press it by accident.</p>}
+    <div className="suit-motion-preview" role="group" aria-label="Motion preview">
+      <span>Motion preview <strong role="status">{POSTURE_WORDS[chair.posture]}</strong></span>
+      <button type="button" aria-disabled={changingPosture || undefined}
+        onClick={() => { if (!changingPosture) inUse.act({ action: seatNext ? 'sit-down' : 'stand-up' }); }}><PoseIcon aria-hidden="true" />{seatNext ? 'Sit down' : 'Stand up'}</button>
     </div>
-    <p className="hand-bar-caption activity-bar-caption suit-in-use-duty">{SUIT_ROLES.find(item => item.id === role)!.duty}</p>
+    <div className="suit-in-use-scroll">
+      <div className="activity-bar-choices in-use-roles" role="group" aria-label="Looking as">
+        {SUIT_ROLES.map(item => {
+          const Icon = ROLE_ICONS[item.id];
+          return <button key={item.id} type="button" aria-pressed={item.id === role} onClick={() => inUse.setRole(item.id)}><Icon aria-hidden="true" />{item.name}</button>;
+        })}
+      </div>
+      <p className="hand-bar-caption activity-bar-caption suit-in-use-duty">{SUIT_ROLES.find(item => item.id === role)!.duty}</p>
 
-    <dl className="activity-bar-now" aria-label="What is going on">
-      {powered && <div data-phase={phase}><dt>{config.arms.length === 2 ? 'The arms' : 'The arm'}</dt><dd className="in-use-figure">{armsNow(inUse)}</dd></div>}
-      {powered && <div><dt>Shoulder now</dt><dd className="in-use-figure">{config.arms.map(side => `${side} ${Math.round(arm.flexionDeg)}°`).join(', ')}
-        {session.stopped && lowering && phase !== 'down' ? `; down after ${round1(downAfter(lowering))} s${lowering.power === 'reserve' ? ', on the hold-up bank' : ''}` : ''}</dd></div>}
-      {legs && <div><dt>{config.legs.length === 2 ? 'The legs' : 'The leg'}</dt><dd>{legsNow(session)}</dd></div>}
-      <div><dt>Light, buzzer</dt><dd><span className="in-use-light" data-colour={light.colour} data-flash={light.flashHz && !reducedMotion ? 'true' : undefined}
-        style={light.flashHz ? { animationDuration: `${1 / light.flashHz}s` } : undefined} aria-hidden="true" />{light.words}</dd></div>
-      <div><dt>Battery</dt><dd>{battery.name}</dd></div>
-    </dl>
-    {stopped && <p className="suit-in-use-stopped" role="status">{stopped}</p>}
+      <div className="in-use-actions" role="group" aria-label="The suit">
+        {ACTIONS.filter(item => shown.includes(item.id)).map(({ id: action, label: text, Icon }) =>
+          <button key={action} type="button" className={action === 'stop' ? 'is-stop' : undefined} onClick={() => inUse.act({ action })}><Icon aria-hidden="true" />{label(action, text)}</button>)}
+        <button type="button" aria-expanded={state.making} onClick={() => inUse.setMaking(!state.making)}><TriangleAlert aria-hidden="true" />Make a fault</button>
+      </div>
 
-    <div className="in-use-actions" role="group" aria-label="The suit">
-      {ACTIONS.filter(item => shown.includes(item.id)).map(({ id: action, label: text, Icon }) =>
-        <button key={action} type="button" className={action === 'stop' ? 'is-stop' : undefined} onClick={() => inUse.act({ action })}><Icon aria-hidden="true" />{label(action, text)}</button>)}
-      <button type="button" aria-expanded={state.making} onClick={() => inUse.setMaking(!state.making)}><TriangleAlert aria-hidden="true" />Make a fault</button>
-    </div>
-    {state.making && <div className="in-use-make">
-      <label htmlFor={`${id}-alert`}>Which alert happens, of the {alerts.length} this suit can raise</label>
-      <select id={`${id}-alert`} value={making} onChange={event => setMaking(event.target.value)}>
-        {(['stop', 'warning', 'service'] as const).map(severity => <optgroup key={severity} label={SEVERITY[severity].name}>
-          {alerts.filter(alert => alert.severity === severity).map(alert => <option key={alert.id} value={alert.id}>{alert.name}</option>)}
-        </optgroup>)}
-      </select>
-      <button type="button" onClick={() => inUse.act({ action: 'make-fault', alertId: making })}><TriangleAlert aria-hidden="true" />Make it happen</button>
-    </div>}
-    {state.said && <p className="in-use-said" role="status" data-outcome={state.said.done ? 'done' : 'refused'}>{units.prose(state.said.text)}</p>}
-    <p className="hand-bar-note in-use-next suit-in-use-next">Next: {lowerStart(nextStep(session, alerts, nowS))}</p>
+      <dl className="activity-bar-now" aria-label="What is going on">
+        {powered && <div data-phase={phase}><dt>{config.arms.length === 2 ? 'The arms' : 'The arm'}</dt><dd className="in-use-figure">{armsNow(inUse)}</dd></div>}
+        {powered && <div><dt>Shoulder now</dt><dd className="in-use-figure">{config.arms.map(side => `${side} ${Math.round(arm.flexionDeg)}°`).join(', ')}
+          {session.stopped && lowering && phase !== 'down' ? `; down after ${round1(downAfter(lowering))} s${lowering.power === 'reserve' ? ', on the hold-up bank' : ''}` : ''}</dd></div>}
+        {legs && <div><dt>{config.legs.length === 2 ? 'The legs' : 'The leg'}</dt><dd>{legsNow(session, chair.posture)}</dd></div>}
+        <div><dt>Light, buzzer</dt><dd><span className="in-use-light" data-colour={light.colour} data-flash={light.flashHz && !reducedMotion ? 'true' : undefined}
+          style={light.flashHz ? { animationDuration: `${1 / light.flashHz}s` } : undefined} aria-hidden="true" />{light.words}</dd></div>
+        <div><dt>Battery</dt><dd>{battery.name}</dd></div>
+      </dl>
+      {stopped && <p className="suit-in-use-stopped" role="status">{stopped}</p>}
 
-    <section className="in-use-section" aria-label="Where the stops are">
-      <h4 className="suit-in-use-heading">Where the stops are</h4>
-      <ol className="suit-in-use-stops">
-        {stopsFor(config).map((stop, i) => <li key={stop.id} data-stop={stop.id} data-mine={mine.includes(stop.id) ? 'true' : undefined}>
-          <span className="suit-badge" data-on-body={stop.onBody ? 'true' : undefined} aria-hidden="true">{i + 1}</span>
-          <span><b>{stop.name}</b><br /><span className="in-use-muted">{stop.who}{stop.onBody ? '' : ' Not on the body.'}</span></span>
-          <button type="button" aria-label={`${TRY[stop.id]}: ${stop.name}`} onClick={() => inUse.act(stop.id === 'pull-tabs' ? { action: 'pull-tabs' } : { action: 'stop', stop: stop.id })}>{TRY[stop.id]}</button>
-        </li>)}
-      </ol>
-      <p className="in-use-muted">{powered ? `Every stop holds for ${STOP.holdS} s, then lowers at ${STOP.degPerS}° a second or slower. Restart: Reset stop, then Restart.`
-        : 'No motor anywhere in this suit, so nothing needs a stop button.'} The numbers are on the body; a stop that is not this role’s says whose it is.</p>
-      {design.chinPad && !design.chinPad.passes && <p className="suit-in-use-warn" role="note">The chin pad as tried does not pass check 7: looking down or a pillow presses it by accident. Open the suit standard’s whole-suit step for the trials.</p>}
-    </section>
+      {state.making && <div className="in-use-make">
+        <label htmlFor={`${id}-alert`}>Which alert happens, of the {alerts.length} this suit can raise</label>
+        <select id={`${id}-alert`} value={making} onChange={event => setMaking(event.target.value)}>
+          {(['stop', 'warning', 'service'] as const).map(severity => <optgroup key={severity} label={SEVERITY[severity].name}>
+            {alerts.filter(alert => alert.severity === severity).map(alert => <option key={alert.id} value={alert.id}>{alert.name}</option>)}
+          </optgroup>)}
+        </select>
+        <button type="button" onClick={() => inUse.act({ action: 'make-fault', alertId: making })}><TriangleAlert aria-hidden="true" />Make it happen</button>
+      </div>}
+      {state.said && <p className="in-use-said" role="status" data-outcome={state.said.done ? 'done' : 'refused'}>{units.prose(state.said.text)}</p>}
+      <p className="hand-bar-note in-use-next suit-in-use-next">Next: {lowerStart(next)}</p>
 
-    <section className="in-use-section" aria-label="Alerts">
-      <h4>Alerts</h4>
-      {open.length === 0 ? <p className="in-use-muted">No alert: the light is {session.stopped ? 'red and steady, as the suit is stopped' : 'green'}.</p> : <ul className="in-use-faults">
-        {open.map(alert => <li key={alert.id} data-severity={alert.severity} data-alert={alert.id}>
-          <strong>{SEVERITY[alert.severity].name}: {alert.name}</strong>
-          <p className="in-use-muted">{alert.module} · from {alert.from.standard}</p>
-          <p><b>What it means.</b> {units.prose(alert.meaning)}</p>
-          <p><b>What happens.</b> {severityWords(alert.severity, config)}</p>
-          {role !== 'wearer' && <p><b>What to do.</b> {units.prose(alert.toDo)}</p>}
-          {role !== 'wearer' && <p><b>Who puts it right.</b> {alert.who}. {units.prose(alert.repair)}</p>}
-          {role === 'technician' && !alert.hookedOnCloses && <button type="button" onClick={() => inUse.act({ action: 'record-repair', alertId: alert.id })}><ClipboardCheck aria-hidden="true" />Record the repair</button>}
-        </li>)}
-      </ul>}
-      <details className="activity-bar-source"><summary>Every alert this suit can raise, {alerts.length}</summary>
-        <AlertList alerts={alerts} />
+      <section className="in-use-section" aria-label="Where the stops are">
+        <h4 className="suit-in-use-heading">Where the stops are</h4>
+        <ol className="suit-in-use-stops">
+          {stopsFor(config).map((stop, i) => <li key={stop.id} data-stop={stop.id} data-mine={mine.includes(stop.id) ? 'true' : undefined}>
+            <span className="suit-badge" data-on-body={stop.onBody ? 'true' : undefined} aria-hidden="true">{i + 1}</span>
+            <span><b>{stop.name}</b><br /><span className="in-use-muted">{stop.who}{stop.onBody ? '' : ' Not on the body.'}</span></span>
+            <button type="button" aria-label={`${TRY[stop.id]}: ${stop.name}`} onClick={() => inUse.act(stop.id === 'pull-tabs' ? { action: 'pull-tabs' } : { action: 'stop', stop: stop.id })}>{TRY[stop.id]}</button>
+          </li>)}
+        </ol>
+        <p className="in-use-muted">{powered ? `Every stop holds for ${STOP.holdS} s, then lowers at ${STOP.degPerS}° a second or slower. Restart: Reset stop, then Restart.`
+          : 'No motor anywhere in this suit, so nothing needs a stop button.'} Stop numbers mark the body between motion previews. Each stop says who can use it.</p>
+      </section>
+
+      <section className="in-use-section" aria-label="Alerts">
+        <h4>Alerts</h4>
+        {open.length === 0 ? <p className="in-use-muted">No alert: the light is {session.stopped ? 'red and steady, as the suit is stopped' : 'green'}.</p> : <ul className="in-use-faults">
+          {open.map(alert => <li key={alert.id} data-severity={alert.severity} data-alert={alert.id}>
+            <strong>{SEVERITY[alert.severity].name}: {alert.name}</strong>
+            <p className="in-use-muted">{alert.module} · from {alert.from.standard}</p>
+            <p><b>What it means.</b> {units.prose(alert.meaning)}</p>
+            <p><b>What happens.</b> {severityWords(alert.severity, config)}</p>
+            {role !== 'wearer' && <p><b>What to do.</b> {units.prose(alert.toDo)}</p>}
+            {role !== 'wearer' && <p><b>Who puts it right.</b> {alert.who}. {units.prose(alert.repair)}</p>}
+            {role === 'technician' && !alert.hookedOnCloses && <button type="button" onClick={() => inUse.act({ action: 'record-repair', alertId: alert.id })}><ClipboardCheck aria-hidden="true" />Record the repair</button>}
+          </li>)}
+        </ul>}
+        <details className="activity-bar-source"><summary>Every alert this suit can raise, {alerts.length}</summary>
+          <AlertList alerts={alerts} />
+        </details>
+      </section>
+
+      {role === 'clinician' && <Overview session={session} nowS={nowS} powered={powered} onSignOff={() => inUse.act({ action: 'sign-off' })} />}
+      {role === 'clinician' && can(config, role, 'set-limit') && <Limits limits={session.limits} onSet={limits => inUse.act({ action: 'set-limit', limits })} />}
+
+      <details className="activity-bar-source"><summary>Log, {session.log.length} {session.log.length === 1 ? 'line' : 'lines'}</summary>
+        <ol className="in-use-log">{session.log.map((line, i) => <li key={i} data-outcome={line.outcome}>at {Math.round(line.atS)} s, {line.role ? roleName(line.role).toLowerCase() : 'the monitor'}: {line.outcome === 'done' ? '' : 'refused. '}{units.prose(line.text)}</li>)}</ol>
       </details>
-    </section>
-
-    {role === 'clinician' && <Overview session={session} nowS={nowS} powered={powered} legs={legs} onSignOff={() => inUse.act({ action: 'sign-off' })} />}
-    {role === 'clinician' && can(config, role, 'set-limit') && <Limits limits={session.limits} onSet={limits => inUse.act({ action: 'set-limit', limits })} />}
-
-    <details className="activity-bar-source"><summary>Log, {session.log.length} {session.log.length === 1 ? 'line' : 'lines'}</summary>
-      <ol className="in-use-log">{session.log.map((line, i) => <li key={i} data-outcome={line.outcome}>at {Math.round(line.atS)} s, {line.role ? roleName(line.role).toLowerCase() : 'the monitor'}: {line.outcome === 'done' ? '' : 'refused. '}{units.prose(line.text)}</li>)}</ol>
-    </details>
-    <p className="hand-bar-note">Simulated person, suit and alerts, not real ones. Nothing is saved.</p>
+      <p className="hand-bar-note">Simulated person, suit and alerts, not real ones. Nothing is saved.</p>
+    </div>
   </section>;
 }
 
@@ -221,14 +252,14 @@ function AlertList({ alerts }: { alerts: readonly SuitAlert[] }) {
   })}</>;
 }
 
-function Overview({ session, nowS, powered, legs, onSignOff }: { session: Session; nowS: number; powered: boolean; legs: boolean; onSignOff: () => void }) {
+function Overview({ session, nowS, powered, onSignOff }: { session: Session; nowS: number; powered: boolean; onSignOff: () => void }) {
   const overview = overviewOf(session, nowS), at = (s: number) => `at ${Math.round(s)} s`;
   return <section className="in-use-section" aria-label="Overview">
     <h4>Overview</h4>
     <dl className="in-use-figures">
       <div><dt>Hours of use</dt><dd>{overview.hours.toFixed(2)}</dd></div>
       {powered && <div><dt>Lifts</dt><dd>{overview.lifts.toLocaleString('en-US')}</dd></div>}
-      {legs && <div><dt>Stands now</dt><dd>{overview.stands}</dd></div>}
+      <div><dt>Stand-up previews</dt><dd>{overview.stands}</dd></div>
       <div><dt>Alerts</dt><dd>{overview.alerts.length}{overview.open ? `, ${overview.open} open` : ''}</dd></div>
       <div><dt>Repairs</dt><dd>{overview.repairs.length}</dd></div>
       <div><dt>Sign-offs</dt><dd>{overview.signOffs.length}</dd></div>

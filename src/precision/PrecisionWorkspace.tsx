@@ -1833,29 +1833,33 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const suit = useSuitStandard(suitInputs);
   const suitMarks = suitOpen && suitStep === 'together';
   const [suitInUseAt, setSuitInUseAt] = useState<number | null>(null);
-  const suitInUse = useSuitInUse(suitUsed ? suit.design : null, suitUsed ? suitInUseAt : null);
-  // The arms are drawn where the session has them, by its figures, so the view is worked again only when one changes.
+  const suitInUse = useSuitInUse(suitUsed ? suit.design : null, suitUsed ? suitInUseAt : null, prefersReducedMotion());
+  // Arm poses can be newly allocated on each tick even with the same angles; avoid redrawing when only the clock changes.
   const usedArm = suitInUse ? JSON.stringify(suitInUse.arm) : null, usedLight = suitInUse?.light.colour, usedOff = suitInUse?.state.session.off, usedStop = suitInUse?.state.picked ?? null;
+  const usedBody = suitInUse?.chair.frame, usedCords = suitInUse?.state.session.cords, changingPosture = Boolean(suitInUse?.changingPosture);
   // A check picked in one suit is not picked in another that has no such check: after the limbs change, or in another design.
   const suitPicked = suitCheck && suit.design?.checks.some(check => check.id === suitCheck && check.state !== 'not-part') ? suitCheck : null;
   const suitView = useMemo(() => suit.design ? {
     size: (({ heightMm, massKg }) => ({ heightMm, massKg }))(bodyFor(suit.design).wearer),
-    suit: usedArm && usedLight ? suitInUseWorn(suit.design, unitsFor(system), { arm: JSON.parse(usedArm) as ArmPose, light: usedLight, off: Boolean(usedOff), selected: usedStop })
-      : suitWorn(suit.design, unitsFor(system), suitMarks, suitPicked),
+    suit: usedArm && usedLight && usedBody && usedCords ? suitInUseWorn(suit.design, unitsFor(system), {
+      arm: JSON.parse(usedArm) as ArmPose, body: usedBody, cords: usedCords, light: usedLight, off: Boolean(usedOff), selected: usedStop, changingPosture,
+    }) : suitWorn(suit.design, unitsFor(system), suitMarks, suitPicked),
     opacity: 1,
-  } : null, [suit.design, suitMarks, suitPicked, system, usedArm, usedLight, usedOff, usedStop]);
+  } : null, [suit.design, suitMarks, suitPicked, system, usedArm, usedLight, usedOff, usedStop, usedBody, usedCords, changingPosture]);
   // The hip assist's own effect clears the wearer when its standard closes; the suit's is drawn after it, and leaves the
   // view alone when it is the hip standard that has just opened.
   const showSuit = useEffectEvent(() => { if (suitShown || !hipsOpen) scene.current?.setHips(suitView ?? (hipsOpen ? hipsView : null)); });
   useEffect(() => {
     showSuit();
   }, [suitView]);
-  // The wearer is looked at from in front and a little to their left, or from behind: the box holds them standing.
-  const suitFramed = suit.design && `${suit.design.inputs.wearer} ${suitFacing}`;
+  // Frame the chair and the entire rise once, so the camera neither cuts off the chair nor follows the wearer upward.
+  const suitFramed = suit.design && `${suit.design.inputs.wearer} ${suitFacing} ${suitUsed}`;
   const frameSuit = useEffectEvent(() => {
     if (!suit.design) return;
-    const { heightMm } = bodyFor(suit.design).wearer, k = heightMm / 1700;
-    scene.current?.frameBox({ min: [-200 * k, -300 * k, 0], max: [200 * k, 300 * k, heightMm] }, suitFacing === 'front' ? [1, 0.25, 0.12] : [-1, 0.25, 0.12]);
+    const { heightMm } = bodyFor(suit.design).wearer, k = heightMm / 1700, facing = suitFacing === 'front' ? 1 : -1;
+    const box: { min: Vec3; max: Vec3 } = suitUsed ? { min: [-650 * k, -320 * k, 0], max: [470 * k, 320 * k, heightMm + 230 * k] }
+      : { min: [-200 * k, -300 * k, 0], max: [200 * k, 300 * k, heightMm] };
+    scene.current?.frameBox(box, [facing, suitUsed ? 1 : 0.25, 0.12]);
   });
   useEffect(() => {
     if (suitFramed) frameSuit();
@@ -2664,7 +2668,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           onChoose={id => hipsRun.choose(id)} onPlay={hipsRun.setPlaying} onSeek={hipsRun.seek} onPress={hipsRun.press} onClose={() => { setHipsTablet(false); focusViewport(); }} />}
         {!error && suitUsed && suitInUse && <SuitInUseBar inUse={suitInUse} units={quantities} reducedMotion={prefersReducedMotion()} onClose={closeSuitStandard} />}
         {!error && suitShown && suit.design && <div className={`suit-bar${suitUsed ? ' is-beside-card' : ''}`} data-workspace-overlay="true" role="group" aria-label="The suit on the wearer">
-          <span className="suit-bar-chip">{suitUsed ? `${suit.design.name} · stops numbered as in the list` : suitMarks ? 'Whole-suit checks · numbers match the list' : `${suit.design.name} · simulated ${suit.design.inputs.wearer} wearer`}</span>
+          <span className="suit-bar-chip">{suitUsed ? suit.design.name : suitMarks ? 'Whole-suit checks · numbers match the list' : `${suit.design.name} · simulated ${suit.design.inputs.wearer} wearer`}</span>
           <span className="suit-bar-turn">Turn the person
             <button type="button" aria-pressed={suitFacing === 'front'} onClick={() => setSuitFacing('front')}>Front</button>
             <button type="button" aria-pressed={suitFacing === 'back'} onClick={() => setSuitFacing('back')}>Back</button>

@@ -8,7 +8,7 @@ import type { Side } from '../body/sides';
 import type { ArmPose } from '../body/lifelike/joints';
 import type { HipsDesign } from '../measure/hips/design';
 import { standardFor } from '../measure/hips/progress';
-import { poseAt } from '../measure/hips/rise';
+import type { Frame } from '../measure/hips/sim';
 import { wornAt, type WornBox, type WornLine, type WornSuit } from '../measure/hips/worn';
 import type { Units } from '../units/units';
 import { CHIN_PAD, padCentre } from './chinPad';
@@ -48,15 +48,17 @@ export function bodyFor(design: SuitDesign): HipsDesign {
 /** Where the suit's stops and its monitor are on the drawn body, for the suit in use (wornInUse.ts). */
 export interface SuitPlaces { stops: Partial<Record<StopId, Vec3>>; monitor: Vec3 }
 
-/** The suit on the standing wearer. `marks` adds each whole-suit check's number where it acts. `arm` raises each arm in a
- * module to that pose, for the suit in use; the arms' parts and cables go with them. */
-export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selected: TogetherId | null, arm?: ArmPose): WornSuit & { marks: SuitMark[]; places: SuitPlaces } {
-  const hips = bodyFor(design), { skeleton, worn } = hips, config = design.config;
-  const standing = hips.moves.rise.samples.at(-1)!;
-  const base = wornAt(hips, standing, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, units);
-  const pose = poseAt(worn, standing);
+export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selected: TogetherId | null, preview?: {
+  arm: ArmPose;
+  body: Pick<Frame, 'sample' | 'tension' | 'state'>;
+}): WornSuit & { marks: SuitMark[]; places: SuitPlaces } {
+  const hips = bodyFor(design), { skeleton } = hips, config = design.config;
+  const body = preview?.body;
+  const base = wornAt(hips, body?.sample ?? hips.moves.rise.samples.at(-1)!, body?.tension ?? [0, 0], body?.state ?? ['loose', 'loose'],
+    { chair: Boolean(body), suit: true }, units);
+  const { pose } = base, arm = preview?.arm;
   if (arm) {
-    // From hanging by the side to held out in front: the shoulder's raising is the whole of the turn forward. The mesh's
+    // Arm motion is relative to the trunk, so a powered stop holds its joint angle even while the wearer leans. The mesh's
     // own elbow is bent, so the forearm is turned from how it hangs to straight along the upper arm as the arm is raised.
     const raised = Math.min(1, Math.max(0, arm.flexionDeg / 90));
     for (const s of config.arms) {
@@ -158,5 +160,5 @@ export function suitWorn(design: SuitDesign, units: Units, marks: boolean, selec
     ({ id: check.id, number: check.number, state: check.state, at: places[check.place]!, selected: selected === check.id })) : [];
   if (config.arms.length) coreLabels.push({ text: 'Motors at the back, battery low', at: on('chest', [chestBack - 30, 0, chest.atMm[2] + 110]) });
   const monitor = on('chest', [chestFront + 8, 0, chest.atMm[2]]);
-  return { pose, toes: base.toes, lines, boxes, labels: marks ? [] : [...labels, ...coreLabels], marks: marked, places: { stops, monitor } };
+  return { ...base, lines, boxes, labels: marks ? [] : [...labels, ...coreLabels], marks: marked, places: { stops, monitor } };
 }
